@@ -72,7 +72,9 @@ struct
   val osPoll = _prim "os_poll" : int list * int list * int -> int list
   val system = _prim "os_system" : string -> int
   val posixConst = _prim "posix_const" : string -> int
-  val fork = _prim "posix_fork" : unit -> int
+  (* what a fiber that is not the first ends a child by is never called: no
+     host's library makes a fiber *)
+  val fork = fn () => (_prim "posix_fork" : (unit -> unit) -> int) (fn () => ())
   val exec = _prim "posix_exec" : string * string list * int -> int
   val exece = _prim "posix_exece" : string * string list * string list -> int
   val waitpid = _prim "posix_waitpid" : int * int -> int list

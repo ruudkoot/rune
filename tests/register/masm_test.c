@@ -29,9 +29,11 @@ int main(void) {
     /* a VM with one frame of 4 registers at base 3 of the stack (its
        header below them: native-frames.md, M4) */
     static VM vm;
+    static VMShared shared;
+    static Fiber fiber;
     static Value stack[64];
     static char heap[4096];
-    memset(&vm, 0, sizeof vm);
+    vm.shared = &shared; vm.fiber = &fiber;
     vm.stack = stack; vm.sp = 7; vm.stack_cap = 64;
     vm.fp = 3; vm.frames_active = 1;
     vm.alloc.from = heap; vm.alloc.size = sizeof heap; vm.alloc.used = 32;

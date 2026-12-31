@@ -1,6 +1,6 @@
 # signature ORTOOLS_SET_COVER
 
-[Google OR-Tools Combinatorial OR Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_SET_COVER**
+[Google OR-Tools Combinatorial OR Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_SET_COVER**
 
 |  |  |
 | --- | --- |

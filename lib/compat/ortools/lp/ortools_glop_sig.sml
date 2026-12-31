@@ -5,7 +5,7 @@
    sifting, warm-start, block decomposition, `.lp` text, and `MPModelProto`/
    `GlopParameters` Protobuf operations to `OptLp`, `OptCodec`, and `OptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/glop` (`LinearProgram`,
    `GlopParameters`, `RevisedSimplex`, `Sifting`) and `ortools/lp_data`

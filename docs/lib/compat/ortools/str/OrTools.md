@@ -1,6 +1,6 @@
 # structure OrTools
 
-[Google OR-Tools Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OrTools**
+[Google OR-Tools Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OrTools**
 
 |  |  |
 | --- | --- |

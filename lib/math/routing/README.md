@@ -1,6 +1,6 @@
 # Vehicle Routing and Local Search
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 vehicle routing and local search library (`lib/math/routing`) delivering Google OR-Tools v10.0 parity for TSP, CVRP, VRPTW, and PDPTW.
 

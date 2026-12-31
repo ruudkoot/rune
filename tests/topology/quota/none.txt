@@ -1,0 +1,5 @@
+# No control groups.
+#= usable 16: 0-15
+#= quota none
+#= processors 16, by cores 16
+sys/devices/system/cpu/online	0-15

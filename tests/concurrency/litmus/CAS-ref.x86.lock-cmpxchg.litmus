@@ -1,0 +1,10 @@
+X86_64 CAS-ref+x86+lock-cmpxchg
+"the compare-and-swap succeeds (it read 0) and the plain store of 2 is lost under it (the cell ends 1)"
+{
+int64_t x=0;
+0:RAX=0; 0:RBX=1;
+}
+ P0                     | P1          | P2            ;
+ LOCK CMPXCHGQ (x),%RBX | MOVQ $2,(x) | MOVQ (x),%RCX ;
+                        |             | MOVQ (x),%RDX ;
+exists (0:RAX=0 /\ x=1)

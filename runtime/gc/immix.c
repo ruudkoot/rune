@@ -17,16 +17,11 @@
 
 #define LINES_PER_BLOCK ((size_t)1 << (IX_BLOCK_SHIFT - IX_LINE_SHIFT))
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
-static void push(char ***list, size_t *n, size_t *cap, char *block) {
+static void push(VM *vm, char ***list, size_t *n, size_t *cap, char *block) {
     if (*n == *cap) {
         size_t c = *cap ? 2 * *cap : 64;
         char **l = realloc(*list, c * sizeof *l);
-        if (!l) out_of_memory();
+        if (!l) vm_no_memory(vm, NULL);
         *list = l;
         *cap = c;
     }
@@ -57,10 +52,10 @@ static int list_blocks(VM *vm, Chunk *c) {
         size_t f = free_lines(c, b), all = (b + 1) * LINES_PER_BLOCK - first_line(c, b);
         blocks[b].free = (uint16_t)f;
         blocks[b].candidate = 0;
-        if (f == all) push(&vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+        if (f == all) push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
         else {
             used++;
-            if (f) push(&vm->gc.ix_recycle, &vm->gc.ix_nrecycle, &vm->gc.ix_recycle_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+            if (f) push(vm, &vm->gc.ix_recycle, &vm->gc.ix_nrecycle, &vm->gc.ix_recycle_cap, (char *)c + (b << IX_BLOCK_SHIFT));
         }
     }
     return used != 0;
@@ -69,6 +64,7 @@ static int list_blocks(VM *vm, Chunk *c) {
 static void reset_holes(VM *vm) {
     vm->gc.ix_cursor = vm->gc.ix_limit = vm->gc.ix_block = NULL;
     vm->gc.ix_ocursor = vm->gc.ix_olimit = NULL;
+    collectors_forget(vm);
 }
 
 /* A chunk new to the space: its tables clear, every block free */
@@ -82,11 +78,12 @@ static void new_chunk(VM *vm) {
     /* in order, so that the last pushed, the first taken, is its first block */
     size_t nb = c->size >> IX_BLOCK_SHIFT;
     for (size_t b = nb; b-- > (c->payload >> IX_BLOCK_SHIFT); )
-        push(&vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+        push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
 }
 
-/* a free block, whole: its first line to its end */
-static char *free_block(VM *vm, char **limit) {
+/* a free block, whole: its first line to its end (collectors.c too, under
+   the heap's lock) */
+char *immix_free_block(VM *vm, char **limit) {
     if (!vm->gc.ix_nfree) new_chunk(vm);
     char *block = vm->gc.ix_free[--vm->gc.ix_nfree];
     Chunk *c = chunk_of(block);
@@ -94,9 +91,15 @@ static char *free_block(VM *vm, char **limit) {
     *limit = block + ((size_t)1 << IX_BLOCK_SHIFT);
     return (char *)c + (first_line(c, b) << IX_LINE_SHIFT);
 }
+/* the next block with free lines, or NULL: every one has been taken since the
+   last sweep (the same) */
+char *immix_recycled(VM *vm) {
+    GcState *g = &vm->gc;
+    return g->ix_recycle_at < g->ix_nrecycle ? g->ix_recycle[g->ix_recycle_at++] : NULL;
+}
 
-/* the next run of free lines of the block, at or after from */
-static int next_hole(VM *vm, char *block, char *from) {
+/* the next run of free lines of the block, at or after from: 0, there is none */
+int immix_hole(char *block, const char *from, char **cursor, char **limit) {
     Chunk *c = chunk_of(block);
     size_t b = (size_t)(block - (char *)c) >> IX_BLOCK_SHIFT, end = (b + 1) * LINES_PER_BLOCK;
     size_t l = (size_t)(from - (char *)c) >> IX_LINE_SHIFT;
@@ -106,52 +109,56 @@ static int next_hole(VM *vm, char *block, char *from) {
     if (l >= end) return 0;
     size_t e = l;
     while (e < end && !lines[e]) e++;
-    vm->gc.ix_block = block;
-    vm->gc.ix_cursor = (char *)c + (l << IX_LINE_SHIFT);
-    vm->gc.ix_limit = (char *)c + (e << IX_LINE_SHIFT);
+    *cursor = (char *)c + (l << IX_LINE_SHIFT);
+    *limit = (char *)c + (e << IX_LINE_SHIFT);
+    return 1;
+}
+static int next_hole(VM *vm, char *block, char *from) {
+    GcState *g = &vm->gc;
+    if (!immix_hole(block, from, &g->ix_cursor, &g->ix_limit)) return 0;
+    g->ix_block = block;
     return 1;
 }
 
 /* the next hole: the rest of the block, the next block with free lines, a
    free block (while a full collection marks, a free block alone) */
 static void next(VM *vm) {
-    if (!vm->gc.ix_in_full) {
-        if (vm->gc.ix_block && next_hole(vm, vm->gc.ix_block, vm->gc.ix_limit)) return;
-        while (vm->gc.ix_recycle_at < vm->gc.ix_nrecycle) {
-            char *block = vm->gc.ix_recycle[vm->gc.ix_recycle_at++];
-            if (next_hole(vm, block, block)) return;
-        }
+    GcState *g = &vm->gc;
+    if (!g->ix_in_full) {
+        if (g->ix_block && next_hole(vm, g->ix_block, g->ix_limit)) return;
+        for (char *block; (block = immix_recycled(vm)); ) if (next_hole(vm, block, block)) return;
     }
     char *limit;
-    char *start = free_block(vm, &limit);
-    vm->gc.ix_block = (char *)((uintptr_t)start & ~(((uintptr_t)1 << IX_BLOCK_SHIFT) - 1));
-    vm->gc.ix_cursor = start;
-    vm->gc.ix_limit = limit;
+    char *start = immix_free_block(vm, &limit);
+    g->ix_block = (char *)((uintptr_t)start & ~(((uintptr_t)1 << IX_BLOCK_SHIFT) - 1));
+    g->ix_cursor = start;
+    g->ix_limit = limit;
 }
 
 #define lines_mark ix_lines_mark
 
 Obj *immix_place(VM *vm, size_t size) {
-    char *p = vm->gc.ix_cursor;
-    if (!p || size > (size_t)(vm->gc.ix_limit - p)) {
+    GcState *g = &vm->gc;
+    char *p = g->ix_cursor;
+    if (!p || size > (size_t)(g->ix_limit - p)) {
         if (size > IX_LINE) {
             /* a medium object: the overflow block, which a hole of a line or two does not waste */
-            p = vm->gc.ix_ocursor;
-            if (!p || size > (size_t)(vm->gc.ix_olimit - p)) p = vm->gc.ix_ocursor = free_block(vm, &vm->gc.ix_olimit);
-            vm->gc.ix_ocursor = p + size;
+            p = g->ix_ocursor;
+            if (!p || size > (size_t)(g->ix_olimit - p)) p = g->ix_ocursor = immix_free_block(vm, &g->ix_olimit);
+            g->ix_ocursor = p + size;
             goto placed;
         }
-        do next(vm); while (size > (size_t)(vm->gc.ix_limit - vm->gc.ix_cursor));
-        p = vm->gc.ix_cursor;
+        do next(vm); while (size > (size_t)(g->ix_limit - g->ix_cursor));
+        p = g->ix_cursor;
     }
-    vm->gc.ix_cursor = p + size;
+    g->ix_cursor = p + size;
 placed:;
     Chunk *c = chunk_of(p);
     size_t off = (size_t)(p - (char *)c);
     chunk_bit_set(c, off);
     lines_mark(c, off, size);
     c->used += size;
-    vm->gc.closed += size;
+    g->closed += size;
     return (Obj *)p;
 }
 
@@ -197,7 +204,7 @@ void immix_full_begin(VM *vm) {
             if (n == cap) {
                 cap = cap ? 2 * cap : 256;
                 IxBlock **m = realloc(cand, cap * sizeof *m);
-                if (!m) out_of_memory();
+                if (!m) vm_no_memory(vm, NULL);
                 cand = m;
             }
             cand[n++] = &blocks[b];
@@ -220,7 +227,7 @@ void immix_full_begin(VM *vm) {
 
 /* An old object the marker reached for the first time: its lines marked,
    or, in a block chosen for evacuation, its copy in a free block, which
-   the marker queues */
+   the marker queues (of several collectors, mark_many.c's `reached`) */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size) {
     size_t off = (size_t)((char *)o - (char *)c);
     if (!chunk_blocks(c)[off >> IX_BLOCK_SHIFT].candidate) {

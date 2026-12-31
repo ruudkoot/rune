@@ -814,7 +814,7 @@ static void write_census_txt(VM *vm) {
     fprintf(f, "# boxes %" PRIu64 " box_bytes %" PRIu64 " (K_REAL, K_BOX; --stats' boxes line plus the %" PRIu64 " made before the trace)\n", box_objs, box_bytes, pretrace_objs);
     fprintf(f, "# instructions %" PRIu64 "\n", (uint64_t)vm->instructions);
     fprintf(f, "# samples %" PRIu64 " (forced collections every %" PRIu64 " bytes, plus every other collection, the last being the one at exit; sample k is record k, from 1)\n", samples_written, census_every);
-    fprintf(f, "# collections %zu, live at exit (stock bytes) %zu\n", vm->gc_count, vm->census_used_stock);
+    fprintf(f, "# collections %zu, live at exit (stock bytes) %zu\n", vm->shared->gc_count, vm->census_used_stock);
     if (summary) fprintf(f, "# summary mode (--census-summary): no trace files but pcs.bin, no per-object arrays; the ages of the stores table from the birth samples (est_age), the arrays' homogeneity at allocation only\n");
     fprintf(f, "# fields.bin %s (%" PRIu64 " bytes); stores %" PRIu64 " (%" PRIu64 " with a field index clamped to 65535)\n",
             write_fields ? "written" : "not written", alloc_fields_bytes, store_total, store_field_clamped);

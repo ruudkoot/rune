@@ -1,6 +1,6 @@
 # signature CP_MODEL_CHECKER
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CP_MODEL_CHECKER**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **CP_MODEL_CHECKER**
 
 |  |  |
 | --- | --- |

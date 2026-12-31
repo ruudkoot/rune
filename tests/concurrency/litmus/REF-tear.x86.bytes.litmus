@@ -1,0 +1,12 @@
+X86_64 REF-tear+x86+bytes
+"a byte-wise copy sees bytes of the old and of the new word"
+Variant=mixed
+{
+uint64_t x=0x0101010101010101;
+uint64_t 0:RBX=0x0202020202020202;
+1:RDI=x;
+}
+ P0            | P1               ;
+ MOVQ %RBX,(x) | MOVB (%RDI),%AL  ;
+               | MOVB 7(%RDI),%CL ;
+exists ((1:RAX=1 /\ 1:RCX=2) \/ (1:RAX=2 /\ 1:RCX=1))

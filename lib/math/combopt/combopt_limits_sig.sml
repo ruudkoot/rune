@@ -3,7 +3,7 @@
    Guards knapsack DP tables, Arc-Flow state graphs, set-cover dimensions,
    scheduling horizons, QAP orders, search iterations, and codec inputs.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptLimits`; `RoutingLimits`; `CpSatLimits`.
 

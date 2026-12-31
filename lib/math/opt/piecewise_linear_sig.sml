@@ -4,7 +4,7 @@
    evaluation, affine shifts/scaling, pointwise addition/subtraction, convexity
    checks, and automatic collinear segment merging.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/util/piecewise_linear_function.h`
    (`PiecewiseLinearFunction`, `PiecewiseSegment`).

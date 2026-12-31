@@ -1,6 +1,6 @@
 # signature CPSAT_ERROR
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CPSAT_ERROR**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **CPSAT_ERROR**
 
 |  |  |
 | --- | --- |

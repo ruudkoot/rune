@@ -6,7 +6,7 @@
    IIS computation delegating 100% to `OptModel`, `OptCodec`, `OptProto`,
    `OptDispatch`, and `OptIis`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/linear_solver` (`MPSolver`,
    `MPVariable`, `MPConstraint`, `MPObjective`, `MPModelProto`) and

@@ -1,0 +1,6 @@
+the bodies ran 2200 times, the fibers read 13200 values
+a chain: 980 bodies, 120 values
+raised: 600 times, Loop 3000, else 0
+rings: Loop 240, else 0
+lists: 3200 elements made, 48 sums
+selectors: 400 pairs, 2400 read

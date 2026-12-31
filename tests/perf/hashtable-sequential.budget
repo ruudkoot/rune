@@ -1,0 +1,4 @@
+benchmark hashtable-sequential normal
+instructions 3573310
+bytes 2535632
+objects 112972

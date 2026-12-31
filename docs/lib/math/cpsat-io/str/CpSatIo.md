@@ -1,6 +1,6 @@
 # structure CpSatIo
 
-[CP-SAT, BOP, and FlatZinc File and Protobuf I/O](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **CpSatIo**
+[CP-SAT, BOP, and FlatZinc File and Protobuf I/O](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CpSatIo**
 
 |  |  |
 | --- | --- |

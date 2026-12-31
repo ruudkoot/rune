@@ -3,13 +3,9 @@
    that its pages are not faulted in again, as the semispace kept between
    collections once did), and listed in the order they were filled. */
 #include "gc/gc.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
-
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
 
 /* A chunk of CHUNK_SIZE, its tables in front of its payload (gc.h), for
    its first use: the system's memory is zero, so its tables are clear */
@@ -91,11 +87,16 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
     } else {
         size_t size = chunk_size_for(bytes, fields);
         if (!size) return NULL;
-        c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
-        if (!c) return NULL;
-        vm->gc.hint = (char *)c + size;
+        int slot = bytes <= CHUNK_ROOM / 2 && (c = slot_take(vm)) != NULL;
+        if (!slot) {
+            c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
+            if (!c) return NULL;
+            vm->gc.hint = (char *)c + size;
+            if (vm->gc.huge_pages) sys_mem_huge(c, size);
+        }
         if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
         else huge_layout(c, size, fields);
+        c->slot = (uint8_t)slot;
     }
     /* A copying-space run holds one object: its room no more, so that no
        other header is put after it, past the first CHUNK_SIZE bytes. */
@@ -110,7 +111,7 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
 
 Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields) {
     Chunk *c = chunk_try(vm, bytes, kind, fields);
-    if (!c) out_of_memory();
+    if (!c) vm_no_memory(vm, NULL);
     return c;
 }
 
@@ -157,13 +158,14 @@ static size_t pool_keep(const VM *vm) {
    system, being of a size and a layout the next may not want -- whatever its
    size, CHUNK_SIZE too. */
 void chunk_give(VM *vm, Chunk *c) {
+    if (vm->gc_stress && !c->huge) memset(chunk_payload(c), 0xDA, chunk_extent(vm, c));   /* (as nursery_emptied does) */
     free(c->lines);
     c->lines = NULL;
     if (!c->huge && vm->gc.pooled <= pool_keep(vm)) {
         c->next = vm->gc.pool;
         vm->gc.pool = c;
         vm->gc.pooled++;
-    } else sys_mem_release(c, c->size);
+    } else chunk_release(vm, c);
 }
 
 /* The same into the pool whatever it holds, to go back to the system a few
@@ -184,7 +186,7 @@ void pool_trim(VM *vm, size_t most) {
         Chunk *c = vm->gc.pool;
         vm->gc.pool = c->next;
         vm->gc.pooled--;
-        sys_mem_release(c, c->size);
+        chunk_release(vm, c);
     }
 }
 
@@ -195,11 +197,21 @@ void chunk_append(VM *vm, Chunk *c) {
 }
 
 void heap_chunks_release(VM *vm) {
-    for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); sys_mem_release(c, c->size); }
-    for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; sys_mem_release(c, c->size); }
+    logs_release(vm);
+    snapshot_release(vm);
+    /* (a slot goes with its range) */
+    for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); if (!c->slot) sys_mem_release(c, c->size); }
+    for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }
     los_release(vm);
-    if (vm->gc.nursery) sys_mem_release(vm->gc.nursery, vm->gc.nursery->size);
+    if (vm->gc.nursery && !vm->gc.nursery_slots) sys_mem_release(vm->gc.nursery, vm->gc.nursery->size);
+    ranges_release(vm);
     vm->gc.first = vm->gc.last = vm->gc.pool = vm->gc.nursery = NULL;
+    vm->gc.nursery_slots = 0;
+    free(vm->gc.pieces);
+    vm->gc.pieces = NULL;
+    vm->gc.pieces_cap = vm->gc.npieces = vm->gc.next_piece = 0;
+    vm->gc.left_used = 0;
+    FOR_WORKERS(vm, w) w->piece = 0;
     vm->gc.pooled = 0;
     free(vm->gc.born);
     free(vm->gc.queue);
@@ -207,12 +219,15 @@ void heap_chunks_release(VM *vm) {
     vm->gc.gray = NULL;
     vm->gc.gray_part = NULL;
     vm->gc.ngray = vm->gc.gray_cap = 0;
+    free(vm->gc.gray_parts);
+    vm->gc.gray_parts = NULL;
+    vm->gc.ngray_parts = vm->gc.gray_parts_cap = 0;
+    free(vm->gc.gray_fibers);
+    vm->gc.gray_fibers = NULL;
+    vm->gc.ngray_fibers = vm->gc.gray_fibers_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
-    free(vm->gc.stack_roots);   /* the stack's summary (copy.c) */
-    free(vm->gc.stack_aside);
-    vm->gc.stack_roots = vm->gc.stack_aside = NULL;
-    vm->gc.stack_words = vm->gc.stack_valid = vm->gc.stack_aside_valid = vm->gc.stack_low = 0;
+    gc_seen_free(vm->seen);   /* the stack's summary (copy.c; the first fiber's: fibers_release) */
     vm->gc.born = vm->gc.queue = NULL;
     free(vm->gc_huge);
     vm->gc_huge = NULL;
@@ -242,24 +257,20 @@ void heap_chunks_release(VM *vm) {
     vm->gc.sf_nfree = vm->gc.sf_free_cap = 0;
     vm->gc.sf_bump = vm->gc.sf_bump_limit = NULL;
     vm->alloc.from = NULL;
-    vm->alloc.size = vm->alloc.used = 0;
+    vm->alloc.size = vm->alloc.used = vm->alloc_room = 0;
     vm_alloc_limit(vm);
+    vm_view(vm);
 }
 
-/* The fast paths bump alloc.used against alloc.size. With a nursery, its
-   room. With none, the room of the last chunk, and no more than the heap's
+/* The fast paths bump alloc.used against alloc.size. With a nursery, the
+   room of the worker's piece of it. With none, the room of the last chunk, and no more than the heap's
    size leaves for it, so that where a collection is due they leave for the
    slow path as they did when the heap was one semispace of that size
    (runtime/heap.c, vm_alloc). The census VM counts the heap's size by the
    stock sizes, which alloc does not hold: it interprets alone, and
    vm_alloc asks it of every allocation. */
 void alloc_view(VM *vm) {
-    if (vm->gc.nursery) {
-        vm->alloc.from = chunk_payload(vm->gc.nursery);
-        vm->alloc.size = vm->gc.nursery_size;
-        vm_alloc_limit(vm);
-        return;
-    }
+    if (vm->gc.nursery) { nursery_view(vm); return; }
     Chunk *c = vm->gc.last;
     vm->alloc.from = chunk_payload(c);
     vm->alloc.used = c->used;
@@ -268,8 +279,19 @@ void alloc_view(VM *vm) {
     size_t left = vm->gc.size > vm->gc.closed ? vm->gc.size - vm->gc.closed : 0;
     if (left < room) room = left < c->used ? c->used : left;
 #endif
-    vm->alloc.size = room;
+    vm->alloc.size = vm->alloc_room = room;
     vm_alloc_limit(vm);
+}
+
+void alloc_emptied(VM *vm) {
+    if (vm->gc.nursery) nursery_emptied(vm);
+    else FOR_WORKERS(vm, w) w->alloc.used = w->young_boxes = 0;
+}
+
+void heap_view(const VM *vm, View *view) {
+    view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
+    view->young_size = vm->gc.nursery ? vm->gc.nursery_size : 0;
+    view->marking = (vm->gc.marking && (!worlds(vm) || vm->gc.cycle_cafs) ? MARKING_CYCLE : 0) | (among(vm) ? MARKING_LOGS : 0);
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
@@ -307,9 +329,9 @@ Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
 /* a non-moving chunk's lines: for each 64 bytes, the offset from the
    chunk's base of the first object that begins there or after, so that
    heap_offset_of walks the bits of one line */
-static void number_lines(Chunk *c) {
+static void number_lines(VM *vm, Chunk *c) {
     size_t nlines = c->size >> 6, next = 0;
-    if (!c->lines && !(c->lines = malloc(nlines * sizeof *c->lines))) out_of_memory();
+    if (!c->lines && !(c->lines = malloc(nlines * sizeof *c->lines))) vm_no_memory(vm, NULL);
     uint32_t off = 0;
     for (size_t at = chunk_bits_next(c, 0); at != CHUNK_END; ) {
         size_t size = obj_size((Obj *)(chunk_payload(c) + at));
@@ -325,18 +347,18 @@ void heap_number(VM *vm) {
     for (Chunk *c = heap_first(vm); c; c = c->next) {
         c->base = base;
         base += chunk_used(vm, c);
-        if (c->kind == CHUNK_MARK) number_lines(c);
+        if (c->kind == CHUNK_MARK) number_lines(vm, c);
     }
     Chunk *last_los = NULL;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) {
         if (chunk_of(o) != last_los) { last_los = chunk_of(o); last_los->base = base; }
         base += obj_size_huge(o);
     }
-    if (vm->gc.nursery) vm->gc.nursery->base = base;
+    nursery_number(vm, base);
 }
 
 uint64_t heap_offset_of(VM *vm, const void *p) {
-    if (gc_in_nursery(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->alloc.from);
+    if (heap_is_young(vm, p)) return nursery_offset_of(vm, p);
     Chunk *c = chunk_of(p);
     if (c->kind == CHUNK_MARK) {
         /* its line's first object's offset, and the objects of the line before it */
@@ -379,7 +401,7 @@ static void read_segment(VM *vm, uint64_t base, char *at) {
     if (vm->gc.nsegs == vm->gc.segs_cap) {
         size_t cap = vm->gc.segs_cap ? 2 * vm->gc.segs_cap : 64;
         HeapSeg *s = realloc(vm->gc.segs, cap * sizeof *s);
-        if (!s) out_of_memory();
+        if (!s) vm_no_memory(vm, NULL);
         vm->gc.segs = s;
         vm->gc.segs_cap = cap;
     }
@@ -491,6 +513,9 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
 #define RELOCATE_VALUE(v) relocate_value(&r, (v))
 #define RELOCATE_OBJ(o) (*(o) = relocate_obj(&r, *(o)))
     OTHER_ROOTS(vm, RELOCATE_VALUE, RELOCATE_OBJ);
+    /* the one fiber's own (gc_fiber_values) */
+    Fiber *f = vm->fiber;
+    RELOCATE_VALUE(&f->object); RELOCATE_VALUE(&f->local); RELOCATE_VALUE(&f->value); RELOCATE_VALUE(&f->wait);
 #undef RELOCATE_VALUE
 #undef RELOCATE_OBJ
     free(vm->gc.segs);

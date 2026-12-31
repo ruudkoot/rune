@@ -1,6 +1,6 @@
 # signature COMBOPT_PRETTY
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **COMBOPT_PRETTY**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **COMBOPT_PRETTY**
 
 |  |  |
 | --- | --- |

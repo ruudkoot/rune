@@ -1494,3 +1494,195 @@ for the hosts, `make hosts host-builds HOSTS=all`:
 Cycles and seconds need a quiet machine: pin a run to one core with
 `taskset -c N`, take the least of five alternating rounds, and give the load
 with them.
+
+### The standing gate
+
+    bin/rune-measure standing-gate BASE [CHANGE] [--set full]
+
+says what a change to the runtime, to a primitive or to the Basis Library made
+of a program of one thread. BASE and CHANGE are built trees, or records an
+earlier run wrote; CHANGE is the tree the command is run from where it is not
+given. The programs are those of `tests/perf/gate/programs.tsv`: 25 in the set
+`quick` (the default, some minutes), 105 in the set `full`. Each side's own compiler compiles
+the base's sources, and each program runs on the interpreter, on tier 1, on
+tier 2 and as native code:
+
+* once a side under `--count`. The instructions, the bytes and the objects must
+  be the same, and so must the output: this holds the lazy programs and the
+  Haskell ones too. A change that is to move a count says which programs with
+  `--moves LABEL,...` (or `--moves all`), and the report lists them with both
+  counts. (Native code counts no instructions, only what it allocates.)
+* five times a side under `perf stat` (`--runs N`; 0 where the machine has no
+  `perf`), base and change by turns on one processor. The user-mode
+  instructions of a side are the median of its runs. The median ratio of the
+  strict programs, and that of the compiler compiling itself, may be 1% above
+  the base (`--budget PERCENT`); each program more than 1% above it is named.
+* A program that suspends, and a Haskell one, is reported and not judged; its
+  cycles are reported too, with whether the machine was still.
+  The twelve of the group `lazy` suspend by `examples/benchmarks/shared/lazy.sml`,
+  which is made of refs: none has a suspension of the runtime's, and what they
+  show is the price of a store. That of a suspension's claim, its owner and its
+  update shows in the group `haskell` alone.
+* What a run costs whatever it does -- `hello` -- is a line of its own. It moves
+  by up to 12,000 instructions with the number of names that the VM imports,
+  since the dynamic loader's `strcmp` costs more or less with where `.dynstr`
+  lies. Whether a difference is that or a change of Rune's, `perf stat -e
+  instructions:u` of `--version` on the two VMs tells: it is there as well
+  where it is the loader's.
+
+It ends with `PASS` and 0, or with `FAIL`, the reasons and 1. The records of
+both sides, each sample and each command are kept in the directory it names
+(`tests/out/standing-gate/...`, or `--out DIR`). `--filter TEXT` keeps the
+programs whose label has TEXT, `=LABEL` that one; `--engines tier2,native` keeps
+engines.
+
+Every tree's compiler compiles the same files with the same version string, and in
+a directory of `/tmp` whose path is as long in every run, because the compiler's
+counts follow the lengths of the paths above it; what it leaves is moved to the
+run's own directory at the end. So a record holds for a run in another tree. Its
+machine instructions hold for its processor and C compiler, and the report says
+where those are others. A tree against itself gives ratios within a few parts in
+10^5, but for a native program that ends within milliseconds.
+
+`tests/perf/gate/base.tsv` is the record of the tree that the concurrent runtime
+set out from, the full set with five runs a side. What a change costs is held
+against it, and not against the change before, so that small costs add up in
+view:
+
+    bin/rune-measure standing-gate tests/perf/gate/base.tsv
+
+### The Haskell base
+
+The programs of the group `haskell` are the 26 of the nofib kept with rhc's
+corpus, compiled as Haskell 98 at the level rhc has where none is named, `-O1`.
+What a change to a suspension's life costs them -- a hole that waits, an update
+that others may see -- goes with how many they make and force, which
+
+    bin/rune-measure suspensions [TREE]
+
+counts on the census VM (`make vm-census`, [census.md](census.md)): the
+suspensions made, the forces and what share of them ran a suspension, beside the
+instructions and objects of the run. On 2026-12-25, in the median of the 26, 61% of
+the objects are suspensions; of 1000 bytecode instructions 49 make one and 121
+force one, and 31% of all instructions make, force, enter, blacken or update
+one.
+
+### An operation's cost
+
+    bin/rune-measure operations [TREE [TREE]]
+
+says what one operation costs: a call, an assignment, a line written or read. Each
+program of `tests/perf/operations/operations.tsv` runs on a small and on a large
+argument, and the difference of the two runs is divided by the operations between
+them, so that the start of a run and what it does once drop out. It gives bytecode
+instructions, bytes and objects by `--count` and machine instructions by `perf`, on
+each engine; with two trees, side by side. An operation has a limit in the table,
+and the command fails where one costs more bytecode instructions, bytes or
+objects than it may; the test `measurement/operations` holds this tree to them.
+
+| Operation, 2026-12-30 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+|---|---:|---:|---:|---:|---:|
+| a call of the naive `fib` | 7.5 | 341 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 403 | 67 | 41 | 20 |
+| `TextIO.output` of a line | 44 | 1,752 | 474 | 350 | 272 |
+| `TextIO.output1` of a character | 37 | 1,312 | 380 | 285 | 220 |
+| `print` of a line | 9 | 359 | 145 | 137 | 121 |
+| `TextIO.output` of a line to a file | 26.20 | 1,203 | 318 | 254 | 191 |
+| `TextIO.output1` of a character to a file | 27.01 | 949 | 199 | 94 | 52 |
+| `BinIO.output1` of a byte to a file | 27.01 | 949 | 199 | 94 | 52 |
+| `TextIO.input1` of a file | 34.02 | 1,488 | 270 | 174 | 125 |
+| `BinIO.input1` of a file | 38.02 | 1,636 | 289 | 185 | 127 |
+| `TextIO.inputLine` of a line of 15 characters | 310 | 14,036 | 3,892 | 2,953 | 2,571 |
+| `TextIO.inputAll`, of 4,000 characters | 113 | 6,956 | 3,809 | 3,709 | 2,333 |
+| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 684 | 97 | 73 | 38 |
+| the same on an element of an array | 18 | 756 | 133 | 91 | 49 |
+| `Atomic.fetchAdd` | 9 | 341 | 55 | 41 | 24 |
+| `Atomic.exchange` | 8 | 317 | 50 | 35 | 18 |
+| `r := !r + 1` in a lock, an exchange and a store | 20 | 871 | 120 | 81 | 45 |
+| `Runtime.maskInterrupt`, set and put back | 16 | 441 | 86 | 64 | 48 |
+| `Fiber.yield`, another fiber ready | 10 | 502 | 146 | 130 | 306 |
+| a round trip over two waits (`Fiber`) | 28 | 2,071 | 967 | 957 | 1,295 |
+| a round trip over two channels, each with a lock | 160 | 8,634 | 2,020 | 1,587 | 1,751 |
+| the same over two mailboxes | 154 | 8,224 | 1,960 | 1,529 | 1,720 |
+| a hop of a token round 100 fibers, over channels | 75 | 4,095 | 946 | 741 | 838 |
+| an item through a buffer of 16 places | 192 | 8,986 | 1,443 | 847 | 679 |
+| `r := !r + 1` in a mutex | 54 | 2,537 | 364 | 218 | 148 |
+| a value of whichever of 2 channels has one | 141 | 7,159 | 1,748 | 1,381 | 1,362 |
+| of whichever of 8 | 360 | 17,771 | 3,843 | 2,807 | 2,528 |
+| a task forked and joined | 61 | 4,197 | 2,224 | 2,153 | 2,174 |
+| one of 100 fibers made and waited for together | 44.4 | 2,863 | 1,724 | 1,641 | 1,515 |
+| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,734 | 2,726 | 2,036 | 2,060 |
+| the same over two of `Mailbox` | 241 | 12,084 | 2,658 | 1,972 | 2,038 |
+| a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,928 | 1,260 | 938 | 977 |
+| a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,080 | 682 | 406 | 399 |
+| the same, four on each side | 97.8 | 4,531 | 791 | 495 | 497 |
+| `Event.sync` of a choice of 2 channels | 238 | 11,481 | 2,285 | 1,609 | 1,472 |
+| of a choice of 8 | 327 | 15,118 | 3,011 | 1,971 | 1,748 |
+| `Task.fork` and `Task.join` | 65 | 4,931 | 2,304 | 2,220 | 2,241 |
+| `Task.par` | 111 | 6,800 | 2,648 | 2,511 | 2,472 |
+| `Promise.async` and `Promise.await` | 160 | 9,769 | 2,974 | 2,582 | 2,508 |
+| `r := !r + 1` in `Mutex.lock` and `Mutex.unlock` | 35 | 1,425 | 217 | 134 | 88 |
+| the same in `Mutex.protect` | 45 | 1,773 | 296 | 200 | 165 |
+| a value through an `MVar` | 90 | 4,530 | 967 | 728 | 730 |
+| a value through a place, a `Mutex` and two of `Condition` | 395 | 18,659 | 3,558 | 2,644 | 2,605 |
+| `Scope.run` of four fibers | 764 | 45,316 | 12,637 | 11,070 | 9,876 |
+| a message to an `Actor` and one back | 141 | 7,232 | 1,973 | 1,680 | 1,902 |
+| `Stm.atomically` of two variables read and written | 276 | 13,663 | 2,191 | 1,362 | 992 |
+| of one variable read | 76 | 4,319 | 593 | 409 | 296 |
+
+The atomic operations are locked instructions, whose price in cycles their number
+does not show; each figure is of its loop, as the assignment's is.
+
+Until 2026-12-25 the streams were C's `FILE`s. With the buffer of a file's stream
+in the heap and descriptors under it (docs/runtime.md, *The files*) a line written
+to a file went from 45 bytecode instructions to 26 and from 445 machine
+instructions of tier 2 to 252, a character from 36 to 27 and from 280 to 93; a
+line printed kept its 9 and went from 246 to 136. No operation of the table became
+dearer. Opening a file for output did: to open one, write a line and close it went
+from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
+buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
+
+What the streams do for a program with several fibers (docs/runtime.md, *The
+library's locks*) costs one without them a look at one word for each read of a
+character: 2 bytecode instructions and 9 of the machine's at tier 2. Once a program
+has spawned a fiber, a line printed takes 139, a line and a character written to the
+standard output 330 and 267, as before; those written to a file, which take the
+stream's lock, 676 and 445, and a character read 200 (2026-12-27).
+
+The first rows of fibers are of the forms that the programs of the benchmark suite have
+between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`). The rows
+from `Channel` on are of the libraries of `lib/concurrent`, where every lock masks the
+interrupt as well (`tests/perf/operations/concurrent.sml`). What the same
+costs written in C in the runtime is on the pages of `concurrent/channel` and
+`concurrent/task`. All of it is of one worker; on several a switch goes through C,
+which takes some 310 instructions more. Native code calls C to switch on one worker
+too, where the JIT does it in line, so that a yield and a wait cost it more, and what
+is computed between them less.
+
+A price in cycles or seconds is not among them: it takes a quiet machine and a
+loop long enough to time.
+
+### The ceiling
+
+    bin/rune-measure ceiling [TREE] [--programs LABEL,...] [--copies 1,2,4,8,16]
+
+says what several processors deliver for programs that share nothing: N copies of
+one program of one thread, each a process, started together and each on a
+processor of its own, a thread of every core first. The total is the sum over the
+copies of one copy's best time alone over its time here, by user cycles, which
+leave out what the system or a hypervisor gave to others, and by seconds. No
+design that shares anything between its threads delivers more, so a figure
+of scaling is divided by the total for the same program, number and
+placement, never by N. The programs are named by their labels in
+`tests/perf/gate/programs.tsv`; the collector is `throughput` with a nursery fixed at
+1 MiB unless `--vm-options` says otherwise. Every copy's output is held to the
+expected one, and each round is `QUIET` or `LOADED` (below).
+
+### The rule of a quiet run
+
+Instructions may be counted on a busy machine; cycles and seconds may not. A
+timed run records how many threads were runnable beside it for ten seconds
+before it and ten seconds after it (`tools/measure/quiet.sml`), and is `QUIET`
+where both are at most 2 on average and `LOADED` otherwise. A figure in cycles
+or seconds of more than one thread counts only when it is `QUIET`; a `LOADED`
+one is an indication, and is written down as one.

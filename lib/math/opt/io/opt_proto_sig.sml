@@ -9,7 +9,7 @@
    `ComputeInfeasibleSubsystemResultProto`, enforcing `#maxBytes`, `#maxVars`,
    `#maxCons`, and `#maxNnz` of `OptLimits.t` pre-allocation.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/linear_solver/linear_solver.proto`,
    `ortools/glop/parameters.proto`, `ortools/pdlp/solvers.proto`,

@@ -4,7 +4,7 @@
    `CombOptProto`, strictly enforcing `#maxBytes` on both compressed and
    decompressed streams.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `RoutingIo`; `OptIo`; Google OR-Tools file loaders for
    Set Cover, Packing, Scheduling, and QAPLIB.

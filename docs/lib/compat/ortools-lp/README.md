@@ -27,7 +27,7 @@ PDHG, CPLEX `.lp`, and Protobuf wire kernels live in Rune Layer 1
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Numerical computing and statistics
+## Mathematics
 
 | Signature |  |
 | --- | --- |

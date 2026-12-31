@@ -4,7 +4,7 @@
    and boolean_problem.proto field numbers, wire types, negative literal
    indices, packed and unpacked repeated fields, and strict resource limits.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `operations_research.sat.CpModelProto`,
    `operations_research.sat.CpSolverResponse`, and

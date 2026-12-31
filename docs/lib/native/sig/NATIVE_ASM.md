@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 79 of 79 entries documented |
+| Documentation | 81 of 81 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_sig.sml](../../../../lib/native/native_asm_sig.sml) |
 
@@ -98,6 +98,8 @@ sig
   val <a href="#val-addmr">addMR</a> : t * reg * int * reg -&gt; unit
   val <a href="#val-subrm">subRM</a> : t * reg * reg * int -&gt; unit
   val <a href="#val-cmprm">cmpRM</a> : t * reg * reg * int -&gt; unit
+  val <a href="#val-xchgmr">xchgMR</a> : t * reg * int * reg -&gt; unit
+  val <a href="#val-casmr">casMR</a> : t * reg * int * reg * reg -&gt; unit
   val <a href="#val-cmpmi">cmpMI</a> : t * reg * int * int -&gt; unit
   val <a href="#val-cmp8mi">cmp8MI</a> : t * reg * int * int -&gt; unit
   val <a href="#val-cmp32mi">cmp32MI</a> : t * reg * int * int -&gt; unit
@@ -605,6 +607,25 @@ val cmpRM : t * reg * reg * int -> unit
 ```
 
 `cmpRM (a, x, b, k)` sets the flags of `x` less the 64 bits at `b + k`.
+
+### <a name="val-xchgmr"></a>`xchgMR`
+
+```sml
+val xchgMR : t * reg * int * reg -> unit
+```
+
+`xchgMR (a, b, k, r)` exchanges `r` and the 64 bits at `b + k`, in one step for every thread.
+
+### <a name="val-casmr"></a>`casMR`
+
+```sml
+val casMR : t * reg * int * reg * reg -> unit
+```
+
+`casMR (a, b, k, c, r)` stores `r` at `b + k` where the 64 bits there are `c`'s, and else loads them into `c`, in one step for every thread.
+
+The flags say [`Equal`](#con-equal) where it stored. `c` is the target's first
+scratch register, %rax on x86-64, whose instruction has no other.
 
 ### <a name="val-cmpmi"></a>`cmpMI`
 

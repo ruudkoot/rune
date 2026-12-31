@@ -5,7 +5,7 @@
    with 1-UIP learning, LP relaxations and cutting planes via `OptModel`,
    solution callbacks, full enumeration, and assumption UNSAT cores.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model_solver.h`
    (`SolveCpModel`, `CpSolverResponse`).

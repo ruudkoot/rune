@@ -1,6 +1,6 @@
 # signature ORTOOLS_FLATZINC
 
-[Google OR-Tools FlatZinc Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_FLATZINC**
+[Google OR-Tools FlatZinc Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_FLATZINC**
 
 |  |  |
 | --- | --- |

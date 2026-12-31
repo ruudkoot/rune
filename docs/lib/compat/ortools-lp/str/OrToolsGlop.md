@@ -1,6 +1,6 @@
 # structure OrToolsGlop
 
-[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsGlop**
+[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsGlop**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # structure OrToolsFlatZinc
 
-[Google OR-Tools FlatZinc Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsFlatZinc**
+[Google OR-Tools FlatZinc Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsFlatZinc**
 
 |  |  |
 | --- | --- |

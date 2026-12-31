@@ -1,6 +1,6 @@
 # signature CHEB_FIT
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CHEB_FIT**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **CHEB_FIT**
 
 |  |  |
 | --- | --- |

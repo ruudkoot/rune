@@ -6,7 +6,7 @@
    pairs (no-order, LIFO, FIFO), disjunctions with drop penalties, and
    allowed-vehicle masks with zero exposed mutable state.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/routing/routing.h`
    (`RoutingModel`, `RoutingDimension`).

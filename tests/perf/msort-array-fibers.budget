@@ -1,0 +1,6 @@
+benchmark msort-array-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
+instructions 46988092
+bytes 1817252
+objects 2460

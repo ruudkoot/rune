@@ -6,7 +6,7 @@
    constraints, and indicator constraints, matching OR-Tools MathOpt
    `ComputeInfeasibleSubsystem`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystem`,
    `infeasible_subsystem.proto`); Gurobi `computeIIS`; CPLEX Conflict Refiner.

@@ -1,6 +1,6 @@
 # Combinatorial OR File and Protobuf I/O
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Strict file, Gzip, and Protobuf wire boundary (`lib/math/combopt/io`) for combinatorial OR benchmarks and Google OR-Tools v10.0 binary messages.
 

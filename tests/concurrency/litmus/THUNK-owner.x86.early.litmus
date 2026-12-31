@@ -1,0 +1,13 @@
+X86_64 THUNK-owner+x86+early
+"a waiter sees BLACKHOLE before and after reading field 0 and takes the function index for the owner"
+{
+int64_t own[2]={1,1};
+int64_t t[3]={1,0,7};
+0:RDI=t; 0:RAX=0; 0:RBX=1; 0:RSI=own;
+1:RDI=t;
+}
+ P0                         | P1                 ;
+ LOCK CMPXCHGQ 8(%RDI),%RBX | MOVQ 8(%RDI),%RBX  ;
+ MOVQ %RSI,16(%RDI)         | MOVQ 16(%RDI),%RCX ;
+                            | MOVQ 8(%RDI),%RDX  ;
+exists (1:RBX=1 /\ 1:RCX=7 /\ 1:RDX=1)

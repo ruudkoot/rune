@@ -1,0 +1,8 @@
+the first fiber: Loop, the other: Loop
+a ring of 1: 1 Loop; later: Loop Loop
+a ring of 2: 2 Loop; later: Loop Loop
+a ring of 3: 3 Loop; later: Loop Loop
+a ring of 12: 12 Loop; later: Loop Loop
+a ring of 3 and five that wait for it: 8 Loop
+handled: 1 100, 1 101, 1 102, 1 103
+a chain of 12: from its first on 12 right, from its last on 12 right

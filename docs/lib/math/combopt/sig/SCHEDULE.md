@@ -1,6 +1,6 @@
 # signature SCHEDULE
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SCHEDULE**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **SCHEDULE**
 
 |  |  |
 | --- | --- |

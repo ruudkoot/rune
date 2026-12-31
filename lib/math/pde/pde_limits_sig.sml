@@ -1,7 +1,7 @@
 (* Pre-allocation and solver resource bounds shared across `lib/math/pde`
    to guard against oversized 2D/3D grids, runaway refinement, and heap bombs.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `DiffEqLimits`; `SparseLimits`; `TensorLimits`.
 

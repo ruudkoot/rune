@@ -27,6 +27,10 @@ int64_t vm_intinf_validate(VM *vm, Value magnitude, int negative);
 int vm_intinf_mode(const char *text, int *mode);
 int vm_intinf_available(const VM *vm);
 int vm_intinf_configure(VM *vm);
+/* Finds whether the process's GMP can be used and installs its hooks, once.
+   The first question about GMP does it; a process that will run VMs on
+   several threads calls it before it starts the second. */
+void vm_intinf_prepare(void);
 void vm_intinf_version(FILE *out);
 void vm_intinf_report(const VM *vm, FILE *out);
 /* These make signed magnitude pairs; divmod makes two such pairs.

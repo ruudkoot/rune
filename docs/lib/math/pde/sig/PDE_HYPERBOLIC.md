@@ -1,6 +1,6 @@
 # signature PDE_HYPERBOLIC
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **PDE_HYPERBOLIC**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; **PDE_HYPERBOLIC**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Combinatorial Operations Research
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Combinatorial operations research library (`lib/math/combopt`) with Google OR-Tools v10.0 parity for knapsack, set cover, bin packing, scheduling, and QAP.
 

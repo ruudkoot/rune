@@ -1,6 +1,6 @@
 # signature DIFFEQ_PRETTY
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **DIFFEQ_PRETTY**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **DIFFEQ_PRETTY**
 
 |  |  |
 | --- | --- |

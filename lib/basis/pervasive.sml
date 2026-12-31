@@ -21,11 +21,20 @@ fun isSome (SOME _) = true
 fun valOf (SOME v) = v
   | valOf NONE = raise Option
 
-(* `print s` writes `s` to the standard output and flushes it.
+(* `print s` writes `s` to the standard output.
 
-   It is `TextIO.print`, and the two reach the file in the order they were
-   called in: the VM holds what is written and the stream holds nothing of
-   its own.
+   What it writes and what `TextIO.print` and the streams on the standard
+   output write reach the file in the order they were called in: the VM
+   holds what is written and the stream holds nothing of its own.
+
+   Deviation: `print/kept`. The page makes it `TextIO.print`, which
+   flushes. This `print` leaves what it writes in the block of the standard
+   output, which is written when it is full, at each newline on a terminal,
+   at a flush of `TextIO.stdOut`, when the program ends, and before a read
+   of the standard input that has to wait: a question is seen before its
+   answer is waited for, on a terminal and through a pipe. What is seen late
+   is what a program prints into a pipe before it computes for long;
+   `TextIO.print` writes it at once.
 
    Implementation: `print/is-a-primitive`. Here it is the VM's own write,
    because `pervasive.sml` is compiled before `TextIO` exists. *)

@@ -30,11 +30,14 @@ struct
     if String.size s >= width then s
     else CharVector.tabulate (width - String.size s, fn _ => #" ") ^ s
 
+  (* processor time: the smoke test compares two of these, and on the clock
+     whichever of them a busy machine puts aside would be the slower *)
   fun timeMs (f : unit -> 'a) : 'a * real =
     let
-      val t0 = Timer.startRealTimer ()
+      val t0 = Timer.startCPUTimer ()
       val res = f ()
-      val ms = Time.toReal (Timer.checkRealTimer t0) * 1000.0
+      val {usr, sys} = Timer.checkCPUTimer t0
+      val ms = Time.toReal (Time.+ (usr, sys)) * 1000.0
     in
       (res, ms)
     end

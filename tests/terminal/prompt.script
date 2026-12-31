@@ -1,0 +1,12 @@
+# What print wrote is on the terminal before a read of the standard input
+# waits: a prompt has no newline, at which a terminal's output is written.
+start 80 24 @PROMPT@
+wait ^name 1\?$
+send Ada
+keys Enter
+wait ^hello Ada$
+wait ^name 2\?$
+send Grace
+keys Enter
+wait ^hello Grace$
+exited 0

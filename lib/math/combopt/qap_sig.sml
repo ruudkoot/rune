@@ -5,7 +5,7 @@
    or `OptMilp`, deterministic steepest-descent 2-opt, and Taillard's Robust
    Tabu Search with exact O(n) swap delta evaluation and verification.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/util/qap_reader.h` (`QapProblem`);
    QAPLIB benchmarks; Taillard Robust Tabu Search.

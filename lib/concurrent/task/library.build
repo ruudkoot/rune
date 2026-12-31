@@ -1,0 +1,10 @@
+(* Work done in fibers of its own: fork and join, and promises. *)
+requires concurrent/lock end
+exports (signature TASK, structure Task, signature PROMISE, structure Promise)
+annotate "demand" in
+  outcome.sml
+  task_sig.sml
+  task.sml
+  promise_sig.sml
+  promise.sml
+end

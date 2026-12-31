@@ -1,6 +1,6 @@
 # signature INTERP_GRID
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **INTERP_GRID**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **INTERP_GRID**
 
 |  |  |
 | --- | --- |

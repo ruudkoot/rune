@@ -1,7 +1,7 @@
 (* Pretty-printing and structured summary tables for routing models,
    solutions, and independent checker reports via `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptPretty`; `SparsePretty`.
 

@@ -26,6 +26,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp) { a64_ldrh(a, rd, base, dis
 void as_ld8(Asm *a, int rd, int base, int32_t disp) { a64_ldrb(a, rd, base, disp); }
 void as_st64(Asm *a, int base, int32_t disp, int rs) { a64_str(a, rs, base, disp); }
 void as_st32(Asm *a, int base, int32_t disp, int rs) { a64_str32(a, rs, base, disp); }
+void as_st16(Asm *a, int base, int32_t disp, int rs) { a64_strh(a, rs, base, disp); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { a64_strb(a, rs, base, disp); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { if (v == 0) a64_str(a, XZR, base, disp); else { a64_mov_ri(a, R_T, v); a64_str(a, R_T, base, disp); } }
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { if (v == 0) a64_str32(a, XZR, base, disp); else { a64_mov_ri(a, R_T, v); a64_str32(a, R_T, base, disp); } }
@@ -108,6 +109,28 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { a64_ldr(a, R_T, base, d
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { a64_ldr(a, R_T, base, disp); a64_add_rr(a, R_T, R_T, rs); a64_str(a, R_T, base, disp); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { a64_ldr(a, R_T, base, disp); a64_sub_rr(a, rd, rd, R_T); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { a64_ldr(a, R_T, base, disp); a64_cmp_rr(a, r, R_T); }
+/* for one worker (asm.h); for several, swpal and casal, and casalh */
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { a64_ldr(a, R_T, base, disp); a64_str(a, r, base, disp); a64_mov_rr(a, r, R_T); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) {
+    AsmLabel other; as_label_init(&other);
+    a64_ldr(a, R_T, base, disp);
+    a64_cmp_rr(a, R_S0, R_T);
+    a64_bcond(a, A64_NE, &other);
+    a64_str(a, r, base, disp);
+    as_bind(a, &other);
+    a64_mov_rr(a, R_S0, R_T);   /* the flags are the comparison's still */
+    as_label_free(&other);
+}
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r) {
+    AsmLabel other; as_label_init(&other);
+    a64_ldrh(a, R_T, base, disp);
+    a64_cmp_rr(a, R_S0, R_T);
+    a64_bcond(a, A64_NE, &other);
+    a64_strh(a, r, base, disp);
+    as_bind(a, &other);
+    a64_mov_rr(a, R_S0, R_T);
+    as_label_free(&other);
+}
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { a64_ldrb(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr32(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
@@ -117,11 +140,7 @@ void as_jmp(Asm *a, AsmLabel *l) { a64_b(a, l); }
 void as_jcc(Asm *a, int cc, AsmLabel *l) { a64_bcond(a, cond(cc), l); }
 void as_jmp_r(Asm *a, int r) { a64_br(a, r); }
 void as_jmp_to(Asm *a, const void *at) { a64_b_to(a, at); }
-size_t as_jmp_site(Asm *a, AsmLabel *l) { size_t at = a->n; a64_b(a, l); return at; }   /* b: the instruction */
-void as_patch_jmp(uint8_t *site, const void *to) {
-    uint32_t w = 0x14000000u | ((uint32_t)(((intptr_t)to - (intptr_t)site) >> 2) & 0x3FFFFFFu);
-    memcpy(site, &w, 4);
-}
+void as_jmp_m(Asm *a, int base, int32_t disp) { a64_ldr(a, R_T, base, disp); a64_br(a, R_T); }
 void as_call_to(Asm *a, const void *at) { a64_bl_to(a, at); }
 void as_call_r(Asm *a, int r) { a64_blr(a, r); }
 void as_ret_align(Asm *a) { (void)a; }   /* every instruction is a word: the return word is its address and 1 */
@@ -138,11 +157,6 @@ void as_add_before_call(Asm *a, int rd, int32_t v, int call_len) { (void)call_le
 void as_call_ret(Asm *a, AsmLabel *l) { size_t at = a->n; a64_word(a, 0x94000000); if (!a->failed) a64_refer_b26(a, l, at); }
 void as_call_ret_to(Asm *a, const void *at) { a64_bl_to(a, at); }
 void as_call_ret_r(Asm *a, int r) { a64_blr(a, r); }
-size_t as_call_site(Asm *a, AsmLabel *l) { size_t at = a->n; as_call_ret(a, l); return at; }   /* bl: the instruction */
-void as_patch_call(uint8_t *site, const void *to) {
-    uint32_t w = 0x94000000u | ((uint32_t)(((intptr_t)to - (intptr_t)site) >> 2) & 0x3FFFFFFu);
-    memcpy(site, &w, 4);
-}
 void as_pop_ret(Asm *a, int base, int32_t disp) { a64_add_ri(a, R_T, X30, 1); a64_str(a, R_T, base, disp); }
 void as_push_ret(Asm *a, int base, int32_t disp) { a64_ldr(a, X30, base, disp); a64_sub_ri(a, X30, X30, 1); }
 void as_ret_word(Asm *a, int base, int32_t disp) { as_push_ret(a, base, disp); a64_ret(a); }

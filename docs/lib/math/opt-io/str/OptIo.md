@@ -1,6 +1,6 @@
 # structure OptIo
 
-[Optimization Problem File I/O and Protobuf Codecs](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OptIo**
+[Optimization Problem File I/O and Protobuf Codecs](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OptIo**
 
 |  |  |
 | --- | --- |

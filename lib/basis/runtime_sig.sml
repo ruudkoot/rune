@@ -6,7 +6,11 @@
    one costs a call and nothing else. None of them allocates, which is what
    makes the nine numbers of a `stats` one consistent set: nothing but an
    allocation moves the numbers of the heap, so they cannot drift apart while
-   they are being read.
+   they are being read, unless other fibers run at the same time
+   (`runevm --workers`).
+
+   They are the program's: what all its fibers did, whichever of them asks.
+   No counter is of one fiber alone.
 
    This signature is Rune's own. Nothing here is portable, and a program that
    only wants the time a computation took should use `Timer`, which is.
@@ -26,9 +30,11 @@
    See also: `TIMER`, `OS_PROCESS` *)
 signature RUNTIME =
 sig
-  (* The counters of the VM, all of them since the program started.
+  (* The counters of the VM, all of them since the program started and of all
+     its fibers together.
 
-     `instructions` is the bytecode instructions executed, `bytes` and
+     `instructions` is the bytecode instructions executed, of which native
+     code (`rune --native`) counts none, `bytes` and
      `objects` what has been allocated in the heap -- including everything
      since collected -- and `collections` the number of collections made:
      `minorCollections` of them minor ones, which copy what of the nursery
@@ -46,7 +52,9 @@ sig
 
      The first three depend on the program and its input alone -- not on the
      machine, the pointer width, the heap's size or when the collector ran --
-     so two runs of one program report the same. The other six depend on
+     so two runs of one program report the same. Of a program with several
+     fibers that holds where what they do does not depend on which comes
+     first, and else under `runevm --slice=N`. The other six depend on
      the heap's size too, and so on `runevm --heap-size`, `--heap-fill`,
      `--nursery` and `--gc`: two runs with the same options make the same
      collections. None is a time: the collector's time is `Timer`'s
@@ -64,8 +72,8 @@ sig
   (* `stats ()` is the counters as they stand.
 
      Reading them is itself work, so two calls with nothing between them do
-     not report the same `instructions`. Nothing between them allocates,
-     though, so the other five agree.
+     not report the same `instructions`; and the second counts the record
+     that the first gave, in `objects`, `bytes` and `live`.
 
      Example: `#live (stats ()) <= #heapSize (stats ()) = true` *)
   val stats : unit -> stats
@@ -78,6 +86,10 @@ sig
      counters and at most one record, and subtracting it from another answer
      removes it. It is the same number on every run and on every VM, since
      the counters depend on the program and its input alone.
+
+     In a program with several fibers the answer has in it what the others
+     did meanwhile: while `f ()` waited, or its turn was over, or on another
+     worker.
 
      If `f` raises, the exception passes through and there are no counters:
      this measures a call that returns.
@@ -186,7 +198,7 @@ sig
 
      What is written is everything the program is made of -- the heap,
      collected first (`collect`) so that it is the live data and no more,
-     the stacks, the counters, and the files it has open, which are opened again
+     the stack, the counters, and the files it has open, which are opened again
      by name and put back where they were left. What belongs to the process
      rather than to the program is not: a socket, a directory stream and a
      pipe are the system's, and a restored world does not have them. Nor is
@@ -195,7 +207,13 @@ sig
      from where it begins. `OS.Path` also refreshes its host syntax when an
      image resumes on a different operating system.
 
-     Raises: `OS.SysErr` if the image cannot be written. *)
+     An image holds one fiber (`Fiber`), the one that called `save`, with
+     its name, its local values and its mask. While another lives that
+     something could still wake there is no image to write; one that has
+     ended, or that nothing can wake, is not in the way.
+
+     Raises: `OS.SysErr` if the image cannot be written, with the error
+     `busy` where the program has other fibers. *)
   val save : string -> world
 
   (* `restore file` becomes the world that `save` wrote to `file`. It does
@@ -221,7 +239,9 @@ sig
      program freed -- so a program may restore as often as it likes without
      growing.
 
-     Raises: `OS.SysErr` if the image cannot be read. *)
+     Raises: `OS.SysErr` if the image cannot be read, and with the error
+     `busy`, before it is, where the program has other fibers, or the calling
+     one is bound to a thread (`Fiber.bound`). *)
   val restore : string -> 'a
 
   (* `link bytes` appends to the running program the unit that `bytes` is
@@ -263,11 +283,12 @@ sig
   val linkedUnits : unit -> string list
 
   (* `catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise
-     `SML90.Interrupt` in the program from now on rather than end it.
+     `SML90.Interrupt` in the fiber that calls it from now on rather than
+     end the program.
 
      It is true; it is false where the system has no interrupt to catch,
      and the program goes on as before. The exception is raised where the
-     program next jumps back, as a loop does, or calls a function, or in a
+     fiber next jumps back, as a loop does, or calls a function, or in a
      read from a terminal that the interrupt cuts short, as a `raise` there
      would raise it: the handlers, the frames and `trace` are what they
      would be. A primitive that is running finishes first, but `=`, which
@@ -277,14 +298,21 @@ sig
      from an image that `save` wrote catches it as the program that saved it
      did.
 
+     In a program of several fibers it is for the one that called this last,
+     whichever runs when it comes, and ends a wait that this fiber is in, as
+     `Fiber.interrupt` does. Once that fiber has ended the interrupt ends the
+     program again; once a fiber ends the program (`OS.Process.exit`) it is
+     for that one.
+
      Implementation: `RUNTIME.catchInterrupt/polled`. The interrupt is
      looked at at a jump back and at a call, in the interpreters, in the
      code the JIT makes and in native code (`rune --native`), whose loops
-     that allocate look at it where they allocate. *)
+     that allocate look at it where they allocate, but in a program that can
+     have more than one fiber, which looks at it at the jump back. *)
   val catchInterrupt : unit -> bool
 
   (* `maskInterrupt b` says whether an interrupt waits rather than being
-     raised, and is what it said before.
+     raised in the calling fiber, and is what it said before.
 
      From `maskInterrupt true` on, one waits until `maskInterrupt false`,
      which raises it, if one came, as it returns; so does the exception of
@@ -296,8 +324,9 @@ sig
             handle e => (ignore (maskInterrupt was); raise e)
          end
 
-     The mask is off when a program starts, and a world started from an
-     image has the mask its program had.
+     Each fiber has a mask of its own, off when it starts; it holds the
+     user's interrupt, `Fiber.interrupt`'s and an alarm's alike. A world
+     started from an image has the mask its program had.
 
      Raises: `SML90.Interrupt`, from `maskInterrupt false`, where one
      waited.
@@ -318,7 +347,9 @@ sig
      the handler, say, once the stack is below the limit. A stack that also
      passes the reserve, or passes the limit while it is not caught, ends
      the run with "stack overflow" and status 2. `maskInterrupt true`
-     holds the exception as it holds the interrupt. A world started from an
+     holds the exception as it holds the interrupt. The limit is of each
+     fiber's own stack, and `e` is raised in the one whose stack passes it,
+     whichever called this. A world started from an
      image that `save` wrote catches what the program that saved it
      caught.
 
@@ -339,7 +370,9 @@ sig
      collection comes as the live data reaches it; once it is passed, the
      heap may grow past `n` -- to `--heap-limit`, the handler's room, where
      it is given -- and the program, which may drop what it holds in the
-     handler, calls `catchHeapLimit` again to catch the next.
+     handler, calls `catchHeapLimit` again to catch the next. Of several
+     fibers it is raised in the one for whose allocation, or by whose
+     `collect`, that collection was made.
      `maskInterrupt true` holds the exception as it holds the interrupt,
      and an image keeps the limit.
 
@@ -376,11 +409,23 @@ sig
      Example: `Time.<= (clock (), clock ()) = true` *)
   val clock : unit -> Time.time
 
-  (* `processors ()` is the number of processors this program may run on,
-     at least 1.
+  (* `processors ()` is the number of processors this program may use at
+     once, at least 1.
 
-     On Linux it counts the processors of the program's affinity mask, as
-     `nproc` does, and elsewhere the system's.
+     It counts the hardware threads the program may run on: those that are
+     online, in its cpuset and in its affinity mask, on Windows also in its
+     CPU sets. Where the system also limits its time, by the quota of a
+     control group or the rate of a job on Windows, it is no more than that
+     quota in processors, rounded up. A program held to 250 % of a processor
+     on a machine of 16 has 3.
+
+     `runevm --processors=N`, or the environment variable
+     `RUNEVM_PROCESSORS`, says another number, and `cores` in place of the
+     number counts the cores the program may use rather than their hardware
+     threads.
+
+     The machine is read at the first call, and every later one gives the
+     same answer. A program that never asks reads nothing.
 
      Example: `processors () >= 1 = true` *)
   val processors : unit -> int

@@ -1,6 +1,6 @@
 # signature CPSAT_REPL
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CPSAT_REPL**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **CPSAT_REPL**
 
 |  |  |
 | --- | --- |

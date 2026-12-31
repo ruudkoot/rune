@@ -1,0 +1,13 @@
+# sieve-sequential provenance
+
+Source collection: Rune (no upstream)
+
+Written for Rune's concurrent runtime
+([concurrent-runtime.md](../../../docs/plans/concurrent-runtime/concurrent-runtime.md),
+D60) on 2026-12-25: the form without fibers of the program `sieve` that the
+roadmap's experiment E6 wrote to count what fibers share. No code of others is
+used.
+
+The expected results are what that program printed with its fibers on a
+prototype of the runtime, before this form was written. Inputs and profiles are recorded in [the suite
+README](../README.md#sieve-sequential).

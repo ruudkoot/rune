@@ -3,7 +3,7 @@
    Formats knapsack, set cover, bin packing, scheduling, and QAP results as
    `Pretty.doc` layouts and ASCII strings via `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptPretty`; `RoutingPretty`; `CpSatPretty`.
 

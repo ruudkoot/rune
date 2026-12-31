@@ -1,0 +1,6 @@
+locked from 10; the other has it: n, and then: y
+on a thread of its own: locked, free: y
+beside another child: locked, held: y, that one ended, free: y
+closed: error badf, free: y
+locked from 5 on: y
+each for the other: error deadlk, fgu

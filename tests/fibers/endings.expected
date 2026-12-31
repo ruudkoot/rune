@@ -1,0 +1,7 @@
+the last declaration: 0 read
+exit: 0 read
+exit by an action: 1 read
+an exception: 1 ended
+a fatal error: 2 ended
+the last declaration, one writes without end: 0 much
+an exception, one writes without end: 1 much

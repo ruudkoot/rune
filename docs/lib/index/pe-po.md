@@ -1,6 +1,6 @@
 # Index: P (pe-po)
 
-[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) **pe-po** [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) **pe-po** [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `pe` (type): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-pe) (`binfmt`)
 - `Pe32` (con): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#con-pe32) (`binfmt`)
@@ -400,8 +400,8 @@
 - `PL_TABLING` (sig): [`language/prolog`](../language/prolog/sig/PL_TABLING.md)
 - `PL_TERM` (sig): [`language/prolog`](../language/prolog/sig/PL_TERM.md)
 - `PL_TOKEN` (sig): [`language/prolog`](../language/prolog/sig/PL_TOKEN.md)
-- `place` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-place) (`binfmt`), [CS_ALG](../math/csa/sig/CS_ALG.md#type-place) (`math/csa`), [ELL_FUN](../math/curve/sig/ELL_FUN.md#type-place) (`math/curve`), [MAGMA_CRV_ELL_FUN](../compat/magma-arith/sig/MAGMA_CRV_ELL_FUN.md#type-place) (`compat/magma/arith`), [MAGMA_FLD_FUN_G](../compat/magma-fields/sig/MAGMA_FLD_FUN_G.md#type-place) (`compat/magma/fields`), [PLACES](../math/funfield/sig/PLACES.md#type-place) (`math/funfield`), [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#type-place) (`nlp/speech`)
-- `place` (val): [VIZ_LABEL](../viz/sig/VIZ_LABEL.md#val-place) (`viz`)
+- `place` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-place) (`binfmt`), [CS_ALG](../math/csa/sig/CS_ALG.md#type-place) (`math/csa`), [ELL_FUN](../math/curve/sig/ELL_FUN.md#type-place) (`math/curve`), [FIBER](../basis/sig/FIBER.md#type-place) (`basis`), [LINE](../concurrent/lock/sig/LINE.md#type-place) (`concurrent/lock`), [MAGMA_CRV_ELL_FUN](../compat/magma-arith/sig/MAGMA_CRV_ELL_FUN.md#type-place) (`compat/magma/arith`), [MAGMA_FLD_FUN_G](../compat/magma-fields/sig/MAGMA_FLD_FUN_G.md#type-place) (`compat/magma/fields`), [PLACES](../math/funfield/sig/PLACES.md#type-place) (`math/funfield`), [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#type-place) (`nlp/speech`)
+- `place` (val): [LINE](../concurrent/lock/sig/LINE.md#val-place) (`concurrent/lock`), [VIZ_LABEL](../viz/sig/VIZ_LABEL.md#val-place) (`viz`)
 - `placeAlongPath` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-placealongpath) (`gis/viz`)
 - `placeAlongPoints` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-placealongpoints) (`gis/viz`)
 - `placeArrow` (val): [DRAW_ARROW](../draw/sig/DRAW_ARROW.md#val-placearrow) (`draw`)
@@ -807,7 +807,7 @@
 - `poliscycloprod` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-poliscycloprod) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-poliscycloprod) (`compat/pari`)
 - `polisirreducible` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-polisirreducible) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-polisirreducible) (`compat/pari`)
 - `Poll` (exn): [OS_IO](../basis/sig/OS_IO.md#exn-poll) (`basis`)
-- `poll` (val): [OS_IO](../basis/sig/OS_IO.md#val-poll) (`basis`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-poll) (`basis`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-poll) (`ffi/win32/common`)
+- `poll` (val): [OS_IO](../basis/sig/OS_IO.md#val-poll) (`basis`), [PROMISE](../concurrent/task/sig/PROMISE.md#val-poll) (`concurrent/task`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-poll) (`basis`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-poll) (`ffi/win32/common`)
 - `poll_desc` (type): [OS_IO](../basis/sig/OS_IO.md#type-poll_desc) (`basis`)
 - `poll_info` (type): [OS_IO](../basis/sig/OS_IO.md#type-poll_info) (`basis`)
 - `pollaguerre` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-pollaguerre) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-pollaguerre) (`compat/pari`)

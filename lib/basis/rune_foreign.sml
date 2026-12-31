@@ -3,7 +3,7 @@ structure RuneForeign :> RUNE_FOREIGN =
 struct
   datatype scalar = Void | SInt8 | UInt8 | SInt16 | UInt16 | SInt32 | UInt32
     | SInt64 | UInt64 | Float32 | Float64 | Pointer
-  datatype kind = Library | Symbol | Memory | View | Prepared of scalar list | DataPointer | Callback | Handle
+  datatype kind = Library | Symbol | Memory | View | Prepared of scalar list | Blocking of scalar list | DataPointer | Callback | Handle
   datatype resource = Resource of {id : Word64.word, live : bool ref, kind : kind}
   datatype argument = Signed of Int64.int | Unsigned of Word64.word | Real of real | Address of resource option
   datatype callbackFailure = Default of argument | ByArgument of
@@ -15,25 +15,38 @@ struct
   exception Error of error
   val primitive = _prim "foreign" : int * Word64.word * Word64.word * string * string ->
     bool * Word64.word * string * string * int * Word32.word
+  val blockingPrimitive = _prim "foreign_blocking" : Word64.word * string ->
+    bool * Word64.word * string * string * int * Word32.word
   val callbackPrimitive = _prim "foreign_callback" : string * string * (string -> string) ->
     bool * Word64.word * string * int * Word32.word
-  val activations : exn option ref list ref = ref []
+  (* The calls under way that foreign code may call back from, the last first:
+     each with its fiber, since other fibers may have such calls at the same
+     time, on other workers, and with what a callback of it raised, which
+     comes out of the call *)
+  val self = _prim "fiber_self" : unit -> unit ref
+  val activations : (unit ref * exn option ref) list ref = ref []
   fun activation body =
-    let val pending : exn option ref = ref NONE
-        val previous = !activations
-        val ()=activations:=pending::previous
-    in let val result=body() val ()=activations:=previous in (result,!pending) end
-      handle error => (activations:=previous;case !pending of NONE=>raise error | SOME saved=>raise saved) end
-  fun pendingException () = case !activations of pending::_=> !pending | []=>NONE
-  fun saveException error = case !activations of []=>() | pending::_=>
-    (case !pending of NONE=>pending:=SOME error | SOME _=>())
+    let
+      val pending : exn option ref = ref NONE
+      fun over () = RuneLock.change (activations, fn all => (List.filter (fn (_, p) => p <> pending) all, ()))
+      val me = self ()
+    in
+      (RuneLock.change (activations, fn all => ((me, pending) :: all, ()));
+       let val result = body () in over (); (result, !pending) end)
+      handle error => (over (); case !pending of NONE => raise error | SOME saved => raise saved)
+    end
+  fun current () = let val me = self () in List.find (fn (fiber, _) => fiber = me) (!activations) end
+  fun pendingException () = case current () of SOME (_, pending) => !pending | NONE => NONE
+  fun saveException error = case current () of
+      SOME (_, pending as ref NONE) => pending := SOME error
+    | _ => ()
   fun failure message = raise Error {number = 22, native = 0w0, message = message}
   fun identity (Resource {id, live, ...}) = if !live then id else failure "stale foreign resource"
   fun resource kind id = Resource {id = id, live = ref true, kind = kind}
-  fun request (operation, id, auxiliary, metadata, bytes) =
-    let val (ok, result, bytes, message, number, native) = primitive (operation, id, auxiliary, metadata, bytes)
-        val error = {number = number, native = native, message = message}
+  fun replied (ok, result, bytes, message, number, native) =
+    let val error = {number = number, native = native, message = message}
     in if ok then (result, bytes, error) else raise Error error end
+  fun request asked = replied (primitive asked)
   fun available () = let val (value, _, _) = request (0, 0w0, 0w0, "", "") in value <> 0w0 end
   fun target () =
     let val (bits, _, _) = request (11, 0w0, 0w0, "", "")
@@ -69,6 +82,11 @@ struct
     let val metadata = String.implode (Char.chr abi :: Char.chr (code result) :: List.map (Char.chr o code) arguments)
         val (id, _, _) = request (8, identity symbol, 0w0, metadata, "")
     in resource (Prepared arguments) id end
+  (* the same call by another name: what is released is both *)
+  fun blocking (Resource {id, live, kind}) =
+    case kind of Prepared types => Resource {id = id, live = live, kind = Blocking types}
+      | Blocking types => Resource {id = id, live = live, kind = kind}
+      | _ => failure "resource is not a prepared call"
   fun callbackStatus {callback=value as Resource{kind,...},reset} =
     let val ()=case kind of Callback=>() | _=>failure "resource is not a callback"
         val (first,bytes,_)=request(19,identity value,if reset then 0w1 else 0w0,"","")
@@ -84,7 +102,7 @@ struct
           val (id, _, _) = request (18, identity symbol, Word64.fromInt fixedCount, metadata, "")
       in resource (Prepared arguments) id end
   fun encodeArguments (Resource {kind, ...}, arguments) =
-    let val types = case kind of Prepared types => types | _ => failure "resource is not a prepared call"
+    let val types = case kind of Prepared types => types | Blocking types => types | _ => failure "resource is not a prepared call"
         val () = if List.length types = List.length arguments then () else failure "foreign argument count mismatch"
         fun encode (ty, value) =
           let val bytes = case (ty, value) of
@@ -151,9 +169,13 @@ struct
         val metadata=String.implode(Char.chr abi::Char.chr(code result)::List.map(Char.chr o code)arguments)
         val (ok,id,message,number,native)=callbackPrimitive(metadata,defaultBytes^cases,enter)
     in if ok then resource Callback id else raise Error{message=message,number=number,native=native} end
-  fun invokeDeferred (call, arguments) =
+  (* A call that may wait enters no callback, so it is no activation: other
+     fibers make calls of their own meanwhile. *)
+  fun invokeDeferred (call as Resource{kind,...}, arguments) =
     let val data=encodeArguments(call,arguments)
-        val ((pointer,bytes,error),saved)=activation(fn()=>request(9,identity call,0w0,"",data))
+        val ((pointer,bytes,error),saved)=case kind of
+            Blocking _=>(replied(blockingPrimitive(identity call,data)),NONE)
+          | _=>activation(fn()=>request(9,identity call,0w0,"",data))
         val result={bytes=bytes,pointer=if pointer=0w0 then NONE else SOME(resource DataPointer pointer),error=error}
     in {result=result,callbackException=saved} end
   fun invoke requestValue =
@@ -174,9 +196,10 @@ struct
   val handles : resource list ref = ref []
   fun aliasHandle pointer =
     let val(id,_,_)=request(15,identity pointer,0w0,"","")
-        val current=List.filter(fn Resource{live,...}=> !live)(!handles)
-    in case List.find(fn Resource{id=other,...}=>id=other)current of SOME handleValue=>handleValue
-      | NONE=>let val value=resource Handle id in handles:=value::current;value end end
+    in RuneLock.change(handles,fn all=>
+         let val current=List.filter(fn Resource{live,...}=> !live)all
+         in case List.find(fn Resource{id=other,...}=>id=other)current of SOME handleValue=>(current,handleValue)
+           | NONE=>let val value=resource Handle id in (value::current,value) end end) end
   fun sameAddress(left,right)=
     let val (same,_,_)=request(13,identity left,identity right,"","") in same<>0w0 end
   fun isLive(Resource{id,live,...})=if not(!live) then false else

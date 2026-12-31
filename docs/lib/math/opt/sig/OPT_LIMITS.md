@@ -1,6 +1,6 @@
 # signature OPT_LIMITS
 
-[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_LIMITS**
+[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_LIMITS**
 
 |  |  |
 | --- | --- |

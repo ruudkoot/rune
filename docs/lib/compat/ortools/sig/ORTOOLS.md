@@ -1,6 +1,6 @@
 # signature ORTOOLS
 
-[Google OR-Tools Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS**
+[Google OR-Tools Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS**
 
 |  |  |
 | --- | --- |

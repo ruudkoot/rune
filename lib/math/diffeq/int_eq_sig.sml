@@ -2,7 +2,7 @@
    split kernels), linear and nonlinear Volterra 1st- and 2nd-kind, and
    weakly-singular Abel 1st- and 2nd-kind via Lubich fractional BDF.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D05` (`d05aa`, `d05ab`, `d05ba`, `d05bd`,
    `d05be`); El-Gendi (1969); Brunner (2004); Lubich (1985, 1986, 1987). *)

@@ -1,0 +1,18 @@
+AArch64 PUB-chain+arm+first-stlr
+"a reader of a second-hand copy (stored by a plain store) sees the object uninitialised"
+{
+int64_t old[2]={1,7};
+int64_t o[2]={0,0};
+int64_t x=old;
+int64_t y=old;
+0:X1=o; 0:X3=x;
+1:X3=x; 1:X5=y;
+2:X5=y;
+}
+ P0             | P1          | P2             ;
+ MOV X0,#1      | LDR X0,[X3] | LDR X0,[X5]    ;
+ STR X0,[X1]    | STR X0,[X5] | LDR X4,[X0]    ;
+ MOV X2,#42     |             | LDR X6,[X0,#8] ;
+ STR X2,[X1,#8] |             |                ;
+ STLR X1,[X3]   |             |                ;
+exists (2:X0=o /\ (2:X4=0 \/ 2:X6=0))

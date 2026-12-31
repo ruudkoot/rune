@@ -1,0 +1,11 @@
+X86_64 HDR-mixed+x86+bytes
+"plain byte stores to distinct bytes of the header: one is lost"
+Variant=mixed
+{
+uint64_t x=0;
+0:RDI=x;
+1:RDI=x;
+}
+ P0              | P1              ;
+ MOVB $1,2(%RDI) | MOVB $1,1(%RDI) ;
+exists (not (x=0x10100))

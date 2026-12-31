@@ -1659,7 +1659,9 @@ val wait : int * Word8Array.array * Time.time option -> int
 passes: how many are.
 
 It writes into `out` a record of 8 bytes for each one ready: its
-token, then its events, big-endian.
+token, then its events, big-endian. A socket that another fiber has
+`p` watch meanwhile is waited for as well, and where one closes `p`
+the wait is over and fails with `EBADF`.
 
 **Raises** [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) as [`NetSys.wait`](#val-wait) raises it.
 
@@ -1739,7 +1741,7 @@ val resolve : {host : string, service : string, family : int, kind : int, flags 
 ```
 
 `resolve {host, service, family, kind, flags}` is what getaddrinfo
-answers, in its order. It blocks the program.
+answers, in its order. The calling fiber waits for it, and no other.
 
 `family` is 0 any, 1 IPv4, 2 IPv6; `kind` 0 any, 1 stream, 2 datagram;
 `flags` the sum of 1 (passive), 2 (a numeric host), 4 (a numeric

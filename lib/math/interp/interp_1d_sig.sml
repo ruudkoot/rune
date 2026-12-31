@@ -3,7 +3,7 @@
    interpolation, osculatory Newton-Hermite interpolation, and arbitrary-degree
    banded interpolating B-splines.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E01` (`e01ae`, `e01ba`, `e01be`, `e01bf`,
    `e01bg`, `e01bh`); SciPy `scipy.interpolate.BarycentricInterpolator`,

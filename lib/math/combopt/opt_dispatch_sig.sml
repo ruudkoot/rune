@@ -6,7 +6,7 @@
    CP-SAT, BOP, exact min-cost flow, QP, SOCP, SDP, NLP, and MINLP without
    introducing cyclic dependencies or mutable handle state.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/math_opt/solvers`
    (`glop_solver`, `pdlp_solver`, `cp_sat_solver`, `min_cost_flow_solver`).

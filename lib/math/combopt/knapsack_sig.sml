@@ -6,7 +6,7 @@
    and surrogate bounds, and CP-SAT / MILP dispatch, plus trivial capacity and
    item reduction and independent verification.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/algorithms/knapsack_solver.h`
    (`KnapsackSolver`).

@@ -844,6 +844,10 @@ native:polyml@* | SML90.Sqrt/new | SPEC-AMBIGUOUS | Sqrt, Ln and Ord are Overflo
 native:polyml@* | SML90.Ln/new | SPEC-AMBIGUOUS | as SML90.Sqrt/new
 native:polyml@* | SML90.ln/Ln-zero | HOST-BUG | ln 0.0 is ~inf instead of raising Ln
 
+# ---- Fiber (Rune's own signature FIBER). The programs of `rune`, on the stack
+# VM, run one fiber alone
+rune | Fiber.*/another-* | RUNE-DEV | FIBER/one-fiber-alone: spawn raises Fail where the program runs its first fiber alone, as one made for the stack VM does
+
 # ---- Compiler (Rune's own signature COMPILER; the other hosts have no
 # structure of that name, and its tests are absent there)
 native:smlnj*@* | @load/compiler* | HOST-ABSENT | SML/NJ's Compiler is the interface of its own compiler, which has none of the members of COMPILER (use, compile, printDepth, ...)

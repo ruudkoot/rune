@@ -1,6 +1,6 @@
 # Vehicle Routing File I/O and Protobuf Codecs
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Strict I/O, Gzip compression, and Protobuf wire boundary (`lib/math/routing/io`) for routing benchmark files and OR-Tools `RoutingSearchParameters` binaries.
 

@@ -29,6 +29,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp) { x64_movzx16_rm(a, rd, bas
 void as_ld8(Asm *a, int rd, int base, int32_t disp) { x64_movzx8_rm(a, rd, base, disp); }
 void as_st64(Asm *a, int base, int32_t disp, int rs) { x64_mov_mr(a, base, disp, rs); }
 void as_st32(Asm *a, int base, int32_t disp, int rs) { x64_mov32_mr(a, base, disp, rs); }
+void as_st16(Asm *a, int base, int32_t disp, int rs) { x64_mov16_mr(a, base, disp, rs); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { x64_mov8_mr(a, base, disp, rs); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { x64_mov_mi(a, base, disp, v); }
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { x64_mov32_mi(a, base, disp, v); }
@@ -78,6 +79,9 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { x64_add_rm(a, rd, base,
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { x64_add_mr(a, base, disp, rs); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { x64_sub_rm(a, rd, base, disp); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { x64_cmp_rm(a, r, base, disp); }
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { x64_xchg_mr(a, base, disp, r); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) { x64_lock_cmpxchg_mr(a, base, disp, r); }
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r) { x64_lock_cmpxchg16_mr(a, base, disp, r); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp_mi(a, base, disp, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { x64_cmp8_mi(a, base, disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp32_mi(a, base, disp, v); }
@@ -96,16 +100,12 @@ void as_jcc(Asm *a, int cc, AsmLabel *l) {
 }
 void as_jmp_r(Asm *a, int r) { x64_jmp_r(a, r); }
 void as_jmp_to(Asm *a, const void *at) { x64_jmp_to(a, at); }
-size_t as_jmp_site(Asm *a, AsmLabel *l) { size_t at = a->n + 1; x64_jmp(a, l); return at; }   /* jmp rel32: the rel32 */
-void as_patch_jmp(uint8_t *site, const void *to) {
-    int32_t rel = (int32_t)((intptr_t)to - (intptr_t)(site + 4));
-    memcpy(site, &rel, 4);
-}
+void as_jmp_m(Asm *a, int base, int32_t disp) { x64_jmp_m(a, base, -1, 1, disp); }
 void as_call_to(Asm *a, const void *at) { x64_call_to(a, at); }
 void as_call_r(Asm *a, int r) { x64_call_r(a, r); }
 void as_ret_align(Asm *a) { if (!(a->n & 1)) x64_byte(a, 0x90); }   /* nop: the landing at an odd offset */
 void as_ret_addr(Asm *a, int rd, AsmLabel *l) { x64_lea_rip(a, rd, l); }
-void as_jmp_ret(Asm *a, int base, int32_t disp) { x64_jmp_m(a, base, -1, 1, disp); }
+void as_jmp_ret(Asm *a, int base, int32_t disp) { as_jmp_m(a, base, disp); }
 /* a call of len bytes padded so that it ends at an odd offset, its return address a return word */
 static void call_pad(Asm *a, size_t len) { if (!((a->n + len) & 1)) x64_byte(a, 0x90); }
 int as_call_len(int r) { return r < 0 ? 5 : r >= 8 ? 3 : 2; }
@@ -116,8 +116,6 @@ void as_add_before_call(Asm *a, int rd, int32_t v, int call_len) {
 void as_call_ret(Asm *a, AsmLabel *l) { call_pad(a, 5); x64_call(a, l); }
 void as_call_ret_to(Asm *a, const void *at) { call_pad(a, 5); x64_call_to(a, at); }
 void as_call_ret_r(Asm *a, int r) { call_pad(a, r >= 8 ? 3 : 2); x64_call_r(a, r); }
-size_t as_call_site(Asm *a, AsmLabel *l) { call_pad(a, 5); size_t at = a->n + 1; x64_call(a, l); return at; }   /* call rel32: the rel32 */
-void as_patch_call(uint8_t *site, const void *to) { as_patch_jmp(site, to); }
 void as_pop_ret(Asm *a, int base, int32_t disp) { x64_pop_m(a, base, disp); }
 void as_push_ret(Asm *a, int base, int32_t disp) { x64_push_m(a, base, disp); }
 void as_ret_word(Asm *a, int base, int32_t disp) { x64_push_m(a, base, disp); x64_ret(a); }

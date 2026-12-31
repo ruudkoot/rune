@@ -1,0 +1,7 @@
+claimed: Boom, Loop; the code ran 1
+held: Boom, 20; the code ran 2
+claimed: Overflow, Loop; the code ran 1
+held: Overflow, 20; the code ran 2
+claimed: Subscript, Loop; the code ran 1
+held: Subscript, 20; the code ran 2
+1 fiber is left

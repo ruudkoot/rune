@@ -2,6 +2,7 @@ name	kind	signature	realisations	status	origin	source
 ARRAY	signature			required	declared	lib/basis/sig_array.sml
 ARRAY2	signature			optional	declared	lib/basis/sig_array2.sml
 ARRAY_SLICE	signature			required	declared	lib/basis/sig_array_slice.sml
+ATOMIC	signature			extension	declared	lib/basis/atomic_sig.sml
 BIN_IO	signature			required	declared	lib/basis/sig_bin_io.sml
 BIT_FLAGS	signature			optional	declared	lib/basis/sig_bit_flags.sml
 BOOL	signature			required	declared	lib/basis/sig_bool.sml
@@ -12,6 +13,7 @@ COMPILER	signature			extension	declared	lib/basis/compiler_sig.sml
 DATE	signature			required	declared	lib/basis/sig_date.sml
 DISPLAY	signature			extension	declared	lib/basis/display_sig.sml
 DYNAMIC	signature			extension	declared	lib/basis/dynamic_sig.sml
+FIBER	signature			extension	declared	lib/basis/fiber_sig.sml
 GENERAL	signature			required	declared	lib/basis/sig_general.sml
 GENERIC_SOCK	signature			optional	declared	lib/basis/sig_generic_sock.sml
 IEEE_REAL	signature			required	declared	lib/basis/sig_ieee_real.sml
@@ -78,6 +80,7 @@ WORD	signature			required	declared	lib/basis/word_sig.sml
 Array	structure	ARRAY		required	claimed	lib/basis/array.sml
 Array2	structure	ARRAY2		optional	ascribed	lib/basis/array2.sml
 ArraySlice	structure	ARRAY_SLICE		required	claimed	lib/basis/arrayslice.sml
+Atomic	structure	ATOMIC		extension	claimed	lib/basis/atomic.sml
 BinIO	structure	BIN_IO		required	claimed	lib/basis/binio.sml
 BinIO	structure	IMPERATIVE_IO		required	claimed	lib/basis/binio.sml
 BinIO.StreamIO	structure	STREAM_IO	where type vector = Word8Vector.vector where type elem = Word8.word where type reader = BinPrimIO.reader where type writer = BinPrimIO.writer where type pos = Position.int	required	claimed	lib/basis/binio.sml
@@ -100,6 +103,7 @@ Compiler	structure	COMPILER		extension	claimed	lib/basis/compiler.sml
 Date	structure	DATE		required	claimed	lib/basis/date.sml
 Display	structure	DISPLAY		extension	claimed	lib/basis/display.sml
 Dynamic	structure	DYNAMIC		extension	ascribed	lib/basis/dynamic.sml
+Fiber	structure	FIBER		extension	claimed	lib/basis/fiber.sml
 FixedInt	structure	INTEGER	where type int = Int64.int	optional	claimed	lib/basis/int64.sml
 General	structure	GENERAL		required	claimed	lib/basis/general.sml
 GenericSock	structure	GENERIC_SOCK		optional	claimed	lib/basis/inetsock.sml

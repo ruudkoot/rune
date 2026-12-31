@@ -64,6 +64,7 @@ struct
     structure SI =
       RuneStreamIOFn (structure PIO = WideTextPrimIO structure V = WideCharVector
                       structure VS = WideCharVectorSlice
+                      structure A = WideCharArray
                       val advance = SOME RuneWideTextPos.advance
                       val isNewline = fn c => WideChar.ord c = 10)
   in
@@ -123,7 +124,7 @@ struct
   datatype outstream = datatype Imperative.outstream
 
   val input = Imperative.input
-  val input1 = Imperative.input1
+  fun input1 strm = Imperative.input1With (#"\000", strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput
@@ -248,16 +249,12 @@ struct
   end
 
   fun inputLine (InStream r) =
-    case StreamIO.inputLine (!r) of
-      SOME (l, s) => (r := s; SOME l)
-    | NONE => NONE
+    Imperative.shared (r, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
 
   fun outputSubstr (strm, ss) = output (strm, WideSubstring.string ss)
 
   fun print s = (output (stdOut, s); flushOut stdOut)
 
   fun scanStream scan (InStream r) =
-    case scan StreamIO.input1 (!r) of
-      SOME (v, rest) => (r := rest; SOME v)
-    | NONE => NONE
+    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

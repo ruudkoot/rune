@@ -1,6 +1,6 @@
 # signature OPT_DFO
 
-[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_DFO**
+[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_DFO**
 
 |  |  |
 | --- | --- |

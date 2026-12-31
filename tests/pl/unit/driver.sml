@@ -789,6 +789,86 @@ struct
       before rmTree dir
     end
 
+  (* ---- 9b. A program edited and compiled again with one store ---- *)
+
+  (* Each program prints `one`, and `two` once one of its files is edited so
+     that no interface changes: what comes of the store is then the program
+     as it is now, interpreted and compiled. The first is also compiled again
+     as it was, which takes it from the store, and once more without a store,
+     which makes the same bytes. *)
+  fun testEditedProgram () =
+    let
+      val root = OS.FileSys.getDir ()
+      val quintus = ["--modules=quintus"]
+      val prints = "main :- p(X), write(X), nl.\n"
+      fun module (name, value) = ":- module(" ^ name ^ ", [p/1]).\np(" ^ value ^ ").\n"
+      fun imports name = ":- use_module(" ^ name ^ ", [p/1]).\nmain :- G =.. [p, X], call(G), write(X), nl.\n"
+      (* name, options, the files, the one that is edited and what it is then *)
+      val cases = [
+        ("a clause", [], [("a.pl", "p(one).\n" ^ prints)], ("a.pl", "p(two).\n" ^ prints)),
+        ("a second file", [], [("a.pl", prints), ("b.pl", "p(one).\n")], ("b.pl", "p(two).\n")),
+        ("a file included", [], [("a.pl", ":- include(inc).\n" ^ prints), ("inc.pl", "p(one).\n")], ("inc.pl", "p(two).\n")),
+        ("a file loaded", [], [("a.pl", ":- ensure_loaded(inc).\n" ^ prints), ("inc.pl", "p(one).\n")], ("inc.pl", "p(two).\n")),
+        ("the body of a module", quintus, [("a.pl", ":- use_module(m).\n" ^ prints), ("m.pl", module ("m", "one"))],
+         ("m.pl", module ("m", "two"))),
+        ("a file that a module includes", quintus,
+         [("a.pl", ":- use_module(m).\n" ^ prints), ("m.pl", ":- module(m, [p/1]).\n:- include(inc).\n"), ("inc.pl", "p(one).\n")],
+         ("inc.pl", "p(two).\n")),
+        ("where an import is from", quintus,
+         [("a.pl", ":- use_module(n, []).\n" ^ imports "m"), ("m.pl", module ("m", "one")), ("n.pl", module ("n", "two"))],
+         ("a.pl", ":- use_module(m, []).\n" ^ imports "n"))]
+
+      fun one (name, options, files, (edited, content)) =
+        let
+          val dir = mkTempDir "rpl_edited"
+          fun here (args : string list) : {ok : bool, stdout : string, stderr : string} =
+            runCmd ("sh -c " ^ shellQuote ("cd " ^ shellQuote dir ^ " && exec "
+                                           ^ String.concatWith " " (List.map shellQuote args)),
+                    dir)
+          fun write (f, text) = writeFile (OS.Path.joinDirFile {dir = dir, file = f}, text)
+          val given = "a.pl" :: (if edited = "b.pl" then ["b.pl"] else [])
+          fun rprolog (args : string list) =
+            here ([root ^ "/bin/rprolog"] @ options @ args @ given @ ["-g", "main"])
+          fun says (what, value, r : {ok : bool, stdout : string, stderr : string}) =
+            check (name ^ ", " ^ what ^ ": " ^ #stdout r ^ #stderr r, #ok r andalso String.isPrefix (value ^ "\n") (#stdout r))
+          fun compiled (what, value) =
+            let val c = rprolog ["--store", "store", "--show-units", "-o", "app.rbc"]
+            in
+              check (name ^ ", " ^ what ^ ", compiles: " ^ #stderr c, #ok c);
+              says (what ^ ", compiled", value, here [root ^ "/bin/runevm", "--heap-limit", "536870912", "app.rbc"]);
+              #stderr c
+            end
+        in
+          (let
+             val () = List.app write files
+             val first = name = "a clause"
+             fun unchanged () =
+               let val again = compiled ("unchanged", "one")
+               in
+                 check (name ^ ", unchanged, is taken from the store: " ^ again,
+                        contains (again, "link: cached") andalso contains (again, "unit mod:user: cached"))
+               end
+             fun fresh () =
+               let
+                 val c = rprolog ["--no-store", "-o", "fresh.rbc"]
+                 fun bytes f = readBytes (OS.Path.joinDirFile {dir = dir, file = f})
+               in
+                 check (name ^ ", edited, is the build without a store", #ok c andalso bytes "app.rbc" = bytes "fresh.rbc")
+               end
+             val _ = compiled ("as it was first", "one")
+             val () = if first then unchanged () else ()
+             val () = write (edited, content)
+             val () = says ("edited, interpreted", "two", rprolog ["--store", "store"])
+             val _ = compiled ("edited", "two")
+           in
+             if first then fresh () else ()
+           end)
+          before rmTree dir
+        end
+    in
+      List.app one cases
+    end
+
   (* ---- 10. Precompiled stdlib (.pli/.rbu/RLB1), --stdlib/--no-stdlib, & cross-unit semantics ---- *)
 
   fun testPerUnitAndStdlib () =
@@ -1071,6 +1151,7 @@ struct
       Test.it "store-snapshot-verify-whole-prune" testStoreAndSnapshot,
       Test.it "compiled-bytecode-equivalence" testCompiledEquivalence,
       Test.it "compiles-outside-the-tree-root" testOutsideTreeRoot,
+      Test.it "edited-and-compiled-again" testEditedProgram,
       Test.it "per-unit-and-stdlib-layer" testPerUnitAndStdlib,
       Test.it "whole-program-o2" testWholeO2
     ]

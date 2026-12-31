@@ -1,6 +1,6 @@
 # structure RoutingSat
 
-[Vehicle Routing and Local Search](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **RoutingSat**
+[Vehicle Routing and Local Search](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **RoutingSat**
 
 |  |  |
 | --- | --- |

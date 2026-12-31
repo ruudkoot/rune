@@ -1,0 +1,16 @@
+a write to a full pipe: 300000, 45, kept 190; true false, held
+a read of an empty pipe: some, 45, kept 190; true false, held
+a sleep: slept, 45, kept 190; true false, held
+a write to a full pipe: 300000, 45, kept 190; true false, held
+a read of an empty pipe: some, 45, kept 190; true false, held
+a sleep: slept, 45, kept 190; true false, held
+a write to a full pipe: 300000, 45, kept 190; true false, held
+a read of an empty pipe: some, 45, kept 190; true false, held
+a sleep: slept, 45, kept 190; true false, held
+a write to a full pipe: 300000, 45, kept 190; true false, held
+a read of an empty pipe: some, 45, kept 190; true false, held
+a sleep: slept, 45, kept 190; true false, held
+a write to a full pipe: 300000, 45, kept 190; true false, held
+a read of an empty pipe: some, 45, kept 190; true false, held
+a sleep: slept, 45, kept 190; true false, held
+later 45 true

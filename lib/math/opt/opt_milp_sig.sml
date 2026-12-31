@@ -4,7 +4,7 @@
    and strong branching, best-bound + diving node selection, primal rounding
    and feasibility-pump heuristics, and strict `maxBbNodes` limits in `OptLimits.t`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `H` (`h02bk` sparse MILP); SciPy
    `scipy.optimize.milp` (`HiGHS`); COIN-OR `CBC`.

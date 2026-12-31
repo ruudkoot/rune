@@ -6,7 +6,7 @@
    rounding, Guided Local Search, Large Neighborhood Search, and complete
    `CpSolver` search.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/bop` (`BopSolver`,
    `BopPortfolioOptimizer`, `BopCompleteLNSOptimizer`, `LinearBooleanProblem`).

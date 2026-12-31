@@ -80,7 +80,18 @@ struct
      register or, where the item takes it so (memOk), in a slot of the
      frame. raws makes in s1 what the frame's raw slots are read and
      written by (NATIVE_MACHINE.rawBase), which the item before may have
-     left there. *)
+     left there; raw, whether the frame has any.
+     safe is a call into C from a slow path, the registers live across it
+     kept: pre is given how many values of them lie above the frame, below
+     what it pushes. leaves, in code made for fibers alone, is one that may
+     give the worker to another fiber (docs/native.md, Fibers): C is given
+     as its arguments arg and arg + 1 where the code goes on with this one
+     and the pc of that place, a landing right after the call, where nothing
+     is in a register: what is live is above the frame, a real as two words
+     that are no pointers. post, before it, takes C's answer; after, behind
+     it, is given what pre was, and may leave a value in s1. entered is the
+     same at the function's entry, whose first nargs slots hold its
+     arguments. *)
   datatype operand = InReg of int | InSlot of int
   datatype ('buffer, 'instr, 'place, 'symbol, 'cond) env = Env of {
       seq : unit -> 'buffer,
@@ -93,6 +104,7 @@ struct
       bind : int -> unit,
       lab : unit -> int,
       raws : unit -> unit,
+      raw : bool,
       landing : int -> unit,
       need : int,
       frame : int,
@@ -102,6 +114,9 @@ struct
       table : int vector -> int,
       safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
               post : int -> unit} -> unit,
+      leaves : ({pre : int -> unit, pushed : int, helper : string, arg : int, also : int list,
+                 post : unit -> unit, after : int -> unit} -> unit) option,
+      entered : {nargs : int, helper : string, arg : int, post : unit -> unit} -> unit,
       real : int * int -> unit,
       helperOp : string -> 'place,
       funcRef : int -> 'symbol,
@@ -179,7 +194,9 @@ struct
   fun rawIndex s = s - firstRaw
 
   (* the program's tables, as the code made of it has them; how many
-     functions it has (nprog), numbered from 0; and where the bytecode has
+     functions it has (nprog), numbered from 0; whether the code is made
+     for fibers (fibers), of a program that can have more than one
+     (NativeBackend.spawns); and where the bytecode has
      each function's code (codeRange: its first pc and the one past its
      last) and in it the code of a position (pcRegions: each run of pcs the
      line table gives that position, first and one past the last), whose pcs
@@ -189,7 +206,7 @@ struct
      NATIVE_MACHINE.maxResultRegs: those of calls between native code only,
      D29 B) *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
-                   primIx : string -> int, nprog : int,
+                   primIx : string -> int, nprog : int, fibers : bool,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
                    resultRegs : int -> int}
 

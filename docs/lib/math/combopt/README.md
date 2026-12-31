@@ -16,7 +16,7 @@ Combinatorial operations research library (`lib/math/combopt`) with Google OR-To
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Numerical computing and statistics
+## Mathematics
 
 | Signature |  |
 | --- | --- |

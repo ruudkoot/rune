@@ -3,7 +3,7 @@
    Guards model builders, parsers, local search loops, and ILS iterations
    against oversized inputs and runaway memory or compute usage.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptLimits`; `GraphLimits`.
 

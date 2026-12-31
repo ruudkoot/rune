@@ -3,7 +3,7 @@
    dual heuristic, Brandao-Pedroso Arc-Flow vector bin packing, 2D orthogonal
    bin packing, JSSP/FJSSP/RCPSP/Course scheduling, QAP, pure benchmark codecs,
    and pretty/REPL support (docs/plans/math/or-tools/combopt.md). *)
-requires collections random rational fd graph graph/exact tensor sparse math/opt math/cpsat pretty pretty/repl end
+requires collections random rational fd graph tensor sparse math/opt math/cpsat pretty pretty/repl end
 exports (signature COMBOPT_ERROR, structure CombOptError,
          signature COMBOPT_LIMITS, structure CombOptLimits,
          signature OPT_DISPATCH, structure OptDispatch,

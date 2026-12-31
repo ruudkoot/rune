@@ -5,7 +5,7 @@
    of matrix-free Primal-Dual Hybrid Gradient solving and parameter wire
    codecs to `OptPdlp` and `OptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/pdlp` (`QuadraticProgram`,
    `PrimalDualHybridGradient`, `PrimalDualHybridGradientParams`).

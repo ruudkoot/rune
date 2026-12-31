@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 41 of 41 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_sequences\_sig.sml](../../../../lib/native/native_sequences_sig.sml) |
 
@@ -43,6 +43,13 @@ sig
   val <a href="#val-setelement">setElement</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-setelementimm">setElementImm</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-needunmarked">needUnmarked</a> : t * NativeAsm.label -&gt; unit
+  val <a href="#val-log">log</a> : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -&gt; unit
+  val <a href="#val-elementaddress">elementAddress</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-exchange">exchange</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-exchangeimm">exchangeImm</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-swap">swap</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-swapimm">swapImm</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-fetchadd">fetchAdd</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -&gt; unit
   val <a href="#val-loadfield">loadField</a> : t * NativeAsm.reg * NativeAsm.reg * int -&gt; unit
   val <a href="#val-loadlen">loadLen</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-loadcontag">loadContag</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
@@ -142,9 +149,79 @@ val setElementImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
 val needUnmarked : t * NativeAsm.label -> unit
 ```
 
-`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.
+`needUnmarked (a, slow)` goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers.
 
-A store is then the primitive's, in C.
+There [`log`](#val-log) comes before the store, or the store is the primitive's, in C.
+
+### <a name="val-log"></a>`log`
+
+```sml
+val log : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
+```
+
+`log (a, b, at, i, s, t, slow)` keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it.
+
+Where [`needUnmarked`](#val-needunmarked) has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address ([`elementAddress`](#val-elementaddress)); `s` and `t` are clobbered, and `t` may be `at`.
+
+### <a name="val-elementaddress"></a>`elementAddress`
+
+```sml
+val elementAddress : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+```
+
+`elementAddress (a, r, b, ix)` sets `r` to where element `ix` of the array in `b` is field 0.
+
+`ix` is the index's payload; `r` may be `ix`.
+
+### <a name="val-exchange"></a>`exchange`
+
+```sml
+val exchange : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+```
+
+`exchange (a, b, at, r, s, t, u)` exchanges `r` and field 0 at `at` of the object in `b`, through the barrier.
+
+In one step for every thread. `at` is `b`, or an element's address ([`elementAddress`](#val-elementaddress)); `s`, `t` and `u` are clobbered.
+
+### <a name="val-exchangeimm"></a>`exchangeImm`
+
+```sml
+val exchangeImm : t * NativeAsm.reg * NativeAsm.reg -> unit
+```
+
+`exchangeImm (a, at, r)` exchanges the immediate `r` and field 0 at `at`.
+
+As [`exchange`](#val-exchange); an immediate needs no barrier.
+
+### <a name="val-swap"></a>`swap`
+
+```sml
+val swap : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+```
+
+`swap (a, b, at, c, r, s, t, u)` stores `r` into field 0 at `at` of the object in `b` where it holds the word in `c`.
+
+In one step for every thread, through the barrier. Where the field holds another word, that is loaded into `c`; the flags say `Equal` where it stored. `at` is as for [`exchange`](#val-exchange), `c` the target's first scratch register; `s`, `t` and `u` are clobbered.
+
+### <a name="val-swapimm"></a>`swapImm`
+
+```sml
+val swapImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+```
+
+`swapImm (a, at, c, r)` stores the immediate `r` into field 0 at `at` where it holds the word in `c`.
+
+As [`swap`](#val-swap); an immediate needs no barrier.
+
+### <a name="val-fetchadd"></a>`fetchAdd`
+
+```sml
+val fetchAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
+```
+
+`fetchAdd (a, b, n, c, t, slow)` adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held.
+
+In one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered.
 
 ### <a name="val-loadfield"></a>`loadField`
 

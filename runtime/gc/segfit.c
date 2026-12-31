@@ -19,16 +19,11 @@
 #define BLOCK ((size_t)1 << SF_BLOCK_SHIFT)
 #define SF_MIXED 0xFF   /* a block of objects side by side, of no class */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
-static void push(char ***list, size_t *n, size_t *cap, char *block) {
+static void push(VM *vm, char ***list, size_t *n, size_t *cap, char *block) {
     if (*n == *cap) {
         size_t c = *cap ? 2 * *cap : 64;
         char **l = realloc(*list, c * sizeof *l);
-        if (!l) out_of_memory();
+        if (!l) vm_no_memory(vm, NULL);
         *list = l;
         *cap = c;
     }
@@ -49,7 +44,7 @@ static void classes(VM *vm) {
     }
     vm->gc.sf_nclasses = n;
     vm->gc.sf_class_of = malloc(8192 / 8 + 1);
-    if (!vm->gc.sf_class_of) out_of_memory();
+    if (!vm->gc.sf_class_of) vm_no_memory(vm, NULL);
     int k = 0;
     for (size_t e = 0; e <= 8192 / 8; e++) {
         while (k < n - 1 && vm->gc.sf_size[k] < 8 * e) k++;
@@ -82,13 +77,38 @@ static void new_chunk(VM *vm) {
     c->top = chunk_room(c);
     chunk_append(vm, c);
     for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); )
-        push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
+        push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
+}
+
+/* The next block of class k with free cells, or a free block, which is the
+   caller's alone from here on (collectors.c too, under the heap's lock) */
+char *segfit_block(VM *vm, int k) {
+    GcState *g = &vm->gc;
+    SfClass *cl = &g->sf[k];
+    if (!g->sf_in_full && cl->at < cl->n) return cl->list[cl->at++];
+    if (!g->sf_nfree) new_chunk(vm);
+    char *block = g->sf_free[--g->sf_nfree];
+    descriptor(block)->cls = (uint8_t)(k + 1);
+    return block;
+}
+/* one that has free cells still given back, and the next to be had (the same).
+   In the place of one that was taken, where there was any: a list grows with
+   the blocks of its class and not with the collections */
+void segfit_block_back(VM *vm, int k, char *block) {
+    SfClass *cl = &vm->gc.sf[k];
+    if (cl->at) cl->list[--cl->at] = block;
+    else push(vm, &cl->list, &cl->n, &cl->cap, block);
+}
+char *segfit_cells(char *block, uint32_t size, uint32_t *cells) {
+    *cells = cells_of(block, size);
+    return block_first(block);
 }
 
 Obj *segfit_place(VM *vm, size_t size) {
-    int k = vm->gc.sf_class_of[size >> 3];
-    SfClass *cl = &vm->gc.sf[k];
-    uint32_t cs = vm->gc.sf_size[k];
+    GcState *g = &vm->gc;
+    int k = g->sf_class_of[size >> 3];
+    SfClass *cl = &g->sf[k];
+    uint32_t cs = g->sf_size[k];
     for (;;) {
         if (cl->block) {
             Chunk *c = chunk_of(cl->block);
@@ -99,18 +119,11 @@ Obj *segfit_place(VM *vm, size_t size) {
                 if (chunk_bit(c, off)) continue;
                 chunk_bit_set(c, off);
                 c->used += size;
-                vm->gc.closed += size;
+                g->closed += size;
                 return (Obj *)cell;
             }
         }
-        /* the class's next block with free cells, or a free block */
-        char *block;
-        if (!vm->gc.sf_in_full && cl->at < cl->n) block = cl->list[cl->at++];
-        else {
-            if (!vm->gc.sf_nfree) new_chunk(vm);
-            block = vm->gc.sf_free[--vm->gc.sf_nfree];
-            descriptor(block)->cls = (uint8_t)(k + 1);
-        }
+        char *block = segfit_block(vm, k);
         cl->block = block;
         cl->first = block_first(block);
         cl->size = cs;
@@ -146,6 +159,7 @@ static void forget_blocks(VM *vm) {
         vm->gc.sf[k].block = NULL;
         vm->gc.sf[k].n = vm->gc.sf[k].at = 0;
     }
+    collectors_forget(vm);
 }
 
 /* After mark_adopt: the classes, and the adopted chunks' blocks -- of no
@@ -162,7 +176,7 @@ void segfit_adopted(VM *vm) {
         size_t end = c->payload + c->top;
         for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); ) {
             if ((b << SF_BLOCK_SHIFT) < end) blocks[b].cls = SF_MIXED;
-            else push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
+            else push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
         }
         c->top = chunk_room(c);
     }
@@ -196,11 +210,11 @@ void segfit_sweep(VM *vm, int counted) {
         size_t free0 = vm->gc.sf_nfree, used = 0;
         for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); ) {
             char *block = (char *)c + (b << SF_BLOCK_SHIFT);
-            size_t m = !blocks[b].cls ? 0 : counted ? blocks[b].marked : marked(c, b);
+            size_t m = !blocks[b].cls ? 0 : counted == SWEEP_COUNTED ? blocks[b].marked : marked(c, b);
             blocks[b].marked = 0;
             if (!m) {
                 blocks[b].cls = 0;
-                push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, block);
+                push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, block);
                 continue;
             }
             used++;
@@ -208,7 +222,7 @@ void segfit_sweep(VM *vm, int counted) {
             SfClass *cl = &vm->gc.sf[blocks[b].cls - 1];
             uint32_t cells = cells_of(block, vm->gc.sf_size[blocks[b].cls - 1]);
             blocks[b].free = (uint16_t)(cells - m);
-            if (cells > m) push(&cl->list, &cl->n, &cl->cap, block);
+            if (cells > m) push(vm, &cl->list, &cl->n, &cl->cap, block);
         }
         if (!used && c->next) {
             vm->gc.sf_nfree = free0;

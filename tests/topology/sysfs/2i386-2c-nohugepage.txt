@@ -1,0 +1,43 @@
+#= levels pu+core+l1d+l1i=2 l2+node+package+machine=1
+#hwloc master
+#: threads 0-1
+#: core 0 1
+#: l1d 0 1
+#: l2 0-1
+#: package 0-1
+#: node 0: 0-1
+#hwloc release
+#: threads 0-1
+#: core 0 1
+#: l1d 0 1
+#: l1i 0 1
+#: l2 0-1
+#: package 0-1
+#: node 0: 0-1
+sys/devices/system/cpu/cpu*	0,1
+proc/self/cpuset	
+proc/mounts	rootfs / rootfs rw 0 0\nnone /sys sysfs rw,nosuid,nodev,noexec 0 0\nnone /proc proc rw,nosuid,nodev,noexec 0 0\nudev /dev tmpfs rw,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,relatime 0 0\n/dev/disk/by-uuid/b047767a-45cb-4cf1-ab8d-f8fac432bd24 / ext3 rw,relatime,errors=remount-ro,data=ordered 0 0\n/dev/disk/by-uuid/b047767a-45cb-4cf1-ab8d-f8fac432bd24 /dev/.static/dev ext3 rw,relatime,errors=remount-ro,data=ordered 0 0\ntmpfs /var/run tmpfs rw,nosuid,nodev,noexec 0 0\ntmpfs /var/lock tmpfs rw,nosuid,nodev,noexec 0 0\ntmpfs /lib/modules/2.6.24-16-generic/volatile tmpfs rw,relatime 0 0\ntmpfs /dev/shm tmpfs rw,relatime 0 0\ndevpts /dev/pts devpts rw,relatime 0 0\ntmpfs /var/run tmpfs rw,nosuid,nodev,noexec 0 0\ntmpfs /var/lock tmpfs rw,nosuid,nodev,noexec 0 0\nsecurityfs /sys/kernel/security securityfs rw,relatime 0 0\n194.199.16.193:/data/netshare /netshare nfs rw,relatime,vers=3,rsize=1048576,wsize=1048576,hard,nointr,proto=tcp,timeo=600,retrans=2,sec=sys,addr=194.199.16.193 0 0\n194.199.16.193:/home/runtime/bgoglin /home/runtime/bgoglin nfs rw,relatime,vers=3,rsize=1048576,wsize=1048576,hard,nointr,proto=tcp,timeo=600,retrans=2,sec=sys,addr=194.199.16.193 0 0
+sys/devices/system/cpu/cpu0/topology/*	
+sys/devices/system/cpu/cpu1/online	1
+sys/devices/system/cpu/cpu0/topology/thread_siblings	01
+sys/devices/system/cpu/cpu{0-1}/topology/core_siblings	03
+sys/devices/system/cpu/cpu{0-1}/cache/index*	1,0,2
+sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-1}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-1}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-1}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-1}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-1}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-1}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index2/shared_cpu_map	03
+sys/devices/system/cpu/cpu0/cache/index2/type	Unified
+sys/devices/system/cpu/cpu0/cache/index2/level	2
+sys/devices/system/cpu/cpu0/cache/index2/size	4096K
+sys/devices/system/cpu/cpu0/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu1/topology/thread_siblings	02
+sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_map	02
+sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_map	02
+proc/meminfo	MemTotal:      2075428 kB

@@ -4,7 +4,7 @@
    deserialization, and plain/Gzip file export and import strictly to
    `CpSatProto` and `CpSatIo`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `CpModel::ExportToFile`,
    `CpModelProto`, and `CpSolverResponse` Protobuf I/O.

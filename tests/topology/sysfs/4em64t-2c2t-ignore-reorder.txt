@@ -1,0 +1,44 @@
+#= levels pu=4 core+l1d+l1i+l2=2 l3+node+package+machine=1
+#hwloc release
+#: threads 0-3
+#: core 0,2 1,3
+#: l1d 0,2 1,3
+#: l1i 0,2 1,3
+#: l2 0,2 1,3
+#: l3 0-3
+#: package 0-3
+#: node 0: 0-3
+sys/devices/system/cpu/online	0-3
+sys/devices/system/cpu/possible	0-7
+sys/devices/system/node/online	0
+proc/self/cpuset	/
+proc/mounts	rootfs / rootfs rw 0 0\nsysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,relatime,size=1953624k,nr_inodes=488406,mode=755 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,noexec,relatime,size=392016k,mode=755 0 0\n/dev/disk/by-uuid/50b3f739-28de-4fee-bb5c-6e8b4c520325 / ext4 rw,relatime,errors=remount-ro,user_xattr,acl,barrier=1,data=ordered,discard 0 0\ntmpfs /run/shm tmpfs rw,nosuid,nodev,relatime,size=784028k 0 0\ndebugfs /sys/kernel/debug debugfs rw,relatime 0 0\n/dev/mapper/sda6_crypt /home ext4 rw,relatime,user_xattr,acl,barrier=1,data=ordered,discard 0 0\n/dev/sda7 /mnt/share vfat rw,relatime,fmask=0111,dmask=0000,allow_utime=0022,codepage=cp437,iocharset=utf8,shortname=mixed,utf8,errors=remount-ro,discard 0 0\nrpc_pipefs /var/lib/nfs/rpc_pipefs rpc_pipefs rw,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,relatime 0 0
+sys/devices/system/cpu/cpu{0,2}/topology/thread_siblings	00000005
+sys/devices/system/cpu/cpu{0-3}/topology/core_siblings	0000000f
+sys/devices/system/cpu/cpu{0-3}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-3}/cache/index3/shared_cpu_map	0000000f
+sys/devices/system/cpu/cpu0/cache/index3/type	Unified
+sys/devices/system/cpu/cpu0/cache/index3/level	3
+sys/devices/system/cpu/cpu0/cache/index3/size	4096K
+sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,2}/cache/index1/shared_cpu_map	00000005
+sys/devices/system/cpu/cpu{0-1}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-1}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-1}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,2}/cache/index0/shared_cpu_map	00000005
+sys/devices/system/cpu/cpu{0-1}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-1}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-1}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,2}/cache/index2/shared_cpu_map	00000005
+sys/devices/system/cpu/cpu{0-1}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-1}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-1}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0-1}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{1,3}/topology/thread_siblings	0000000a
+sys/devices/system/cpu/cpu{1,3}/cache/index1/shared_cpu_map	0000000a
+sys/devices/system/cpu/cpu{1,3}/cache/index0/shared_cpu_map	0000000a
+sys/devices/system/cpu/cpu{1,3}/cache/index2/shared_cpu_map	0000000a
+sys/devices/system/node/node0/cpumap	0000000f
+sys/devices/system/node/node0/meminfo	MemTotal:        4052900 kB

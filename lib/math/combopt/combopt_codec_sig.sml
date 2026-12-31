@@ -6,7 +6,7 @@
    and QAPLIB text directly from SML `string` values while enforcing
    `CombOptLimits.t` pre-allocation caps.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/set_cover/set_cover_reader`,
    `ortools/packing/vector_bin_packing_parser`, `binpacking_2d_parser`,

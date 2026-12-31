@@ -92,6 +92,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.ld16 (a, %s, %
 void as_ld8(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.ld8 (a, %s, %s, %d)", reg(a, rd), reg(a, base), (int)disp); }
 void as_st64(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st64 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_st32(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st32 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
+void as_st16(Asm *a, int base, int32_t disp, int rs) { (void)base; (void)disp; (void)rs; NO("a store of 16 bits"); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st8 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st64i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st32i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
@@ -141,6 +142,9 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.addRM (a, %s
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.addMR (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.subRM (a, %s, %s, %d)", reg(a, rd), reg(a, base), (int)disp); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { emit(a, "N.cmpRM (a, %s, %s, %d)", reg(a, r), reg(a, base), (int)disp); }
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.xchgMR (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, r)); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.casMR (a, %s, %d, %s, %s)", reg(a, base), (int)disp, reg(a, R_S0), reg(a, r)); }
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r) { (void)base; (void)disp; (void)r; NO("a swap of 16 bits"); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmpMI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { emit(a, "N.cmp8MI (a, %s, %d, %d)", reg(a, base), (int)disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmp32MI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
@@ -149,21 +153,18 @@ void as_jmp(Asm *a, AsmLabel *l) { emit(a, "N.jmp (a, %s)", label(a, l)); }
 void as_jcc(Asm *a, int cc, AsmLabel *l) { emit(a, "N.jcc (a, N.%s, %s)", cond(a, cc), label(a, l)); }
 void as_jmp_r(Asm *a, int r) { emit(a, "N.jmpR (a, %s)", reg(a, r)); }
 void as_jmp_to(Asm *a, const void *at) { (void)at; NO("a jump to an address"); }
-size_t as_jmp_site(Asm *a, AsmLabel *l) { as_jmp(a, l); return 0; }
-void as_patch_jmp(uint8_t *site, const void *to) { (void)site; (void)to; }
+void as_jmp_m(Asm *a, int base, int32_t disp) { emit(a, "N.jmpM (a, %s, %d)", reg(a, base), (int)disp); }
 void as_call_to(Asm *a, const void *at) { (void)at; NO("a call of an address"); }
 size_t as_trampoline(Asm *a, int win, uint64_t addr) { (void)win; (void)addr; NO("a trampoline"); return 0; }
 void as_call_r(Asm *a, int r) { (void)r; NO("a call"); }
 void as_ret_align(Asm *a) { (void)a; }
 void as_ret_addr(Asm *a, int rd, AsmLabel *l) { as_lea_label(a, rd, l); }
-void as_jmp_ret(Asm *a, int base, int32_t disp) { emit(a, "N.jmpM (a, %s, %d)", reg(a, base), (int)disp); }
+void as_jmp_ret(Asm *a, int base, int32_t disp) { as_jmp_m(a, base, disp); }
 int as_call_len(int r) { (void)r; return 0; }
 void as_add_before_call(Asm *a, int rd, int32_t v, int call_len) { (void)call_len; as_add_ri(a, rd, v); }
 void as_call_ret(Asm *a, AsmLabel *l) { (void)l; NO("a call"); }
 void as_call_ret_to(Asm *a, const void *at) { (void)at; NO("a call of an address"); }
 void as_call_ret_r(Asm *a, int r) { (void)r; NO("a call"); }
-size_t as_call_site(Asm *a, AsmLabel *l) { as_call_ret(a, l); return 0; }
-void as_patch_call(uint8_t *site, const void *to) { (void)site; (void)to; }
 void as_pop_ret(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }
 void as_push_ret(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }
 void as_ret_word(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }

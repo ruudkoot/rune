@@ -1,6 +1,6 @@
 # signature CP_MODEL
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CP_MODEL**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **CP_MODEL**
 
 |  |  |
 | --- | --- |

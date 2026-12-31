@@ -4,7 +4,7 @@
    penalties, pickup-and-delivery pairing and LIFO/FIFO ordering, cumulative
    dimension feasibility, driver breaks, and exact total objective cost.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `ortools/routing` solution feasibility verification.
 

@@ -1,6 +1,6 @@
 # Google OR-Tools LP and PDLP Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Shallow vendor-isolated Google OR-Tools v10.0 LP and PDLP compatibility facade
 (`lib/compat/ortools/lp`) providing immutable handle-passing `LinearProgram`

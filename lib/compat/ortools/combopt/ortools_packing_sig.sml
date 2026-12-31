@@ -5,7 +5,7 @@
    `MultipleDimensionsBinPackingProblem`, and their Protobuf codecs,
    delegating 100% to `BinPack`, `CombOptCodec`, and `CombOptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/packing` (`ArcFlowBuilder`,
    `SolveVectorBinPackingWithArcFlow`, `BinPacking2dParser`).

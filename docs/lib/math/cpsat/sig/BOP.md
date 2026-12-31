@@ -1,6 +1,6 @@
 # signature BOP
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BOP**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **BOP**
 
 |  |  |
 | --- | --- |

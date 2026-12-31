@@ -1,6 +1,6 @@
 # signature QAP
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **QAP**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **QAP**
 
 |  |  |
 | --- | --- |

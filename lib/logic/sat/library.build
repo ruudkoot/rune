@@ -1,6 +1,6 @@
 (* Pure zero-BDD propositional CDCL SAT, Pseudo-Boolean, MaxSAT, and
    RUP/DRAT/LRAT proof verification core (docs/plans/math/or-tools.md, P0.M1). *)
-requires collections random end
+requires collections end
 exports (signature SAT_ERROR, structure SatError,
          signature SAT_CORE, structure SatCore,
          signature SAT_PROOF, structure SatProof,

@@ -3,10 +3,12 @@
    images carry. It takes the place of runtime/stack/isa_stack.c, which build/librune.a
    holds for runevm-stack: a definition here is taken before the archive's. */
 #include "regvm.h"
+#include "fiber.h"
 #include "jit.h"
+#include "live.h"
 
 const uint32_t isa_fingerprint = REG_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 17 isa " REG_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 19 isa " REG_ISA_FINGERPRINT_HEX;
 
 static int fail(char *err, size_t errlen, const char *msg) {
     snprintf(err, errlen, "%s", msg);
@@ -58,19 +60,27 @@ typedef struct Facts {
 static void facts_begin(Facts *f, Program *p, uint32_t first) {
     f->p = p; f->fi = first; f->updates = f->holes = 0;
     for (uint32_t i = first; i < p->nfuncs; i++) { p->funcs[i].maxstack = 1; p->funcs[i].reads_closure = 0; }
-    if (first == 0) p->reruns = p->suspends = 0;
+    if (first == 0) p->reruns = p->suspends = p->spawns = 0;
 }
 /* the walk leaves the function it is in */
 static void facts_leave(Facts *f) {
     if (f->updates && !f->holes) f->p->reruns = 1;
     f->updates = f->holes = 0;
 }
-/* the instruction at `at`, whose list has n registers */
+/* the instruction at `at`, whose list has n registers; inlined into both
+   walks, since a call for each instruction adds four in a hundred to what
+   the load of a program costs */
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
 static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
     Program *p = f->p;
     Function *fn = &p->funcs[f->fi];
     switch (at[0]) {
-    case ROP_PRIM: case ROP_PRIMPUSH:
+    case ROP_PRIMPUSH:
+        if (read_i32(at + 1) == PRIM_fiber_spawn) p->spawns = 1;
+        /* fall through */
+    case ROP_PRIM:
         if (n > fn->maxstack) fn->maxstack = n;
         break;
     /* a call through a closure puts the closure and its arguments above the
@@ -389,41 +399,25 @@ void disassemble(const Program *p, FILE *out) {
    and from each handler the function installs (a call the frame waits on
    may raise into it), given to global; each function an operand names --
    one it calls by name or makes a closure of -- given to callee. The room
-   of the walk is kept from one walk to the next, and which fixed operands
-   of each instruction are labels, globals read and functions. */
-static uint8_t *caf_seen;
-static uint32_t *caf_work;
-static uint32_t caf_room;
-static uint8_t caf_labels[ROP__COUNT], caf_globals[ROP__COUNT], caf_funcs[ROP__COUNT];
-static int caf_kinds_made;
-int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
+   of the walk is the caller's, kept from one walk to the next. */
+int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx) {
     if (fi >= p->nfuncs) return -1;
     uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
     if (to <= from) return 0;
     uint32_t n = to - from;
-    if (!caf_kinds_made) {
-        for (int op = 0; op < ROP__COUNT; op++)
-            for (int k = 0; k < rop_nfixed[op] && k < 8; k++) {
-                int kind = rop_kinds[op][k];
-                if (kind == RK_LABEL || kind == RK_HANDLER_LABEL) caf_labels[op] |= (uint8_t)(1u << k);
-                if (kind == RK_GLOBAL && op != ROP_SETGLOBAL) caf_globals[op] |= (uint8_t)(1u << k);   /* a store reads nothing */
-                if (kind == RK_FUNCTION) caf_funcs[op] |= (uint8_t)(1u << k);
-            }
-        caf_kinds_made = 1;
-    }
-    if (n + 1 > caf_room) {
-        uint32_t room = caf_room ? caf_room : 4096;
-        while (room < n + 1) room *= 2;
-        uint8_t *s = realloc(caf_seen, room);
-        if (s) caf_seen = s;
-        uint32_t *w = realloc(caf_work, sizeof(uint32_t) * (size_t)room);
-        if (w) caf_work = w;
+    if (n + 1 > room->room) {
+        uint32_t cap = room->room ? room->room : 4096;
+        while (cap < n + 1) cap *= 2;
+        uint8_t *s = realloc(room->seen, cap);
+        if (s) room->seen = s;
+        uint32_t *w = realloc(room->work, sizeof(uint32_t) * (size_t)cap);
+        if (w) room->work = w;
         if (!s || !w) return -1;
-        caf_room = room;
+        room->room = cap;
     }
-    uint8_t *seen = caf_seen;
-    uint32_t *work = caf_work;
+    uint8_t *seen = room->seen;
+    uint32_t *work = room->work;
     memset(seen, 0, n);
     size_t nw = 0;
 #define CAF_PUSH(x) do { uint32_t x_ = (x); if (x_ >= from && x_ < to && !seen[x_ - from]) { seen[x_ - from] = 1; work[nw++] = x_; } } while (0)
@@ -439,11 +433,13 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(voi
         uint8_t op = p->code[pc];
         if (op >= ROP__COUNT) return -1;
         uint32_t len = rop_length(p->code + pc);
-        for (uint32_t k = 0; k < 8 && (caf_labels[op] | caf_globals[op] | caf_funcs[op]) >> k; k++) {
+        for (uint32_t k = 0; k < rop_nfixed[op]; k++) {
+            int kind = rop_kinds[op][k];
+            if (kind != RK_LABEL && kind != RK_HANDLER_LABEL && kind != RK_GLOBAL && kind != RK_FUNCTION) continue;
             uint32_t v = (uint32_t)read_i32(p->code + pc + 1 + 4 * k);
-            if (caf_labels[op] >> k & 1) CAF_PUSH(v);
-            if (caf_globals[op] >> k & 1) global(ctx, v);
-            if (caf_funcs[op] >> k & 1) callee(ctx, v);
+            if (kind == RK_FUNCTION) callee(ctx, v);
+            else if (kind != RK_GLOBAL) CAF_PUSH(v);
+            else if (op != ROP_SETGLOBAL) global(ctx, v);   /* a store reads nothing */
         }
         switch (rop_flow[op]) {
         case FLOW_SWITCH: {
@@ -472,7 +468,7 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(voi
           (Function.reads_closure); else what the slot held, which the
           collector makes unit
      b-1  the return word: where compiled code's RET goes, an odd number --
-          the interpreter's (VM.ret_word, or 1 before the region's return
+          the interpreter's (VMShared.ret_word, or 1 before the region's return
           stub exists), or a landing in a caller's compiled code, which
           says the caller's function and pc (jit_landing_info) --
    and, below them, for a frame the runtime pushed above values of its own
@@ -482,15 +478,12 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(voi
    the running frame's, vm->func its function. */
 const uint32_t isa_frame_header = REG_HEADER;
 
-static Value ret_word(VM *vm) {
-    if (!vm->ret_word) vm->ret_word = 1;
-    return vm->ret_word;
-}
+static Value ret_word(const VM *vm) { return vm->shared->ret_word; }
 
 /* the frame's return word, seen through the return barrier where the
    frame is the barrier's (below, M5) */
 static inline int barrier_at(const VM *vm, size_t b) {
-    return vm->barrier_at && b == vm->barrier_at && vm->stack[b - 1] == vm->barrier_stub;
+    return vm->barrier_at && b == vm->barrier_at && vm->stack[b - 1] == vm->shared->barrier_stub;
 }
 static inline Value ret_word_at(const VM *vm, size_t b) { return barrier_at(vm, b) ? vm->barrier_word : vm->stack[b - 1]; }
 static void set_ret_word_at(VM *vm, size_t b, Value w) {
@@ -538,7 +531,7 @@ static void read_header(VM *vm, size_t b, FrameRef *f) {
    collections' walk, vm_frames_from; the barrier's pass): one of the two
    landings it met last -- a deep recursion's frames return to one or two,
    a recursive call or two -- or one the region was asked of lately
-   (jit_landing_seen) read in line, the caller's base by how far below
+   (JitOwn.seen) read in line, the caller's base by how far below
    the frame it is; else the header read as above (*f filled, the step
    given 0). */
 typedef struct { Value word; uint32_t func, pc; size_t below; } LastLanding;
@@ -560,7 +553,7 @@ static inline int step_down(VM *vm, size_t b, LastLanding *last, Caller *c, Fram
         c->pc = last[0].pc;
         below = last[0].below;
     } else {
-        const struct LandingSeen *seen = jit_landing_seen ? &jit_landing_seen[jit_seen_slot(w)] : NULL;
+        const struct LandingSeen *seen = vm->jit_own.seen ? &vm->jit_own.seen[jit_seen_slot(w)] : NULL;
         if (seen && seen->word == w) {
             c->func = seen->func;
             c->pc = seen->pc;
@@ -669,7 +662,7 @@ int vm_frame_top_live(const VM *vm, const FrameRef *top) { return vm->top_frame 
 
 /* ---- The watermark (runtime/gc/minor.c) by a return barrier
    (docs/plans/native-frames.md, M5) ----
-   Where the JIT's region has the barrier's stub (VM.barrier_stub, an odd
+   Where the JIT's region has the barrier's stub (VMShared.barrier_stub, an odd
    word), the frame at the watermark has it for its return word, its own
    kept in VM.barrier_word: a return from that frame -- the only one that
    goes below the watermark -- goes through the stub, which lowers the
@@ -682,9 +675,9 @@ int vm_frame_top_live(const VM *vm, const FrameRef *top) { return vm->top_frame 
 /* the barrier at the frame based at b, where there is a stub */
 static void barrier_arm(VM *vm, size_t b) {
     vm->barrier_at = 0;
-    if (!vm->barrier_stub || !vm->frames_active || b < 3 || b > vm->fp) return;
+    if (!vm->shared->barrier_stub || !vm->frames_active || b < 3 || b > vm->fp) return;
     vm->barrier_word = vm->stack[b - 1];
-    vm->stack[b - 1] = vm->barrier_stub;
+    vm->stack[b - 1] = vm->shared->barrier_stub;
     vm->barrier_at = b;
 }
 /* the watermark lowered to the frame based at id, below it popped (the
@@ -702,7 +695,7 @@ void vm_frames_mark_low(VM *vm, size_t id) {
     vm->barrier_step = 1;
     vm->fp_low = id;
     FrameRef f;
-    if (vm->barrier_stub && id >= 3 && vm_frame_find(vm, id, &f)) barrier_arm(vm, id);
+    if (vm->shared->barrier_stub && id >= 3 && vm_frame_find(vm, id, &f)) barrier_arm(vm, id);
 }
 size_t vm_frames_low(const VM *vm) { return vm->fp_low; }
 /* a return through the barrier, the frame at the watermark returning: its
@@ -730,12 +723,12 @@ Value reg_barrier_pass(VM *vm) {
     if (vm->barrier_step < 1024) vm->barrier_step = vm->barrier_step ? 2 * vm->barrier_step : 1;
     if (!bottom) {
         vm->fp_low = c.base;
-        if (vm->barrier_stub) {
+        if (vm->shared->barrier_stub) {
             vm->barrier_word = vm->stack[c.base - 1];
-            vm->stack[c.base - 1] = vm->barrier_stub;
+            vm->stack[c.base - 1] = vm->shared->barrier_stub;
             vm->barrier_at = c.base;
         }
-    }
+    } else vm->fp_low = 0;   /* the program's end, with none below: another worker may collect yet */
     return w;
 }
 /* the barrier where the watermark is, the stub made (jit_region_init) */
@@ -744,8 +737,8 @@ void reg_barrier_arm(VM *vm) { vm_frames_mark_low(vm, vm->fp_low); }
    a stub and a frame there, and nowhere else */
 const char *vm_frames_check(VM *vm) {
     FrameRef f;
-    int there = vm->barrier_stub && vm->fp_low >= 3 && vm_frame_find(vm, vm->fp_low, &f);
-    if (there && (vm->barrier_at != vm->fp_low || vm->stack[vm->fp_low - 1] != vm->barrier_stub))
+    int there = vm->shared->barrier_stub && vm->fp_low >= 3 && vm_frame_find(vm, vm->fp_low, &f);
+    if (there && (vm->barrier_at != vm->fp_low || vm->stack[vm->fp_low - 1] != vm->shared->barrier_stub))
         return "the return barrier not at the stack's watermark";
     if (!there && vm->barrier_at) return "a return barrier where the stack's watermark has no frame";
     return NULL;
@@ -847,32 +840,114 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     vm->func = frames[n - 1].func;
     free(words);
     vm->stack_clean = vm->sp;   /* nothing above it claimed (vm.h, M6) */
-    vm->stack_room = vm_room(vm, vm->sp);
+    vm_room_set(vm, vm_room(vm, vm->sp));
     vm->barrier_at = 0;
     vm_frames_mark_low(vm, 0);
     return 1;
 }
 
-/* the frames whose return word is a landing in [lo, hi) given the
+/* (what another worker runs has its context in its struct while the world is
+   stopped, and the worker takes it from there again: world_stop, world_go) */
+void reg_stacks_each(VM *vm, void (*fn)(VM *vm, void *ctx), void *ctx) {
+    fn(vm, ctx);
+    if (!vm->shared->sched.used) return;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        if (f == w.runs || f->state >= FIBER_ENDED) continue;
+        fiber_walk_in(vm, f);
+        fn(vm, ctx);
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+}
+
+/* ---- A fiber's first frame (runtime/fiber.c) ---- */
+const int isa_fibers = 1;
+
+/* <fiber start>: register 0 the fiber's closure, 1 unit, 2 what it returns,
+   which fiber_end, that never comes back, is given */
+#define FIBER_START "<fiber start>"
+static uint32_t fiber_start_code(uint8_t *out, uint32_t *nlocals) {
+    uint32_t n = 0;
+    out[n++] = ROP_CALL; write_u32(out + n, 0); n += 4; write_u32(out + n, 1); n += 4;
+    out[n++] = ROP_RESULT; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_PRIMPUSH; write_u32(out + n, PRIM_fiber_end); n += 4; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_RESULT; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_RET; write_u32(out + n, 2); n += 4;
+    *nlocals = 3;
+    return n;
+}
+uint32_t isa_fiber_start(VM *vm, size_t *need) {
+    const Program *p = &vm->prog;
+    uint32_t f = vm->shared->sched.start;
+    if (!f || f >= p->nfuncs) {
+        /* (an image's program has it by its name alone; function 0 is the top level) */
+        for (f = p->nfuncs; f-- > 1 && !(p->funcs[f].name && strcmp(p->funcs[f].name, FIBER_START) == 0);) { }
+        if (!f) return UINT32_MAX;
+        vm->shared->sched.start = f;
+    }
+    *need = REG_HEADER + (size_t)p->funcs[f].nlocals + p->funcs[f].maxstack + 1;
+    return f;
+}
+void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
+    const Function *fn = &vm->prog.funcs[start];
+    f->stack[0] = reg_info(0, 0, REG_INFO_BOTTOM);
+    f->stack[1] = mk_unit();
+    f->stack[2] = ret_word(vm);
+    for (uint32_t i = 0; i < fn->nlocals; i++) f->stack[REG_HEADER + i] = mk_unit();
+    f->stack[REG_HEADER] = closure;
+    f->sp = f->stack_clean = REG_HEADER + fn->nlocals;   /* nothing above it claimed (vm.h, M6) */
+    f->fp = REG_HEADER;
+    f->fp_low = 0;
+    f->func = start;
+    f->pc = fn->code_offset;
+    f->frames_active = 1;
+    f->barrier_step = 1;
+    const JitProgram *jit = vm->shared->jit_program;
+    f->at = jit && start < jit->nfuncs ? jit_code(&jit->codes[start]) : NULL;
+}
+/* A fiber waits at the RESULT of a primitive that switched, whose live
+   registers the table of the return points has (live.c), or at its first
+   instruction, where every register is a root; or where native code left it,
+   by that place's pc, whose table is native code's alone: of a frame that
+   the interpreter made of such a function (an image's) every slot is one */
+void isa_fiber_top(VM *vm) {
+    if (vm->prog.funcs[vm->func].native_slots && !vm->fiber->at) return;
+    vm->top_frame = vm->stack + vm->fp;
+    vm->top_live = reg_frame_live(vm, vm->func, vm->pc);
+}
+/* ENTER f, x: register f may be dead at the RESULT the fiber waited at, and
+   unit since a collection; x is unit whether or not it is live */
+void isa_fiber_again(VM *vm, Fiber *f, Value v) {
+    const uint8_t *code = vm->prog.code;
+    f->pc -= 9;
+    if (code[f->pc] != ROP_ENTER) vm_fatal(vm, "a fiber that waited for a suspension at no ENTER");
+    f->stack[f->fp + (size_t)read_i32(code + f->pc + 1)] = v;
+}
+/* the frames whose return word is a landing in code that dies given the
    interpreter's, their info words told their callers */
-void reg_frames_to_interpreter(VM *vm, uintptr_t lo, uintptr_t hi) {
+size_t reg_frames_to_interpreter(VM *vm, const CodeObject *codes) {
     FrameRef f;
-    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f)) {
-        Value w = ret_word_at(vm, f.base);
-        if (reg_interp_word(vm, w) || (uintptr_t)w - JIT_RET_BIAS < lo || (uintptr_t)w - JIT_RET_BIAS >= hi) continue;
+    size_t n = 0;
+    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f), n++) {
+        if (reg_interp_word(vm, ret_word_at(vm, f.base)) || (codes && !codes[f.caller_func].dying)) continue;
         vm->stack[f.base - 3] = reg_info(f.caller_func, f.ret_pc, REG_INFO_CALLER);
         set_ret_word_at(vm, f.base, ret_word(vm));
     }
-}
-void vm_frames_to_interpreter(VM *vm) {
-    reg_frames_to_interpreter(vm, 0, UINTPTR_MAX);
-    reg_frames_ret_word(vm);
+    return n;
 }
 void reg_frames_ret_word(VM *vm) {
     FrameRef f;
     for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f))
         if (reg_interp_word(vm, ret_word_at(vm, f.base))) set_ret_word_at(vm, f.base, ret_word(vm));
 }
+static void stack_to_interpreter(VM *vm, void *ctx) {
+    (void)ctx;
+    reg_frames_to_interpreter(vm, NULL);
+    reg_frames_ret_word(vm);
+}
+void vm_frames_to_interpreter(VM *vm) { reg_stacks_each(vm, stack_to_interpreter, NULL); }
 
 /* Register-native safepoints name frame bases in the moving value stack. */
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved) {
@@ -896,9 +971,7 @@ void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved) {
    it applies, and the rest what it was given; a closure of k parameters
    says k in its contag, 0 for one. */
 
-static void apply_stats(void);
-static int apply_sites_on;
-static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind);
+static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind, uint64_t times);
 
 /* <apply K R>: register 0 the closure, 1 to K its arguments, K + 1 to K + R
    the rest, K + R + 1 what the first call returns, which the rest are given
@@ -959,16 +1032,23 @@ static void apply_table(VM *vm) {
    parameters a closure of it has and each R up to one less than the most
    arguments a call of it gives, those it has not already -- an image's
    program has them, and a unit loaded later (loader.c) may need more, as
-   the REPL's code does. 1, or 0 and why. */
+   the REPL's code does; and <fiber start>, to one that says fiber_spawn
+   and has it not. 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen) {
     Program *p = &vm->prog;
+    size_t need;
+    if (p->spawns && isa_fiber_start(vm, &need) == UINT32_MAX) {
+        uint8_t start[64];
+        uint32_t registers, length = fiber_start_code(start, &registers);
+        if (program_add_function(vm, FIBER_START, start, length, registers, 2, err, errlen) == UINT32_MAX) return 0;
+    }
     /* what the check of the code found (validate_program_from), not the
        code read again: every program loaded pays for this */
     uint32_t amax0 = p->apply_amax, nmax0 = p->apply_nmax;
     uint32_t amax = amax0 > 1 ? amax0 : 1, nmax = nmax0 > 1 ? nmax0 : 1;
     int any = amax0 || nmax0;
-    { static int once; const char *e = getenv("RUNE_APPLY_STATS");
-      if (e && (*e == '1' || *e == '2') && !once) { once = 1; apply_sites_on = *e == '2'; reg_apply_stats = 1; atexit(apply_stats); } }
+    const char *stats = getenv("RUNE_APPLY_STATS");
+    if (stats && (*stats == '1' || *stats == '2')) vm->apply.stats = *stats - '0';
     if (!any) return 1;
     /* those it has: the table as it is before any is added */
     vm->apply_nfuncs = UINT32_MAX;
@@ -1015,7 +1095,7 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     else {
         vm->stack[top - 3] = reg_info(vm->func, ret_pc, REG_INFO_CALLER);
         vm->stack[top - 2] = cv;
-        vm->stack[top - 1] = vm->ret_word;
+        vm->stack[top - 1] = vm->shared->ret_word;
         vm->fp = top;
     }
     vm->func = f;
@@ -1023,10 +1103,12 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     vm->pc = fn->code_offset;
 }
 
-uint64_t reg_apply_counts[4];   /* the general path's: saturated, partial, over-applied, a partial application's */
-int reg_apply_stats;
-uint64_t jit_apply_fast_counts[6];
-
+void vm_isa_workers(VM *vm) {
+    apply_table(vm);
+    FOR_WORKERS(vm, k) k->apply.stats = vm->apply.stats;
+    jit_workers(vm);
+}
+int vm_isa_many(void) { return 1; }
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
     apply_table(vm);   /* an image's program has its functions, and no table until here */
     if (!vm->apply_stubs || k < 1 || r < 1 || k > vm->apply_kmax || r > vm->apply_rmax) return UINT32_MAX;
@@ -1039,24 +1121,25 @@ uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
    application's) and the case, the names kept as they are first seen
    (the program is gone at exit); the most used printed at exit */
 enum { APPLY_SITES = 1 << 14 };
-typedef struct { uint32_t caller, callee, n, kind; uint64_t count; char *in, *of; } ApplySite;
-static ApplySite apply_sites[APPLY_SITES];
+typedef struct ApplySite { uint32_t caller, callee, n, kind; uint64_t count; char *in, *of; } ApplySite;
 static char *apply_name(VM *vm, uint32_t f) {
     const char *s = f < vm->prog.nfuncs && vm->prog.funcs[f].name ? vm->prog.funcs[f].name : "?";
     char *c = malloc(strlen(s) + 1);
     if (c) memcpy(c, s, strlen(s) + 1);
     return c;
 }
-static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind) {
+static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind, uint64_t times) {
+    ApplySite *sites = vm->apply.sites ? vm->apply.sites : (vm->apply.sites = calloc(APPLY_SITES, sizeof *sites));
+    if (!sites) return;
     uint32_t h = (caller * 2654435761u ^ callee * 40503u ^ n * 97u ^ kind) & (APPLY_SITES - 1);
     for (uint32_t i = 0; i < APPLY_SITES; i++, h = (h + 1) & (APPLY_SITES - 1)) {
-        ApplySite *s = &apply_sites[h];
+        ApplySite *s = &sites[h];
         if (s->count && (s->caller != caller || s->callee != callee || s->n != n || s->kind != kind)) continue;
         if (!s->count) {
             s->caller = caller; s->callee = callee; s->n = n; s->kind = kind;
             s->in = apply_name(vm, caller); s->of = apply_name(vm, callee);
         }
-        s->count++;
+        s->count += times;
         return;
     }
 }
@@ -1064,23 +1147,42 @@ static int apply_site_order(const void *a, const void *b) {
     uint64_t x = ((const ApplySite *)a)->count, y = ((const ApplySite *)b)->count;
     return x < y ? 1 : x > y ? -1 : 0;
 }
-static void apply_stats(void) {
-    if (apply_sites_on) {
+static void apply_report(VM *vm) {
+    FOR_WORKERS(vm, k) {
+        if (k == vm) continue;
+        for (int i = 0; i < 4; i++) vm->apply.general[i] += k->apply.general[i];
+        for (int i = 0; i < 6; i++) vm->apply.fast[i] += k->apply.fast[i];
+        const ApplySite *s = k->apply.sites;
+        for (int i = 0; s && i < APPLY_SITES; i++) if (s[i].count) apply_site(vm, s[i].caller, s[i].callee, s[i].n, s[i].kind, s[i].count);
+    }
+    const uint64_t *general = vm->apply.general, *fast = vm->apply.fast;
+    if (vm->apply.sites) {
         static const char *kinds[] = { "saturated", "partial", "over-applied" };
-        qsort(apply_sites, APPLY_SITES, sizeof apply_sites[0], apply_site_order);
-        for (int i = 0; i < 40 && apply_sites[i].count; i++) {
-            const ApplySite *s = &apply_sites[i];
+        qsort(vm->apply.sites, APPLY_SITES, sizeof(ApplySite), apply_site_order);
+        for (int i = 0; i < 40 && vm->apply.sites[i].count; i++) {
+            const ApplySite *s = &vm->apply.sites[i];
             fprintf(stderr, "runevm: apply site %llu %s, %u arguments, in %s, of %s\n", (unsigned long long)s->count,
                     kinds[s->kind], s->n, s->in ? s->in : "?", s->of ? s->of : "?");
         }
     }
     fprintf(stderr, "runevm: apply: general %llu saturated, %llu partial, %llu over-applied, %llu partial applications applied\n",
-            (unsigned long long)reg_apply_counts[0], (unsigned long long)reg_apply_counts[1],
-            (unsigned long long)reg_apply_counts[2], (unsigned long long)reg_apply_counts[3]);
+            (unsigned long long)general[0], (unsigned long long)general[1],
+            (unsigned long long)general[2], (unsigned long long)general[3]);
     fprintf(stderr, "runevm: apply: compiled %llu partial, %llu partial applications applied, %llu in tail calls, %llu over-applied, %llu in tail calls, %llu partial of partial\n",
-            (unsigned long long)jit_apply_fast_counts[0], (unsigned long long)jit_apply_fast_counts[1],
-            (unsigned long long)jit_apply_fast_counts[2], (unsigned long long)jit_apply_fast_counts[3],
-            (unsigned long long)jit_apply_fast_counts[4], (unsigned long long)jit_apply_fast_counts[5]);
+            (unsigned long long)fast[0], (unsigned long long)fast[1],
+            (unsigned long long)fast[2], (unsigned long long)fast[3],
+            (unsigned long long)fast[4], (unsigned long long)fast[5]);
+}
+
+void vm_isa_report(VM *vm) {
+    if (vm->shared->jit.stats) jit_print_stats(vm);
+    if (vm->apply.stats) apply_report(vm);
+}
+void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
+void vm_isa_worker_release(VM *vm) { jit_worker_release(vm); }
+void vm_isa_forked(VM *vm) {
+    JitProgram *jit = vm->shared->jit_program;
+    if (jit) jit->code_forked = jit->region == JIT_REGION_TWICE;
 }
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
@@ -1094,7 +1196,7 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         if (fidx == REG_PAP) {
             /* what it was given before the arguments, and the closure it applies */
             uint32_t s = obj_len(c) - 2;
-            reg_apply_counts[3]++;
+            vm->apply.general[3]++;
             if (vm->sp + s > vm->stack_cap) { vm_grow_stack(vm, vm->sp + s); c = val_ptr(vm->stack[t]); }
             memmove(vm->stack + t + 1 + s, vm->stack + t + 1, (size_t)n * sizeof(Value));
             for (uint32_t i = 0; i < s; i++) vm->stack[t + 1 + i] = obj_field(c, 2 + i);
@@ -1107,16 +1209,16 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) vm_fatal(vm, "bad function index");
         uint32_t arity = obj_contag(c) ? obj_contag(c) : 1;
         if (n == arity) {
-            reg_apply_counts[0]++;
-            if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 0);
+            vm->apply.general[0]++;
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 0, 1);
             apply_enter(vm, (uint32_t)fidx, fv, t, t + 1, n, tail, ret_pc);
             return REG_APPLY_ENTERED;
         }
         if (n < arity) {
             /* a partial application, made with the closure and the
                arguments where the collector sees them */
-            reg_apply_counts[1]++;
-            if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 1);
+            vm->apply.general[1]++;
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 1, 1);
             Obj *pap = vm_alloc_fields(vm, K_CLOSURE, (uint16_t)(arity - n), n + 2);
             Value *fs = obj_fields(pap);
             fs[0] = mk_int(REG_PAP);
@@ -1133,8 +1235,8 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         }
         /* over-applied: <apply K R> given the closure and every argument,
            which enters it with its K and gives what it returns the rest */
-        reg_apply_counts[2]++;
-        if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 2);
+        vm->apply.general[2]++;
+        if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 2, 1);
         uint32_t k = arity, r = n - arity;
         apply_table(vm);
         uint32_t stub = k <= vm->apply_kmax && r <= vm->apply_rmax && vm->apply_stubs ? vm->apply_stubs[(size_t)(k - 1) * vm->apply_rmax + (r - 1)] : UINT32_MAX;
@@ -1142,4 +1244,32 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         apply_enter(vm, stub, mk_unit(), t, t, n + 1, tail, ret_pc);
         return REG_APPLY_ENTERED;
     }
+}
+
+/* 0: on (the mask holds the interrupt, or nothing a jump back raises
+   waits); 1: raised; 2: the VM at the instruction's start for the debug
+   loop (runtime/debug.c); 3: another fiber runs, for the monitor asked for
+   a turn or this one has to wait, and the VM is where that one goes on. Out
+   of the loops' way, so that their code is what it was, and out of interp.c,
+   whose accesses of what workers share are plain: a worker among several
+   asks it too (many_loop.c). */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+int reg_poll_slow(VM *vm, uint32_t len, int call) {
+    if (vm_debug_leaves(vm)) {
+        vm->pc -= len;
+        vm->instructions--;
+        return 2;
+    }
+    fiber_interrupt_found(vm);
+    if ((vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND)) {
+        int r = fiber_asked(vm, len);
+        if (r) return r == 2 ? 1 : 3;
+    }
+    /* a limit the program catches, at a call alone (vm_limit_due), first */
+    if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
+    if (!vm_interrupted(vm)) return 0;
+    vm_interrupt(vm);
+    return 1;
 }

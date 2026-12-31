@@ -1,0 +1,15 @@
+a deadlock: 2 "behind\n"
+fork: 0 "behind\n"
+exec: 0 "behind\nafter\n"
+an image: 0 "behind\n"
+exit: 0 "behind\n"
+an exception: 1 "behind\n"
+a fatal error: 2 "behind\n"
+a deadlock, of its own: 2 "behind\n"
+fork, of its own: 0 what was given by then
+exec, of its own: 0 what was given by then
+an image, of its own: 0 what was given by then
+exit, of its own: 0 what was given by then
+an exception, of its own: 1 what there was room for
+a fatal error, of its own: 2 what there was room for
+an exception, of its own, no other fiber left: 1 "behind\n"

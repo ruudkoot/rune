@@ -18,7 +18,7 @@
    image's flag 1; the return barrier keeps them, masm.c). A
    function the image lacks -- one the back end refused -- stays with the
    JIT. A native executable (rune --native -o PROG) carries the same table
-   linked into it (VM.linked, LinkedProgram): its code is where it was
+   linked into it (VMShared.linked, LinkedProgram): its code is where it was
    linked, in the executable's text, and the slots its code reads are
    in its bss, filled here; nothing is copied. Included by jit.c on x86-64
    and AArch64 (M21): the VM's layout is the same on both, so that the key
@@ -29,6 +29,8 @@
 #include "register/jit/compile.h"
 #include "register/jit/native_layout.h"
 #include "register/live.h"
+#include "fiber.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <math.h>
 #include <stdio.h>
@@ -42,11 +44,11 @@ static void nat_h_fatal(VM *vm, int64_t code) {
     fprintf(stderr, "runevm: native code (function %u, %s): %s\n", vm->func,
             vm->func < vm->prog.nfuncs ? vm->prog.funcs[vm->func].name : "?",
             code >= 0 && code < 6 ? what[code] : "?");
-    exit(70);
+    vm_stop(vm, 70);
 }
 static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
 /* the box of a 64-bit number whose bits no immediate holds, and Overflow
-   (the third of VM.builtin_packets) raised of one, as the primitives do:
+   (the third of VMShared.builtin_packets) raised of one, as the primitives do:
    1, raised */
 static Value nat_h_mkint64(VM *vm, int64_t bits) { return mk_int64_vm(vm, bits); }
 static Value nat_h_mkword64(VM *vm, uint64_t bits) { return mk_word64_vm(vm, bits); }
@@ -72,7 +74,7 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
     size_t cb = vm->fp + (size_t)cbo, old_sp = vm->sp;
     uint32_t n = (uint32_t)(nt >> 1), target;
     int tail = (int)(nt & 1);
-    const CallInfo *calls = (const CallInfo *)vm->jit_calls;
+    const CallInfo *calls = (const CallInfo *)vm->shared->jit_calls;
     /* a new frame's header words Values while C runs (the code writes the return word after), the arguments roots */
     vm->stack[cb - 1] = mk_unit(); vm->stack[cb - 3] = mk_unit();
     vm->sp = cb + n;
@@ -115,8 +117,9 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         target = stub;
         break;
     }
-    Value *at = vm->stack + cb + calls[target].need - ROOM_SLACK;
-    if ((uintptr_t)at > vm->stack_room) {
+    size_t slack = vm_slack(vm);
+    Value *at = vm->stack + cb + calls[target].need - slack;
+    if ((uintptr_t)at > vm_room_left(vm)) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
         if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
@@ -154,21 +157,89 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
    poll, as tier 2's room check takes it (compile.c, SLOW_GROW): the
    answer nat_h_poll's. The code goes on past its check, never back to it:
    the room's limit stays 0 while an interrupt waits that the poll leaves
-   (vm_poll_soon). */
+   (vm_poll_soon). The address is native code's, its slack (vm_slack)
+   before what it wants. */
 static const void *nat_h_growp(VM *vm, const Value *at) {
     jit_h_grow(vm, at);
-    return vm->interrupt ? nat_h_poll(vm, 1) : JIT_BACK;
+    return vm_asked(vm) ? nat_h_poll(vm, 1) : JIT_BACK;
+}
+
+/* ---- native code made for fibers (NAT_FIBERS; docs/native.md, Fibers) ----
+   Its calls into C that may give the worker to another fiber say where it
+   goes on with the one that made them: at, a landing, which is told what is
+   live there, by its pc. What C leaves the fiber there with is what the
+   code would find where the call came back: the frame, and the values that
+   the code put above it. The answer is nat_h_poll's, and goes for the fiber
+   that runs then: JIT_BACK the same, on where the call was made; else the
+   place, a landing or a handler of its code or the JIT's, or JIT_LEAVE, the
+   interpreter. */
+static inline void nat_leaves(VM *vm, const void *at, uint32_t pc) { vm->landing = at; vm->landing_pc = pc; }
+static inline const void *nat_goes_on(const VM *vm) { return vm->fiber->at ? vm->fiber->at : JIT_LEAVE; }
+/* a primitive that may do so, its arguments pushed */
+static const void *nat_h_switch(VM *vm, int64_t prim, const void *at, uint32_t pc) {
+    const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
+    nat_leaves(vm, at, pc);
+    int r = worlds(vm) ? reg_prim_many(vm, (int)prim) : prim_table[prim](vm);
+    vm->landing = NULL;
+    if (r == 0) return JIT_BACK;
+    if (r == 1) return native ? native : JIT_LEAVE;
+    if (r != PRIM_SWITCHED) nat_h_fatal(vm, 5);
+    return nat_goes_on(vm);
+}
+/* A poll, which takes what it finds in the order of the interpreter's
+   (reg_poll_slow), but that a limit that waits is raised before a turn or a
+   wait: the code goes on past the check of the room, which is not claimed
+   then (jit_h_grow). errno is what it was before the poll, which may lie between
+   a primitive that failed and the one that asks why. A worker among several
+   stops here first where another asks for it, and has the scheduler's lock
+   for what it raises or leaves as the interpreter's poll has it
+   (many_loop.c, reg_poll_many). */
+static const void *nat_polls(VM *vm, int64_t entry, const void *at, uint32_t pc) {
+    const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
+    fiber_interrupt_found(vm);
+    if (entry && vm_limit_due(vm)) { vm_limit_raise(vm); return native ? native : JIT_LEAVE; }
+    if ((vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND)) {
+        nat_leaves(vm, at, pc);
+        int r = fiber_asked(vm, 0);
+        vm->landing = NULL;
+        if (r == 2) return native ? native : JIT_LEAVE;
+        if (r) return nat_goes_on(vm);
+    }
+    if (!vm_interrupted(vm)) return JIT_BACK;
+    vm_interrupt(vm);
+    return native ? native : JIT_LEAVE;
+}
+static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t pc) {
+    if (!worlds(vm)) return nat_polls(vm, entry, at, pc);
+    if (jit_stops(vm)) return JIT_BACK;
+    int locks = fiber_pending(vm->fiber) & (PENDING_BEHIND | PENDING_LIMITS);
+    if (locks) world_take(vm);
+    const void *r = nat_polls(vm, entry, at, pc);
+    if (locks) world_give(vm);
+    return r;
+}
+static const void *nat_h_growf(VM *vm, const Value *want, const void *at, uint32_t pc) {
+    int why = sys_errno();
+    jit_h_grow(vm, want);
+    sys_set_errno(why);
+    return vm_asked(vm) ? nat_h_pollf(vm, 1, at, pc) : JIT_BACK;
 }
 
 /* nat_h_apply after the call's poll: a call through the general path may
    enter no function (a partial application), and a limit that waits is
    raised before the room is claimed, which jit_h_grow leaves to the poll.
    nat_h_apply's answer, a function's word (odd) or 0, or twice where the
-   poll goes (nat_h_poll). */
+   poll goes (nat_h_poll). A worker among several may stop there for
+   another's collection: what the code has put above its frame, the closure
+   and the arguments, are roots for as long. */
 static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
-    if (vm->interrupt) {
+    if (vm_asked(vm)) {
+        size_t cb = vm->fp + (size_t)cbo, old_sp = vm->sp;
+        vm->stack[cb - 1] = mk_unit(); vm->stack[cb - 3] = mk_unit();
+        vm->sp = cb + (size_t)(nt >> 1);
         const void *go = nat_h_poll(vm, 1);
         if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go;
+        vm->sp = old_sp;
     }
     return nat_h_apply(vm, cbo, nt);
 }
@@ -176,9 +247,9 @@ static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
 /* an allocation's slow path, its limit a poll (D30 B): the interrupt that
    made the limit 0 taken first, as nat_h_poll takes it, then the object
    made: its address, or twice where the poll goes and one, which no
-   object's address is */
+   object's address is. Code made for fibers has jit_h_alloc for it */
 static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
-    if (vm->interrupt) {
+    if (vm_asked(vm)) {
         const void *go = nat_h_poll(vm, 0);
         if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go + 1;
     }
@@ -190,10 +261,26 @@ static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
    the loop has them made (NEW_PROGRAM), and the code goes on with the
    result */
 static int nat_h_link(VM *vm) {
-    int r = prim_table[PRIM_rt_link](vm);
+    int r = worlds(vm) ? reg_prim_many(vm, PRIM_rt_link) : prim_table[PRIM_rt_link](vm);
     if (r != PRIM_NEW_WORLD) return r;
     jit_program(vm);
     return 0;
+}
+
+/* a primitive's C as a worker among several calls it (reg_prim_many): the
+   code's slot for the primitive holds this one then, for the code says to
+   none of them which it is */
+#define X(p) static int nat_many_##p(VM *vm) { return reg_prim_many(vm, PRIM_##p); }
+RUNE_SYSTEM_PRIMS(X)
+#undef X
+/* (no table: its words would be moved as every program starts) */
+static int (*nat_many(int prim))(VM *) {
+    switch (prim) {
+#define X(p) case PRIM_##p: return nat_many_##p;
+    RUNE_SYSTEM_PRIMS(X)
+#undef X
+    default: return prim_table[prim];
+    }
 }
 
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -203,12 +290,16 @@ static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (u
 #define FN(f) do { memcpy(&at, &f, 8); return at; } while (0)
 static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     uint64_t at;
-    (void)vm;
     if (strcmp(name, "growp") == 0) { const void *(*f)(VM *, const Value *) = nat_h_growp; FN(f); }
     if (strcmp(name, "pushh") == 0) { void (*f)(VM *, int32_t, const void *) = jit_h_push_handler; FN(f); }
     if (strcmp(name, "raise") == 0) { const void *(*f)(VM *, int32_t) = jit_h_raise; FN(f); }
     if (strcmp(name, "fatal") == 0) { void (*f)(VM *, int64_t) = nat_h_fatal; FN(f); }
     if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
+    if (strcmp(name, "growf") == 0) { const void *(*f)(VM *, const Value *, const void *, uint32_t) = nat_h_growf; FN(f); }
+    if (strcmp(name, "pollf") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_pollf; FN(f); }
+    if (strcmp(name, "switch") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_switch; FN(f); }
+    if (strcmp(name, "alloc") == 0) { Obj *(*f)(VM *, int, int, uint32_t) = jit_h_alloc; FN(f); }
+    if (strcmp(name, "raws") == 0) { void (*f)(VM *) = vm_raw_area; FN(f); }
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
     if (strcmp(name, "mkint64") == 0) { Value (*f)(VM *, int64_t) = nat_h_mkint64; FN(f); }
@@ -235,8 +326,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
         long k = strtol(name + 1, &end, 10);
         if (*end || k < 0 || k >= PRIM__COUNT) return 0;
         if (k == PRIM_rt_link) { int (*f)(VM *) = nat_h_link; FN(f); }
-        memcpy(&at, &prim_table[k], 8);
-        return at;
+        int (*f)(VM *) = worlds(vm) && !reg_prim_alone((int)k) ? nat_many((int)k) : prim_table[k]; FN(f);
     }
     return 0;
 }
@@ -263,9 +353,9 @@ static uint32_t nat_hash(const uint8_t *b, size_t n) {
     return h & 0x3fffffffu;
 }
 
-static void nat_refuse(const char *path, const char *why) {
+static void nat_refuse(VM *vm, const char *path, const char *why) {
     fprintf(stderr, "runevm: --native: %s: %s\n", path, why);
-    exit(2);
+    vm_stop(vm, 2);
 }
 
 /* the image's layout (lib/native/native_image.sml): a header of eleven
@@ -282,22 +372,23 @@ static void nat_refuse(const char *path, const char *why) {
    landing, and of each sync its pc and its set, by which the collector
    finds what is live past the 64th in the frame that runs (vm_top_far;
    the first 64's word is VM.top_live) */
-enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_FIBERS = 16, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 /* the words a mask of a frame of so many slots has past its first */
 static uint32_t nat_words(uint32_t frame) { return frame > 64 ? (frame - 1) / 64 : 0; }
 
 void nat_load(VM *vm, JitProgram *jit) {
-    const LinkedProgram *lp = vm->linked;
-    const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->jit.native;
+    const LinkedProgram *lp = vm->shared->linked;
+    const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->shared->jit.native;
     if (!path) return;
+    if (vm_room_left(vm)) vm_room_again(vm);   /* of an image's world, made before anything said that native code runs it (vm_slack) */
     char derived[4096];
     if (!lp && !*path) {
         /* beside the program: P.nat for P.rbc, else the program's name and .nat */
-        const char *rbc = vm->jit.native_rbc ? vm->jit.native_rbc : "";
+        const char *rbc = vm->shared->jit.native_rbc ? vm->shared->jit.native_rbc : "";
         size_t n = strlen(rbc);
         if (n >= 4 && strcmp(rbc + n - 4, ".rbc") == 0) n -= 4;
-        if (n + 5 > sizeof derived) nat_refuse(rbc, "a name too long");
+        if (n + 5 > sizeof derived) nat_refuse(vm, rbc, "a name too long");
         memcpy(derived, rbc, n);
         memcpy(derived + n, ".nat", 5);
         path = derived;
@@ -306,80 +397,77 @@ void nat_load(VM *vm, JitProgram *jit) {
     /* an executable's table, linked with its program, or the image's file */
     const uint8_t *f = lp ? LINKED_AT(lp, table) : nat_read(path, &len);
     if (lp) len = (size_t)lp->table_size;
-    if (!f) nat_refuse(path, "cannot read it");
-    if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(path, "not an image of native code of this version");
-    if (rd32(f + 8) != native_layout_key()) nat_refuse(path, "made for another build of the VM (its layout's key)");
-    if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(path, JIT_WIN ? "made for Linux" : "made for Windows");
+    if (!f) nat_refuse(vm, path, "cannot read it");
+    if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(vm, path, "not an image of native code of this version");
+    if (rd32(f + 8) != native_layout_key()) nat_refuse(vm, path, "made for another build of the VM (its layout's key)");
+    if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(vm, path, JIT_WIN ? "made for Linux" : "made for Windows");
     if (!lp) {
-        uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
-        if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
+        uint8_t *rbc = vm->shared->jit.native_rbc ? nat_read(vm->shared->jit.native_rbc, &rlen) : NULL;
+        if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(vm, path, "made of another program");
         free(rbc);
     }
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
     uint32_t flags = rd32(f + 40);
-    if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(path, "made for another machine");
+    if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(vm, path, "made for another machine");
     /* the loader appends its apply functions after the program's own */
-    if (nprog > vm->prog.nfuncs) nat_refuse(path, "of a program of more functions");
-    if (JIT_CALLS_RET(vm)) nat_refuse(path, "not under --jit-returns=call");
-    if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(path, "no code region");
+    if (nprog > vm->prog.nfuncs) nat_refuse(vm, path, "of a program of more functions");
+    if (JIT_CALLS_RET(vm)) nat_refuse(vm, path, "not under --jit-returns=call");
+    if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(vm, path, "no code region");
     const uint8_t *p = f + NAT_HEADER, *end = f + len;
     const uint8_t *helpers = p;
-    for (uint32_t i = 0; i < nhelp; i++) { if (p + 8 > end) nat_refuse(path, "cut short"); p += 8 + rd32(p + 4); }
+    for (uint32_t i = 0; i < nhelp; i++) { if (p + 8 > end) nat_refuse(vm, path, "cut short"); p += 8 + rd32(p + 4); }
     const uint8_t *reals = p;
     p += 8 * (size_t)nreal;
     const uint8_t *funcs = p;
     for (uint32_t i = 0; i < nnat; i++) {
-        if (p + 28 > end) nat_refuse(path, "cut short");
+        if (p + 28 > end) nat_refuse(vm, path, "cut short");
         size_t words = nat_words(rd32(p + 16)), nlands = rd32(p + 24);
         p += 28 + 16 * nlands;
         if (words) {
-            if (p + 8 > end) nat_refuse(path, "cut short");
+            if (p + 8 > end) nat_refuse(vm, path, "cut short");
             size_t nsyncs = rd32(p), nsets = rd32(p + 4);
             p += 8;
-            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
+            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(vm, path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
             p += 4 * nlands + 8 * nsyncs;
         }
     }
     const uint8_t *code = p;
     /* the code after the table in an image; in an executable, linked */
-    if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(path, "its sizes do not add up");
+    if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(vm, path, "its sizes do not add up");
     size_t size = ((size_t)ncode + 15) & ~(size_t)15;
     /* AArch64's code names a slot by the page it is in, told from the
        code's beginning, which is therefore a page's */
     if (!lp && NAT_ALIGN > 16) jit->code_used = (jit->code_used + NAT_ALIGN - 1) & ~(size_t)(NAT_ALIGN - 1);
-    if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
+    if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(vm, path, "no room in the code region");
     uint8_t *at = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, code) : jit->code_mem + jit->code_used;
-    /* a slot of the code: in the image's code, or the executable's bss */
-    uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : NULL;
+    /* a slot of the code: in the image's code, filled before that is
+       written into the region, or the executable's bss, whose text nothing
+       writes */
+    uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : (uint8_t *)(uintptr_t)code;
     size_t slot_base = lp ? (size_t)lp->slot_base : 0;
-    if (slot_base > ncode) nat_refuse(path, "its sizes do not add up");
-#define SLOT(off) (lp ? slots + ((off) - slot_base) : at + (off))
-    size_t page = sys_code_page();
-    size_t lo = jit->code_used & ~(page - 1), hi = (jit->code_used + size + page - 1) & ~(page - 1);
-    if (!lp && !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(path, "cannot write the code region");
-    if (!lp) memcpy(at, code, ncode);
+    if (slot_base > ncode) nat_refuse(vm, path, "its sizes do not add up");
+#define SLOT(off) (slots + ((off) - slot_base))
     p = helpers;
     for (uint32_t i = 0; i < nhelp; i++) {
         uint32_t off = rd32(p), n = rd32(p + 4);
         char name[64];
-        if (n >= sizeof name || off + 8 > ncode || off < slot_base) nat_refuse(path, "a helper out of range");
+        if (n >= sizeof name || off + 8 > ncode || off < slot_base) nat_refuse(vm, path, "a helper out of range");
         memcpy(name, p + 8, n); name[n] = 0;
         uint64_t v = helper_of(vm, jit, name);
-        if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); exit(2); }
+        if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); vm_stop(vm, 2); }
         wr64(SLOT(off), v);
         p += 8 + n;
     }
     for (uint32_t i = 0; i < nreal; i++) {
         uint32_t off = rd32(reals + 8 * i), ix = rd32(reals + 8 * i + 4);
-        if (ix >= vm->prog.nconsts || off + 8 > ncode || off < slot_base) nat_refuse(path, "a real constant out of range");
+        if (ix >= vm->prog.nconsts || off + 8 > ncode || off < slot_base) nat_refuse(vm, path, "a real constant out of range");
         double d = val_real(vm->prog.consts[ix]);
         uint64_t bits; memcpy(&bits, &d, 8);
         wr64(SLOT(off), bits);
     }
 #undef SLOT
     if (!lp) {
-        sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-        sys_code_flush(at, ncode);
+        if (!jit_code_write(vm, jit, jit->code_used, code, ncode)) nat_refuse(vm, path, "cannot write the code region");
         jit->code_used += size;
     }
     p = funcs;
@@ -394,18 +482,19 @@ void nat_load(VM *vm, JitProgram *jit) {
         if (words) {
             nsyncs = rd32(p); nsets = rd32(p + 4); p += 8;
             sets = calloc((size_t)nsets * words + 1, sizeof *sets);
-            if (!sets) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            if (!sets) vm_no_memory(vm, "native");
             for (uint32_t k = 0; k < nsets; k++) {
                 uint32_t n = rd32(p);
                 for (p += 4; n; n--, p += 12) {
-                    if (rd32(p) >= words) nat_refuse(path, "a slot out of range");
+                    if (rd32(p) >= words) nat_refuse(vm, path, "a slot out of range");
                     sets[(size_t)k * words + rd32(p)] = rd64(p + 4);
                 }
             }
             numbers = p;
             p += 4 * (size_t)nlands + 8 * (size_t)nsyncs;
         }
-        if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(path, "a function out of range");
+        if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(vm, path, "a function out of range");
+        if (!frame) nat_refuse(vm, path, "a frame of no slots");   /* (Function.native_slots says whether a function is native) */
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
         /* the top level (function 0), whose frame vm_frame_top_level made
@@ -423,17 +512,16 @@ void nat_load(VM *vm, JitProgram *jit) {
                 top = 1;
             } else { free(sets); skipped++; continue; }
         }
-        free(co->land_offs); free(co->land_pcs);
-        co->land_offs = malloc((nlands ? nlands : 1) * sizeof *co->land_offs);
-        co->land_pcs = malloc((nlands ? nlands : 1) * sizeof *co->land_pcs);
+        uint32_t *land_offs = malloc((nlands ? nlands : 1) * sizeof *land_offs);
+        uint32_t *land_pcs = malloc((nlands ? nlands : 1) * sizeof *land_pcs);
         size_t rows = (size_t)nlands + nsyncs;
         uint32_t *pcs = malloc((rows ? rows : 1) * sizeof *pcs);
         uint64_t *masks = malloc((rows ? rows : 1) * sizeof *masks);
         uint32_t *set_of = malloc((rows ? rows : 1) * sizeof *set_of);
-        if (!co->land_offs || !co->land_pcs || !pcs || !masks || !set_of) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+        if (!land_offs || !land_pcs || !pcs || !masks || !set_of) vm_no_memory(vm, "native");
         for (uint32_t k = 0; k < nlands; k++) {
-            co->land_offs[k] = rd32(lp + 16 * k);
-            co->land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
+            land_offs[k] = rd32(lp + 16 * k);
+            land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
             masks[k] = rd64(lp + 16 * k + 8);
         }
         if (words) {
@@ -444,16 +532,15 @@ void nat_load(VM *vm, JitProgram *jit) {
                 masks[nlands + k] = ~(uint64_t)0;   /* (VM.top_live says) */
                 set_of[nlands + k] = rd32(s + 8 * (size_t)k + 4);
             }
-            for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(path, "a set out of range");
+            for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(vm, path, "a set out of range");
         }
-        co->nlands = nlands;
         free(co->osr_pcs); free(co->osr_offs);
         co->osr_pcs = NULL; co->osr_offs = NULL;
         co->nosr = 0;
         if (top) {
             co->osr_pcs = malloc(sizeof *co->osr_pcs);
             co->osr_offs = malloc(sizeof *co->osr_offs);
-            if (!co->osr_pcs || !co->osr_offs) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            if (!co->osr_pcs || !co->osr_offs) vm_no_memory(vm, "native");
             co->osr_pcs[0] = fn->code_offset;
             co->osr_offs[0] = 0;
             co->nosr = 1;
@@ -463,7 +550,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->tier = 3;
         co->size = fsize;
         co->code = at + start;
-        jit_code_placed(jit, fid, co->code, fsize);
+        jit_code_placed(vm, jit, fid, co->code, fsize, nlands, land_offs, land_pcs);
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;
@@ -474,13 +561,24 @@ void nat_load(VM *vm, JitProgram *jit) {
         if (jit->fill_from) jit->fill_from[fid] = fn->nlocals;
         reg_frame_live_set(vm, fid, (uint32_t)rows, pcs, masks, set_of, nsets, sets);
         free(pcs); free(masks); free(set_of); free(sets);
-        if (vm->jit.perf_map) jit_perf_map(vm, jit, fid);
+        if (vm->shared->jit.perf_map) jit_perf_map(vm, jit, fid);
     }
     /* flag 1: some functions give results past the first in registers to
        their callers' native code (D29 B), which a frame the interpreter
        began would not read: refused where the program has begun */
-    if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
-    /* flag 8: some keep reals in raw slots (D27 B), beside the stack */
+    if (skipped && (flags & 1)) nat_refuse(vm, path, "results in registers, and the program begun");
+    /* flag 16: made for fibers. No instruction is counted, so that a slice
+       of --slice=N is N polls */
+    vm->shared->native_code = flags & NAT_FIBERS ? NATIVE_CODE_FIBERS : NATIVE_CODE_PLAIN;
+    if (vm->shared->slice) {
+        vm->shared->sched.polls = vm->shared->slice;
+        vm->shared->slice = 0;
+        vm->slice_end = UINT64_MAX;
+    }
+    if (vm_room_left(vm)) vm_room_again(vm);   /* (vm_slack) */
+    /* flag 8: some keep reals in raw slots (D27 B), beside the stack: the
+       first fiber's area, where another makes its own as it first enters such
+       a function */
     if (flags & NAT_RAW) vm_raw_area(vm);
     if (getenv("RUNE_NATIVE_STATS"))
         fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s%s\n", path, nnat - skipped, ncode,

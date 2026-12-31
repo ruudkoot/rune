@@ -1,6 +1,6 @@
 (* Strict file, Gzip, and binary Protobuf wire boundary for MPS, QPS, CPLEX
    .lp/.sol, SDPA, compact binary OptModel snapshots, and Google OR-Tools
-   MPModelProto/MPSolutionResponse/GlopParameters/PDLP Protobuf messages
+   MPModelProto/ModelProto/Solution/IIS Protobuf messages
    (docs/plans/math/nag/opt-or.md, docs/plans/math/or-tools/glop-pdlp.md). *)
 requires binary collections io compress protobuf tensor sparse math/opt end
 exports (signature OPT_IO, structure OptIo,

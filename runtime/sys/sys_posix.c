@@ -24,6 +24,12 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#include <sys/sysmacros.h>
+#else
+#include <sys/select.h>
+#endif
 #include "glibc_floor.h"   /* (strtol, sscanf, fscanf: _GNU_SOURCE) */
 
 /* POSIX declares it, but only under _GNU_SOURCE in some libraries. */
@@ -47,8 +53,11 @@ extern char **environ;
 #endif
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/uio.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
+#include <pthread.h>
 #include <sys/times.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -57,6 +66,7 @@ extern char **environ;
 #include <limits.h>
 #include <stddef.h>
 #include <sys/stat.h>
+#include "posix.h"
 #include <utime.h>
 #include <termios.h>
 #include <sys/ioctl.h>
@@ -69,10 +79,97 @@ extern char **environ;
 #include <netpacket/packet.h>
 #endif
 
+/* ---------------------------------------------------------------- what the
+   layer keeps between calls. A process has one of each of these, whichever
+   VM of it asks, and each is behind the one of three locks named here
+   (docs/runtime.md, The process's state):
+   - table_lock: the tables of directory streams, pseudo-terminals and
+     pollers, held for a look-up or a change and across no call that waits.
+     What a table's entry points to is its maker's: two threads do not use
+     one stream or one poller at once;
+   - signal_lock (signals_hold): what a signal's handler reads, who catches
+     the interrupt and the state the terminal is put back to;
+   - term_lock: a line editor's calls, one at a time. */
+static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t term_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* the signals whose handlers take signal_lock */
+static const int handled_signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGTSTP};
+static int signal_lock;
+
+/* A handler takes the lock too, so the thread that holds it holds back the
+   signals: a handler then never waits for the thread it stopped, but for
+   another that is a few stores from done. Never held across a call that
+   waits. Safe in a handler, as poll and the masking are. */
+static void signals_hold(sigset_t *before) {
+    int saved = errno;
+    sigset_t s;
+    sigemptyset(&s);
+    for (size_t i = 0; i < sizeof handled_signals / sizeof handled_signals[0]; i++) sigaddset(&s, handled_signals[i]);
+    pthread_sigmask(SIG_BLOCK, &s, before);
+    while (__atomic_exchange_n(&signal_lock, 1, __ATOMIC_ACQUIRE)) poll(NULL, 0, 0);
+    errno = saved;
+}
+static void signals_let_go(const sigset_t *before) {
+    int saved = errno;
+    __atomic_store_n(&signal_lock, 0, __ATOMIC_RELEASE);
+    pthread_sigmask(SIG_SETMASK, before, NULL);
+    errno = saved;
+}
+
+#define TABLE_HOLD() pthread_mutex_lock(&table_lock)
+#define TABLE_LET_GO() pthread_mutex_unlock(&table_lock)
+#include "sys/table.h"
+
+/* a string for the caller to free; NULL with ENOMEM */
+static char *text(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *r = malloc(n);
+    if (!r) { errno = ENOMEM; return NULL; }
+    return memcpy(r, s, n);
+}
+
+/* Strings one after another, each ended by a NUL, and a NUL after the
+   last; malloc'd for the caller (F6 and F7 of docs/plans/lib/net.md), and
+   nothing cut short, for an environment, the members of a group or the
+   names of a host have no bound. NULL where there is no memory. */
+typedef struct { char *p; size_t n, cap; int bad; } Entry;
+static void entry_add(Entry *b, const char *part, size_t k) {
+    if (b->bad) return;
+    if (b->n + k + 2 > b->cap) {
+        size_t cap = b->cap ? b->cap : 256;
+        while (cap < b->n + k + 2) cap *= 2;
+        char *q = realloc(b->p, cap);
+        if (!q) { b->bad = 1; return; }
+        b->p = q;
+        b->cap = cap;
+    }
+    memcpy(b->p + b->n, part, k);
+    b->n += k;
+    b->p[b->n++] = 0;
+}
+static void entry_text(Entry *b, const char *part) { entry_add(b, part, strlen(part)); }
+static char *entry_done(Entry *b) {
+    if (!b->bad && !b->p) entry_add(b, "", 0), b->n = 0;
+    if (b->bad) { free(b->p); errno = ENOMEM; return NULL; }
+    b->p[b->n] = 0;
+    return b->p;
+}
+
 int sys_errno(void) { return errno; }
 int sys_init_args(int *argc, char ***argv) { (void)argc; (void)argv; return 0; }
 void sys_set_errno(int e) { errno = e; }
-const char *sys_error_msg(int e) { return strerror(e); }
+/* glibc gives a _GNU_SOURCE file the strerror_r that returns the text */
+void sys_error_msg(int e, char *out, size_t n) {
+    int saved = errno;
+#if defined(__GLIBC__) && defined(_GNU_SOURCE)
+    const char *said = strerror_r(e, out, n);
+    if (said != out) snprintf(out, n, "%s", said);
+#else
+    if (strerror_r(e, out, n) != 0) snprintf(out, n, "error %d", e);
+#endif
+    errno = saved;
+}
 
 /* The errno values of POSIX.1 that OS.errorName and OS.syserror know. */
 static const struct { int value; const char *name; } error_names[] = {
@@ -260,15 +357,67 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 /* An OS.Process.status: what the command exited with, or 256 plus the
    signal that ended it (Posix.Process.fromStatus tells them apart). */
+static void *set_free(size_t *words);
+static void set_again(void *set, size_t words);
+/* What system does (the C library's of today: a command that begins with "-" is
+   no option of the shell's), but that the command begins with the signals held back that
+   the program holds back. A helper's thread holds back all of them, system hands
+   that on, and not every shell lets go of them: its command would not end for a
+   signal. While any runs the process ignores the user's interrupt, as with
+   system */
+static int commands;                          /* how many do: table_lock's, and as long as it is not 0 the next too */
+static struct sigaction commands_before[2];   /* what the two signals did before the first of them */
+static int shell(const char *command) {
+    static const int ignored[2] = {SIGINT, SIGQUIT};
+    char *argv[] = {(char *)"sh", (char *)"-c", (char *)"--", (char *)command, NULL};
+    struct sigaction ignore;
+    sigset_t child, before, mask, defaults;
+    posix_spawnattr_t how;
+    pid_t pid;
+    int status = -1;
+    if (posix_spawnattr_init(&how) != 0) return -1;
+    memset(&ignore, 0, sizeof ignore);
+    ignore.sa_handler = SIG_IGN;
+    TABLE_HOLD();
+    if (commands++ == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &ignore, &commands_before[i]);
+    TABLE_LET_GO();
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    pthread_sigmask(SIG_BLOCK, &child, &before);
+    mask = before;
+    (void)sys_thread_began_with(&mask, sizeof mask);
+    sigemptyset(&defaults);
+    for (int i = 0; i < 2; i++) if (commands_before[i].sa_handler != SIG_IGN) sigaddset(&defaults, ignored[i]);
+    posix_spawnattr_setsigmask(&how, &mask);
+    posix_spawnattr_setsigdefault(&how, &defaults);
+    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    if (posix_spawn(&pid, "/bin/sh", NULL, &how, argv, environ) != 0) status = 127 << 8;   /* (as a shell that finds nothing) */
+    else while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) { status = -1; break; }
+    int e = errno;
+    TABLE_HOLD();
+    if (--commands == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &commands_before[i], NULL);
+    TABLE_LET_GO();
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    posix_spawnattr_destroy(&how);
+    errno = e;
+    return status;
+}
 int sys_system(const char *command) {
-    int status = system(command);
+    size_t words = 0;
+    void *set = set_free(&words);   /* (which the program would have too: sys_thread_stays) */
+    int status = shell(command);
+    set_again(set, words);
     if (status == -1) return -1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
     return status;
 }
 
-const char *sys_getenv(const char *name) { errno = 0; return getenv(name); }
+char *sys_getenv(const char *name) {
+    const char *value = getenv(name);
+    errno = 0;
+    return value ? text(value) : NULL;
+}
 void sys_unsetenv(const char *name) { unsetenv(name); }
 
 /* ---------------------------------------------------------------- files */
@@ -276,10 +425,16 @@ int sys_mkdir(const char *path) { return mkdir(path, 0777); }
 int sys_rmdir(const char *path) { return rmdir(path); }
 int sys_chdir(const char *path) { return chdir(path); }
 
-static char path_buffer[4096];
-
-const char *sys_getcwd(void) {
-    return getcwd(path_buffer, sizeof path_buffer);
+char *sys_getcwd(void) {
+    for (size_t size = 4096;; size *= 2) {
+        char *path = malloc(size);
+        if (!path) { errno = ENOMEM; return NULL; }
+        if (getcwd(path, size)) return path;
+        int e = errno;
+        free(path);
+        errno = e;
+        if (e != ERANGE) return NULL;
+    }
 }
 
 int sys_remove(const char *path) { return unlink(path); }
@@ -306,6 +461,7 @@ static int kind_of(mode_t mode) {
     if (S_ISBLK(mode)) return 7;
     return 3;
 }
+int posix_kind(mode_t mode) { return kind_of(mode); }
 
 int sys_file_kind(const char *path) {
     struct stat st;
@@ -346,25 +502,34 @@ int sys_utime(const char *path, int64_t access, int64_t modification) {
     return utime(path, &times);
 }
 
-const char *sys_read_link(const char *path) {
-    ssize_t n = readlink(path, path_buffer, sizeof path_buffer - 1);
-    if (n < 0) return NULL;
-    path_buffer[n] = 0;
-    return path_buffer;
+char *sys_read_link(const char *path) {
+    for (size_t size = 4096;; size *= 2) {
+        char *to = malloc(size);
+        if (!to) { errno = ENOMEM; return NULL; }
+        ssize_t n = readlink(path, to, size);
+        if (n >= 0 && (size_t)n < size) { to[n] = 0; return to; }
+        int e = errno;
+        free(to);
+        errno = e;
+        if (n < 0) return NULL;   /* else it may have been cut short */
+    }
 }
 
-const char *sys_real_path(const char *path) {
-    return realpath(path, path_buffer);
-}
+char *sys_real_path(const char *path) { return realpath(path, NULL); }
 
-const char *sys_tmp_name(void) {
+char *sys_tmp_name(void) {
+    static const char name[] = "/runeXXXXXX";
     const char *dir = getenv("TMPDIR");
     if (!dir || !*dir) dir = "/tmp";
-    snprintf(path_buffer, sizeof path_buffer, "%s/runeXXXXXX", dir);
-    int fd = mkstemp(path_buffer);
-    if (fd < 0) return NULL;
+    size_t n = strlen(dir);
+    char *path = malloc(n + sizeof name);
+    if (!path) { errno = ENOMEM; return NULL; }
+    memcpy(path, dir, n);
+    memcpy(path + n, name, sizeof name);
+    int fd = mkstemp(path);
+    if (fd < 0) { int e = errno; free(path); errno = e; return NULL; }
     close(fd);
-    return path_buffer;
+    return path;
 }
 
 int sys_file_id(const char *path, int64_t *device, int64_t *inode) {
@@ -375,92 +540,74 @@ int sys_file_id(const char *path, int64_t *device, int64_t *inode) {
     return 0;
 }
 
-/* The open directory streams, indexed by the number the library holds,
-   and how many entries each has read, which a fork by a second VM reads
-   again (sys_resume). */
-static DIR **dirs = NULL;
-static long *dir_reads = NULL;
-static int dirs_length = 0;
+/* The open directory streams, and how many entries each has read, which a
+   fork by a second VM reads again (sys_resume). */
+typedef struct { DIR *stream; long reads; } Dir;
+static Table dirs;
 
-static int grow_dirs(int length) {
-    if (length <= dirs_length) return 0;
-    DIR **grown = realloc(dirs, (size_t)length * sizeof(DIR *));
-    if (grown) dirs = grown;
-    long *reads = grown ? realloc(dir_reads, (size_t)length * sizeof(long)) : NULL;
-    if (reads) dir_reads = reads;
-    if (!grown || !reads) { errno = ENOMEM; return -1; }
-    for (int i = dirs_length; i < length; i++) { dirs[i] = NULL; dir_reads[i] = 0; }
-    dirs_length = length;
-    return 0;
+/* the stream d in the table, as i or the lowest free number: its number;
+   -1, and d closed, where it cannot be */
+static int add_dir(DIR *d, int i, long reads) {
+    Dir *dir = malloc(sizeof *dir);
+    if (dir) { dir->stream = d; dir->reads = reads; i = table_put(&dirs, i, dir); }
+    if (!dir || i < 0) { free(dir); closedir(d); errno = ENOMEM; return -1; }
+    return i;
 }
 
 int sys_open_dir(const char *path) {
     DIR *d = opendir(path);
-    if (!d) return -1;
-    int i;
-    for (i = 0; i < dirs_length; i++) if (dirs[i] == NULL) break;
-    if (i == dirs_length && grow_dirs(dirs_length + 1) != 0) { closedir(d); return -1; }
-    dirs[i] = d;
-    dir_reads[i] = 0;
-    return i;
-}
-
-static DIR *dir_of(int dir) {
-    if (dir < 0 || dir >= dirs_length) { errno = EBADF; return NULL; }
-    if (dirs[dir] == NULL) { errno = EBADF; return NULL; }
-    return dirs[dir];
+    return d ? add_dir(d, -1, 0) : -1;
 }
 
 /* The entries "." and ".." are left out, as OS.FileSys.readDir prescribes. */
-const char *sys_read_dir(int dir) {
-    DIR *d = dir_of(dir);
+char *sys_read_dir(int dir) {
+    Dir *d = table_entry(&dirs, dir, 0);
     if (!d) return NULL;
     for (;;) {
         errno = 0;
-        struct dirent *entry = readdir(d);
+        struct dirent *entry = readdir(d->stream);
         if (!entry) return NULL;
-        dir_reads[dir]++;
-        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
-            snprintf(path_buffer, sizeof path_buffer, "%s", entry->d_name);
-            return path_buffer;
-        }
+        d->reads++;
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) return text(entry->d_name);
     }
 }
 
 int sys_rewind_dir(int dir) {
-    DIR *d = dir_of(dir);
+    Dir *d = table_entry(&dirs, dir, 0);
     if (!d) return -1;
-    rewinddir(d);
-    dir_reads[dir] = 0;
+    rewinddir(d->stream);
+    d->reads = 0;
     return 0;
 }
 
 int sys_close_dir(int dir) {
-    DIR *d = dir_of(dir);
+    Dir *d = table_entry(&dirs, dir, 1);
     if (!d) return -1;
-    dirs[dir] = NULL;
-    return closedir(d);
+    DIR *stream = d->stream;
+    free(d);
+    return closedir(stream);
 }
 
 /* ---------------------------------------------------------------- descriptors */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
-FILE *sys_fopen_rw(const char *path) {
-    int fd = open(path, O_RDWR | O_CREAT, 0666);
-    if (fd < 0) return NULL;
-    FILE *f = fdopen(fd, "r+b");
-    if (!f) { int e = errno; close(fd); errno = e; }
-    return f;
+int sys_open_flags(int mode) {
+    static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR};
+    return flags[mode];
 }
+static int opened_file(int fd, int mode) {
+    if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)lseek(fd, 0, SEEK_END); errno = e; }
+    return fd;
+}
+int sys_open_file(const char *path, int mode) { return opened_file(open(path, sys_open_flags(mode), 0666), mode); }
+int sys_open_file_now(const char *path, int mode) { return opened_file(sys_openf_now(path, sys_open_flags(mode), 0666), mode); }
+int sys_out_mode(int fd) { return isatty(fd) ? SYS_OUT_LINES : SYS_OUT_BLOCKS; }
+void sys_stdin_back(void) { int e = errno; (void)fflush(stdin); errno = e; }   /* POSIX.1-2008, fflush: an input stream that seeks */
 int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
-int64_t sys_ftell(FILE *file) { off_t r = ftello(file); return r < 0 ? -1 : (int64_t)r; }
-int sys_fseek(FILE *file, int64_t offset, int whence) {
-    return fseeko(file, (off_t)offset, whence) == 0 ? 0 : -1;
-}
 
 int sys_desc_kind(int fd) {
     struct stat st;
     if (fstat(fd, &st) != 0) return -1;
-    if (isatty(fd)) return 3;
+    if (S_ISCHR(st.st_mode) && isatty(fd)) return 3;
     if (S_ISREG(st.st_mode)) return 0;
     if (S_ISDIR(st.st_mode)) return 1;
     if (S_ISLNK(st.st_mode)) return 2;
@@ -469,11 +616,64 @@ int sys_desc_kind(int fd) {
     return 6;
 }
 
-/* The flag the user's interrupt sets, where the program catches it
-   (sys_interrupt_catch) */
-static volatile int *interrupt_flag;
+/* whether the user's interrupt, which the caller catches at flag (NULL: it
+   does not), has come (sys_interrupt_catch); bit 2 is the debugger's */
+static int interrupted(const volatile int *flag) {
+    return flag && (__atomic_load_n(flag, __ATOMIC_ACQUIRE) & 1);
+}
 
-int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
+/* SIGURG calls a thread to what has come for it (sys_alert), and is none that
+   the program waits for: a wait that every signal ends goes on after it. */
+static __thread volatile sig_atomic_t called;
+void sys_alerted(void) { called = 1; }
+/* poll, and while it waits the signals of `during` held back and no others, in
+   one step */
+static int poll_letting(struct pollfd *q, nfds_t n, const struct timespec *left, const sigset_t *during) {
+#if defined(__linux__)
+    return ppoll(q, n, left, during);
+#else
+    fd_set in;
+    int most = -1;
+    FD_ZERO(&in);
+    for (nfds_t i = 0; i < n; i++) {   /* (its callers want to read alone) */
+        if (q[i].fd < 0) continue;     /* (and it is none, for poll) */
+        if (q[i].fd >= FD_SETSIZE) { errno = EINVAL; return -1; }
+        FD_SET(q[i].fd, &in);
+        if (q[i].fd > most) most = q[i].fd;
+    }
+    int r = pselect(most + 1, &in, NULL, NULL, left, during);
+    for (nfds_t i = 0; i < n; i++) q[i].revents = r > 0 && q[i].fd >= 0 && FD_ISSET(q[i].fd, &in) ? POLLIN : 0;
+    return r;
+#endif
+}
+/* until something can be read, for so many milliseconds or below 0 for as long
+   as it takes, and no longer than until another signal than this one. What is
+   left of the time follows this one, unless that was sent for the user's
+   interrupt, which another thread had. The thread takes signals while it waits
+   and at no other time, so that none comes between the look at *interrupt and
+   the wait, and it is known which wait this one ended. (Another that comes with
+   it, in the same wait, is taken for it: the system does not say) */
+static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *interrupt) {
+    int64_t until = ms < 0 ? 0 : sys_clock_ns() + 1000000 * ms;
+    sigset_t all, was;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &was);
+    int r = -1, e = EINTR;
+    while (!interrupted(interrupt)) {
+        int64_t ns = ms < 0 ? 0 : until - sys_clock_ns();
+        if (ns < 0) ns = 0;
+        struct timespec left = { (time_t)(ns / 1000000000), (long)(ns % 1000000000) };
+        called = 0;
+        r = poll_letting(q, n, ms < 0 ? NULL : &left, &was);
+        e = errno;
+        if (r >= 0 || e != EINTR || !called) break;
+    }
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+    errno = e;
+    return r;
+}
+
+int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
     if (!items) { errno = ENOMEM; return -1; }
@@ -504,8 +704,7 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
             if (deadline < 0 || sys_clock_ns() / 1000 >= deadline) break;
             continue;
         }
-        if (errno != EINTR) break;
-        if (interrupt_flag && (*interrupt_flag & 1)) break;
+        if (errno != EINTR || interrupted(interrupt)) break;
     }
     if (ready >= 0)
         for (int i = 0; i < n; i++)
@@ -579,7 +778,19 @@ int64_t sys_const(const char *name) {
 }
 
 /* ---------------------------------------------------------------- processes */
-int sys_fork(void) { return (int)fork(); }
+/* The child has the thread that forked and no other, so the locks are taken
+   first: one another thread held would be held in the child for ever. */
+int sys_fork(void) {
+    sigset_t before;
+    pthread_mutex_lock(&term_lock);
+    pthread_mutex_lock(&table_lock);
+    signals_hold(&before);
+    pid_t pid = fork();
+    signals_let_go(&before);
+    pthread_mutex_unlock(&table_lock);
+    pthread_mutex_unlock(&term_lock);
+    return (int)pid;
+}
 
 /* fork by a second VM (runtime/image.c): POSIX has fork, and this is only taken
    under runevm --emulate-fork, to test on POSIX what Windows has to do.
@@ -590,9 +801,10 @@ int sys_fork(void) { return (int)fork(); }
    child, and each directory stream is opened anew there and read on to
    where the parent's stood. */
 int sys_has_fork(void) { return 1; }
-static pid_t fork_child = -1;
-static struct sigaction fork_pipe_action;
-FILE *sys_fork_start(void) {
+static void pipe_hold(sigset_t *old);
+static void pipe_release(int fd, int epipe, const sigset_t *old);
+static void pipe_let_go(void);
+FILE *sys_fork_start(SysFork *f) {
     long limit = sysconf(_SC_OPEN_MAX);
     if (limit < 0 || limit > 65536) limit = 65536;
     int *cloexec = malloc((size_t)limit * sizeof(int));
@@ -611,48 +823,51 @@ FILE *sys_fork_start(void) {
     if (pid < 0) { int e = errno; close(p[0]); close(p[1]); free(cloexec); errno = e; return NULL; }
     if (pid == 0) {
         for (uint32_t i = 0; i < n; i++) fcntl(cloexec[i], F_SETFD, 0);
+        (void)sys_thread_stays(NULL, 0);
         execl("/proc/self/exe", "runevm", "--resume", token, (char *)NULL);
         _exit(127);
     }
     close(p[0]);
     /* a child that is gone before it has read everything must not end
-       this process by SIGPIPE */
-    struct sigaction ignore;
-    memset(&ignore, 0, sizeof ignore);
-    ignore.sa_handler = SIG_IGN;
-    sigemptyset(&ignore.sa_mask);
-    sigaction(SIGPIPE, &ignore, &fork_pipe_action);
+       this process by SIGPIPE, which this thread holds back until
+       sys_fork_finish takes what came of it */
+    sigset_t old;
+    pipe_hold(&old);
     FILE *out = fdopen(p[1], "wb");
     if (!out) {
         int e = errno;
         close(p[1]);
         waitpid(pid, NULL, 0);
-        sigaction(SIGPIPE, &fork_pipe_action, NULL);
+        pipe_release(-1, 0, &old);
         free(cloexec);
         errno = e;
         return NULL;
     }
-    fork_child = pid;
+    f->child = pid;
+    f->pipe_held = !sigismember(&old, SIGPIPE);
     setvbuf(out, NULL, _IOFBF, 1 << 20);   /* the image is the whole heap */
     fwrite(&n, sizeof n, 1, out);
     fwrite(cloexec, sizeof(int), n, out);
     free(cloexec);
+    pthread_mutex_lock(&table_lock);
     uint32_t ndirs = 0;
-    for (int i = 0; i < dirs_length; i++) if (dirs[i]) ndirs++;
+    for (int i = 0; i < dirs.length; i++) if (dirs.at[i]) ndirs++;
     fwrite(&ndirs, sizeof ndirs, 1, out);
-    for (int i = 0; i < dirs_length; i++) {
-        if (!dirs[i]) continue;
-        int fd = dirfd(dirs[i]);
+    for (int i = 0; i < dirs.length; i++) {
+        Dir *d = dirs.at[i];
+        if (!d) continue;
+        int fd = dirfd(d->stream);
         fwrite(&i, sizeof i, 1, out);
         fwrite(&fd, sizeof fd, 1, out);
-        fwrite(&dir_reads[i], sizeof dir_reads[i], 1, out);
+        fwrite(&d->reads, sizeof d->reads, 1, out);
     }
+    pthread_mutex_unlock(&table_lock);
     return out;
 }
-int64_t sys_fork_finish(FILE *image) {
+int64_t sys_fork_finish(const SysFork *f, FILE *image) {
     fclose(image);
-    sigaction(SIGPIPE, &fork_pipe_action, NULL);
-    return fork_child;
+    if (f->pipe_held) pipe_let_go();
+    return f->child;
 }
 FILE *sys_resume(const char *token) {
     char *end;
@@ -682,20 +897,23 @@ FILE *sys_resume(const char *token) {
         DIR *d = again >= 0 ? fdopendir(again) : NULL;
         if (!d && again >= 0) close(again);
         close(dfd);
-        if (!d || grow_dirs(i + 1) != 0) continue;
+        if (!d) continue;
         long r = 0;
         while (r < reads && readdir(d)) r++;
-        dirs[i] = d;
-        dir_reads[i] = r;
+        add_dir(d, i, r);
     }
     return in;
 }
-FILE *sys_fdopen(int fd, const char *mode) { return fdopen(fd, mode); }
 
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search) {
+    (void)sys_thread_stays(NULL, 0);
     if (search) {
+        /* execvp takes this process's environment, which is its own again
+           where the program cannot be run */
+        char **own = environ;
         if (envp) environ = (char **)envp;
         execvp(path, argv);
+        environ = own;
     } else {
         execve(path, argv, envp ? envp : environ);
     }
@@ -719,6 +937,15 @@ int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int 
     _exit(126);
 }
 
+int sys_child_ended(int64_t pid, int wait) {
+    siginfo_t s;
+    int r;
+    do {
+        s.si_pid = 0;
+        r = waitid(P_PID, (id_t)pid, &s, WEXITED | WNOWAIT | (wait ? 0 : WNOHANG));
+    } while (r != 0 && errno == EINTR);
+    return r != 0 ? -1 : s.si_pid != 0;
+}
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) {
     int status = 0;
     pid_t got = waitpid((pid_t)pid, &status, flags);
@@ -780,35 +1007,39 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
     _exit(126);
 }
 
-/* Pseudo-terminals: the master is owned by a slot, never by a borrowed
-   SML descriptor. The child owns a fresh session and controlling terminal. */
-typedef struct { int fd; } PtySession;
-static PtySession *pty_sessions;
-static int pty_length;
-static int pty_slot(void) {
-    for (int i = 0; i < pty_length; i++) if (pty_sessions[i].fd < 0) return i;
-    if (pty_length == INT_MAX) { errno = EMFILE; return -1; }
-    PtySession *next = realloc(pty_sessions, (size_t)(pty_length + 1) * sizeof *next);
-    if (!next) { errno = ENOMEM; return -1; }
-    pty_sessions = next;
-    pty_sessions[pty_length].fd = -1;
-    return pty_length++;
+/* Pseudo-terminals: the master is owned by an entry of the table, never by
+   a borrowed SML descriptor. The child owns a fresh session and controlling
+   terminal. */
+static Table ptys;
+#if !defined(__linux__)
+/* a copy of what ptsname answers in the C library's own buffer */
+static int ptsname_r(int fd, char *out, size_t n) {
+    pthread_mutex_lock(&table_lock);
+    const char *name = ptsname(fd);
+    int e = !name ? (errno ? errno : ENOTTY) : strlen(name) >= n ? ERANGE : 0;
+    if (e == 0) memcpy(out, name, strlen(name) + 1);
+    pthread_mutex_unlock(&table_lock);
+    return e;
 }
+#endif
 int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], const char *dir,
                       int columns, int rows, int out[3]) {
     if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { errno = EINVAL; return -1; }
-    int slot = pty_slot();
-    if (slot < 0) return -1;
     int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
     if (master < 0) return -1;
-    if (grantpt(master) != 0 || unlockpt(master) != 0) { int e = errno; close(master); errno = e; return -1; }
-    char *name = ptsname(master);
-    if (!name) { int e = errno; close(master); errno = e; return -1; }
+    int *session = malloc(sizeof *session);
+    int slot = -1, e = ENOMEM;
+    pid_t pid = -1;
+    char name[PATH_MAX];
     struct winsize size = { (unsigned short)rows, (unsigned short)columns, 0, 0 };
-    if (ioctl(master, TIOCSWINSZ, &size) != 0) { int e = errno; close(master); errno = e; return -1; }
+    if (!session) goto failed;
+    *session = master;
+    if (grantpt(master) != 0 || unlockpt(master) != 0) { e = errno; goto failed; }
+    if ((e = ptsname_r(master, name, sizeof name)) != 0) goto failed;
+    if (ioctl(master, TIOCSWINSZ, &size) != 0 || (slot = table_put(&ptys, -1, session)) < 0) { e = errno; goto failed; }
     fflush(stdout); fflush(stderr);
-    pid_t pid = fork();
-    if (pid < 0) { int e = errno; close(master); errno = e; return -1; }
+    pid = fork();
+    if (pid < 0) { e = errno; goto failed; }
     if (pid == 0) {
         if (setsid() < 0) _exit(126);
         int slave = open(name, O_RDWR);
@@ -823,20 +1054,27 @@ int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], 
         sys_exec(path, argv, envp, 0);
         _exit(126);
     }
-    pty_sessions[slot].fd = master;
     out[0] = out[1] = master; out[2] = slot;
     return pid;
+failed:
+    if (slot >= 0) table_entry(&ptys, slot, 1);
+    free(session);
+    close(master);
+    errno = e;
+    return -1;
 }
 int sys_pty_resize(int token, int columns, int rows) {
-    if (token < 0 || token >= pty_length || pty_sessions[token].fd < 0) { errno = EBADF; return -1; }
+    int *session = table_entry(&ptys, token, 0);
+    if (!session) return -1;
     if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { errno = EINVAL; return -1; }
     struct winsize size = { (unsigned short)rows, (unsigned short)columns, 0, 0 };
-    return ioctl(pty_sessions[token].fd, TIOCSWINSZ, &size);
+    return ioctl(*session, TIOCSWINSZ, &size);
 }
 int sys_pty_close(int token) {
-    if (token < 0 || token >= pty_length || pty_sessions[token].fd < 0) { errno = EBADF; return -1; }
-    int fd = pty_sessions[token].fd;
-    pty_sessions[token].fd = -1;
+    int *session = table_entry(&ptys, token, 1);
+    if (!session) return -1;
+    int fd = *session;
+    free(session);
     return close(fd);
 }
 
@@ -867,22 +1105,143 @@ int sys_kill_group(int64_t pid, int signal) {
     return kill(-(pid_t)pid, signal);
 }
 
-int sys_processors(void) {
+/* ---- the machine (topology.h) */
 #if defined(__linux__)
-    unsigned long mask[64];
-    memset(mask, 0, sizeof mask);
-    if (sched_getaffinity(0, sizeof mask, (cpu_set_t *)(void *)mask) == 0) {
-        int n = 0;
-        for (size_t i = 0; i < sizeof mask / sizeof mask[0]; i++)
-            for (unsigned long w = mask[i]; w; w &= w - 1) n++;
-        if (n > 0) return n;
+/* the numbers N of a directory's names that begin so and go on with nothing
+   else, as a list */
+static char *numbered_names(const char *directory, const char *prefix) {
+    DIR *d = opendir(directory);
+    if (!d) return NULL;
+    size_t begin = strlen(prefix), n = 0, room = 64;
+    char *list = malloc(room);
+    if (list) *list = 0;
+    for (struct dirent *entry; list && (entry = readdir(d)); ) {
+        const char *digits = entry->d_name + begin;
+        size_t more = 0;
+        if (strncmp(entry->d_name, prefix, begin) != 0) continue;
+        while (digits[more] >= '0' && digits[more] <= '9') more++;
+        if (!more || digits[more]) continue;
+        if (n + more + 2 > room) {
+            char *wider = realloc(list, room = (n + more + 2) * 2);
+            if (!wider) { free(list); list = NULL; break; }
+            list = wider;
+        }
+        if (n) list[n++] = ',';
+        memcpy(list + n, digits, more + 1);
+        n += more;
     }
-#endif
-    long n = sysconf(_SC_NPROCESSORS_ONLN);
-    return n > 0 ? (int)n : 1;
+    closedir(d);
+    return list;
 }
+/* the processors the thread may run on, in so many words: the kernel says
+   EINVAL to a mask shorter than its own */
+static unsigned long *affinity(size_t *words) {
+    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* up to 2^20 processors */
+        unsigned long *mask = calloc(n, sizeof *mask);
+        if (!mask) return NULL;
+        *words = n;
+        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) == 0) return mask;
+        int short_ = errno == EINVAL;
+        free(mask);
+        if (!short_) return NULL;
+    }
+    return NULL;
+}
+static char *affinity_list(void) {
+    size_t n;
+    unsigned long *mask = affinity(&n);
+    if (!mask) return NULL;
+    const size_t width = 8 * sizeof *mask;
+    size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
+    char *list = malloc(room);
+    if (list) {
+        *list = 0;
+        for (size_t i = 0; i < n * width; i++)
+            if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
+    }
+    free(mask);
+    return list;
+}
+/* what the process had as the first of its threads was held to a set, which
+   is before there are others. A thread has its maker's mask, and a program
+   that of the thread that starts it, so both are given this one back
+   (threads_posix.c, sys_exec) */
+static unsigned long *whole;
+static size_t whole_words;
+int sys_thread_stays(const uint64_t *set, size_t words) {
+    if (!set) return whole ? sched_setaffinity(0, whole_words * sizeof *whole, (const cpu_set_t *)(const void *)whole) : 0;
+    if (!whole && !(whole = affinity(&whole_words))) return -1;
+    return sched_setaffinity(0, words * sizeof *set, (const cpu_set_t *)(const void *)set);
+}
+/* the calling thread held to no set, and to the one it had again: NULL where
+   no thread is held to any */
+static void *set_free(size_t *words) {
+    unsigned long *set = whole ? affinity(words) : NULL;
+    if (set) (void)sys_thread_stays(NULL, 0);
+    return set;
+}
+static void set_again(void *set, size_t words) {
+    int e = errno;
+    if (set) (void)sched_setaffinity(0, words * sizeof(unsigned long), (const cpu_set_t *)set);
+    free(set);
+    errno = e;
+}
+char *sys_topology_file(const char *root, const char *path) {
+    if (strcmp(path, "affinity") == 0) {
+        if (!*root) return affinity_list();
+        errno = ENOENT;
+        return NULL;
+    }
+    size_t base = strlen(root) + 1, n = base + strlen(path);
+    char *name = malloc(n + 1);
+    if (!name) return NULL;
+    snprintf(name, n + 1, "%s/%s", root, path);
+    char *text = NULL;
+    if (n > base && name[n - 1] == '*') {
+        name[n - 1] = 0;
+        size_t last = n - 1;
+        while (name[last - 1] != '/') last--;
+        name[last - 1] = 0;
+        text = numbered_names(name, name + last);
+    } else {
+        int fd = open(name, O_RDONLY | O_CLOEXEC);
+        size_t room = 512, have = 0;
+        ssize_t got = 1;
+        if (fd >= 0) text = malloc(room);
+        while (text && got > 0) {
+            if (have + 1 == room) {
+                char *wider = realloc(text, room *= 2);
+                if (!wider) { got = -1; break; }
+                text = wider;
+            }
+            do got = read(fd, text + have, room - have - 1); while (got < 0 && errno == EINTR);
+            if (got > 0) have += (size_t)got;
+        }
+        if (text && got < 0) { free(text); text = NULL; }
+        if (text) text[have] = 0;
+        if (fd >= 0) close(fd);
+    }
+    free(name);
+    return text;
+}
+#else
+/* another system says how many processors there are, as the list of them */
+int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words; errno = ENOSYS; return -1; }
+static void *set_free(size_t *words) { (void)words; return NULL; }
+static void set_again(void *set, size_t words) { (void)set; (void)words; }
+char *sys_topology_file(const char *root, const char *path) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (*root || strcmp(path, "sys/devices/system/cpu/online") != 0 || n < 1) { errno = ENOENT; return NULL; }
+    char *list = malloc(32);
+    if (list) snprintf(list, 32, "0-%ld", n - 1);
+    return list;
+}
+#endif
+int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = ENOSYS; return -1; }
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
-int sys_pause(void) { pause(); return 0; }
+void sys_alarm_rings(void) { raise(SIGALRM); }
+void sys_interrupt_rings(void) { raise(SIGINT); }
+int sys_pause(const volatile int *interrupt) { (void)poll_on(NULL, 0, -1, interrupt); return 0; }
 static void term_restore(void);
 #ifdef RUNE_COV
 /* the coverage guard's gcov builds of the VMs (make guard-vms): their
@@ -966,60 +1325,26 @@ int sys_getgroups(int64_t *out, int n) {
     return k;
 }
 
-const char *sys_getlogin(void) { return getlogin(); }
+char *sys_getlogin(void) {
+    char name[1024];
+    int e = getlogin_r(name, sizeof name);
+    if (e != 0) { errno = e; return NULL; }
+    return text(name);
+}
 int64_t sys_getpgrp(void) { return (int64_t)getpgrp(); }
 int64_t sys_setsid(void) { return (int64_t)setsid(); }
 int sys_setpgid(int64_t pid, int64_t pgid) { return setpgid((pid_t)pid, (pid_t)pgid); }
 
-/* The strings of a call, one after another, each ending with a NUL, then an
-   empty one. The buffer grows to hold them all, for an environment, the
-   members of a group or the names of a host have no bound, and the next
-   call reuses it. */
-typedef struct { char *bytes; size_t size; } Packed;
-static Packed strings, members;
-
-/* Room for n bytes at at; 0, with ENOMEM, when there is no memory for it. */
-static int packed_room(Packed *p, size_t at, size_t n) {
-    if (at <= p->size && n <= p->size - at) return 1;
-    size_t size = p->size ? p->size : 256;
-    while (at > size || n > size - at) {
-        if (size > SIZE_MAX / 2) { errno = ENOMEM; return 0; }
-        size *= 2;
-    }
-    char *bytes = realloc(p->bytes, size);
-    if (!bytes) { errno = ENOMEM; return 0; }
-    p->bytes = bytes;
-    p->size = size;
-    return 1;
-}
-
-/* The empty list of strings. */
-static int packed_start(Packed *p) {
-    if (!packed_room(p, 0, 1)) return 0;
-    p->bytes[0] = 0;
-    return 1;
-}
-
-/* part and its NUL at *at, then the empty string that ends the list. */
-static int packed_add(Packed *p, size_t *at, const char *part) {
-    size_t n = strlen(part);
-    if (n > SIZE_MAX - 2) { errno = ENOMEM; return 0; }
-    if (!packed_room(p, *at, n + 2)) return 0;
-    memcpy(p->bytes + *at, part, n + 1);
-    *at += n + 1;
-    p->bytes[*at] = 0;
-    return 1;
-}
-
-const char *sys_uname(void) {
+char *sys_uname(void) {
     struct utsname u;
     if (uname(&u) != 0) return NULL;
-    const char *parts[5] = { u.sysname, u.nodename, u.release, u.version, u.machine };
-    size_t at = 0;
-    if (!packed_start(&strings)) return NULL;
-    for (int i = 0; i < 5; i++)
-        if (!packed_add(&strings, &at, parts[i])) return NULL;
-    return strings.bytes;
+    Entry b = { NULL, 0, 0, 0 };
+    entry_text(&b, u.sysname);
+    entry_text(&b, u.nodename);
+    entry_text(&b, u.release);
+    entry_text(&b, u.version);
+    entry_text(&b, u.machine);
+    return entry_done(&b);
 }
 
 int sys_times(int64_t out[5]) {
@@ -1037,16 +1362,22 @@ int sys_times(int64_t out[5]) {
     return 0;
 }
 
-const char *sys_environ(void) {
-    size_t at = 0;
-    if (!packed_start(&strings)) return NULL;
-    for (char **e = environ; *e; e++)
-        if (!packed_add(&strings, &at, *e)) return NULL;
-    return strings.bytes;
+char *sys_environ(void) {
+    Entry b = { NULL, 0, 0, 0 };
+    for (char **e = environ; *e; e++) entry_text(&b, *e);
+    return entry_done(&b);
 }
 
-const char *sys_ctermid(void) { return ctermid(path_buffer); }
-const char *sys_ttyname(int fd) { return ttyname(fd); }
+char *sys_ctermid(void) {
+    char name[L_ctermid];
+    return text(ctermid(name));
+}
+char *sys_ttyname(int fd) {
+    char name[PATH_MAX];
+    int e = ttyname_r(fd, name, sizeof name);
+    if (e != 0) { errno = e; return NULL; }
+    return text(name);
+}
 int sys_isatty(int fd) { return isatty(fd) ? 1 : 0; }
 
 int64_t sys_sysconf(const char *name) {
@@ -1069,23 +1400,46 @@ int64_t sys_sysconf(const char *name) {
 
 /* ---------------------------------------------------------------- descriptors */
 int sys_openf(const char *path, int flags, int mode) { return open(path, flags, (mode_t)mode); }
+/* what an open need not wait for, whoever has it open: a file, a directory, and
+   on Linux the devices of memory, /dev/null among them */
+static int opens_at_once(const struct stat *st) {
+#if defined(__linux__)
+    if (S_ISCHR(st->st_mode) && major(st->st_rdev) == 1) return 1;
+#endif
+    return S_ISREG(st->st_mode) || S_ISDIR(st->st_mode);
+}
+/* A look comes first: with O_NONBLOCK alone the open would make a reader of this
+   thread for a moment, and a writer that waits for one would write to nobody. It
+   is asked for all the same, and taken off again, since the name may be
+   another's by the time of the open, or be one that somebody has a lease on */
+int sys_openf_now(const char *path, int flags, int mode) {
+    struct stat st;
+    if (flags & O_NONBLOCK) return sys_openf(path, flags, mode);
+    if (stat(path, &st) == 0 && !opens_at_once(&st)) return -2;
+    int fd = open(path, flags | O_NONBLOCK, (mode_t)mode);
+    if (fd < 0) return errno == ENXIO || errno == EAGAIN ? -2 : -1;
+    if (fstat(fd, &st) == 0 && opens_at_once(&st) && fcntl(fd, F_SETFL, flags) == 0) return fd;
+    close(fd);
+    return -2;
+}
 int sys_close_fd(int fd) { return close(fd); }
 int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
 int sys_pipe(int out[2]) { return pipe(out); }
+int sys_pipe_kept(int out[2], int kept) { (void)kept; return pipe(out); }
 
 /* errno is cleared first, as for sys_recv: nothing read is the end of the
    file when it is still 0 afterwards. Where the interrupt is caught, a
    terminal's read waits in poll first, which a signal ends whatever
    SA_RESTART says, so that the user's interrupt ends the wait, EINTR, and
    the VM raises it there (the REPL's prompt; docs/runtime.md, Interrupts) */
-int64_t sys_read_fd(int fd, char *buf, int64_t n) {
+int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
     ssize_t k;
-    if (interrupt_flag && isatty(fd)) {
+    if (interrupt && isatty(fd)) {
         struct pollfd q;
         q.fd = fd; q.events = POLLIN; q.revents = 0;
         while (poll(&q, 1, -1) < 0 && errno == EINTR)
-            if (*interrupt_flag & 1) return -1;   /* the user's; bit 2 is the debugger's */
+            if (interrupted(interrupt)) return -1;
     }
     do { errno = 0; k = read(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     return (int64_t)k;
@@ -1094,14 +1448,60 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n) {
 /* A write to a socket whose peer has gone fails with EPIPE, as a send does
    (MSG_NOSIGNAL), instead of ending the program; a pipe's SIGPIPE is as it
    was (pipe_hold, below; docs/plans/lib/net.md, F4). */
-static void pipe_hold(sigset_t *old);
-static void pipe_release(int fd, int epipe, const sigset_t *old);
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     ssize_t k;
     sigset_t old;
     pipe_hold(&old);
     do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     pipe_release(fd, k < 0 && errno == EPIPE, &old);
+    return (int64_t)k;
+}
+/* Linux says it in a flag of the call, for a pipe since 6.5. Elsewhere, and
+   for a terminal, by a look first: another process that reads the same pipe
+   between the two makes the read wait. A pipe said to be ready to be written
+   to takes PIPE_BUF bytes. */
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
+    ssize_t k;
+#if defined(RWF_NOWAIT)
+    struct iovec v;
+    v.iov_base = buf;
+    v.iov_len = (size_t)n;
+    if (write) {
+        sigset_t old;
+        pipe_hold(&old);
+        do k = pwritev2(fd, &v, 1, -1, RWF_NOWAIT); while (k < 0 && errno == EINTR);
+        pipe_release(fd, k < 0 && errno == EPIPE, &old);
+    } else do k = preadv2(fd, &v, 1, -1, RWF_NOWAIT); while (k < 0 && errno == EINTR);
+    if (k >= 0 || (errno != EOPNOTSUPP && errno != ENOSYS)) return (int64_t)k;
+#endif
+    struct pollfd q;
+    q.fd = fd; q.events = write ? POLLOUT : POLLIN; q.revents = 0;
+    do k = poll(&q, 1, 0); while (k < 0 && errno == EINTR);
+    if (k < 0) return -1;
+    if (k == 0) {
+        /* the wrong end of a pipe is never ready, and would be waited for */
+        int how = fcntl(fd, F_GETFL) & O_ACCMODE;
+        errno = how == (write ? O_RDONLY : O_WRONLY) ? EBADF : EAGAIN;
+        return -1;
+    }
+    return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
+}
+int64_t sys_last_fd(int fd, const char *buf, int64_t n) { return sys_try_fd(fd, (char *)(uintptr_t)buf, n, 1); }
+int sys_fd_tells(int fd) { (void)fd; return 3; }
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
+    ssize_t k;
+    do k = pread(fd, buf, (size_t)n, (off_t)offset); while (k < 0 && errno == EINTR);
+    return (int64_t)k;
+}
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
+    ssize_t k;
+    do k = pwrite(fd, buf, (size_t)n, (off_t)offset); while (k < 0 && errno == EINTR);
+    return (int64_t)k;
+}
+
+int64_t sys_write_file(int fd, const char *buf, int64_t n) {
+    ssize_t k;
+    do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     return (int64_t)k;
 }
 
@@ -1124,45 +1524,63 @@ int sys_tcgetattr(int fd, int64_t *out) {
 }
 
 /* The inverse, with the action TCSANOW, TCSADRAIN or TCSAFLUSH; in holds
-   6 + NCCS numbers. The fields the numbers do not describe stay as they are. */
-int sys_tcsetattr(int fd, int action, const int64_t *in) {
+   6 + NCCS numbers. The fields the numbers do not describe stay as they are.
+   Linux waits for the output, then discards the input, then sets: so does who
+   has waited for it already */
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) {
     struct termios t;
     if (tcgetattr(fd, &t) != 0) return -1;
     t.c_iflag = (tcflag_t)in[0]; t.c_oflag = (tcflag_t)in[1];
     t.c_cflag = (tcflag_t)in[2]; t.c_lflag = (tcflag_t)in[3];
     if (cfsetispeed(&t, (speed_t)in[4]) != 0 || cfsetospeed(&t, (speed_t)in[5]) != 0) return -1;
     for (int i = 0; i < NCCS; i++) t.c_cc[i] = (cc_t)in[6 + i];
-    return tcsetattr(fd, action, &t);
+    if (drained && action == TCSAFLUSH && tcflush(fd, TCIFLUSH) != 0) return -1;
+    return tcsetattr(fd, drained ? TCSANOW : action, &t);
 }
 
+/* whether a call on a terminal that a signal has ended is made again: where the
+   signal was the runtime's own (called), or, by a helper, until it is told */
+static int once_more(int r, const volatile int *cut) {
+    return r != 0 && errno == EINTR && (cut ? !interrupted(cut) : called);
+}
 /* The other calls on a terminal: 0 tcdrain, 1 tcflush (argument: the queue),
    2 tcflow (the action), 3 tcsendbreak (the duration), 4 tcgetpgrp (gives
    the group), 5 tcsetpgrp (the group). -1 on failure. */
-int64_t sys_tcop(int op, int fd, int64_t argument) {
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) {
+    int r;
     switch (op) {
-    case 0: return tcdrain(fd);
+    case 0: do { called = 0; r = tcdrain(fd); } while (once_more(r, cut)); return r;
     case 1: return tcflush(fd, (int)argument);
-    case 2: return tcflow(fd, (int)argument);
-    case 3: return tcsendbreak(fd, (int)argument);
+    case 2: do { called = 0; r = tcflow(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (it writes a character) */
+    case 3: do { called = 0; r = tcsendbreak(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (one that was cut short is sent again) */
     case 4: return (int64_t)tcgetpgrp(fd);
     case 5: return tcsetpgrp(fd, (pid_t)argument);
     default: errno = EINVAL; return -1;
     }
 }
 
+/* A flush of no queue does nothing, and does it as every call that changes a
+   terminal: from a process of the background it sends SIGTTOU first */
+int sys_tty_waits(int fd) {
+    int r;
+    do { called = 0; r = tcflush(fd, -1); } while (r != 0 && errno == EINTR && called);
+    return r == 0 || errno == EINVAL;
+}
+
 int sys_nccs(void) { return NCCS; }
 
 /* fcntl with a struct flock: F_GETLK, F_SETLK or F_SETLKW. out is the lock
    afterwards: type, whence, start, length, pid. */
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
     struct flock lock;
     memset(&lock, 0, sizeof lock);
     lock.l_type = (short)type;
     lock.l_whence = (short)whence;
     lock.l_start = (off_t)start;
     lock.l_len = (off_t)length;
-    int r;
-    do { r = fcntl(fd, command, &lock); } while (r < 0 && errno == EINTR);
+    int r = -1;
+    errno = EINTR;
+    while (r < 0 && errno == EINTR && !interrupted(cut)) r = fcntl(fd, command, &lock);
     if (r < 0) return -1;
     out[0] = lock.l_type;
     out[1] = lock.l_whence;
@@ -1170,6 +1588,18 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     out[3] = (int64_t)lock.l_len;
     out[4] = (int64_t)lock.l_pid;
     return 0;
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    if (command != F_SETLKW || type == F_UNLCK) return sys_lock(fd, command, type, whence, start, length, out, NULL);
+    if (sys_lock(fd, F_SETLK, type, whence, start, length, out, NULL) == 0) return 0;
+    if (errno != EAGAIN && errno != EACCES) return -1;
+    struct stat st;
+    int64_t from = 0;
+    if (whence == SEEK_CUR) from = (int64_t)lseek(fd, 0, SEEK_CUR);
+    else if (whence == SEEK_END) from = fstat(fd, &st) == 0 ? (int64_t)st.st_size : -1;
+    if (from < 0) return -1;
+    out[0] = type; out[1] = SEEK_SET; out[2] = from + start; out[3] = length; out[4] = 0;
+    return -2;
 }
 
 /* pathconf of the path, or fpathconf of fd when path is NULL, for the name
@@ -1221,40 +1651,61 @@ int sys_symlink(const char *from, const char *to) { return symlink(from, to); }
 int sys_mkfifo(const char *path, int mode) { return mkfifo(path, (mode_t)mode); }
 int sys_umask(int mask) { return (int)umask((mode_t)mask); }
 
-const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
-    struct passwd *pw = name ? getpwnam(name) : getpwuid((uid_t)uid);
-    if (!pw) return NULL;
-    out[0] = (int64_t)pw->pw_uid;
-    out[1] = (int64_t)pw->pw_gid;
-    const char *parts[3] = { pw->pw_name, pw->pw_dir, pw->pw_shell };
-    size_t at = 0;
-    if (!packed_start(&strings)) return NULL;
-    for (int i = 0; i < 3; i++)
-        if (!packed_add(&strings, &at, parts[i])) return NULL;
-    return strings.bytes;
+/* The databases of users and groups, by their reentrant look-ups, whose
+   strings go in a buffer that grows until they fit (larger). NULL with
+   errno 0: there is no such entry. */
+static char *larger(char *buf, size_t *n) { free(buf); return malloc(*n *= 2); }
+
+char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
+    struct passwd e, *pw = NULL;
+    size_t n = 1024;
+    char *buf = malloc(n), *r = NULL;
+    int k = 0;
+    while (buf && (k = name ? getpwnam_r(name, &e, buf, n, &pw) : getpwuid_r((uid_t)uid, &e, buf, n, &pw)) == ERANGE)
+        buf = larger(buf, &n);
+    if (!buf) k = ENOMEM;
+    if (k == 0 && pw) {
+        out[0] = (int64_t)pw->pw_uid;
+        out[1] = (int64_t)pw->pw_gid;
+        Entry b = { NULL, 0, 0, 0 };
+        entry_text(&b, pw->pw_name);
+        entry_text(&b, pw->pw_dir);
+        entry_text(&b, pw->pw_shell);
+        if (!(r = entry_done(&b))) k = ENOMEM;
+    }
+    free(buf);
+    errno = k;
+    return r;
 }
 
-const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
-    struct group *gr = name ? getgrnam(name) : getgrgid((gid_t)gid);
-    if (!gr) return NULL;
-    *id = (int64_t)gr->gr_gid;
-    size_t at = 0;
-    if (!packed_start(&members)) return NULL;
-    for (char **m = gr->gr_mem; m && *m; m++)
-        if (!packed_add(&members, &at, *m)) return NULL;
-    at = 0;
-    if (!packed_start(&strings) || !packed_add(&strings, &at, gr->gr_name)) return NULL;
-    return strings.bytes;
+char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
+    struct group e, *gr = NULL;
+    size_t n = 1024;
+    char *buf = malloc(n), *r = NULL;
+    int k = 0;
+    while (buf && (k = name ? getgrnam_r(name, &e, buf, n, &gr) : getgrgid_r((gid_t)gid, &e, buf, n, &gr)) == ERANGE)
+        buf = larger(buf, &n);
+    if (!buf) k = ENOMEM;
+    if (k == 0 && gr) {
+        *id = (int64_t)gr->gr_gid;
+        Entry b = { NULL, 0, 0, 0 };
+        entry_text(&b, gr->gr_name);
+        for (char **m = gr->gr_mem; m && *m; m++) entry_text(&b, *m);
+        if (!(r = entry_done(&b))) k = ENOMEM;
+    }
+    free(buf);
+    errno = k;
+    return r;
 }
-
-const char *sys_group_members(void) { return members.bytes; }
 
 /* ---------------------------------------------------------------- sockets */
-static char address[128];
-static int address_length = 0;
-
-const char *sys_last_addr(void) { return address; }
-int sys_last_addr_len(void) { return address_length; }
+/* the socket address sa of n bytes, for the caller (sys.h, SysAddr) */
+static int addr_out(SysAddr *addr, const void *sa, size_t n) {
+    if (n > sizeof addr->bytes) n = sizeof addr->bytes;
+    memcpy(addr->bytes, sa, n);
+    addr->length = (int)n;
+    return 0;
+}
 
 int sys_socket(int domain, int type, int protocol) { return socket(domain, type, protocol); }
 
@@ -1293,28 +1744,29 @@ int64_t sys_recv(int fd, char *buf, int64_t n, int flags) {
     return (int64_t)recv(fd, buf, (size_t)n, flags);
 }
 
-int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags) {
-    socklen_t len = sizeof address;
+int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags, SysAddr *from) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
     errno = 0;
-    ssize_t got = recvfrom(fd, buf, (size_t)n, flags, (struct sockaddr *)address, &len);
-    address_length = got < 0 ? 0 : (int)len;
+    ssize_t got = recvfrom(fd, buf, (size_t)n, flags, (struct sockaddr *)&ss, &len);
+    addr_out(from, &ss, got < 0 ? 0 : len < sizeof ss ? len : sizeof ss);
     return (int64_t)got;
 }
 
 int sys_shutdown(int fd, int how) { return shutdown(fd, how); }
 
-int sys_sock_name(int fd) {
-    socklen_t len = sizeof address;
-    if (getsockname(fd, (struct sockaddr *)address, &len) != 0) return -1;
-    address_length = (int)len;
-    return 0;
+int sys_sock_name(int fd, SysAddr *addr) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    if (getsockname(fd, (struct sockaddr *)&ss, &len) != 0) return -1;
+    return addr_out(addr, &ss, len < sizeof ss ? len : sizeof ss);
 }
 
-int sys_sock_peer(int fd) {
-    socklen_t len = sizeof address;
-    if (getpeername(fd, (struct sockaddr *)address, &len) != 0) return -1;
-    address_length = (int)len;
-    return 0;
+int sys_sock_peer(int fd, SysAddr *addr) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    if (getpeername(fd, (struct sockaddr *)&ss, &len) != 0) return -1;
+    return addr_out(addr, &ss, len < sizeof ss ? len : sizeof ss);
 }
 
 int sys_getsockopt(int fd, int level, int name) {
@@ -1355,42 +1807,35 @@ int sys_socket_query(int fd, int what) {
     return -1;
 }
 
-int sys_inet_addr(const char *host, int port) {
+int sys_inet_addr(const char *host, int port, SysAddr *addr) {
     struct sockaddr_in in;
     memset(&in, 0, sizeof in);
     in.sin_family = AF_INET;
     in.sin_port = htons((unsigned short)port);
     if (!host || !*host) in.sin_addr.s_addr = htonl(INADDR_ANY);
     else if (inet_pton(AF_INET, host, &in.sin_addr) != 1) { errno = EINVAL; return -1; }
-    memcpy(address, &in, sizeof in);
-    address_length = (int)sizeof in;
-    return 0;
+    return addr_out(addr, &in, sizeof in);
 }
 
 /* An IPv6 address, in the text form of inet_pton: "::1", "fe80::1%eth0" is
    not taken (no scope id). An empty host is the address of no interface. */
-int sys_inet6_addr(const char *host, int port) {
+int sys_inet6_addr(const char *host, int port, SysAddr *addr) {
     struct sockaddr_in6 in6;
     memset(&in6, 0, sizeof in6);
     in6.sin6_family = AF_INET6;
     in6.sin6_port = htons((unsigned short)port);
     if (!host || !*host) in6.sin6_addr = in6addr_any;
     else if (inet_pton(AF_INET6, host, &in6.sin6_addr) != 1) { errno = EINVAL; return -1; }
-    memcpy(address, &in6, sizeof in6);
-    address_length = (int)sizeof in6;
-    return 0;
+    return addr_out(addr, &in6, sizeof in6);
 }
 
-int sys_unix_addr(const char *path) {
+int sys_unix_addr(const char *path, SysAddr *addr) {
     struct sockaddr_un un;
     memset(&un, 0, sizeof un);
     un.sun_family = AF_UNIX;
     if (strlen(path) >= sizeof un.sun_path) { errno = ENAMETOOLONG; return -1; }
     strcpy(un.sun_path, path);
-    size_t n = offsetof(struct sockaddr_un, sun_path) + strlen(path) + 1;
-    memcpy(address, &un, n);
-    address_length = (int)n;
-    return 0;
+    return addr_out(addr, &un, offsetof(struct sockaddr_un, sun_path) + strlen(path) + 1);
 }
 
 int sys_addr_family(const char *addr, int n) {
@@ -1400,61 +1845,38 @@ int sys_addr_family(const char *addr, int n) {
     return sa.sa_family;
 }
 
-const char *sys_inet_parts(const char *addr, int n, int *port) {
+char *sys_inet_parts(const char *addr, int n, int *port) {
     if (n < (int)sizeof(struct sockaddr_in)) return NULL;
     struct sockaddr_in in;
     memcpy(&in, addr, sizeof in);
     if (in.sin_family != AF_INET) return NULL;
-    if (!inet_ntop(AF_INET, &in.sin_addr, path_buffer, sizeof path_buffer)) return NULL;
+    char host[INET_ADDRSTRLEN];
+    if (!inet_ntop(AF_INET, &in.sin_addr, host, sizeof host)) return NULL;
     *port = ntohs(in.sin_port);
-    return path_buffer;
+    return text(host);
 }
 
-const char *sys_inet6_parts(const char *addr, int n, int *port) {
+char *sys_inet6_parts(const char *addr, int n, int *port) {
     if (n < (int)sizeof(struct sockaddr_in6)) return NULL;
     struct sockaddr_in6 in6;
     memcpy(&in6, addr, sizeof in6);
     if (in6.sin6_family != AF_INET6) return NULL;
-    if (!inet_ntop(AF_INET6, &in6.sin6_addr, path_buffer, sizeof path_buffer)) return NULL;
+    char host[INET6_ADDRSTRLEN];
+    if (!inet_ntop(AF_INET6, &in6.sin6_addr, host, sizeof host)) return NULL;
     *port = ntohs(in6.sin6_port);
-    return path_buffer;
+    return text(host);
 }
 
-const char *sys_unix_path(const char *addr, int n) {
+char *sys_unix_path(const char *addr, int n) {
     if (n < (int)offsetof(struct sockaddr_un, sun_path)) return NULL;
     struct sockaddr_un un;
     memset(&un, 0, sizeof un);
     memcpy(&un, addr, (size_t)n < sizeof un ? (size_t)n : sizeof un);
     if (un.sun_family != AF_UNIX) return NULL;
-    snprintf(path_buffer, sizeof path_buffer, "%s", un.sun_path);
-    return path_buffer;
-}
-
-/* An entry of a database, packed: its parts one after another, each ended
-   by a NUL, and a NUL after the last; malloc'd for the caller, so that no
-   buffer of the layer's holds it (F6 and F7 of docs/plans/lib/net.md).
-   NULL where there is no memory. */
-typedef struct { char *p; size_t n, cap; int bad; } Entry;
-static void entry_add(Entry *b, const char *part, size_t k) {
-    if (b->bad) return;
-    if (b->n + k + 2 > b->cap) {
-        size_t cap = b->cap ? b->cap : 256;
-        while (cap < b->n + k + 2) cap *= 2;
-        char *q = realloc(b->p, cap);
-        if (!q) { b->bad = 1; return; }
-        b->p = q;
-        b->cap = cap;
-    }
-    memcpy(b->p + b->n, part, k);
-    b->n += k;
-    b->p[b->n++] = 0;
-}
-static void entry_text(Entry *b, const char *part) { entry_add(b, part, strlen(part)); }
-static char *entry_done(Entry *b) {
-    if (!b->bad && !b->p) entry_add(b, "", 0), b->n = 0;
-    if (b->bad) { free(b->p); errno = ENOMEM; return NULL; }
-    b->p[b->n] = 0;
-    return b->p;
+    char path[sizeof un.sun_path + 1];   /* a name may fill it, with no NUL */
+    memcpy(path, un.sun_path, sizeof un.sun_path);
+    path[sizeof un.sun_path] = 0;
+    return text(path);
 }
 
 /* name, then the addresses or numbers, then the other names */
@@ -1492,13 +1914,6 @@ static char *pack_host(struct hostent *h) {
     return r;
 }
 
-char *sys_host_byname(const char *name) { return pack_host(gethostbyname(name)); }
-
-char *sys_host_byaddr(const char *dotted) {
-    struct in_addr in;
-    if (inet_pton(AF_INET, dotted, &in) != 1) { errno = EINVAL; return NULL; }
-    return pack_host(gethostbyaddr(&in, sizeof in, AF_INET));
-}
 
 char *sys_hostname(void) {
     char name[1025];
@@ -1529,9 +1944,24 @@ static char *pack_serv(struct servent *s) {
     return entry_done(&b);
 }
 
-/* glibc's reentrant forms where it has them, so that two threads of a
-   program do not share the C library's entry either */
+/* The C library's own entry is one for all the threads of a program: so
+   glibc's reentrant forms where it has them, and elsewhere a lock around
+   the look-up and the copy. */
 #if defined(__GLIBC__)
+static char *host_entry(const char *name, const struct in_addr *in) {
+    struct hostent e, *found = NULL;
+    size_t n = 4096;
+    char *buf = malloc(n), *r = NULL;
+    int h = 0, k = 0;
+    while (buf && (k = name ? gethostbyname_r(name, &e, buf, n, &found, &h)
+                            : gethostbyaddr_r(in, sizeof *in, AF_INET, &e, buf, n, &found, &h)) == ERANGE)
+        buf = larger(buf, &n);
+    if (buf && k == 0) r = pack_host(found);
+    int saved = buf ? errno : ENOMEM;
+    free(buf);
+    errno = saved;
+    return r;
+}
 char *sys_proto_byname(const char *name) {
     struct protoent e, *r = NULL;
     char buf[4096];
@@ -1554,15 +1984,31 @@ char *sys_serv_byport(int port, const char *protocol) {
            ? pack_serv(r) : NULL;
 }
 #else
-char *sys_proto_byname(const char *name) { return pack_proto(getprotobyname(name)); }
-char *sys_proto_bynumber(int number) { return pack_proto(getprotobynumber(number)); }
+static pthread_mutex_t netdb_lock = PTHREAD_MUTEX_INITIALIZER;
+#define NETDB_LOCKED(entry)                                          \
+    pthread_mutex_lock(&netdb_lock);                                 \
+    char *r = entry;                                                 \
+    pthread_mutex_unlock(&netdb_lock);                               \
+    return r
+static char *host_entry(const char *name, const struct in_addr *in) {
+    NETDB_LOCKED(pack_host(name ? gethostbyname(name) : gethostbyaddr(in, sizeof *in, AF_INET)));
+}
+char *sys_proto_byname(const char *name) { NETDB_LOCKED(pack_proto(getprotobyname(name))); }
+char *sys_proto_bynumber(int number) { NETDB_LOCKED(pack_proto(getprotobynumber(number))); }
 char *sys_serv_byname(const char *name, const char *protocol) {
-    return pack_serv(getservbyname(name, protocol && *protocol ? protocol : NULL));
+    NETDB_LOCKED(pack_serv(getservbyname(name, protocol && *protocol ? protocol : NULL)));
 }
 char *sys_serv_byport(int port, const char *protocol) {
-    return pack_serv(getservbyport(htons((unsigned short)port), protocol && *protocol ? protocol : NULL));
+    NETDB_LOCKED(pack_serv(getservbyport(htons((unsigned short)port), protocol && *protocol ? protocol : NULL)));
 }
 #endif
+
+char *sys_host_byname(const char *name) { return host_entry(name, NULL); }
+char *sys_host_byaddr(const char *dotted) {
+    struct in_addr in;
+    if (inet_pton(AF_INET, dotted, &in) != 1) { errno = EINVAL; return NULL; }
+    return host_entry(NULL, &in);
+}
 
 /* ------------------------------------------------- networking (NetSys) */
 /* sys.h, Networking; docs/plans/lib/net.md, Part A. Every call gives
@@ -1724,7 +2170,7 @@ static int net_mode(int fd, int nonblocking) {
 }
 #endif
 
-static int net_recv_flags(int f) {
+int posix_recv_flags(int f) {
     int r = 0;
     if (f & NET_MSG_PEEK) r |= MSG_PEEK;
     if (f & NET_MSG_OOB) r |= MSG_OOB;
@@ -1734,7 +2180,7 @@ static int net_recv_flags(int f) {
 #endif
     return r;
 }
-static int net_send_flags(int f) {
+int posix_send_flags(int f) {
     int r = MSG_NOSIGNAL;
     if (f & NET_MSG_OOB) r |= MSG_OOB;
     if (f & NET_MSG_DONTROUTE) r |= MSG_DONTROUTE;
@@ -1768,21 +2214,34 @@ static void pipe_hold(sigset_t *old) {
     sigset_t s;
     sigemptyset(&s);
     sigaddset(&s, SIGPIPE);
-    sigprocmask(SIG_BLOCK, &s, old);
+    pthread_sigmask(SIG_BLOCK, &s, old);
+}
+/* the SIGPIPE that this thread held back, if there is one, taken */
+static void pipe_take(const sigset_t *pipe_alone) {
+    sigset_t pending;
+    int sig;
+    if (sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE)) sigwait(pipe_alone, &sig);
 }
 static void pipe_release(int fd, int epipe, const sigset_t *old) {
     int e = errno;
     if (epipe && !sigismember(old, SIGPIPE)) {
         struct stat st;
-        sigset_t pending, s;
+        sigset_t s;
         sigemptyset(&s);
         sigaddset(&s, SIGPIPE);
-        if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode) && sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE)) {
-            int sig;
-            sigwait(&s, &sig);
-        }
+        if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode)) pipe_take(&s);
     }
-    sigprocmask(SIG_SETMASK, old, NULL);
+    pthread_sigmask(SIG_SETMASK, old, NULL);
+    errno = e;
+}
+/* held no longer, what came of it taken (sys_fork_finish) */
+static void pipe_let_go(void) {
+    int e = errno;
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, SIGPIPE);
+    pipe_take(&s);
+    pthread_sigmask(SIG_UNBLOCK, &s, NULL);
     errno = e;
 }
 
@@ -1836,6 +2295,22 @@ int sys_net_bind(int h, const char *addr, int n) {
 
 int sys_net_listen(int h, int backlog) { return listen(h, backlog) == 0 ? 0 : NET_ERR(); }
 
+int sys_net_dontwait(void) { return MSG_DONTWAIT != 0; }
+int sys_net_addr_system(const char *addr, int n, SysAddr *out) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    int r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    addr_out(out, &ss, len);
+    return 0;
+}
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    if (n < 0 || (size_t)n > sizeof ss) return -EINVAL;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, sockaddr, (size_t)n);
+    return net_addr_out((struct sockaddr *)&ss, (socklen_t)n, addr, cap);
+}
 /* A connect that a signal cuts short goes on by itself: it is in progress. */
 int sys_net_connect(int h, const char *addr, int n) {
     struct sockaddr_storage ss;
@@ -1879,7 +2354,7 @@ int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) {
     ssize_t k;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = recv(h, buf, (size_t)n, net_recv_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = recv(h, buf, (size_t)n, posix_recv_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -1888,7 +2363,7 @@ int64_t sys_net_send(int h, const char *buf, int64_t n, int flags) {
     ssize_t k;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = send(h, buf, (size_t)n, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = send(h, buf, (size_t)n, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -1921,7 +2396,7 @@ int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int c
     m.msg_iov = iov;
     m.msg_iovlen = (size_t)count;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmsg(h, &m, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     int e = errno;
     if (iov != small) free(iov);
@@ -1936,7 +2411,7 @@ int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int
     NET_DONTWAIT_BEGIN(h, flags);
     do {
         len = sizeof ss;
-        k = recvfrom(h, buf, (size_t)n, net_recv_flags(flags), (struct sockaddr *)&ss, &len);
+        k = recvfrom(h, buf, (size_t)n, posix_recv_flags(flags), (struct sockaddr *)&ss, &len);
     } while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     if (k < 0) return NET_ERR();
@@ -1954,7 +2429,7 @@ int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char 
     if (r < 0) return r;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendto(h, buf, (size_t)n, net_send_flags(flags), (struct sockaddr *)&ss, len); while (k < 0 && errno == EINTR);
+    do k = sendto(h, buf, (size_t)n, posix_send_flags(flags), (struct sockaddr *)&ss, len); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -1984,33 +2459,23 @@ static void net_tlv_int(NetOut *o, int type, int value) {
     net_tlv(o, type, &b, 1);
 }
 
-int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
-    struct sockaddr_storage ss;
-    struct iovec iov;
-    struct msghdr m;
-    union { struct cmsghdr align; char bytes[512]; } control;
-    ssize_t k;
-    if (n < 0 || cap < 3) return -EINVAL;
-    iov.iov_base = buf;
-    iov.iov_len = (size_t)n;
-    NET_DONTWAIT_BEGIN(h, flags);
-    do {
-        memset(&m, 0, sizeof m);
-        m.msg_name = &ss;
-        m.msg_namelen = sizeof ss;
-        m.msg_iov = &iov;
-        m.msg_iovlen = 1;
-        m.msg_control = control.bytes;
-        m.msg_controllen = sizeof control.bytes;
-        k = recvmsg(h, &m, net_recv_flags(flags));
-    } while (k < 0 && errno == EINTR);
-    NET_DONTWAIT_END(h);
-    if (k < 0) return NET_ERR();
+void posix_message_in(PosixMessage *x, char *buf, int64_t n) {
+    memset(&x->m, 0, sizeof x->m);
+    x->iov.iov_base = buf;
+    x->iov.iov_len = (size_t)n;
+    x->m.msg_name = &x->name;
+    x->m.msg_namelen = sizeof x->name;
+    x->m.msg_iov = &x->iov;
+    x->m.msg_iovlen = 1;
+    x->m.msg_control = x->control.bytes;
+    x->m.msg_controllen = sizeof x->control.bytes;
+}
+int posix_message_heard(PosixMessage *x, char *meta, int cap) {
     NetOut o = { (unsigned char *)meta, 2, cap };
-    int a = net_addr_out((struct sockaddr *)&ss, m.msg_namelen, meta + 2, cap - 2);
+    int a = net_addr_out((struct sockaddr *)&x->name, x->m.msg_namelen, meta + 2, cap - 2);
     if (a < 0) return a;
     o.at += a;
-    for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&x->m); c; c = CMSG_NXTHDR(&x->m, c)) {
         const unsigned char *d = CMSG_DATA(c);
         int value;
         if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
@@ -2060,44 +2525,53 @@ int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int 
         }
 #endif
     }
-    if (m.msg_flags & MSG_TRUNC) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
-    if (m.msg_flags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
+    if (x->m.msg_flags & MSG_TRUNC) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
+    if (x->m.msg_flags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
     net_put16((unsigned char *)meta, (unsigned)o.at);
-    *mlen = o.at;
+    return o.at;
+}
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
+    PosixMessage x;
+    ssize_t k;
+    if (n < 0 || cap < 3) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do {
+        posix_message_in(&x, buf, n);
+        k = recvmsg(h, &x.m, posix_recv_flags(flags));
+    } while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    if (k < 0) return NET_ERR();
+    int r = posix_message_heard(&x, meta, cap);
+    if (r < 0) return r;
+    *mlen = r;
     return (int64_t)k;
 }
 
-int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
-                        const char *meta, int mn) {
-    struct sockaddr_storage ss;
+int posix_message_out(PosixMessage *x, int h, const char *meta, int mn) {
+    enum { ROOM = 256 };   /* of its control records */
     socklen_t len = 0;
-    struct iovec small[NET_IOV], *iov;
-    struct msghdr m;
-    union { struct cmsghdr align; char bytes[256]; } control;
     const unsigned char *p = (const unsigned char *)meta;
     int at, alen, family = -1;
-    ssize_t k;
-    if (mn < 1 || count < 0) return -EINVAL;
+    if (mn < 1) return -EINVAL;
     /* the destination: an address of the layer's encoding, or the family 0 */
     alen = p[0] == 4 ? 7 : p[0] == 6 ? 27 : (p[0] == 1 || p[0] == 2) && mn >= 3 ? 3 + (int)net_get16(p + 1) : 1;
     if (alen > mn) return -EINVAL;
     if (p[0] != 0) {
-        int r = net_addr_in(meta, alen, &ss, &len);
+        int r = net_addr_in(meta, alen, &x->name, &len);
         if (r < 0) return r;
-        family = ss.ss_family;
+        family = x->name.ss_family;
     }
-    memset(&m, 0, sizeof m);
-    memset(&control, 0, sizeof control);
-    m.msg_name = p[0] != 0 ? &ss : NULL;
-    m.msg_namelen = len;
-    m.msg_control = control.bytes;
+    memset(&x->m, 0, sizeof x->m);
+    memset(x->control.bytes, 0, ROOM);
+    x->m.msg_name = p[0] != 0 ? &x->name : NULL;
+    x->m.msg_namelen = len;
     size_t used = 0;
     for (at = alen; at + 2 <= mn; ) {
         int type = p[at], vn = p[at + 1];
         const unsigned char *v = p + at + 2;
         if (at + 2 + vn > mn) return -EINVAL;
         if (family < 0) family = net_family(h);
-        struct cmsghdr *c = (struct cmsghdr *)(void *)(control.bytes + used);
+        struct cmsghdr *c = (struct cmsghdr *)(void *)(x->control.bytes + used);
         if (type == NET_CM_PKTINFO && vn >= 5) {
             struct sockaddr_storage src;
             socklen_t sl;
@@ -2108,7 +2582,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
                 memset(&pi, 0, sizeof pi);
                 pi.ipi6_addr = ((struct sockaddr_in6 *)(void *)&src)->sin6_addr;
                 pi.ipi6_ifindex = net_get32(v);
-                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                if (used + CMSG_SPACE(sizeof pi) > ROOM) return -EINVAL;
                 c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
@@ -2118,7 +2592,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
                 memset(&pi, 0, sizeof pi);
                 pi.ipi_spec_dst = ((struct sockaddr_in *)(void *)&src)->sin_addr;
                 pi.ipi_ifindex = (int)net_get32(v);
-                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                if (used + CMSG_SPACE(sizeof pi) > ROOM) return -EINVAL;
                 c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
@@ -2128,7 +2602,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
             }
         } else if (type == NET_CM_TCLASS && vn == 1) {
             int value = v[0];
-            if (used + CMSG_SPACE(sizeof value) > sizeof control.bytes) return -EINVAL;
+            if (used + CMSG_SPACE(sizeof value) > ROOM) return -EINVAL;
             if (family == AF_INET6) { c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_TCLASS; }
             else { c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_TOS; }
             c->cmsg_len = CMSG_LEN(sizeof value);
@@ -2137,7 +2611,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
         } else if (type == NET_CM_SEGMENT && vn == 2) {
 #ifdef UDP_SEGMENT
             uint16_t size = (uint16_t)net_get16(v);
-            if (used + CMSG_SPACE(sizeof size) > sizeof control.bytes) return -EINVAL;
+            if (used + CMSG_SPACE(sizeof size) > ROOM) return -EINVAL;
             c->cmsg_level = IPPROTO_UDP; c->cmsg_type = UDP_SEGMENT; c->cmsg_len = CMSG_LEN(sizeof size);
             memcpy(CMSG_DATA(c), &size, sizeof size);
             used += CMSG_SPACE(sizeof size);
@@ -2147,14 +2621,24 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
         } else return -EINVAL;
         at += 2 + vn;
     }
-    m.msg_controllen = used;
-    if (used == 0) m.msg_control = NULL;
+    x->m.msg_controllen = used;
+    x->m.msg_control = used == 0 ? NULL : x->control.bytes;
+    return 0;
+}
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn) {
+    struct iovec small[NET_IOV], *iov;
+    PosixMessage x;
+    ssize_t k;
+    if (count < 0) return -EINVAL;
+    int r = posix_message_out(&x, h, meta, mn);
+    if (r < 0) return r;
     iov = net_iovecs(bufs, lens, &count, small);
     if (!iov) return -ENOMEM;
-    m.msg_iov = iov;
-    m.msg_iovlen = (size_t)count;
+    x.m.msg_iov = iov;
+    x.m.msg_iovlen = (size_t)count;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmsg(h, &x.m, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     int e = errno;
     if (iov != small) free(iov);
@@ -2193,7 +2677,7 @@ int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens,
         mm[i].msg_hdr.msg_name = &ss[i];
         mm[i].msg_hdr.msg_namelen = sizeof ss[i];
     }
-    do k = recvmmsg(h, mm, (unsigned)count, net_recv_flags(flags), NULL); while (k < 0 && errno == EINTR);
+    do k = recvmmsg(h, mm, (unsigned)count, posix_recv_flags(flags), NULL); while (k < 0 && errno == EINTR);
     if (k < 0) return NET_ERR();
     for (int i = 0; i < k; i++)
         if (!net_batch_record(&o, mm[i].msg_len, mm[i].msg_hdr.msg_flags & MSG_TRUNC,
@@ -2239,7 +2723,7 @@ int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int co
         mm[i].msg_hdr.msg_iov = &iov[i];
         mm[i].msg_hdr.msg_iovlen = 1;
     }
-    do k = sendmmsg(h, mm, (unsigned)count, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmmsg(h, mm, (unsigned)count, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     return k < 0 ? NET_ERR() : k;
 #else
     int i;
@@ -2634,7 +3118,7 @@ static int net_poll_seen(short r) {
 
 /* poll a signal ends, whatever SA_RESTART says: begun again with the time
    that is left, unless the signal was the user's interrupt, caught */
-int sys_net_wait(int h, int events, int64_t microseconds) {
+int sys_net_wait(int h, int events, int64_t microseconds, const volatile int *interrupt) {
     struct pollfd q;
     int64_t deadline = net_deadline(microseconds);
     if (h < 0) return -EBADF;
@@ -2646,7 +3130,7 @@ int sys_net_wait(int h, int events, int64_t microseconds) {
         if (k > 0) return net_poll_seen(q.revents);
         if (k == 0) { if (deadline < 0 || net_time_up(deadline)) return 0; continue; }
         if (errno != EINTR) return NET_ERR();
-        if (interrupt_flag && (*interrupt_flag & 1)) return -EINTR;
+        if (interrupted(interrupt)) return -EINTR;
     }
 }
 
@@ -2654,48 +3138,42 @@ int sys_net_wait(int h, int events, int64_t microseconds) {
    its process's: one inherited over fork answers EBADF (an epoll set the
    parent and the child both changed would be each one's surprise). */
 typedef struct {
-    int used, portable, epfd;
+    int portable, epfd;
     int64_t pid;
     struct pollfd *fds;
     int *tokens;
     int n, cap;
 } NetPoller;
-static NetPoller *net_pollers;
-static int net_npollers, net_pollers_cap;
+static Table net_pollers;
 
 static NetPoller *net_poller(int p) {
-    if (p < 0 || p >= net_npollers || !net_pollers[p].used || net_pollers[p].pid != (int64_t)getpid()) return NULL;
-    return &net_pollers[p];
+    NetPoller *q = table_entry(&net_pollers, p, 0);
+    return q && q->pid == (int64_t)getpid() ? q : NULL;
+}
+
+static void net_poller_free(NetPoller *q) {
+    free(q->fds);
+    free(q->tokens);
+    free(q);
 }
 
 int sys_net_poller_new(int portable) {
-    int i;
-    for (i = 0; i < net_npollers; i++) if (!net_pollers[i].used) break;
-    if (i == net_npollers) {
-        if (net_npollers == net_pollers_cap) {
-            int cap = net_pollers_cap ? net_pollers_cap * 2 : 8;
-            NetPoller *bigger = realloc(net_pollers, (size_t)cap * sizeof *bigger);
-            if (!bigger) return -ENOMEM;
-            net_pollers = bigger;
-            net_pollers_cap = cap;
-        }
-        net_pollers[net_npollers++].used = 0;
-    }
-    NetPoller *q = &net_pollers[i];
-    memset(q, 0, sizeof *q);
+    NetPoller *q = calloc(1, sizeof *q);
+    if (!q) return -ENOMEM;
     q->epfd = -1;
     q->portable = 1;
 #if defined(__linux__)
     if (!portable) {
         q->epfd = epoll_create1(EPOLL_CLOEXEC);
-        if (q->epfd < 0) return NET_ERR();
+        if (q->epfd < 0) { int e = NET_ERR(); free(q); return e; }
         q->portable = 0;
     }
 #else
     (void)portable;
 #endif
     q->pid = (int64_t)getpid();
-    q->used = 1;
+    int i = table_put(&net_pollers, -1, q);
+    if (i < 0) { if (q->epfd >= 0) close(q->epfd); net_poller_free(q); return -ENOMEM; }
     return i;
 }
 
@@ -2753,7 +3231,7 @@ static int net_epoll_seen(uint32_t r) {
 }
 #endif
 
-int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const volatile int *interrupt) {
     NetPoller *q = net_poller(p);
     unsigned char *o = (unsigned char *)out;
     int max = cap / 8;
@@ -2791,18 +3269,31 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
         }
         if (k == 0) { if (deadline < 0 || net_time_up(deadline)) return 0; continue; }
         if (errno != EINTR) return NET_ERR();
-        if (interrupt_flag && (*interrupt_flag & 1)) return -EINTR;
+        if (interrupted(interrupt)) return -EINTR;
     }
 }
 
-int sys_net_poller_close(int p) {
-    if (p < 0 || p >= net_npollers || !net_pollers[p].used) return -EBADF;
-    NetPoller *q = &net_pollers[p];
-    /* a child closes its inherited copy of the epoll descriptor and no more */
-    if (q->epfd >= 0) close(q->epfd);
-    free(q->fds);
-    free(q->tokens);
-    memset(q, 0, sizeof *q);
+int sys_net_poller_waits_for(int p, int *h, int *events, int cap) {
+    NetPoller *q = net_poller(p);
+    if (!q) return -EBADF;
+    if (!q->portable) {
+        if (cap > 0) { h[0] = q->epfd; events[0] = NET_EV_READ; }
+        return 1;
+    }
+    for (int i = 0; i < q->n && i < cap; i++) {
+        h[i] = q->fds[i].fd;
+        events[i] = ((q->fds[i].events & POLLIN) ? NET_EV_READ : 0) | ((q->fds[i].events & POLLOUT) ? NET_EV_WRITE : 0) |
+                    ((q->fds[i].events & POLLPRI) ? NET_EV_PRI : 0);
+    }
+    return q->n;
+}
+
+int sys_net_poller_close(int p, int *fd) {
+    NetPoller *q = table_entry(&net_pollers, p, 1);
+    *fd = -1;
+    if (!q) return -EBADF;
+    *fd = q->epfd;   /* (a child's is its inherited copy, and no more) */
+    net_poller_free(q);
     return 0;
 }
 
@@ -3041,20 +3532,20 @@ int sys_win_reg_open(int key, const char *name, int access, int create, int64_t 
 }
 int sys_win_reg_close(int key) { (void)key; return NOSYS_INT; }
 int sys_win_reg_delete(int key, const char *name, int value) { (void)key; (void)name; (void)value; return NOSYS_INT; }
-const char *sys_win_reg_enum(int key, int index, int value) { (void)key; (void)index; (void)value; NOSYS_INT; return NULL; }
-const char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length) {
+char *sys_win_reg_enum(int key, int index, int value) { (void)key; (void)index; (void)value; NOSYS_INT; return NULL; }
+char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length) {
     (void)key; (void)name; (void)type; (void)length; NOSYS_INT; return NULL;
 }
 int sys_win_reg_set(int key, const char *name, int type, const char *data, int64_t length) {
     (void)key; (void)name; (void)type; (void)data; (void)length; return NOSYS_INT;
 }
-const char *sys_win_config(int what) { (void)what; NOSYS_INT; return NULL; }
-const char *sys_win_version(int64_t out[4]) { (void)out; NOSYS_INT; return NULL; }
-const char *sys_win_volume(const char *root, int64_t out[2]) { (void)root; (void)out; NOSYS_INT; return NULL; }
-const char *sys_win_find_executable(const char *name) { (void)name; NOSYS_INT; return NULL; }
+char *sys_win_config(int what) { (void)what; NOSYS_INT; return NULL; }
+char *sys_win_version(int64_t out[4]) { (void)out; NOSYS_INT; return NULL; }
+char *sys_win_volume(const char *root, int64_t out[2]) { (void)root; (void)out; NOSYS_INT; return NULL; }
+char *sys_win_find_executable(const char *name) { (void)name; NOSYS_INT; return NULL; }
 int sys_win_shell_execute(const char *file, const char *arg, int document) { (void)file; (void)arg; (void)document; return NOSYS_INT; }
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) { (void)command; (void)arg; (void)fds; return NOSYS_INT; }
-int sys_win_wait(int64_t pid, int64_t *code) { (void)pid; (void)code; return NOSYS_INT; }
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) { (void)pid; (void)nohang; (void)code; return NOSYS_INT; }
 int sys_win_dde_start(const char *service, const char *topic) { (void)service; (void)topic; return NOSYS_INT; }
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms) {
     (void)info; (void)command; (void)retries; (void)delay_ms; return NOSYS_INT;
@@ -3081,6 +3572,76 @@ void sys_code_flush(void *code, size_t size) {
 #endif
 }
 void sys_code_free(void *code, size_t size) { munmap(code, size); }
+#if defined(__linux__)
+/* The memory twice, wherever the system puts it. Shared memory of no file,
+   executable from the first, and mapped again by an mremap of no bytes,
+   the second mapping then made writable: it wants no file and makes no
+   page executable that was not, which a sandbox may refuse (systemd's
+   MemoryDenyWriteExecute), and a profiler takes its code for a JIT's by
+   its name, /dev/zero, as it does not a file's (perf's /tmp/perf-PID.map).
+   Where the mremap is refused -- qemu's of a program for another machine
+   -- a file in memory, mapped twice. */
+static void *twice(size_t size, void **write) {
+    void *x = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (x == MAP_FAILED) return NULL;
+    void *w = mremap(x, 0, size, MREMAP_MAYMOVE);
+    if (w != MAP_FAILED && mprotect(w, size, PROT_READ | PROT_WRITE) != 0) { munmap(w, size); w = MAP_FAILED; }
+#ifdef SYS_memfd_create
+    if (w == MAP_FAILED) {
+        munmap(x, size);
+        int fd = (int)syscall(SYS_memfd_create, "rune-jit", 1u);   /* 1: MFD_CLOEXEC */
+        if (fd < 0) return NULL;
+        x = MAP_FAILED;
+        if (ftruncate(fd, (off_t)size) == 0) {
+            x = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+            if (x != MAP_FAILED) w = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        }
+        int e = errno;
+        close(fd);
+        errno = e;
+        if (x == MAP_FAILED) return NULL;
+    }
+#endif
+    if (w == MAP_FAILED) { int e = errno; munmap(x, size); errno = e; return NULL; }
+    *write = w;
+    return x;
+}
+void *sys_code_twice(size_t size, void *at, void **write) {
+    void *w, *x = twice(size, &w);
+    if (!x) return NULL;
+    if (at && mremap(x, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, at) == MAP_FAILED) {
+        int e = errno;
+        munmap(x, size);
+        munmap(w, size);
+        errno = e;
+        return NULL;
+    }
+    *write = w;
+    return at ? at : x;
+}
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    void *w, *x = twice(size, &w);
+    if (!x) return 0;
+    memcpy(w, code, low);
+    memcpy((char *)w + high, (char *)code + high, size - high);
+    /* where one of the two does not move, the caller writes nothing more,
+       and the code is the parent's or the copy, which are the same */
+    if (mremap(x, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, code) == MAP_FAILED) { munmap(x, size); munmap(w, size); return 0; }
+    sys_code_flush(code, low);
+    sys_code_flush((char *)code + high, size - high);
+    if (mremap(w, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, write) == MAP_FAILED) { munmap(w, size); return 0; }
+    return 1;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { munmap(code, size); munmap(write, size); }
+#else
+void *sys_code_twice(size_t size, void *at, void **write) { (void)size; (void)at; (void)write; errno = ENOSYS; return NULL; }
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    (void)code; (void)write; (void)size; (void)low; (void)high;
+    errno = ENOSYS;
+    return 0;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { (void)code; (void)write; (void)size; }
+#endif
 int sys_code_marker(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
@@ -3094,20 +3655,65 @@ int sys_code_marker(const char *path) {
 /* ---------------------------------------------------------- interrupts:
    SIGINT, restarting what it interrupts but a terminal's read
    (sys_read_fd), caught even where the process was started with it
-   ignored, since the program asked; NULL puts back what there was
-   before. */
+   ignored, since the program asked; what there was before is put back when
+   nobody catches it any more. One handler tells everybody who catches it.
+   All of it is signal_lock's. */
+typedef struct Catcher {
+    struct Catcher *next;
+    volatile int *flag;
+    volatile uintptr_t *limit, *alloc;
+    void (*tell)(void *);
+    void *who;
+} Catcher;
+static Catcher *catchers;
 static struct sigaction interrupt_before;
-static int interrupt_caught;
-static volatile uintptr_t *interrupt_limit, *interrupt_alloc;
 static void on_interrupt(int sig) {
     (void)sig;
-    if (interrupt_flag) {
-        *interrupt_flag = 1;
-        if (interrupt_limit) *interrupt_limit = 0;
-        if (interrupt_alloc) *interrupt_alloc = 0;
+    sigset_t before;
+    int kept = errno;   /* the code that is interrupted may be about to read it */
+    signals_hold(&before);
+    for (Catcher *c = catchers; c; c = c->next) {
+        /* the other bits of the flag are the VM's own (VM.interrupt) */
+        __atomic_fetch_or(c->flag, 1, __ATOMIC_SEQ_CST);
+        if (c->limit) __atomic_store_n(c->limit, 0, __ATOMIC_SEQ_CST);
+        if (c->alloc) __atomic_store_n(c->alloc, 0, __ATOMIC_SEQ_CST);
+        if (c->tell) c->tell(c->who);
     }
+    signals_let_go(&before);
+    errno = kept;
 }
-void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { interrupt_limit = limit; interrupt_alloc = alloc; }
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who) {
+    Catcher *c = malloc(sizeof *c), *known;
+    if (!c) { errno = ENOMEM; return -1; }
+    c->flag = flag; c->limit = limit; c->alloc = alloc; c->tell = tell; c->who = who;
+    int r = 0;
+    sigset_t before;
+    signals_hold(&before);
+    for (known = catchers; known && known->flag != flag; known = known->next) { }
+    if (known) { known->limit = limit; known->alloc = alloc; known->tell = tell; known->who = who; }
+    else if (!catchers) {
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_interrupt;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = SA_RESTART;
+        r = sigaction(SIGINT, &sa, &interrupt_before);
+    }
+    if (r == 0 && !known) { c->next = catchers; catchers = c; }
+    signals_let_go(&before);
+    if (r != 0 || known) { int e = errno; free(c); errno = e; }
+    return r;
+}
+void sys_interrupt_leave(volatile int *flag) {
+    Catcher *gone = NULL;
+    sigset_t before;
+    signals_hold(&before);
+    for (Catcher **at = &catchers; *at; at = &(*at)->next)
+        if ((*at)->flag == flag) { gone = *at; *at = gone->next; break; }
+    if (gone && !catchers) sigaction(SIGINT, &interrupt_before, NULL);
+    signals_let_go(&before);
+    free(gone);
+}
 int64_t sys_event_new(void) { errno = ENOSYS; return -1; }
 int sys_event_set(int64_t handle) { (void)handle; errno = ENOSYS; return -1; }
 
@@ -3125,37 +3731,22 @@ int sys_random(void *out, size_t n) {
     return 0;
 }
 
-int sys_interrupt_catch(volatile int *flag) {
-    if (!flag) {
-        interrupt_flag = NULL;
-        if (!interrupt_caught) return 0;
-        interrupt_caught = 0;
-        return sigaction(SIGINT, &interrupt_before, NULL);   /* errno is sigaction's */
-    }
-    if (!interrupt_caught && sigaction(SIGINT, NULL, &interrupt_before) != 0) return -1;
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on_interrupt;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESTART;
-    interrupt_flag = flag;
-    if (sigaction(SIGINT, &sa, NULL) != 0) { interrupt_flag = NULL; return -1; }
-    interrupt_caught = 1;
-    return 0;
-}
-
 /* ---------------------------------------------------------- the terminal
    of a line editor (sys.h). What the terminal was is kept from the first
    sys_term_enter; term_fd is the terminal while it is raw, -1 otherwise. Put
    back from a signal handler too, by tcsetattr and write alone, which are
-   async-signal-safe. */
-static struct termios term_before;
+   async-signal-safe. A process has one, so the calls take term_lock, and
+   what the handlers read, the Terminal, is signal_lock's; the count of
+   resizes and the pipe that tells of them are atomic. */
+typedef struct {
+    struct termios before;
+    int fd, out, quiet;        /* quiet: which mode it is put in again after a stop */
+    size_t undo_n;
+    char undo[TERM_UNDO];
+} Terminal;
+static Terminal terminal = { .fd = -1, .out = -1 };
 static int term_saved;
-static volatile sig_atomic_t term_fd = -1;
-static int term_out = -1;
-static char term_undo[256];
-static size_t term_undo_n;
-static volatile sig_atomic_t term_resize_count;
+static int term_resize_count;
 static int term_resize_counting;
 static int term_handlers;
 
@@ -3163,14 +3754,16 @@ static int term_handlers;
    a notification readable until that read, rather than relying on EINTR.
    Each process owns its pipe: a fork must not drain its parent's wake-up. */
 static int term_resize_reader = -1;
-static volatile sig_atomic_t term_resize_writer = -1;
-static volatile sig_atomic_t term_resize_owner;
-static sig_atomic_t term_resize_read_count;
+static int term_resize_writer = -1;
+static int term_resize_owner;
+static int term_resize_read_count;
 
+static int term_resizes(void) { return __atomic_load_n(&term_resize_count, __ATOMIC_ACQUIRE); }
+
+/* the pipe, made where this process has none yet; term_lock's */
 static int term_resize_channel(void) {
     if (term_resize_reader >= 0 && term_resize_owner == getpid()) return 0;
-    int writer = term_resize_writer;
-    term_resize_writer = -1;
+    int writer = __atomic_exchange_n(&term_resize_writer, -1, __ATOMIC_SEQ_CST);
     if (writer >= 0) close(writer);
     if (term_resize_reader >= 0) close(term_resize_reader);
     term_resize_reader = -1;
@@ -3186,43 +3779,43 @@ static int term_resize_channel(void) {
         }
     }
     term_resize_reader = p[0];
-    term_resize_owner = getpid();
-    term_resize_writer = p[1];
+    __atomic_store_n(&term_resize_owner, (int)getpid(), __ATOMIC_SEQ_CST);
+    __atomic_store_n(&term_resize_writer, p[1], __ATOMIC_SEQ_CST);
     return 0;
 }
 
 static void term_resized(void) {
-    int saved = errno;
-    term_resize_count = term_resize_count == SIG_ATOMIC_MAX ? 0 : term_resize_count + 1;
-    if (term_resize_writer >= 0 && term_resize_owner == getpid()) {
+    int saved = errno, n = term_resizes();
+    while (!__atomic_compare_exchange_n(&term_resize_count, &n, n == INT_MAX ? 0 : n + 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) { }
+    int writer = __atomic_load_n(&term_resize_writer, __ATOMIC_SEQ_CST);
+    if (writer >= 0 && __atomic_load_n(&term_resize_owner, __ATOMIC_SEQ_CST) == (int)getpid()) {
         char byte = 0;
         /* A full pipe already wakes the reader. Retry only an interrupt. */
-        ssize_t n;
-        do { n = write(term_resize_writer, &byte, 1); } while (n < 0 && errno == EINTR);
+        ssize_t k;
+        do { k = write(writer, &byte, 1); } while (k < 0 && errno == EINTR);
     }
     errno = saved;
 }
 
 static void term_resize_drain(void) {
     char buf[256];
-    ssize_t n;
+    ssize_t n = 0;
+    if (term_resize_reader >= 0)
     do { n = read(term_resize_reader, buf, sizeof buf); } while (n > 0 || (n < 0 && errno == EINTR));
-    term_resize_read_count = term_resize_count;
+    term_resize_read_count = term_resizes();
 }
 
-/* raw, or quiet (sys_term_enter): term_quiet says which the terminal is put
-   in again after a stop */
-static int term_quiet;
-static int term_raw(int fd) {
-    struct termios t = term_before;
-    if (term_quiet) {
+/* raw, or quiet (sys_term_enter), from what it was before; `action` as
+   tcsetattr's */
+static int term_raw(int fd, struct termios t, int quiet, int action) {
+    if (quiet) {
         /* keys queued as they are typed, Enter a carriage return still,
            for the raw mode that reads them next */
         t.c_iflag &= ~(tcflag_t)(INLCR | IGNCR | ICRNL);
         t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON);
         t.c_cc[VMIN] = 1;
         t.c_cc[VTIME] = 0;
-        return tcsetattr(fd, TCSADRAIN, &t);
+        return tcsetattr(fd, action, &t);
     }
     t.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
     t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
@@ -3230,18 +3823,39 @@ static int term_raw(int fd) {
     t.c_cflag |= CS8;
     t.c_cc[VMIN] = 1;
     t.c_cc[VTIME] = 0;
-    return tcsetattr(fd, TCSADRAIN, &t);
+    return tcsetattr(fd, action, &t);
 }
 
-static void term_restore(void) {
-    int fd = term_fd;
-    if (fd < 0) return;
-    term_fd = -1;
-    if (term_undo_n > 0 && term_out >= 0) {
-        ssize_t k = write(term_out, term_undo, term_undo_n);
-        (void)k;
+/* What the terminal is put back to, taken: whoever takes it, a handler or a
+   call, puts it back, and nobody else (its fd is -1 then). */
+static Terminal term_take(void) {
+    sigset_t before;
+    signals_hold(&before);
+    Terminal t = terminal;
+    terminal.fd = -1;
+    signals_let_go(&before);
+    return t;
+}
+static void term_put_back(const Terminal *t, int how) {
+    if (t->fd < 0) return;
+    if (t->undo_n > 0 && t->out >= 0 && how != TERM_WRITTEN) {
+        struct pollfd room = {t->out, POLLOUT, 0};
+        if (how == TERM_WAITS || (poll(&room, 1, 0) == 1 && (room.revents & POLLOUT))) {
+            ssize_t k = write(t->out, t->undo, t->undo_n);
+            (void)k;
+        }
     }
-    tcsetattr(fd, TCSADRAIN, &term_before);
+    tcsetattr(t->fd, how == TERM_WAITS ? TCSADRAIN : TCSANOW, &t->before);
+}
+static void term_give(const Terminal *t) {
+    sigset_t before;
+    signals_hold(&before);
+    terminal = *t;
+    signals_let_go(&before);
+}
+static void term_restore(void) {
+    Terminal t = term_take();
+    term_put_back(&t, TERM_WAITS);
 }
 
 /* SIGTERM, SIGHUP and SIGQUIT: the terminal put back, then the signal's
@@ -3259,8 +3873,8 @@ static void term_catch(int sig) {
 }
 static void on_term_signal(int sig) {
     int saved = errno;
-    int fd = term_fd;
-    term_restore();
+    Terminal t = term_take();
+    term_put_back(&t, TERM_WAITS);
     signal(sig, SIG_DFL);
     /* the signal is blocked while its handler runs; let it in at once */
     sigset_t set;
@@ -3270,8 +3884,8 @@ static void on_term_signal(int sig) {
     raise(sig);
     /* only a stop comes back here, when the process is continued */
     term_catch(sig);
-    if (fd >= 0 && term_raw(fd) == 0) {
-        term_fd = fd;
+    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSADRAIN) == 0) {
+        term_give(&t);
         term_resized();
     }
     errno = saved;
@@ -3297,28 +3911,33 @@ int sys_term_size(int fd, int *cols, int *rows) {
 
 int64_t sys_term_resizes(void) {
 #ifdef SIGWINCH
-    if (term_resize_channel() != 0) return -1;
-    if (!term_resize_counting) {
+    pthread_mutex_lock(&term_lock);
+    int r = term_resize_channel();
+    if (r == 0 && !term_resize_counting) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);
         sa.sa_handler = on_resize;
         sigemptyset(&sa.sa_mask);
         sa.sa_flags = SA_RESTART;   /* the pipe also wakes a later poll */
-        if (sigaction(SIGWINCH, &sa, NULL) != 0) return -1;
-        term_resize_counting = 1;
+        r = sigaction(SIGWINCH, &sa, NULL);
+        if (r == 0) term_resize_counting = 1;
     }
-    return (int64_t)term_resize_count;
+    pthread_mutex_unlock(&term_lock);
+    return r == 0 ? (int64_t)term_resizes() : -1;
 #else
     errno = ENOSYS;
     return -1;
 #endif
 }
 
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
-    if (n < 0 || (size_t)n > sizeof term_undo) { errno = EINVAL; return -1; }
+    if (n < 0 || (size_t)n > sizeof terminal.undo) { errno = EINVAL; return -1; }
+    pthread_mutex_lock(&term_lock);
+    Terminal t = term_take();   /* not put back by a signal while it changes */
     if (!term_saved) {
-        if (tcgetattr(in, &term_before) != 0) return -1;
+        if (tcgetattr(in, &t.before) != 0) { int e = errno; pthread_mutex_unlock(&term_lock); errno = e; return -1; }
+        term_give(&t);
         term_saved = 1;
         atexit(term_restore);
     }
@@ -3332,42 +3951,78 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
         if (sigaction(SIGTSTP, NULL, &old) == 0 && old.sa_handler == SIG_DFL) term_catch(SIGTSTP);
         term_handlers = 1;
     }
-    term_fd = -1;   /* not put back by a signal while it changes */
-    memcpy(term_undo, undo, (size_t)n);
-    term_undo_n = (size_t)n;
-    term_out = out;
-    term_quiet = quiet;
-    if (term_raw(in) != 0) return -1;
-    term_fd = in;
-    return 0;
+    memcpy(t.undo, undo, (size_t)n);
+    t.undo_n = (size_t)n;
+    t.out = out;
+    t.quiet = quiet;
+    int r = term_raw(in, t.before, quiet, drained ? TCSANOW : TCSADRAIN);
+    int e = errno;
+    if (r == 0) { t.fd = in; term_give(&t); }
+    pthread_mutex_unlock(&term_lock);
+    errno = e;
+    return r == 0 ? 0 : -1;
 }
 
-int sys_term_leave(void) {
-    if (term_fd < 0) return 0;
-    int fd = term_fd;
-    term_restore();
-    return isatty(fd) ? 0 : -1;
+/* (Whoever puts it back meanwhile, a signal, writes the same bytes again,
+   which take back what was taken back) */
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) {
+    sigset_t before;
+    signals_hold(&before);
+    Terminal t = terminal;
+    signals_let_go(&before);
+    if (t.fd < 0) return 0;
+    *in = t.fd;
+    *out = t.out;
+    *n = (int64_t)t.undo_n;
+    memcpy(undo, t.undo, t.undo_n);
+    return 1;
+}
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) {
+    while (n > 0 && out >= 0) {
+        ssize_t k = write(out, undo, (size_t)n);
+        if (k < 0 && errno == EINTR && !interrupted(cut)) continue;
+        if (k < 0 && errno == EINTR) return -1;
+        if (k < 0) break;   /* (as sys_term_leave has it) */
+        undo += k;
+        n -= (int64_t)k;
+    }
+    return (int)sys_tcop(0, in, 0, cut);
+}
+int sys_term_leave(int how) {
+    pthread_mutex_lock(&term_lock);
+    Terminal t = term_take();
+    term_put_back(&t, how);
+    pthread_mutex_unlock(&term_lock);
+    return t.fd < 0 || isatty(t.fd) ? 0 : -1;
 }
 
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
+int sys_term_resize_fd(void) {
+    pthread_mutex_lock(&term_lock);
+    int r = term_resize_counting ? term_resize_reader : -1;
+    pthread_mutex_unlock(&term_lock);
+    return r;
+}
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
-    if (term_resize_counting && term_resize_channel() != 0) return -1;
     /* Also covers a child's signal before it made a pipe of its own, and
        a stop/continue before resize counting was requested. */
-    if (term_resize_count != term_resize_read_count) {
-        if (term_resize_reader >= 0) term_resize_drain();
-        else term_resize_read_count = term_resize_count;
-        return 0;
-    }
-    struct pollfd q[2] = {{in, POLLIN, 0}, {term_resize_reader, POLLIN, 0}};
-    int r = poll(q, 2, ms < 0 ? -1 : ms > INT_MAX ? INT_MAX : (int)ms);
-    if (r < 0) {
-        if (errno != EINTR) return -1;
-        if (term_resize_reader >= 0) term_resize_drain();
-        return 0;
-    }
+    pthread_mutex_lock(&term_lock);
+    int bad = term_resize_counting && term_resize_channel() != 0, e = errno;
+    int resized = !bad && term_resizes() != term_resize_read_count, reader = term_resize_reader;
+    if (resized) term_resize_drain();
+    pthread_mutex_unlock(&term_lock);
+    if (bad) { errno = e; return -1; }
+    if (resized) return ms == 0 ? TERM_RESIZED : 0;
+    struct pollfd q[2] = {{in, POLLIN, 0}, {reader, POLLIN, 0}};
+    int r = poll_on(q, 2, ms > INT_MAX ? INT_MAX : ms, interrupt);
+    if (r < 0 && errno != EINTR) return -1;
     if (r == 0) return 0;
-    if (q[1].revents & POLLIN) { term_resize_drain(); return 0; }
+    if (r < 0 || (q[1].revents & POLLIN)) {
+        pthread_mutex_lock(&term_lock);
+        term_resize_drain();
+        pthread_mutex_unlock(&term_lock);
+        return ms == 0 && r > 0 ? TERM_RESIZED : 0;
+    }
     ssize_t k = read(in, buf, (size_t)n);
     if (k < 0) return errno == EINTR || errno == EAGAIN ? 0 : -1;
     if (k == 0) { errno = 0; return -2; }
@@ -3394,6 +4049,42 @@ void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     return at;
 }
 void sys_mem_release(void *p, size_t size) { munmap(p, size); }
+/* no access until it is committed, so that a system that counts what it has
+   promised (vm.overcommit_memory 2) counts the committed part alone */
+static void *map_none(void *at, size_t size, int fixed) {
+    void *p = mmap(at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (fixed ? MAP_FIXED : 0), -1, 0);
+    return p == MAP_FAILED ? NULL : p;
+}
+void *sys_range_reserve(size_t size, size_t align) {
+    char *p = size + align < size ? NULL : map_none(NULL, size + align, 0);
+    if (!p) return NULL;
+    char *at = (char *)(((uintptr_t)p + align - 1) & ~(uintptr_t)(align - 1));
+    if (at > p) munmap(p, (size_t)(at - p));
+    if (at + size < p + size + align) munmap(at + size, (size_t)(p + size + align - (at + size)));
+    return at;
+}
+int sys_range_commit(void *p, size_t size) { return mprotect(p, size, PROT_READ | PROT_WRITE) == 0; }
+/* Fresh pages in place of the part. A process that has as many mappings as
+   the system lets it have is refused them, and chunks given back in
+   alternation make two of each: Linux then drops the pages where they are,
+   which splits no mapping and leaves zeros too. (What MADV_DONTNEED leaves on
+   another system is its own.) */
+int sys_range_decommit(void *p, size_t size) {
+    if (map_none(p, size, 1)) return 1;
+#ifdef __linux__
+    return madvise(p, size, MADV_DONTNEED) == 0;
+#else
+    return 0;
+#endif
+}
+void sys_range_release(void *p, size_t size) { munmap(p, size); }
+void sys_mem_huge(void *p, size_t size) {
+#ifdef MADV_HUGEPAGE
+    (void)madvise(p, size, MADV_HUGEPAGE);
+#else
+    (void)p; (void)size;
+#endif
+}
 
 /* Dynamic loading is optional with the generic FFI. */
 #ifndef RUNE_FFI
@@ -3401,16 +4092,12 @@ void sys_mem_release(void *p, size_t size) { munmap(p, size); }
 #endif
 #if RUNE_FFI
 #include <dlfcn.h>
-static char library_message[256];
-static void library_failure(void) {
-    int saved = errno;
-    const char *message = dlerror();
-    if (!message) message = "dynamic library operation failed";
-    size_t n = strlen(message);
-    if (n >= sizeof library_message) n = sizeof library_message - 1;
-    memcpy(library_message, message, n); library_message[n] = 0;
-    errno = saved ? saved : ENOENT;
-}
+/* What a failed call says is the thread's, dlerror's, until sys_library_error
+   asks for it: so each call clears what an earlier one left. One that
+   succeeds puts errno back, which may be what the program looks up a name to
+   read: C's own is a symbol like another. */
+static int library_begin(void) { int before = errno; dlerror(); errno = 0; return before; }
+static void library_failure(void) { if (!errno) errno = ENOENT; }
 static char *library_name(const char *name, size_t n) {
     if (n == SIZE_MAX || memchr(name, 0, n)) { errno = EINVAL; return NULL; }
     char *out = malloc(n + 1);
@@ -3419,40 +4106,38 @@ static char *library_name(const char *name, size_t n) {
     return out;
 }
 void *sys_library_open(const char *path, size_t n) {
+    int before = library_begin();
     char *name = library_name(path, n);
     if (!name) return NULL;
-    dlerror();
     void *library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
     if (!library) library_failure();
-    int saved = errno; free(name); errno = saved;
+    int saved = library ? before : errno; free(name); errno = saved;
     return library;
 }
 void *sys_library_program(void) {
-    dlerror();
+    int before = library_begin();
     void *program = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
-    if (!program) library_failure();
+    if (program) errno = before; else library_failure();
     return program;
 }
 void *sys_library_symbol(void *library, const char *symbol, size_t n) {
+    int before = library_begin();
     char *name = library_name(symbol, n);
     if (!name) return NULL;
-    dlerror();
     void *address = dlsym(library, name);
     if (!address) library_failure();
-    int saved = errno; free(name); errno = saved;
+    int saved = address ? before : errno; free(name); errno = saved;
     return address;
 }
 int sys_library_close(void *library) {
-    if (dlclose(library) == 0) return 0;
+    int before = library_begin();
+    if (dlclose(library) == 0) { errno = before; return 0; }
     library_failure(); return -1;
 }
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity) {
     *number = errno; *native = 0;
-    if (capacity) {
-        size_t n = strlen(library_message);
-        if (n >= capacity) n = capacity - 1;
-        memcpy(message, library_message, n); message[n] = 0;
-    }
+    const char *said = dlerror();
+    if (capacity) snprintf(message, capacity, "%s", said ? said : "dynamic library operation failed");
 }
 #else
 void *sys_library_open(const char *p,size_t n) { (void)p;(void)n;errno=ENOSYS;return NULL; }
@@ -3474,22 +4159,21 @@ typedef struct {
     char *base;
     int64_t length;
 } ShmRegion;
+struct SysShm { ShmRegion at[MAX_SHM_REGIONS]; };
 
-static ShmRegion shm_regions[MAX_SHM_REGIONS];
-
-static ShmRegion *shm_slot(int token) {
-    if (token < 0 || token >= MAX_SHM_REGIONS || !shm_regions[token].used) {
+static ShmRegion *shm_slot(SysShm *shm, int token) {
+    if (!shm || token < 0 || token >= MAX_SHM_REGIONS || !shm->at[token].used) {
         errno = EBADF;
         return NULL;
     }
-    return &shm_regions[token];
+    return &shm->at[token];
 }
 
 static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
     return offset >= 0 && length >= 0 && offset <= r->length && length <= r->length - offset;
 }
 
-int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
+int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable) {
     if (fd < 0 || offset < 0 || length <= 0) { errno = EINVAL; return -1; }
     if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
     long pg = sysconf(_SC_PAGESIZE);
@@ -3501,24 +4185,24 @@ int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
         return -1;
     }
     size_t map_len = (size_t)((uint64_t)length + (uint64_t)delta);
-    int token = -1;
-    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
-        if (!shm_regions[i].used) { token = i; break; }
-    }
-    if (token < 0) { errno = EMFILE; return -1; }
+    if (!*shm && !(*shm = calloc(1, sizeof **shm))) { errno = ENOMEM; return -1; }
+    int token = 0;
+    while (token < MAX_SHM_REGIONS && (*shm)->at[token].used) token++;
+    if (token == MAX_SHM_REGIONS) { errno = EMFILE; return -1; }
     void *p = mmap(NULL, map_len, PROT_READ | (writable ? PROT_WRITE : 0), MAP_SHARED, fd, (off_t)aligned_off);
     if (p == MAP_FAILED) return -1;
-    shm_regions[token].used = 1;
-    shm_regions[token].writable = writable ? 1 : 0;
-    shm_regions[token].map_base = (char *)p;
-    shm_regions[token].map_len = map_len;
-    shm_regions[token].base = (char *)p + delta;
-    shm_regions[token].length = length;
+    ShmRegion *r = &(*shm)->at[token];
+    r->used = 1;
+    r->writable = writable ? 1 : 0;
+    r->map_base = (char *)p;
+    r->map_len = map_len;
+    r->base = (char *)p + delta;
+    r->length = length;
     return token;
 }
 
-int sys_shm_unmap(int token) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_unmap(SysShm *shm, int token) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     char *mb = r->map_base;
     size_t ml = r->map_len;
@@ -3526,16 +4210,16 @@ int sys_shm_unmap(int token) {
     return munmap(mb, ml) == 0 ? 0 : -1;
 }
 
-int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
-    ShmRegion *r = shm_slot(token);
+int64_t sys_shm_read(SysShm *shm, int token, int64_t offset, char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
     if (length > 0) memcpy(buf, r->base + offset, (size_t)length);
     return length;
 }
 
-int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_write(SysShm *shm, int token, int64_t offset, const char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     if (!r->writable) { errno = EACCES; return -1; }
     if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
@@ -3543,8 +4227,8 @@ int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
     return 0;
 }
 
-int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_load32(SysShm *shm, int token, int64_t offset, uint32_t *out) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
         ((uintptr_t)(r->base + offset) & 3) != 0) {
@@ -3555,8 +4239,8 @@ int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
     return 0;
 }
 
-int sys_shm_store32(int token, int64_t offset, uint32_t val) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_store32(SysShm *shm, int token, int64_t offset, uint32_t val) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     if (!r->writable) { errno = EACCES; return -1; }
     if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
@@ -3572,13 +4256,10 @@ void sys_shm_fence(void) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
-void sys_shm_cleanup_all(void) {
-    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
-        if (shm_regions[i].used) {
-            char *mb = shm_regions[i].map_base;
-            size_t ml = shm_regions[i].map_len;
-            memset(&shm_regions[i], 0, sizeof shm_regions[i]);
-            munmap(mb, ml);
-        }
-    }
+void sys_shm_free(SysShm **shm) {
+    if (!*shm) return;
+    for (int i = 0; i < MAX_SHM_REGIONS; i++)
+        if ((*shm)->at[i].used) munmap((*shm)->at[i].map_base, (*shm)->at[i].map_len);
+    free(*shm);
+    *shm = NULL;
 }

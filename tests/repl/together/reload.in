@@ -1,0 +1,18 @@
+(* The session goes back to its start while another fiber runs a declaration
+   of a file: that one has none of its names when it ends, and its file ends
+   there (docs/repl.md, Several fibers) *)
+(Compiler.printDepth := 0; Compiler.prompt1 := ""; Compiler.prompt2 := "");
+(* the handler finds no name of the session either *)
+ignore (Fiber.spawn (fn () => use "tests/repl/together/lasts.sml" handle e => (print (General.exnMessage e ^ "\n"); Compiler.lineLength := 83)));
+while !Compiler.lineLength = 80 do Fiber.yield ();
+:reload!
+while !Compiler.lineLength < 83 do (if !Compiler.lineLength = 81 then Compiler.lineLength := 82 else (); Fiber.yield ());
+Compiler.printDepth := 20;
+(lastsBefore, lasts, lastsAfter);
+(* the same of a declaration that asks for it itself: the prompt's *)
+datatype mine = Mine of int;
+val x = (Repl.command ":reload!"; Mine 1);
+x;
+(Repl.command ":reload!"; "it alone is no loss");
+val y = 5;
+y;

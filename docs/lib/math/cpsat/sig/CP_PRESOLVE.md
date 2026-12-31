@@ -1,6 +1,6 @@
 # signature CP_PRESOLVE
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CP_PRESOLVE**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **CP_PRESOLVE**
 
 |  |  |
 | --- | --- |

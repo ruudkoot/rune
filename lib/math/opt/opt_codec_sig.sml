@@ -6,7 +6,7 @@
    SDP (`.dat-s`), and deterministic compact binary `OptModel.t` snapshots with
    resource-limit bomb guards.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `lp_parser` and `sol_reader`; NAG Mark 31.1
    `E04` (`e04sa`, `e04sb`); Netlib MPS; Maros-Meszaros QPS; CPLEX LP/SOL;

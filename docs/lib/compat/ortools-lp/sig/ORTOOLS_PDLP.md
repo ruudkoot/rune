@@ -1,6 +1,6 @@
 # signature ORTOOLS_PDLP
 
-[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_PDLP**
+[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_PDLP**
 
 |  |  |
 | --- | --- |

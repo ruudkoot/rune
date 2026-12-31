@@ -1,0 +1,9 @@
+#= levels pu+core=2 node+package+machine=1
+#hwloc release
+#: threads 0-1
+#: package 0-1
+#: node 0: 0-1
+sys/devices/system/cpu/online	0-1
+sys/devices/system/cpu/possible	0-31
+sys/devices/system/cpu/cpu{0-1}/topology/core_siblings	00000003
+proc/meminfo	MemTotal:      1025408 kB

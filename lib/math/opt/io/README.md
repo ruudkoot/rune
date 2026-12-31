@@ -1,6 +1,6 @@
 # Optimization Problem File I/O and Protobuf Codecs
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Strict I/O, Gzip compression, and binary Protobuf wire boundary for reading and
 writing MPS, QPS, CPLEX LP/SOL, SDPA, compact binary `OptModel.t` snapshots,

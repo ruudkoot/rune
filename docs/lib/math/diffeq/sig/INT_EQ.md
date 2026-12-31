@@ -1,6 +1,6 @@
 # signature INT_EQ
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **INT_EQ**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **INT_EQ**
 
 |  |  |
 | --- | --- |

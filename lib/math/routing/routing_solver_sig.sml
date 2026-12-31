@@ -5,7 +5,7 @@
    Tabu Search, and Iterated Local Search (ILS) with an optional CP-SAT
    subsolver hook (`solveWithSat`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/routing/routing.h`,
    `parameters.proto`, `enums.proto`, `ils.proto`.

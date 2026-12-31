@@ -4,7 +4,7 @@
    CpSolverResponse, LinearBooleanProblem, and FlatZinc 2.0 files while
    enforcing `maxBytes` caps on both compressed and decompressed byte lengths.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptIo`; Google OR-Tools `ReadFileToProto` / `WriteProtoToFile`
    and `ParseFlatzincFile`.

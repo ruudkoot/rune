@@ -1,6 +1,6 @@
 # structure OrToolsCpModel
 
-[Google OR-Tools CP-SAT and BOP Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsCpModel**
+[Google OR-Tools CP-SAT and BOP Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsCpModel**
 
 |  |  |
 | --- | --- |

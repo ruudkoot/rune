@@ -1,0 +1,4 @@
+before a spawn: exited 2
+after one: exited 2
+after others of its own: exited 2
+a lock of a fiber of its own: exited

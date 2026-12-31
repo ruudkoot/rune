@@ -1,6 +1,6 @@
 # structure CpSatLimits
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **CpSatLimits**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CpSatLimits**
 
 |  |  |
 | --- | --- |

@@ -8,7 +8,7 @@
    restarts with primal-weight updates, optional Halpern anchoring, all three
    OR-Tools optimality norms, and certified Farkas and recession rays.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/pdlp`
    (`PrimalDualHybridGradient`, `QuadraticProgram`,

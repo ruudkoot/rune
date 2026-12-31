@@ -1,6 +1,7 @@
 /* Optional GMP arithmetic over Rune-owned, immutable magnitude bytes.
    No GMP object or allocation survives a returning primitive call. */
 #include "intinf.h"
+#include "world.h"
 #include <limits.h>
 
 /* ---- IntInf.int's arithmetic (haskell98 M31) ----
@@ -300,10 +301,10 @@ static void big_divmod(VM *vm, Big *q, Big *r, const Big *a, const Big *b, int f
 }
 
 size_t vm_intinf_max_bits(const VM *vm) {
-    return vm->intinf_max_bits ? vm->intinf_max_bits : INTINF_DEFAULT_BITS;
+    return vm->shared->intinf_max_bits ? vm->shared->intinf_max_bits : INTINF_DEFAULT_BITS;
 }
 size_t vm_intinf_gmp_memory(const VM *vm) {
-    return vm->intinf_gmp_memory ? vm->intinf_gmp_memory : INTINF_DEFAULT_GMP_MEMORY;
+    return vm->shared->intinf_gmp_memory ? vm->shared->intinf_gmp_memory : INTINF_DEFAULT_GMP_MEMORY;
 }
 int vm_intinf_within(const VM *vm, uint64_t bits) {
     return bits <= vm_intinf_max_bits(vm);
@@ -340,21 +341,43 @@ int64_t vm_intinf_validate(VM *vm, Value value, int negative) {
 #error GMP 6.3.0 or newer is required
 #endif
 
-/* GMP's hooks are process-global. Rune currently has one executing VM and
-   no concurrent runtime threads. Install before creating any GMP object;
-   embedding with other GMP users needs an allocator-ownership protocol. */
-static VM *active;
-static int installed;
-static int supported_cache = -1;
+/* GMP's hooks are the process's and take no argument of the caller's, so
+   the VM whose primitive a thread runs is a variable of the thread: the one
+   place of the runtime where a thread's own is looked up rather than passed
+   (docs/runtime.md, The process's state). The hooks are installed once,
+   before any GMP object is made and before the process starts a second
+   thread that runs a VM (vm_intinf_prepare); embedding with other users of
+   GMP needs a protocol of who owns its allocator. */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+static _Thread_local VM *active;
+#else
+static __thread VM *active;
+#endif
 
+/* whether the library can be used, found once: the process's, the same
+   whoever finds it */
+enum { GMP_UNKNOWN, GMP_UNUSABLE, GMP_USABLE };
+static int gmp_state;
+static void *allocate(size_t size);
+static void *resize(void *p, size_t old_size, size_t new_size);
+static void release(void *p, size_t size);
+
+void vm_intinf_prepare(void) {
+    if (__atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE) != GMP_UNKNOWN) return;
+    unsigned major = 0, minor = 0, patch = 0;
+    int usable = sscanf(gmp_version, "%u.%u.%u", &major, &minor, &patch) == 3 &&
+        (major > 6 || (major == 6 && minor >= 3)) && major == __GNU_MP_VERSION &&
+        mp_bits_per_limb == GMP_NUMB_BITS && GMP_NAIL_BITS == 0;
+    if (usable) mp_set_memory_functions(allocate, resize, release);
+    __atomic_store_n(&gmp_state, usable ? GMP_USABLE : GMP_UNUSABLE, __ATOMIC_RELEASE);
+}
 static int supported(void) {
-    if (supported_cache < 0) {
-        unsigned major = 0, minor = 0, patch = 0;
-        supported_cache = sscanf(gmp_version, "%u.%u.%u", &major, &minor, &patch) == 3 &&
-            (major > 6 || (major == 6 && minor >= 3)) && major == __GNU_MP_VERSION &&
-            mp_bits_per_limb == GMP_NUMB_BITS && GMP_NAIL_BITS == 0;
+    int s = __atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE);
+    if (s == GMP_UNKNOWN) {
+        vm_intinf_prepare();
+        s = __atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE);
     }
-    return supported_cache;
+    return s == GMP_USABLE;
 }
 static VM *allocation_vm(void) {
     if (!active) {
@@ -405,10 +428,6 @@ static void release(void *p, size_t size) {
 static void enter(VM *vm) {
     if (!vm_intinf_available(vm)) vm_fatal(vm, "intinf GMP backend is unavailable");
     if (active || vm->intinf_gmp_live) vm_fatal(vm, "intinf GMP primitive is reentrant or retains allocations");
-    if (!installed) {
-        mp_set_memory_functions(allocate, resize, release);
-        installed = 1;
-    }
     active = vm;
     if (vm->intinf_gmp_calls != UINT64_MAX) vm->intinf_gmp_calls++;
 }
@@ -435,6 +454,10 @@ static int magnitude(VM *vm, Value value, int negative, Magnitude *m) {
     m->negative = negative;
     return 1;
 }
+/* Among several workers what is done with imported numbers, and may be long --
+   a product, a quotient, a power, a text -- is done in C (IN_C, world.h): no
+   stop waits for it, and nothing of the heap is read until the result is
+   exported. */
 static void import(mpz_t value, Magnitude m) {
     mpz_init(value);
     mpz_import(value, m.length, -1, 1, 1, 0, m.bytes);
@@ -486,9 +509,11 @@ static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Bi
     enter(vm);
     mpz_t x, y, z, w;
     import_big(x, a); import_big(y, b); mpz_init(z); mpz_init(w);
-    if (op == INTINF_MUL) mpz_mul(z, x, y);
-    else if (op == INTINF_DIV || op == INTINF_MOD) mpz_fdiv_qr(z, w, x, y);
-    else mpz_tdiv_qr(z, w, x, y);
+    IN_C(vm, {
+        if (op == INTINF_MUL) mpz_mul(z, x, y);
+        else if (op == INTINF_DIV || op == INTINF_MOD) mpz_fdiv_qr(z, w, x, y);
+        else mpz_tdiv_qr(z, w, x, y);
+    });
     /* a quotient and a remainder are no larger than the dividend, and a
        product's size was checked: within the budget, as exportable asks */
     int done = exportable(vm, z) && exportable(vm, w);
@@ -509,7 +534,7 @@ int vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b, Valu
     switch (op) {
     case 0: mpz_add(z, x, y); break;
     case 1: mpz_sub(z, x, y); break;
-    case 2: mpz_mul(z, x, y); break;
+    case 2: IN_C(vm, mpz_mul(z, x, y)); break;
     case 3: mpz_and(z, x, y); break;
     case 4: mpz_ior(z, x, y); break;
     case 5: mpz_xor(z, x, y); break;
@@ -528,7 +553,7 @@ int vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b, Value 
     enter(vm);
     mpz_t x, y, q, r;
     import(x, ma); import(y, mb); mpz_init(q); mpz_init(r);
-    if (floor) mpz_fdiv_qr(q, r, x, y); else mpz_tdiv_qr(q, r, x, y);
+    IN_C(vm, { if (floor) mpz_fdiv_qr(q, r, x, y); else mpz_tdiv_qr(q, r, x, y); });
     int done = exportable(vm, q) && exportable(vm, r);
     if (done) {
         vm_push(vm, export(vm, q));
@@ -573,7 +598,7 @@ int vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent, Value *out
     enter(vm);
     mpz_t x, z;
     import(x, m); mpz_init(z);
-    mpz_pow_ui(z, x, (unsigned long)exponent);
+    IN_C(vm, mpz_pow_ui(z, x, (unsigned long)exponent));
     int done = exportable(vm, z);
     if (done) *out = export(vm, z);
     mpz_clear(z); mpz_clear(x);
@@ -588,7 +613,8 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
     import(x, m);
     /* NULL asks GMP to allocate through our tracked hooks. Its documented
        final allocation is exactly strlen(text)+1, including the terminator. */
-    char *text = mpz_get_str(NULL, 10, x);
+    char *text;
+    IN_C(vm, text = mpz_get_str(NULL, 10, x));
     size_t length = strlen(text);
     mpz_clear(x);
     /* the decimal text of a number within the budget's upper bound always
@@ -609,6 +635,7 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
 }
 #else
 static int supported(void) { return 0; }
+void vm_intinf_prepare(void) { }
 static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Big *r) {
     (void)vm; (void)op; (void)a; (void)b; (void)q; (void)r;
     return 0;
@@ -641,10 +668,10 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
 #endif
 
 int vm_intinf_available(const VM *vm) {
-    return vm->intinf_mode != INTINF_SML && supported();
+    return vm->shared->intinf_mode != INTINF_SML && supported();
 }
 int vm_intinf_configure(VM *vm) {
-    if (vm->intinf_mode == INTINF_GMP && !supported()) {
+    if (vm->shared->intinf_mode == INTINF_GMP && !supported()) {
         fputs("runevm: requested GMP backend is unavailable or unsupported\n", stderr);
         return 0;
     }
@@ -661,16 +688,28 @@ void vm_intinf_version(FILE *out) {
     fputs("GMP disabled; SML arithmetic\n", out);
 #endif
 }
+/* (of several workers the sums: what they had at the most is then no more
+   than the peak that is told, each one's having been at a time of its own) */
 void vm_intinf_report(const VM *vm, FILE *out) {
+    uint64_t calls = 0, allocations = 0, allocated = 0;
+    size_t peak = 0, live = 0;
+    FOR_WORKERS(vm, w) {
+        calls += w->intinf_gmp_calls;
+        allocations += w->intinf_gmp_allocations;
+        allocated += w->intinf_gmp_allocated;
+        peak += w->intinf_gmp_peak;
+        live += w->intinf_gmp_live;
+    }
     fprintf(out, "runevm: intinf: %s, max %zu bits, GMP memory limit %zu, "
             "%llu GMP calls, %llu GMP allocations, %llu GMP bytes requested, %zu GMP peak, %zu GMP live\n",
             vm_intinf_available(vm) ? "gmp" : "sml", vm_intinf_max_bits(vm), vm_intinf_gmp_memory(vm),
-            (unsigned long long)vm->intinf_gmp_calls, (unsigned long long)vm->intinf_gmp_allocations,
-            (unsigned long long)vm->intinf_gmp_allocated,
-            vm->intinf_gmp_peak, vm->intinf_gmp_live);
+            (unsigned long long)calls, (unsigned long long)allocations, (unsigned long long)allocated, peak, live);
 }
 
 /* ---- the entry points of IntInf.int's primitives (intinf.h) ---- */
+/* the products of digits from which a worker among several is in C for them,
+   some ten microseconds */
+#define LONG_DIGITS 8192
 int vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim, Value *out) {
     Big a, b, q, r;
     big_init(&b); big_init(&q); big_init(&r);
@@ -684,13 +723,16 @@ int vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim, Val
         case INTINF_SUB: big_addsub(vm, &q, &a, &b, 1); break;
         case INTINF_MUL:
             g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
-            made = g == INTINF_REFUSED ? 0 : g ? 1 : big_mul(vm, &q, &a, &b);
+            if (g) made = g != INTINF_REFUSED;
+            else if (a.n * b.n < LONG_DIGITS) made = big_mul(vm, &q, &a, &b);
+            else IN_C(vm, made = big_mul(vm, &q, &a, &b));
             break;
         case INTINF_QUOT: case INTINF_REM: case INTINF_DIV: case INTINF_MOD:
             if (!b.n) vm_fatal(vm, "primitive %s: unchecked zero divisor", prim);
             g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
             if (g == INTINF_REFUSED) made = 0;
-            else if (!g) big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
+            else if (!g && a.n * b.n < LONG_DIGITS) big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
+            else if (!g) IN_C(vm, big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD));
             if (op == INTINF_REM || op == INTINF_MOD) result = &r;
             break;
         default:

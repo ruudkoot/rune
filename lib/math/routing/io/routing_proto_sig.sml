@@ -1,7 +1,7 @@
 (* Bounded Protobuf v3 wire encoder and decoder for `RoutingSearchParameters`
    and `IteratedLocalSearchParameters` matching OR-Tools v10.0 field numbers.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/routing/parameters.proto`,
    `enums.proto`, and `ils.proto`.

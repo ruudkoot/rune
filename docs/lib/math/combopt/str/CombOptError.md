@@ -1,6 +1,6 @@
 # structure CombOptError
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **CombOptError**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CombOptError**
 
 |  |  |
 | --- | --- |

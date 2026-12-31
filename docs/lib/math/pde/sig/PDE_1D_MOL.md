@@ -1,6 +1,6 @@
 # signature PDE_1D_MOL
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **PDE_1D_MOL**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; **PDE_1D_MOL**
 
 |  |  |
 | --- | --- |

@@ -223,11 +223,11 @@ struct
 
   fun htHash (a : int, b : int, m : int) : int =
     let
-      val wa = Word.fromInt a
-      val wb = Word.fromInt b
-      val h = Word.xorb (Word.* (wa, 0wx9E3779B1), Word.+ (wb, 0wx85EBCA77))
+      val wa = Word32.fromInt a
+      val wb = Word32.fromInt b
+      val h = Word32.xorb (Word32.* (wa, 0wx9E3779B1), Word32.+ (wb, 0wx85EBCA77))
     in
-      Word.toInt (Word.mod (h, Word.fromInt m))
+      Word32.toInt (Word32.mod (h, Word32.fromInt m))
     end
 
   fun htNew (cap : int) : 'a pair_ht =

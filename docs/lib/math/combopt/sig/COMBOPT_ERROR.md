@@ -1,6 +1,6 @@
 # signature COMBOPT_ERROR
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **COMBOPT_ERROR**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **COMBOPT_ERROR**
 
 |  |  |
 | --- | --- |

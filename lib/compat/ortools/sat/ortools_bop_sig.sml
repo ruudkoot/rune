@@ -4,7 +4,7 @@
    delegates 100% of 0-1 portfolio optimization, checking, and Protobuf wire
    I/O to `Bop`, `CpSatProto`, and `CpSatIo`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/bop/bop_solver.h`
    (`BopSolver`, `LinearBooleanProblem`).

@@ -5,7 +5,7 @@
    global/scheduling/routing/arithmetic constraints, objectives, hints,
    assumptions, and `onlyEnforceIf`) delegating 100% to `CpModel`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model.h`
    (`CpModelBuilder`, `IntVar`, `BoolVar`, `IntervalVar`, `LinearExpr`).

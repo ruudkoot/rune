@@ -1,6 +1,6 @@
 # Google OR-Tools CP-SAT and BOP Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Shallow vendor-isolated Google OR-Tools v10.0 CP-SAT and BOP compatibility
 facade providing pure immutable handle-passing `OrToolsCpModel`,

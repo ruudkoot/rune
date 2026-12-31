@@ -1,6 +1,6 @@
 # signature CPSAT_PROTO
 
-[CP-SAT, BOP, and FlatZinc File and Protobuf I/O](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CPSAT_PROTO**
+[CP-SAT, BOP, and FlatZinc File and Protobuf I/O](../README.md) &rsaquo; Mathematics &rsaquo; **CPSAT_PROTO**
 
 |  |  |
 | --- | --- |

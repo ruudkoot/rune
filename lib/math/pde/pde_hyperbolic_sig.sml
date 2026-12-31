@@ -3,7 +3,7 @@
    HLL, HLLC, exact 1D Euler gas-dynamics Riemann solver, TVD MUSCL slope
    limiters, 5th-order WENO5 reconstruction, and SSP-RK3 / stiff BDF integration.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` (`d03pf`, `d03pl`, `d03ps`, `d03pu`,
    `d03pv`, `d03pw`, `d03px`). *)

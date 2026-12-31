@@ -1,7 +1,7 @@
 (* Shared classical multivariate statistics, discriminant analysis, clustering,
    and regularized linear modeling core consumed by both `lib/stats` and
    `lib/ml` (docs/plans/math/nag/stats-g.md, P8.M1). *)
-requires collections random tensor sparse math/algebra math/float stats/core end
+requires collections random tensor math/algebra math/float stats/core end
 exports (signature STATS_MULTIVAR, structure StatsMultivar,
          signature STATS_DISCRIM, structure StatsDiscrim,
          signature STATS_CLUSTER, structure StatsCluster)

@@ -19,6 +19,7 @@ struct
     | command ["scenario-unit-load", name, target] = SOME (protect (Scenarios.unitLoad (context "units") name target))
     | command ["scenario-unit-warm", name, target] = SOME (protect (Scenarios.unitWarm (context "units") name target))
     | command ["scenario-unit-loader", target, name] = SOME (protect (Scenarios.loader (context "units") target name))
+    | command ["scenario-install", "stale"] = SOME (protect InstallChecks.stale)
     | command ["scenario-install", name] = SOME (protect (InstallChecks.installed name))
     | command ["scenario-dist-prepare"] = SOME (protect DistChecks.setup)
     | command ["scenario-dist-archives"] = SOME (protect DistChecks.archives)
@@ -44,8 +45,9 @@ struct
       SOME failure => SOME failure
     | NONE => if String.isPrefix "SKIP " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
   (* the targets of make a scenario runs (Test.needs): the distribution's
-     programs for dist and vscode; for install the REPL, its debug adapter
-     and its kernel, which scripts/install.sh installs where they are built
+     programs for dist and vscode; for install the build tool's bytecode,
+     which scripts/install.sh runs and packs where it lies in bin/, the REPL,
+     its debug adapter and its kernel, which it installs where they are built
      and the installed tree runs, and a host's build of the compiler, which a
      host's install installs *)
   fun made args =
@@ -59,8 +61,11 @@ struct
            then ["bin/rhc", "bin/rscheme", "bin/rlisp", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc"]
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
            else if c = "scenario-install"
-           then ["bin/rune-repl", "bin/rune-dap", "bin/rune-kernel"]
-                @ (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h] | _ => [])
+           then "bin/rune-build.rbc"
+                :: (case rest of
+                      [h] => if h = "stale" then []
+                             else ["bin/rune-repl", "bin/rune-dap", "bin/rune-kernel"] @ (if h = "rbc" then [] else ["bin/rune-" ^ h])
+                    | _ => [])
            else []
        | [] => [])
   fun job name args after pools = Test.needs (made args) (Test.it name {program = "/bin/sh",
@@ -107,7 +112,9 @@ struct
                                (job name ["scenario-install", name] [] [])
         (* Rune's install in check; a host's build installed, in the host's
            suite, nightly (as Lang.hostTags) *)
-        val install = group "install" "test-install" ["dist"] (List.map installOf (List.filter (fn n => n = "rbc") installHosts))
+        val install = group "install" "test-install" ["dist"]
+          (List.map installOf (List.filter (fn n => n = "rbc") installHosts)
+           @ [job "stale" ["scenario-install", "stale"] [] []])
         val hostInstalls = tagged (["test-install", "scenarios-install", "component:build", "component:dist"])
           (Test.describe "install"
             (List.map (fn name => tagged ["nightly", "host:" ^ name] (installOf name)) (List.filter (fn n => n <> "rbc") installHosts)))

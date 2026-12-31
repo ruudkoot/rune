@@ -1,6 +1,6 @@
 # signature PDE_ERROR
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **PDE_ERROR**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; **PDE_ERROR**
 
 |  |  |
 | --- | --- |

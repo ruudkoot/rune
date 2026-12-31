@@ -1,7 +1,7 @@
 (* Google OR-Tools v10.0 Pillar 6 combinatorial OR compatibility facades
    (`lib/compat/ortools/combopt`), strictly isolated from other `lib/compat/*`
    libraries (docs/plans/math/or-tools/combopt.md). *)
-requires collections random math/opt math/cpsat math/combopt math/combopt/io end
+requires random math/combopt math/combopt/io end
 exports (signature ORTOOLS_KNAPSACK, structure OrToolsKnapsack,
          signature ORTOOLS_SET_COVER, structure OrToolsSetCover,
          signature ORTOOLS_PACKING, structure OrToolsPacking,

@@ -5,7 +5,7 @@
    solvers, and Protobuf serialization, delegating 100% to `SetCover` and
    `CombOptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/set_cover` (`SetCoverModel`,
    `CapacityModel`, `SetCoverHeuristics`, `SetCoverCft`, `SetCoverMip`).

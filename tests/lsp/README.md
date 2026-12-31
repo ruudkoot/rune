@@ -99,8 +99,9 @@ RUNE_ORACLE_HOL4=/path/boss.build RUNE_ORACLE_MLTON=/path/mlton.build make test-
 --store`), the same commands and `--require` lists as when they were one. As one
 job they took about 2,300 s of CPU, 550 billion instructions under `--count`, and
 passed the job's 3,600 s of wall under make check's load in most runs of November
-2026; each alone takes 700 to 900 s of CPU, the walk at a peak of 3.2 GB, the
-others under 2 GB.
+2026; each alone takes 700 to 900 s of CPU. Each may have a heap of 4 GB, and the
+runner counts 4.5 GB for each: a part of the walk was at 4.4 GB on 30 December
+2026, where the whole of it had peaked at 3.2 GB in November.
 
 The level campaign runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
 (`tests/runner/main.sml`): `--from NAME` compares the checks from the scenario

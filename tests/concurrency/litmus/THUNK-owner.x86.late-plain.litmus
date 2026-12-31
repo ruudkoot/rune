@@ -1,0 +1,14 @@
+X86_64 THUNK-owner+x86+late-plain
+"a waiter sees BLACKHOLE before and after reading field 0 and yet takes the value for the owner"
+{
+int64_t own[2]={1,1};
+int64_t t[3]={1,1,own};
+0:RDI=t;
+1:RDI=t;
+}
+ P0                | P1                 ;
+ MOVQ $3,8(%RDI)   | MOVQ (%RDI),%RAX   ;
+ MOVQ $42,16(%RDI) | MOVQ 8(%RDI),%RBX  ;
+ MOVQ $2,(%RDI)    | MOVQ 16(%RDI),%RCX ;
+                   | MOVQ 8(%RDI),%RDX  ;
+exists (1:RAX=1 /\ 1:RBX=1 /\ 1:RCX=42 /\ 1:RDX=1)

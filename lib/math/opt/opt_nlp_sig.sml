@@ -16,7 +16,7 @@
    `y_i <= 0` at active lower bounds, and stationarity
    `grad f(x) + J(x)^T yCon + A^T yLin - zLower + zUpper = 0`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04st` IPOPT, `e04sr`/`e04wd`/`e04uc`/
    `e04uf` SQP, `e04kf` FOAS); `IPOPT`; `SNOPT`; SciPy

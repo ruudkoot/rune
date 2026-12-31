@@ -5,7 +5,7 @@
    delegating all parsing and serialization strictly to `OptCodec` and
    `OptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `lp_parser`/`sol_reader`/`MPModelProto`/MathOpt
    `ModelProto`/`SolveResultProto` file I/O; NAG Mark 31.1 `E04`

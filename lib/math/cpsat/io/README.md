@@ -1,6 +1,6 @@
 # CP-SAT, BOP, and FlatZinc File and Protobuf I/O
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Strict file, Gzip, and Protobuf wire I/O boundary for CP-SAT models, solver
 responses, BOP 0-1 linear Boolean problems, and FlatZinc 2.0 files matching the

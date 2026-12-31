@@ -1,6 +1,6 @@
 # signature ORTOOLS_LINEAR_SOLVER
 
-[Google OR-Tools MathOpt and Linear Solver Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_LINEAR_SOLVER**
+[Google OR-Tools MathOpt and Linear Solver Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_LINEAR_SOLVER**
 
 |  |  |
 | --- | --- |

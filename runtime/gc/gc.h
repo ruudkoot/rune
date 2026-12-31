@@ -7,6 +7,8 @@
 #define RUNE_GC_H
 
 #include "vm.h"
+#include "sys/sys.h"
+#include <errno.h>
 
 /* The census VM (runtime/census/census.h) carries an id word in every header, 8 bytes
    more per object: the sizes the stock VM counts and collects by are kept
@@ -89,7 +91,8 @@ struct Chunk {
     uint32_t lines_at, blocks_at;   /* the non-moving spaces': a byte a line (immix.c), a descriptor a block (immix.c, segfit.c) */
     uint8_t kind;
     uint8_t dirty_any;   /* the barrier's summary: 1 where a card was marked since the cards were last cleared */
-    uint8_t huge;        /* a mapping of its own: a nursery's, or one object's after a header page (above) */
+    uint8_t huge;        /* one object's after a header page (above), a mapping of its own; and the nursery's */
+    uint8_t slot;        /* its memory a slot of the heap's range, or slots of it side by side (nursery.c); 0: a mapping of its own */
     size_t units_free;   /* a large-object chunk's free units */
     size_t top;          /* a non-moving chunk's: where the next object goes, from the payload (used is what it holds) */
     uint32_t *lines;     /* a non-moving chunk's, while an image is written: the offset from base of the first object at or after each 64 bytes (heap_number) */
@@ -171,14 +174,18 @@ Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields);
 Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields);
 size_t chunk_size_for(size_t bytes, int fields);   /* the size of the chunk an object of bytes takes; 0: none can hold it */
 void chunk_give(VM *vm, Chunk *c);          /* to the pool, or back to the system */
+void chunk_release(VM *vm, Chunk *c);       /* back to the system (nursery.c) */
+Chunk *slot_take(VM *vm);                   /* memory for one from the heap's range, zero; NULL: there is none */
+void ranges_release(VM *vm);                /* the heap's range given back, at the VM's end */
 void chunk_give_later(VM *vm, Chunk *c);    /* to the pool, to go back to the system in pool_trim */
 void pool_trim(VM *vm, size_t most);        /* at most that many chunks the pool holds past what it keeps given back */
 void chunk_append(VM *vm, Chunk *c);        /* last in the heap's list */
 void heap_chunks_release(VM *vm);           /* every chunk the VM has, at its end */
 /* alloc made again the room the fast paths bump into (vm.h, AllocState):
-   the nursery's, or, with none, the heap's last chunk's, as far as the
+   that of the worker's piece of the nursery, or, with none, the heap's last chunk's, as far as the
    heap's size allows */
 void alloc_view(VM *vm);
+void alloc_emptied(VM *vm);   /* a collection over: nothing in any worker's alloc */
 /* with no nursery: the heap's last chunk is full; the next, or a run of its
    own for an object larger than a chunk; the object's place, or NULL and
    nothing changed where may_fail and the run cannot be had (vm_try_alloc) */
@@ -211,14 +218,36 @@ static inline size_t chunk_object(const VM *vm, Chunk *c, size_t at) {
    holds, a non-moving one's top */
 static inline size_t chunk_extent(const VM *vm, const Chunk *c) { return c->kind == CHUNK_MARK ? c->top : chunk_used(vm, c); }
 
-/* The nursery (minor.c; D2): one region of nursery_size bytes, which alloc
-   is the room of; its objects are copied into the old space by a minor
+/* The nursery (nursery.c, minor.c; D2): one region of nursery_size bytes,
+   cut into pieces, of which a worker's alloc is the room of one; its objects are copied into the old space by a minor
    collection, every one that is reached (promotion at the first survival).
    The old space is the heap's chunks, which a full collection copies
    (copy.c), and the large-object space (los.c), which it marks. */
 void nursery_start(VM *vm, size_t bytes);   /* the nursery made, of bytes; 0: none */
+int nursery_draw(VM *vm);                   /* the worker's alloc another piece; 0: none is left, and a collection is due */
+size_t nursery_drawn(const VM *vm);         /* the bytes of the pieces drawn */
+void nursery_emptied(VM *vm);               /* a collection over: every piece in the pool again */
+void nursery_view(VM *vm);                  /* alloc the room of the worker's piece */
+char *piece_at(const VM *vm, size_t k);     /* where piece k begins */
+int piece_drawn(const VM *vm, size_t k);    /* whether a worker has drawn it */
+/* its objects, piece by piece: with every worker stopped */
+void nursery_settle(VM *vm);                /* what each piece holds in GcState.pieces, a worker's own too */
+Obj *young_first(VM *vm);
+Obj *young_next(VM *vm, Obj *o);
+/* an image's offsets of them (chunk.c, heap_number) */
+void nursery_number(VM *vm, uint64_t base);
+uint64_t nursery_offset_of(const VM *vm, const void *p);
 void collect_minor(VM *vm);
-void gc_queue(VM *vm, Obj *o);              /* an old object whose fields a collection is to scan */
+/* A collection that --gc-stress asks for leaves an errno, as what any asks of
+   the system may, so that who fails to keep it is found (heap.c, made_room) */
+static inline void gc_stressed_errno(const VM *vm) { if (vm->gc_stress) sys_set_errno(ENOMEM); }
+void gc_queue_grow(VM *vm);
+/* an old object whose fields a collection is to scan */
+static inline void gc_queue(VM *vm, Obj *o) {
+    GcState *g = &vm->gc;
+    if (g->nqueue == g->queue_cap) gc_queue_grow(vm);
+    g->queue[g->nqueue++] = o;
+}
 void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (value.h): the huge queue, which a full collection's
                                                scan takes when the queue is empty, so that the queue's objects are counted by
                                                their headers alone */
@@ -231,14 +260,13 @@ void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (val
    runs, nor one whose value is a suspension or an indirection
    (ind_may_shortcut, runtime/value.h; D57, M26). */
 #define IND_HOPS 16
-/* the indirections the frames from low up run as their closures pinned
-   (IND_RUNNING), before a collection that shortcuts: where the program
-   reruns, a lazy ML suspension's code may outlive its own update (copy.c) */
-void gc_pin_running(VM *vm, size_t low);
+/* the indirections that frames run as their closures pinned (PAD_RUNNING),
+   before a collection that shortcuts: where the program reruns, a lazy ML
+   suspension's code may outlive its own update (copy.c). Every frame's of
+   every stack (full), or those of the stacks that a minor collection takes,
+   from their watermarks up. */
+void gc_pin_running(VM *vm, int full);
 void gc_born(VM *vm, Obj *o);               /* a large object with fields, made: scanned whole by the next minor */
-static inline int gc_in_nursery(const VM *vm, const void *p) {
-    return vm->gc.nursery && (uintptr_t)((const char *)p - vm->alloc.from) < (uintptr_t)vm->alloc.size;
-}
 /* Wadler's rule (the haskell98 roadmap's D17, C): a selector o (K_THUNK,
    contag THUNK_SELECTOR + i, runtime/value.h) whose first capture, the
    tuple, is evaluated -- a constructor of tag 0, or an indirection to one
@@ -250,15 +278,26 @@ static inline int gc_select(Obj *o, Value *to) {
     Value p = obj_fields(o)[1];
     if (!val_is_ptr(p)) return 0;
     Obj *t = val_ptr(p);
-    if (obj_kind(t) == K_IND) {
-        p = obj_fields(t)[0];
+    if (obj_kind_first(t) == K_IND) {   /* (FORCE asks this too, beside other workers: vm_selected) */
+        p = obj_field(t, 0);
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
     }
-    uint32_t i = (uint32_t)(o->contag - THUNK_SELECTOR);
-    if (obj_kind(t) != K_CON || t->contag != 0 || i >= obj_len(t)) return 0;
+    uint32_t i = (uint32_t)(thunk_state(obj_contag(o)) - THUNK_SELECTOR);
+    if (obj_kind_first(t) != K_CON || t->contag != 0 || i >= obj_len(t)) return 0;   /* (or a suspension, which another evaluates) */
     *to = obj_fields(t)[i];
     return 1;
+}
+/* a full collection, or a cycle, has reached a fiber's object, or a
+   suspension that names one (value.h, thunk_owned), its evaluator or the
+   last that waits: the fiber's stack is to be taken (fibers.c; with the
+   rest of its functions, below) */
+void gc_fiber_later(VM *vm, Fiber *f);
+size_t gc_fiber_walked(VM *vm, Fiber *f, void (*visit)(VM *, Value *), void (*code)(VM *, Value));
+void gc_fiber_reached(VM *vm, const Obj *o);
+void gc_fiber_by(VM *vm, uint16_t contag, Value name);   /* the same by its contag and its field 0 */
+static inline int gc_names_fiber(const Obj *o) {
+    return thunk_state(o->contag) == THUNK_BLACKHOLE || o->contag == THUNK_FIBER || o->contag & THUNK_HELD;
 }
 /* The shortcut of the field *v, which points to a suspension or an
    indirection (the last two kinds: each collector tests that first, one
@@ -276,39 +315,43 @@ static inline int gc_select(Obj *o, Value *to) {
 #if defined(__GNUC__)
 __attribute__((noinline, unused))
 #endif
-static void gc_shortcut_walk(const VM *vm, Value *v, int inds, int young, int guard) {
+static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
     int hops = 0;
     uint64_t power = 1, lam = 0;
     Value tortoise = *v;
     while (val_is_ptr(*v)) {
         Obj *o = val_ptr(*v);
-        if (young && !gc_in_nursery(vm, o)) return;
+        if (young && !heap_is_young(vm, o)) return;
         int k = obj_kind(o);
         Value to;
         if (k == K_IND) {
             if (!inds || hops >= IND_HOPS || (guard && !ind_may_shortcut(*v))) return;
             to = obj_fields(o)[0];
             hops++;
-        } else if (k == K_THUNK && o->contag >= THUNK_SELECTOR) {
-            if (!gc_select(o, &to)) return;
+        } else {
+            if (k != K_THUNK) return;
+            if (!young && gc_names_fiber(o)) gc_fiber_reached(vm, o);
+            if (!thunk_is_selector(o->contag) || !gc_select(o, &to)) return;
             if (guard && val_is_ptr(to)) {
                 const Obj *t = val_ptr(to);
                 if (obj_forwarded(t)) t = obj_forwarding(t);
                 if (obj_kind(t) == K_THUNK || obj_kind(t) == K_IND) return;
             }
-        } else return;
+        }
         *v = to;
         if (*v == tortoise) return;
         if (++lam == power) { tortoise = *v; power <<= 1; lam = 0; }
     }
 }
-/* the card of field f of the old object o, its block's dirty byte (D6) and its chunk's summary */
+/* the card of field f of the old object o, its block's dirty byte (D6) and
+   its chunk's summary. Several workers may mark one card: each writes the
+   same byte, and only a collection, which no worker runs beside, clears it. */
 static inline void gc_remember(Obj *o, Value *f) {
     Chunk *c = chunk_of(o);
     uintptr_t at = (uintptr_t)((char *)f - (char *)c);
-    chunk_cards(c)[at >> GC_CARD_SHIFT] = 1;
-    chunk_dirty(c)[at >> GC_BLOCK_SHIFT] = 1;
-    c->dirty_any = 1;
+    SHARED_WRITE(&chunk_cards(c)[at >> GC_CARD_SHIFT], 1);
+    SHARED_WRITE(&chunk_dirty(c)[at >> GC_BLOCK_SHIFT], 1);
+    SHARED_WRITE(&c->dirty_any, 1);
 }
 /* a chunk's cards and dirty bytes cleared, where its summary says any is
    set, and the summary: no young object is left to need one (a full
@@ -324,6 +367,7 @@ void chunk_cards_clear(Chunk *c);
 Obj *los_alloc(VM *vm, size_t size, int fields);   /* the place of an object of size bytes (fields: it has, chunk_take) */
 Obj *los_try(VM *vm, size_t size, int fields);     /* the same, NULL and nothing changed where its chunk cannot be had */
 void los_mark(VM *vm, Obj *o);              /* a full collection reached it: marked, its fields to scan */
+uint8_t *los_marks(const Obj *o);           /* where its mark is, for several that mark */
 void los_sweep(VM *vm);                     /* after a full collection: the runs not marked freed */
 void los_release(VM *vm);
 /* walking the large objects: los_first gives the first, los_next the one
@@ -349,19 +393,54 @@ void collect_pass(VM *vm, size_t new_size);
    frame's registers as far as they are live, a dead one that holds a
    pointer made unit (copy.c) */
 void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
-/* The stack's summary (vm.h, GcState.stack_roots; copy.c). The frames a
+/* fibers.c: the fibers (runtime/fiber.h). A full collection, and a cycle:
+   none reached yet, before its first root (gc_fibers_begin); those it takes
+   whatever reaches them (gc_fibers_roots); an object of one reached (gc_fiber_reached);
+   and the stacks and values of those reached and not yet taken, each
+   pointer visited (gc_fibers_scan: how many slots, 0 where none was left;
+   nothing_young: their watermarks set at their tops; cafs: what the CAF
+   tables take of a stack, where the collection keeps the globals by them),
+   as often as what they reach reaches more. gc_fiber_shade is a cycle's of one stack about
+   to be written or to run, gc_fiber_later of one that is only to be taken before the cycle's end,
+   which of several workers is any time before that, by whoever marks: gc_fiber_walked, how many
+   slots, 0 where another has it (visit: each pointer; code: the function of each frame);
+   gc_fibers_each every fiber's where the objects moved,
+   gc_fibers_sweep the end: those not reached freed. gc_fiber_values is one
+   fiber's values that are not on its stack. */
+void gc_fibers_begin(VM *vm);
+void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *));
+enum { CAFS_NONE = 0, CAFS_LAST, CAFS_NOW };   /* no tables; the frames' closures last (caf_late), or with the stack */
+size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs);
+void gc_fiber_shade(VM *vm, Fiber *f);
+void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *));
+void gc_fibers_sweep(VM *vm, int full);
+void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *));
+/* one that is reached and not taken yet, in a VM that is another's or that
+   holds no fiber: its values and its stack; how many slots that has */
+size_t gc_fiber_take(VM *vm, Fiber *f, void (*visit)(VM *, Value *), int nothing_young, int cafs);
+/* mark_many.c: one that is reached for the first time, of several that mark */
+void mark_many_fiber(VM *vm, Fiber *f);
+void gc_shade_root(VM *vm, Value *v);         /* cycle.c: a root of the cycle's snapshot */
+/* the bytes of the slots of every stack that the last full collection found roots */
+static inline size_t gc_root_bytes(const VM *vm) { return vm->seen->root_bytes + vm->shared->sched.root_slots * sizeof(Value); }
+/* The stack's summary (vm.h, VM.seen; copy.c). The frames a
    walk of the whole stack decodes, in vm_frames_from's buffer: those from
    the lowest that has run since the summary was made, where it describes
    the slots below them, at most bound of them (*from: where their slots
    begin, the slots below being the summary's); else every frame (*from
    0). */
 size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound);
-/* room in the summary's bits for slots [0, n): 0 where there is no memory */
-int gc_stack_room(VM *vm, size_t n);
+/* whether the stack's summary is to describe its slots [0, rec), below the
+   frame that runs, the struct and the room made: rec, or 0 where there is
+   no memory or a fiber's stack is too short for one to pay; and what a
+   summary holds given back, the struct as a new one */
+size_t gc_stack_seen(VM *vm, size_t rec);
+void gc_seen_free(StackSeen *s);
 /* The summary made again by a walk that decodes the frames fr[0, nf),
    whose slots begin at from, the summary's being below (gc_stack_roots,
    minor.c's minor_stack): the slots it is to describe, [0, rec), below the
-   frame that runs, their bits from from cleared (0: none, no memory);
+   frame that runs, their bits from from cleared (0: none -- no memory,
+   or a fiber's stack too short for one to pay, which has none yet);
    each slot the walk visits given its bit (gc_stack_bit); and, once the
    walk is done, the summary's from then on (gc_stack_recorded), the
    frames that have run since none. caf_record makes the CAF tables' part
@@ -369,11 +448,11 @@ int gc_stack_room(VM *vm, size_t n);
 size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from);
 static inline void gc_stack_bit(VM *vm, const Value *v, size_t rec) {
     size_t i = (size_t)(v - vm->stack);
-    if (i < rec) vm->gc.stack_roots[i >> 6] |= (uint64_t)1 << (i & 63);
+    if (i < rec) vm->seen->roots[i >> 6] |= (uint64_t)1 << (i & 63);
 }
 static inline void gc_stack_recorded(VM *vm, size_t rec) {
-    vm->gc.stack_valid = rec;
-    vm->gc.stack_low = vm_frame_id(vm);
+    vm->seen->valid = rec;
+    vm->seen->low = vm_frame_id(vm);
 }
 void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec);
 size_t caf_aside_made(VM *vm);
@@ -409,9 +488,16 @@ static inline uint8_t *chunk_lines(Chunk *c) { return (uint8_t *)c + c->lines_at
 static inline IxBlock *chunk_blocks(Chunk *c) { return (IxBlock *)(void *)((char *)c + c->blocks_at); }
 Obj *immix_place(VM *vm, size_t size);
 void immix_adopted(VM *vm);                   /* after mark_adopt: lines, and the blocks free */
-void immix_full_begin(VM *vm);                /* before a full collection marks: the candidates, the lines cleared */
+void immix_full_begin(VM *vm);     /* before a full collection marks: the candidates, the lines cleared */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size);   /* an object the marker reached: its lines, or its copy where its block is evacuated */
 void immix_sweep(VM *vm);
+/* the holes, for several collectors, each of which has its own
+   (collectors.c): the next block with free lines (NULL: there is none), a
+   free block's first line and its end, both of them the caller's from then
+   on; and the next run of free lines of a block at or after from (0: none) */
+char *immix_recycled(VM *vm);
+char *immix_free_block(VM *vm, char **limit);
+int immix_hole(char *block, const char *from, char **cursor, char **limit);
 /* an object's lines marked: its first and its last, and any between */
 static inline void ix_lines_mark(Chunk *c, size_t off, size_t size) {
     uint8_t *lines = chunk_lines(c);
@@ -422,25 +508,34 @@ static inline void ix_lines_mark(Chunk *c, size_t off, size_t size) {
 }
 /* immix_place's fast path, in line: a bump in the hole it fills */
 static inline Obj *immix_place_fast(VM *vm, size_t size) {
-    char *p = vm->gc.ix_cursor;
-    if (!p || size > (size_t)(vm->gc.ix_limit - p)) return immix_place(vm, size);
-    vm->gc.ix_cursor = p + size;
+    GcState *g = &vm->gc;
+    char *p = g->ix_cursor;
+    if (!p || size > (size_t)(g->ix_limit - p)) return immix_place(vm, size);
+    g->ix_cursor = p + size;
     Chunk *c = chunk_of(p);
     size_t off = (size_t)(p - (char *)c);
     chunk_bit_set(c, off);
     ix_lines_mark(c, off, size);
     c->used += size;
-    vm->gc.closed += size;
+    g->closed += size;
     return (Obj *)p;
 }
 /* segfit.c: the segregated old space (--old-space segfit; M4 B) */
 typedef struct SfBlock { uint8_t cls, pad; uint16_t free, marked; } SfBlock;   /* its class (0: free, or not the space's), its free cells at the last sweep, its objects a cycle marked (cycle.c) */
 static inline SfBlock *chunk_sfblocks(Chunk *c) { return (SfBlock *)(void *)((char *)c + c->blocks_at); }
 Obj *segfit_place(VM *vm, size_t size);
+/* for each of several collectors (collectors.c), which has a block of each class to itself: the next block, one
+   given back that has free cells, and a block's first cell and how many there are of that size */
+char *segfit_block(VM *vm, int k);
+void segfit_block_back(VM *vm, int k, char *block);
+char *segfit_cells(char *block, uint32_t size, uint32_t *cells);
 Obj *segfit_bump(VM *vm, size_t size);        /* an object read from an image, in blocks of no class */
 void segfit_adopted(VM *vm);
 void segfit_full_begin(VM *vm);
-void segfit_sweep(VM *vm, int counted);   /* counted: each block's objects are its count of a cycle's marks, not its bits counted */
+/* after a full collection, or a cycle, whose marks are the bits by now: each block's objects are the count of
+   those that it has, or, of several workers, its bits counted again */
+enum { SWEEP_FULL, SWEEP_COUNTED, SWEEP_CYCLE };
+void segfit_sweep(VM *vm, int counted);
 /* compact.c: the mark-compact old space (--old-space compact), placed by
    mark_place and slid down by every full collection after its marking */
 void compact_old(VM *vm);
@@ -458,15 +553,54 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
     c->marked += size;
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.cycle_boxes += size;
 }
+/* the same of a copy that one of several collectors placed in a block of its own, whose bytes it counts with the others there
+   (collectors.h). The marks of a block are counted at the cycle's end (SWEEP_CYCLE) and not as they are made: the numbers of ten
+   blocks share a line of the processor's cache, and blocks side by side are of several collectors. The or
+   is a plain one, here and above: both are a minor collection's, in its stop, and a worker that marks beside the others with an
+   atomic one (beside.c) is inside the world until it has set its last mark, so that no stop has begun before */
+static inline void cycle_blackens(Chunk *c, size_t off) { chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63); }
+void cycle_hears(VM *vm);        /* before a minor collection copies: what the workers' logs hold, marked where a cycle marks */
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
 void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before the nursery's (heap.c) */
+/* beside.c, of several workers: whether a cycle has anything left to scan; and in the stop, all of that marked by whoever
+   waits for its end, with the one that stopped the world */
+int cycle_gray(const VM *vm);
+void cycle_fibers(VM *vm);       /* the fibers that the workers have named put with what is left */
+void cycle_rest(VM *vm);
+/* ... and some of it by a worker beside the others, until so many bytes are marked, the work comes to `most`, nothing is
+   left in the pool or a stop is asked for: the work it did; what one is to mark so for the bytes that it has allocated
+   (cycle.c); and in a stop, whoever sleeps woken for it */
+size_t cycle_beside(VM *vm, size_t want, size_t most);
+void cycle_pays(VM *vm, size_t bytes);
+void cycle_for_fibers(VM *vm);   /* the fibers hold so much that those which nothing names are to be let go: by a cycle's end or a full collection */
+#define CYCLE_OWED ((size_t)16 << 20)   /* the most that a worker may owe */
+void cycle_owes(VM *vm, size_t bytes, size_t most);
+void cycle_wakes(VM *vm);
+#ifdef RUNE_PLACES
+const Obj *cycle_at(const VM *vm);   /* what one that marks is at, at AT_MARKS, for a test */
+#endif
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
+/* minor_many.c: the part of a minor collection that several workers may do,
+   in a program that has them; 0: nothing is done, and it is minor.c's. And
+   the holes of the collectors forgotten (collectors.c), whose blocks are listed anew or gone */
+int minor_many(VM *vm);
+void collectors_forget(VM *vm);
+/* mark_many.c: the marking of a full collection by several workers, from its
+   roots to the fibers that nothing reaches, once its marks are clear; 0:
+   nothing is done, and it is mark.c's */
+int mark_many(VM *vm);
+/* What a full collection keeps while it lasts: by one, the program's; by
+   several, each its own (vm.h, Walker) */
+static inline GcRun *walker_run(const VM *vm) { return vm->walker ? &vm->walker->run : &vm->gc_run; }
+static inline GcCounts *walker_counts(const VM *vm) { return vm->walker ? &vm->walker->counts : &vm->gc_counts; }
+static inline StackSeen *walker_unseen(const VM *vm) { return vm->walker ? &vm->walker->unseen : &vm->shared->sched.unseen; }
 void minor_pass(VM *vm);         /* minor.c: a minor collection, logged, in a vm_gc call of its own or another's */
 void gc_after_cycle(VM *vm);     /* copy.c: after a cycle's end, the heap's size and the nursery's, as after a full collection */
 
 /* segfit_place's fast path, in line: the next cell of the class's block, where it is free */
 static inline Obj *segfit_place_fast(VM *vm, size_t size) {
-    SfClass *cl = &vm->gc.sf[vm->gc.sf_class_of[size >> 3]];
+    GcState *g = &vm->gc;
+    SfClass *cl = &g->sf[g->sf_class_of[size >> 3]];
     if (cl->block && cl->next < cl->cells) {
         char *cell = cl->first + (size_t)cl->next * cl->size;
         Chunk *c = chunk_of(cell);
@@ -475,7 +609,7 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
             cl->next++;
             chunk_bit_set(c, off);
             c->used += size;
-            vm->gc.closed += size;
+            g->closed += size;
             return (Obj *)cell;
         }
     }
@@ -484,6 +618,11 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
 
 /* check.c: --gc-verify */
 void heap_verify(VM *vm, const char *when);
+void snapshot_taken(VM *vm);     /* a cycle has begun: what it is to mark at least, for --gc-verify; and whether it has, as it ends (check.c) */
+void snapshot_holds(VM *vm);
+void snapshot_release(VM *vm);   /* let go, as a program may end while a cycle marks */
+void logs_kept(VM *vm);          /* a worker's log that is full, for heap_verify, before it begins again (cycle.c, gc_shade_old) */
+void logs_release(VM *vm);       /* what heap_verify saw as the last one ended, let go */
 
 /* log.c: --gc-log, one line for a pass */
 typedef struct PassMark {
@@ -507,22 +646,29 @@ void log_pass_end(VM *vm, const PassMark *m, const char *kind, int64_t pause);
    collector: caf_begin (0: every global a root, as OTHER_ROOTS has them);
    caf_frames, with the stack's roots after it; caf_back, and caf_roots for
    OTHER_ROOTS; caf_code for each object marked whose code may run
-   (caf_runs, caf_code_due); then the frames' closures (caf_aside, and
-   caf_aside_bits those of the frames the stack's summary has), each
+   (caf_runs, caf_code_due); then the frames' closures (caf_late), each
    marked the frames' alone (caf_only_add), taking its function's table
-   where a later reference reaches it (caf_only_take); caf_end. */
+   where a later reference reaches it (caf_only_take); caf_end. In a
+   program of more fibers, the frames and closures of each stack that the
+   collection reaches so (gc_fibers_scan), those reached by a closure taken
+   last too: until neither a stack nor a closure is left. caf_func is a
+   function's table by its index. */
 typedef struct CafTables CafTables;
 typedef struct CafAside { Value *slot; Obj **root; Value was; } CafAside;
+typedef struct CafBelow { Value *stack; StackSeen *seen; size_t below; } CafBelow;   /* a stack whose closures below a slot are set aside by its summary's bits */
 int caf_begin(VM *vm);
-void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer);
-void caf_frames_forget(void);
-int caf_frames_reuse(FrameRef **out, size_t *n, size_t *from, size_t *below);
-void caf_aside_bits(VM *vm, void (*visit)(VM *, Value *));
+void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer, int waits);
+void caf_frames_forget(VM *vm);
+int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *below);
 const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t from);
 void caf_back(VM *vm);
-size_t caf_aside(CafAside **out);
+int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
+int caf_late_of(VM *vm, GcRun *run, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));   /* what another collector set aside */
+void caf_end_of(VM *vm, GcRun *run);
+void caf_func(VM *vm, int64_t f, void (*visit)(VM *, Value *));
 void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *));
+void caf_word(VM *vm, Value word, void (*visit)(VM *, Value *));   /* the same of the object's first word, which a worker has logged */
 void caf_end(VM *vm);
 int caf_cycle_begin(VM *vm, void (*shade)(VM *, Value *));
 void caf_note(VM *vm, uint32_t g);
@@ -530,32 +676,31 @@ void caf_note_written(VM *vm);
 void caf_stats(VM *vm, FILE *out);
 /* what may run: a closure, or a suspension not yet evaluated */
 static inline int caf_runs(const Obj *o) {
-    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(o->contag));
+    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(SHARED_READ(&o->contag)));   /* (another worker may say meanwhile that it waits) */
 }
-/* a closure the frames alone hold so far in a collection: a bit of the
-   header's free byte (Obj.pad), set and cleared within the collection
-   (caf_end clears what is left) */
-#define CAF_ONLY 1
-static inline void caf_only_add(Obj *o) { o->pad |= CAF_ONLY; }
-static inline int caf_only_has(const Obj *o) { return o->pad & CAF_ONLY; }
-static inline int caf_only_take(Obj *o) { if (!(o->pad & CAF_ONLY)) return 0; o->pad &= (uint8_t)~CAF_ONLY; return 1; }
+/* a closure the frames alone hold so far in a collection: a mark of the
+   collector's (value.h, PAD_CAF_ONLY), set and taken within the collection
+   (caf_end takes what is left) */
+static inline void caf_only_add(Obj *o) { obj_pad_add(o, PAD_CAF_ONLY); }
+static inline int caf_only_has(const Obj *o) { return obj_pad_has(o, PAD_CAF_ONLY); }
+static inline int caf_only_take(Obj *o) { if (!caf_only_has(o)) return 0; obj_pad_take(o, PAD_CAF_ONLY); return 1; }
 /* what caf_code reads first, in the collector's loop: whether an object's
    function's table is still to be taken in this collection (a group that
    reaches no global never is) */
-typedef struct CafFast { uint32_t nfuncs; const uint32_t *scc; const uint64_t *sccepoch; uint64_t epoch; } CafFast;
-extern CafFast caf_fast;
-static inline int caf_code_due(const Obj *o) {
+static inline int caf_code_due(const VM *vm, const Obj *o) {
+    const CafFast *fast = &vm->gc_run.caf_fast;
     Value fv = OBJ_FIELDS(o)[0];
     if (!val_is_imm(fv)) return 0;
     int64_t fid = val_int(fv);
     if (fid <= CLOSURE_NARY(0)) fid = CLOSURE_NARY(fid);   /* a closure of more than one parameter (value.h), as caf_code */
-    if (fid < 0 || (uint64_t)fid >= caf_fast.nfuncs) return 0;
-    return caf_fast.sccepoch[caf_fast.scc[fid]] < caf_fast.epoch;
+    if (fid < 0 || (uint64_t)fid >= fast->nfuncs) return 0;
+    return fast->sccepoch[fast->scc[fid]] < fast->epoch;
 }
 /* each instruction set's walk of a function's code from pc, and from every
    handler it installs: each global it reads, each function it calls by
-   name or makes a closure of; -1 where it cannot */
-int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc, void (*global)(void *, uint32_t),
+   name or makes a closure of; -1 where it cannot. The room is kept from
+   one walk to the next. */
+int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx);
 
 /* The stack below a frame's registers, from at up to where they begin
@@ -588,17 +733,17 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc, void (*global)(void
    at every minor collection (docs/runtime.md, The roots). The marks are
    looked at eight at a time: 1 is the one with its low bit set. */
 static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
-    uint8_t *set = vm->global_set;
+    uint8_t *set = vm->shared->global_set;
     uint32_t n = vm->prog.nglobals, i = 0;
     for (; i + 8 <= n; i += 8) {
         uint64_t w;
         memcpy(&w, set + i, 8);
         if (!(w & 0x0101010101010101ull)) continue;
         for (uint32_t k = i; k < i + 8; k++)
-            if (set[k] == 1) { take(vm, &vm->globals[k]); set[k] = 2; }
+            if (set[k] == 1) { take(vm, &vm->shared->globals[k]); set[k] = 2; }
     }
     for (; i < n; i++)
-        if (set[i] == 1) { take(vm, &vm->globals[i]); set[i] = 2; }
+        if (set[i] == 1) { take(vm, &vm->shared->globals[i]); set[i] = 2; }
 }
 #define MINOR_ROOTS(vm, V, O, take_global, frame0) \
     do { \
@@ -610,20 +755,20 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
         for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
-            if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->shared->builtin_exns[i_]) O(&(vm)->shared->builtin_exns[i_]); \
             if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
-            if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
+            if ((vm)->shared->real_boxes[i_]) O(&(vm)->shared->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
         for (int i_ = 0; i_ < 2; i_++) \
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
-        for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 #define OTHER_ROOTS_FROM(vm, V, O, frame0) \
     do { \
-        for (uint32_t g_ = 0; g_ < (vm)->prog.nglobals; g_++) V(&(vm)->globals[g_]); \
+        for (uint32_t g_ = 0; g_ < (vm)->prog.nglobals; g_++) V(&(vm)->shared->globals[g_]); \
         OTHER_ROOTS_BUT_GLOBALS(vm, V, O, frame0); \
     } while (0)
 /* the roots but the globals: a full collection that keeps a global only
@@ -636,16 +781,16 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
         for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
-            if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->shared->builtin_exns[i_]) O(&(vm)->shared->builtin_exns[i_]); \
             if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
-            if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
+            if ((vm)->shared->real_boxes[i_]) O(&(vm)->shared->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
         for (int i_ = 0; i_ < 2; i_++) \
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
-        for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 
 #endif

@@ -7,7 +7,7 @@
    and bin costs, decomposes integer flows into explicit bins, and solves 2D
    orthogonal rectangle bin packing via CP-SAT `NoOverlap2D`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/packing` (`ArcFlowBuilder`,
    `SolveVectorBinPackingWithArcFlow`, `MultipleDimensionsBinPackingProblem`).

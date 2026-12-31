@@ -1,6 +1,6 @@
 # structure PdeElliptic
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeElliptic**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeElliptic**
 
 |  |  |
 | --- | --- |

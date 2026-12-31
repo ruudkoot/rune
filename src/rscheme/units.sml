@@ -4831,7 +4831,7 @@ struct
           case baseOpt of
             SOME {basePath, ...} =>
               let
-                val () = linkWithBase {basePath = basePath, tailUnits = [unit], target = target, out = out}
+                val () = linkWithBase {basePath = basePath, tailUnits = [unit, MidSupport.ending supDir], target = target, out = out}
               in
                 if #verifyStore opts then
                   let
@@ -5174,7 +5174,7 @@ struct
                 val () =
                   linkWithBase {
                     basePath = basePath,
-                    tailUnits = tailSchemeUnits,
+                    tailUnits = tailSchemeUnits @ [MidSupport.ending supDir],
                     target = target,
                     out = out
                   }
@@ -5741,7 +5741,7 @@ struct
         let
           val () = Pass.level := optLvl
           val supLayer = ScmSupportAbi.loadDir supDir
-          val supUnits = ScmSupportAbi.units supLayer
+          val (supUnits, _) = MidSupport.parted (ScmSupportAbi.units supLayer)   (* the end comes behind the base *)
           fun readRbu (stem : string) : Link.unitCode =
             #2 (UnitFile.readFile (pathJoin (tgtDir, stem ^ ".rbu")))
           fun codeDigOf (r : emitted_rec) : string =
@@ -5799,7 +5799,7 @@ struct
           | SOME (evalDir, evalDig) =>
               let
                 val evalLayer = ScmSupportAbi.loadDir evalDir
-                val evalUnits = StoreCli.filterDeltaEvalUnits (supUnits, ScmSupportAbi.units evalLayer)
+                val evalUnits = StoreCli.filterDeltaEvalUnits (ScmSupportAbi.units supLayer, ScmSupportAbi.units evalLayer)
               in
                 writePrelinkedBase {
                   baseDigest = Pickle.hash (supDig ^ "\n" ^ evalDig ^ "\nsupport"),

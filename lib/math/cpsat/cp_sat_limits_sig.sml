@@ -3,7 +3,7 @@
    Guards against oversized models, codec bombs, and runaway search budgets
    across modeling, presolve, LCG solving, LP cuts, and protobuf decoding.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptLimits`; `SatCore.limits`.
 

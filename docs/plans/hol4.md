@@ -29,7 +29,9 @@ the configuration; in short:
   `PolyML.compiler` is `Compiler.compile`, `shareCommonData` is
   `Runtime.share`, `pointerEq` is `Runtime.same`, `Signal.signal` for
   SIGINT is `Runtime.catchInterrupt`, and a thread forked runs to its end
-  before `fork` returns, Rune having no threads.
+  before `fork` returns, Rune having had no threads then. It has fibers since,
+  and `lib/concurrent/polyml` has `Thread`, `Mutex` and `ConditionVar` over
+  them; nothing of HOL uses it yet.
 * **polyc.** The Holmakefiles make programs of files that `use` others
   (`$(POLYC)`): `tools-rune/polyc.sh` uses the file in `rune-repl` after
   the shim above, saves the world, and writes a script that restores it
@@ -296,8 +298,10 @@ In the order of what they would gain:
   `bin/rune-measure hol-theory --vm` and `--vm-opts` (a VM to measure, `--jit-perf-map`)
   do not reach a theory's rebuild. The copy performance.md's measurements
   used ends `exec "${RUNEVM:-VM}" $RUNEVM_OPTS --name ...`.
-* **What HOL has and Rune has not:** threads (`--mt`, `Future` in
-  parallel), the language server (`--lsp`), executables made of a heap
+* **What HOL has and Rune has not:** threads that run at once (`--mt`,
+  `Future` in parallel; those of `lib/concurrent/polyml` take turns, and are
+  interrupted where they wait alone, not where they compute, as HOL's limits
+  of time ask), the language server (`--lsp`), executables made of a heap
   (`--exe`), and the directories only Poly/ML builds (`tactictoe`,
   `holyhammer`, `AI`).
 

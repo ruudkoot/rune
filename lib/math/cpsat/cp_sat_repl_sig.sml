@@ -4,7 +4,7 @@
    installs custom pretty-printers. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptRepl`; `SparseRepl`; Poly/ML `PolyML.addPrettyPrinter`.
 

@@ -5,7 +5,7 @@
    codecs, and CP-SAT solvers, delegating 100% to `Schedule`, `CombOptCodec`,
    and `CombOptProto`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/scheduling` (`JsspParser`,
    `RcpspParser`, `CourseSchedulingModel`).

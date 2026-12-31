@@ -1,0 +1,16 @@
+alone, until a time: none: true
+a hundred slept: true
+nothing is waited for: true
+in the order of their times: true
+a value that was there: 10 false false, 0
+a value that was there, and a time that passed: 10 false false, 0
+a value while it waits: 45 true false, 0
+no value: none false false, 0
+no value, and a time that passed: none false false, 0
+through collections: 3940
+beside one that is always ready: true
+nothing is waited for: true
+Fiber.parkUntil: not the present wait of this fiber
+none
+Fiber.parkUntil: not the present wait of this fiber
+1 fiber is left

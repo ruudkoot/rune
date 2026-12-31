@@ -161,7 +161,7 @@ struct
       val () = ReplLoop.declaredHook := (fn ds => declared := !declared @ ds)
       val () = ReplLoop.uncaughtHook :=
                  SOME (fn e => raised := SOME {name = General.exnName e, message = General.exnMessage e,
-                                               trace = !ReplLoop.lastTrace})
+                                               trace = !(#trace (ReplLoop.own ()))})
       val () = ReplLoop.sayHook := SOME (fn s => messages := s :: !messages)
       val () = (Error.silent := true; Error.keep := true; Error.kept := [])
       fun restore () =
@@ -192,7 +192,7 @@ struct
     in
       if CharVector.all Char.isSpace text then Complete
       else if not (ReplScan.complete scan) then Incomplete (ReplScan.depth scan)
-      else case ReplLoop.parse ("stdIn", text) of
+      else case ReplLoop.parse text of
              ReplLoop.Decs _ => Complete
            | ReplLoop.More => Incomplete (ReplScan.depth scan)
            | ReplLoop.Wrong _ => Invalid
@@ -204,18 +204,26 @@ struct
     {info = SOME (ReplCommands.info name) handle Fail _ => NONE,
      doc = SOME (ReplDoc.doc (!ReplSession.env, name)) handle Fail _ => NONE}
 
-  fun typeAt (text : string, offset : int) =
+  fun typeAt (text : string, offset : int) = ReplSession.alone (fn () =>
     Option.map (fn (name, t, {start, stop, ...} : Source.span) =>
                   {name = name, ty = ReplShow.typeIn (!ReplSession.env) t, start = start, stop = stop})
-               (Serve.variableAt ([("stdIn", ReplQuery.elaborated text)], "stdIn", offset))
-    handle Error.CompileError _ => NONE | ReplSession.Reported => NONE
+               (ReplQuery.withSource text (fn file =>
+                  Serve.variableAt ([(#name file, ReplQuery.elaborated file)], #name file, offset)))
+    handle Error.CompileError _ => NONE | ReplSession.Reported => NONE)
 
-  fun check (text : string) : Json.value list =
+  (* its errors kept apart from those of an evaluation around it, at a stop
+     of the debugger *)
+  fun check (text : string) : Json.value list = ReplSession.alone (fn () =>
     let
-      val () = (Error.silent := true; Error.keep := true; Error.kept := [])
-      val () = (ignore (ReplQuery.elaborated text) handle Error.CompileError (sp, msg) => Error.note ("error", sp, msg)
-                                                       | ReplSession.Reported => ())
-      val ds = diagnostics ()
-    in Error.silent := false; Error.keep := false; ds end
-    handle e => (Error.silent := false; Error.keep := false; raise e)
+      val was = (!Error.silent, !Error.keep, !Error.kept)
+      fun restore () = (Error.silent := #1 was; Error.keep := #2 was; Error.kept := #3 was)
+    in
+      (Error.silent := true; Error.keep := true; Error.kept := [];
+       ReplQuery.withSource text (fn file =>
+         (ignore (ReplQuery.elaborated file) handle Error.CompileError (sp, msg) => Error.note ("error", sp, msg)
+                                                  | ReplSession.Reported => ();
+          diagnostics ()))
+       before restore ())
+      handle e => (restore (); raise e)
+    end)
 end

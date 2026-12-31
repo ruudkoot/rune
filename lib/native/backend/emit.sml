@@ -45,8 +45,12 @@ struct
       val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       (* the room it asks for: above the frame, the header of a callee's and
          the most arguments that a call passes (Target.maxArgs, 64), written
-         there before the callee asks, or those of a primitive *)
-      val need = frame + 72
+         there before the callee asks, or those of a primitive; in code made
+         for fibers no less than a call that may leave the fiber keeps there
+         (leaves), two words of each real *)
+      val fibers = #fibers info
+      val kept = if fibers then List.length M.gPool + 2 * List.length (M.fPool ()) + 8 else 0
+      val need = frame + Int.max (72, kept)
       val regEntry = ref NONE
       val lands = ref []
       val told = ref []
@@ -239,6 +243,60 @@ struct
               M.takeReals (ins, fl, fsz);
               ignore (List.foldl (fn (g, j) => (N.ld64 (seq (), g, N.base, slotSize * (frame + j)); j + 1)) 0 gl)
             end
+          (* What leaves and entered share: C called with where the fiber
+             goes on, should it leave it, and the pc its frame has there --
+             the call's own stays the position's, by which a raise names its
+             line -- and that landing, which the code comes to as well where
+             the call comes back. live: the frame's slots that the collector
+             is told of at both. *)
+          fun leaving (kind, top, live as (mask, set), helper, arg, post) =
+            let
+              val at = N.label b
+              val pc = landPc orig
+            in
+              N.leaLabel (seq (), M.cArg arg, at);
+              N.movRI (seq (), M.cArg (arg + 1), IntInf.fromInt pc);
+              told := (i, kind, live) :: !told;
+              syncCode (top, mask, syncPc (orig, set));
+              M.callC (ins, helperOp helper);
+              reloadCode ();
+              post ();
+              flush ();
+              M.landing b;
+              N.bind (b, at); setDepth 0;
+              lands := (at, pc, mask, setNumber set) :: !lands
+            end
+          fun leaves {pre, pushed, helper, arg, also, post, after} =
+            let
+              val all = across also
+              val gl = uniq (List.map regOf (List.filter (fn v => clsOf v = G) all))
+              val fl = uniq (List.map regOf (List.filter (fn v => clsOf v = F) all))
+              val ng = List.length gl
+              val k = ng + 2 * List.length fl
+              fun at j = slotSize * (frame + j)
+              fun each (f, from, step) xs = ignore (List.foldl (fn (x, j) => (f (x, j); j + step)) from xs)
+            in
+              each (fn (g, j) => N.st64 (seq (), N.base, at j, g), 0, 1) gl;
+              pre k;
+              (* a real's bits as two odd words: but the lowest, and but the highest *)
+              each (fn (f, j) =>
+                      (N.fmovRF (seq (), M.s0, f);
+                       N.leax (seq (), M.s1, M.s0, M.s0, 1, 1);
+                       N.orRI (seq (), M.s0, 1);
+                       N.st64 (seq (), N.base, at j, M.s0);
+                       N.st64 (seq (), N.base, at (j + 1), M.s1)), ng, 2) fl;
+              leaving (Sync, frame + k + pushed, maskAt (orig, false), helper, arg, post);
+              each (fn (f, j) =>
+                      (N.ld64 (seq (), M.s0, N.base, at j);
+                       N.ld64 (seq (), M.s1, N.base, at (j + 1));
+                       N.shrRI (seq (), M.s1, 1);
+                       N.shrRI (seq (), M.s0, 63);
+                       N.shlRI (seq (), M.s0, 63);
+                       N.orRR (seq (), M.s0, M.s1);
+                       N.fmovFR (seq (), f, M.s0)), ng, 2) fl;
+              after k;
+              each (fn (g, j) => N.ld64 (seq (), g, N.base, at j), 0, 1) gl
+            end
           fun landing l =
             (flush ();
              M.landing b;
@@ -252,15 +310,18 @@ struct
             | NONE => let val l = N.label b
                       in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
           fun table ls = let val l = N.label b in tables := (i, l, ls) :: !tables; l end
+          (* the first nargs slots *)
+          fun arguments nargs : live =
+            let fun args add = let fun go s = if s < nargs then (add s; go (s + 1)) else () in go 64 end
+            in (IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1), setOf (frame, args)) end
           fun sync nargs =
-            let
-              val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
-              fun args add = let fun go s = if s < nargs then (add s; go (s + 1)) else () in go 64 end
-              val set = setOf (frame, args)
-            in told := (i, Entry, (mask, set)) :: !told; syncCode (frame, mask, syncPc (orig, set)) end
+            let val live as (mask, set) = arguments nargs
+            in told := (i, Entry, live) :: !told; syncCode (frame, mask, syncPc (orig, set)) end
+          fun entered {nargs, helper, arg, post} = leaving (Entry, frame, arguments nargs, helper, arg, post)
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
+               raw = nraw > 0, leaves = if fibers then SOME leaves else NONE, entered = entered,
                helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
         end
       val n = Vector.length its

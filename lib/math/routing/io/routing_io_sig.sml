@@ -5,7 +5,7 @@
    to `RoutingProto`, strictly enforcing `#maxBytes` on both compressed and
    decompressed streams.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptIo`; Google OR-Tools `ortools/routing/parsers/*` file loaders.
 

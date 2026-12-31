@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and uniform exception shared across
    `lib/math/opt`, `lib/math/opt/io`, and `lib/compat/nag/opt`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04`/`E05`/`H` error diagnostics (`IFAIL`);
    SciPy `scipy.optimize` exceptions; `SparseError`. *)

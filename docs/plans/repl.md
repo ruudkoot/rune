@@ -954,7 +954,9 @@ unit`.
   `TextIO`, the interrupt and the terminal. The REPL owns the terminal
   while it reads; the program owns it while it runs, in the mode it
   expects (cooked, echoing) if it reads from stdin.
-* **No threads** in Standard ML. Every front that must answer while code
+* **No threads** in Standard ML, as this was decided; the runtime has
+  fibers since (docs/runtime.md, *Fibers*), which the REPL does not
+  use. Every front that must answer while code
   runs (a heartbeat, an interrupt, a protocol's cancel) is a second
   process or a poll loop (`docs/plans/async-io.md` is one line); the
   runtime may run a thread of C that only sets the VM's interrupt flag,
@@ -2861,6 +2863,7 @@ Windows, and any Rune program can read a line with them.
 * **[async-io.md](async-io.md).** With no threads, every front that
   must answer during a computation is a poll loop or a second process.
   Green threads would make D21's B cheap; nothing here waits for them.
+  (The runtime has them since, as fibers: docs/runtime.md, *Fibers*.)
 * **[docgen.md](docgen.md).** runedoc gains the palette (its
   diagnostics in M2, its future HTML pages through the CSS) and an index
   of members (M8).

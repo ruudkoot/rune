@@ -7,7 +7,7 @@
    Lagrangian dual and core pricing, submodel solving, exact MILP/CP-SAT,
    redundant-subset pruning, and independent verification.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/set_cover` (`SetCoverModel`,
    `CapacityModel`, `SetCoverHeuristics`, `SetCoverCft`, `SetCoverMip`).

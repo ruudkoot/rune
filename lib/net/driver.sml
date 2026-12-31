@@ -215,23 +215,33 @@ struct
 
     (* A set with nothing in it, which the driver sleeps in: a wait the
        user's interrupt ends (NetSys.Poller.wait). *)
-    val sleeper = ref ~1
+    val sleeper = Atomic.new ~1
+    (* the ticket that names it: of two fibers that make one at once the
+       second closes its own and takes the first's *)
     fun ensureSleeper () =
-      if !sleeper >= 0 then !sleeper
-      else
-        let val p = NetSys.Poller.create false
-        in if p < 0 then fail ("sleep", p, NONE) else (sleeper := p; p) end
+      let val k = Atomic.ticket sleeper
+      in
+        if Atomic.value k >= 0 then k
+        else
+          let val p = NetSys.Poller.create false
+          in
+            if p < 0 then fail ("sleep", p, NONE)
+            else if Atomic.compareAndSet (sleeper, k, p) then ()
+            else ignore (NetSys.Poller.close p);
+            ensureSleeper ()
+          end
+      end
     fun sleep d =
       let
         val records = Word8Array.array (8, 0w0)
         fun waitOnce (tOpt, retried) =
           let
-            val p = ensureSleeper ()
-            val r = NetSys.Poller.wait (p, records, tOpt)
+            val k = ensureSleeper ()
+            val r = NetSys.Poller.wait (Atomic.value k, records, tOpt)
           in
             if r >= 0 then ()
             else if not retried andalso NetError.fromSysError (NetSys.error r) = NetError.Closed then
-              (sleeper := ~1; waitOnce (tOpt, true))
+              (ignore (Atomic.compareAndSet (sleeper, k, ~1)); waitOnce (tOpt, true))
             else fail ("sleep", r, NONE)
           end
         fun loop () =
@@ -506,16 +516,16 @@ struct
          end}
   end
 
-  val currentDriver = ref sync
-  fun current () = !currentDriver
+  (* the driver of the calling fiber: `using` in one changes no other's *)
+  val currentDriver : t Fiber.key = Fiber.key ()
+  fun current () = getOpt (Fiber.getLocal currentDriver, sync)
   fun using (d : t, f) =
     let
-      val old = !currentDriver
-      val oldClock = !NetClock.now
-      fun restore () = (currentDriver := old; NetClock.now := oldClock)
+      val old = current ()
+      fun set d = (Fiber.setLocal (currentDriver, d); Fiber.setLocal (NetClock.now, #now d))
+      fun restore () = set old
     in
-      currentDriver := d;
-      NetClock.now := #now d;
+      set d;
       (f () before restore ()) handle e => (restore (); raise e)
     end
 end

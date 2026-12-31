@@ -1,0 +1,50 @@
+#= levels pu=8 core+l1d+l1i+l2=4 l3+node+package+machine=1
+#hwloc release
+#: threads 0-7
+#: core 0,4 1,5 2,6 3,7
+#: l1d 0,4 1,5 2,6 3,7
+#: l1i 0,4 1,5 2,6 3,7
+#: l2 0,4 1,5 2,6 3,7
+#: l3 0-7
+#: package 0-7
+#: node 0: 0-7
+sys/devices/system/cpu/online	0-7
+sys/devices/system/cpu/possible	0-15
+sys/devices/system/node/online	0
+sys/devices/system/cpu/cpu{0,4}/topology/thread_siblings	00000011
+sys/devices/system/cpu/cpu{0-7}/topology/core_siblings	000000ff
+sys/devices/system/cpu/cpu{0-7}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-7}/cache/index3/shared_cpu_map	000000ff
+sys/devices/system/cpu/cpu0/cache/index3/type	Unified
+sys/devices/system/cpu/cpu0/cache/index3/level	3
+sys/devices/system/cpu/cpu0/cache/index3/size	8192K
+sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4}/cache/index1/shared_cpu_map	00000011
+sys/devices/system/cpu/cpu{0-3}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-3}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-3}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-3}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4}/cache/index0/shared_cpu_map	00000011
+sys/devices/system/cpu/cpu{0-3}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-3}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-3}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-3}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4}/cache/index2/shared_cpu_map	00000011
+sys/devices/system/cpu/cpu{0-3}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-3}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-3}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0-3}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{1,5}/topology/thread_siblings	00000022
+sys/devices/system/cpu/cpu{1,5}/cache/index1/shared_cpu_map	00000022
+sys/devices/system/cpu/cpu{1,5}/cache/index0/shared_cpu_map	00000022
+sys/devices/system/cpu/cpu{1,5}/cache/index2/shared_cpu_map	00000022
+sys/devices/system/cpu/cpu{2,6}/topology/thread_siblings	00000044
+sys/devices/system/cpu/cpu{2,6}/cache/index1/shared_cpu_map	00000044
+sys/devices/system/cpu/cpu{2,6}/cache/index0/shared_cpu_map	00000044
+sys/devices/system/cpu/cpu{2,6}/cache/index2/shared_cpu_map	00000044
+sys/devices/system/cpu/cpu{3,7}/topology/thread_siblings	00000088
+sys/devices/system/cpu/cpu{3,7}/cache/index1/shared_cpu_map	00000088
+sys/devices/system/cpu/cpu{3,7}/cache/index0/shared_cpu_map	00000088
+sys/devices/system/cpu/cpu{3,7}/cache/index2/shared_cpu_map	00000088
+sys/devices/system/node/node0/cpumap	000000ff
+sys/devices/system/node/node0/meminfo	MemTotal:      1038200 kB

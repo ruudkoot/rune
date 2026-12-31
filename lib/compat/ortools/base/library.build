@@ -2,7 +2,7 @@
    (`lib/compat/ortools/base`), strictly isolated from `lib/compat/pari*`,
    `lib/compat/magma*`, and `lib/compat/nag*`
    (docs/plans/math/or-tools.md, P0.M5). *)
-requires collections fd graph graph/exact math/opt end
+requires fd graph math/opt end
 exports (signature ORTOOLS_GRAPH, structure OrToolsGraph,
          signature ORTOOLS_UTIL, structure OrToolsUtil,
          signature ORTOOLS_CP, structure OrToolsCp)

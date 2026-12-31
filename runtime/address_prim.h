@@ -45,7 +45,7 @@ static unsigned char *address_at(VM *vm, uint64_t address, uint64_t length, cons
         vm_fatal(vm, "%s: the address 0x%llx is in the null page", name, (unsigned long long)address);
     if (length - 1 > (uint64_t)(UINTPTR_MAX - (uintptr_t)address))
         vm_fatal(vm, "%s: %llu bytes at 0x%llx wrap the address space", name, (unsigned long long)length, (unsigned long long)address);
-    if (ADDRESS_GUARD || vm->gc_verify) {
+    if (ADDRESS_GUARD || vm->shared->gc_verify) {
         const char *what = heap_overlap(vm, (uintptr_t)address, length);
         if (what)
             vm_fatal(vm, "%s: %llu bytes at 0x%llx overlap %s", name, (unsigned long long)length, (unsigned long long)address, what);
@@ -157,25 +157,26 @@ static int p_address_poke_bytes(VM *vm) {
    of another kind or being destroyed is a fatal error: rhc's library holds
    only identities it made. */
 static int p_address_of(VM *vm) {
+    foreign_take(vm);
     check_tag(vm, ARG(0), T_WORD64, "address_of");
     vm->addresses_used = 1;
     uint64_t address = 0;
-    if (!vm->foreign) vm_fatal(vm, "address_of: stale or foreign resource identity");
-    if (foreign_address(vm->foreign, val_word64(ARG(0)), &address) != 0)
-        vm_fatal(vm, "address_of: %s", foreign_error(vm->foreign)->message);
-    return ret(vm, 1, mk_word64(address));
+    if (!vm->shared->foreign) vm_fatal(vm, "address_of: stale or foreign resource identity");
+    if (foreign_address(vm->shared->foreign, val_word64(ARG(0)), &address) != 0)
+        vm_fatal(vm, "address_of: %s", foreign_error(vm->shared->foreign)->message);
+    return foreign_give(vm, ret(vm, 1, mk_word64(address)));
 }
 /* A pointer identity of an address, of no extent known, which `prepare`
    takes to call a function pointer (foreign's operation 8); 0, which every
    operation refuses, where the registry has none to give. */
 static int p_address_adopt(VM *vm) {
+    foreign_take(vm);
     check_tag(vm, ARG(0), T_WORD64, "address_adopt");
     uint64_t address = val_word64(ARG(0));
     (void)address_at(vm, address, 1, "address_adopt");
     ForeignError error;
     memset(&error, 0, sizeof error);
-    if (!foreign_context(vm, &error)) return ret(vm, 1, mk_word64(0));
-    return ret(vm, 1, mk_word64(foreign_adopt(vm->foreign, address)));
+    return foreign_give(vm, ret(vm, 1, mk_word64(foreign_context(vm, &error) ? foreign_adopt(vm->shared->foreign, address) : 0)));
 }
 /* foreign's operation 9 with addresses: a pointer argument's word is the
    address itself, and a pointer result is its address, in the reply's word
@@ -183,6 +184,7 @@ static int p_address_adopt(VM *vm) {
    made. The rest is operation 9's: the argument types and ranges checked,
    the activation a callback enters by, errno captured at once. */
 static int p_address_call(VM *vm) {
+    foreign_take(vm);
     check_tag(vm, ARG(1), T_WORD64, "address_call");
     Obj *input = check_obj(vm, ARG(0), K_STRING, "address_call");
     vm->addresses_used = 1;
@@ -195,10 +197,10 @@ static int p_address_call(VM *vm) {
     int ok = foreign_context(vm, &error) &&
              (arguments = foreign_wire_arguments((const unsigned char *)obj_bytes(input), (size_t)obj_length(input), &count, &error)) != NULL;
     if (ok) {
-        ok = foreign_call_addresses(vm->foreign, call, arguments, count, &result, &error) == 0;
+        IN_C(vm, ok = foreign_call_addresses(vm->shared->foreign, call, arguments, count, &result, &error) == 0);
         if (ok) foreign_result(&result, &result_id, scalar, &noutput);
-        else if (!error.error_number) error = *foreign_error(vm->foreign);
+        else if (!error.error_number) error = *foreign_error(vm->shared->foreign);
     }
     free(arguments);
-    return foreign_reply(vm, 2, ok, result_id, scalar, noutput, 0, &error);
+    return foreign_give(vm, foreign_reply(vm, 2, ok, result_id, scalar, noutput, 0, &error));
 }

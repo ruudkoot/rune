@@ -3,7 +3,7 @@
    for 5-point 2D and 7-point 3D stencils, geometric Red-Black Gauss-Seidel
    V/W-cycle multigrid, and Algebraic Multigrid (`SparsePrecond` + `SparseKrylov`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` (`d03ea`, `d03eb`, `d03ec`, `d03ed`,
    `d03ee`, `d03ef`, `d03fa`, `d03ua`). *)

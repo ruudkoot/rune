@@ -2,7 +2,7 @@
    (Mesh Generation) compatibility facade (`lib/compat/nag/pde`), strictly
    isolated from `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/pde-mesh.md, P6.M5). *)
-requires collections math/algebra math/float tensor sparse geom2d mesh math/diffeq math/pde end
+requires tensor sparse geom2d math/pde end
 exports (signature NAG_D03, structure NagD03,
          signature NAG_D06, structure NagD06)
 annotate "demand" in

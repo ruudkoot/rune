@@ -242,11 +242,22 @@ date it gives.
   * HOL4 on Rune runs without its threads ([hol4.md](hol4.md)).
   * The threads roadmap was to be drafted after heap-layout's M7
     ([heap-layout.md](heap-layout.md)). It has not been.
+  * *Done in December 2026* by the concurrent runtime
+    ([concurrent-runtime.md](concurrent-runtime/concurrent-runtime.md)):
+    fibers (`Fiber`, `Atomic`), libraries over them (`lib/concurrent`), and
+    several processors for one program with `runevm --workers=N` on x86-64
+    ([runtime.md](../runtime.md), *Fibers, workers and waiting*). One worker is
+    the default. Nothing was measured on more than sixteen hardware threads.
+    HOL4's futures ran on Poly/ML's `Thread` as
+    `lib/concurrent/polyml` has it, with 30 lines of HOL4 changed; the port
+    itself still runs without.
 * **No way to call C:** the primitives are a fixed set, 387 of them now
   (`src/isa/prims.sml`).
   * heap-layout's M8 laid groundwork: a handle table and arrays laid out
     as C's.
   * There is no roadmap for a foreign function interface.
+  * *Done since:* `RuneForeign` and Runeffi's generated bindings
+    ([ffi/generation.md](../ffi/generation.md)).
 * **No asynchronous I/O** in the runtime: one thread of control waits.
   * `NetSys` (lib/basis) gives readiness at scale -- epoll on Linux,
     `poll` elsewhere, `WSAPoll` on Windows -- and `lib/net`'s `NetLoop`
@@ -255,11 +266,28 @@ date it gives.
     reaches `lib/net` through one seam, `NetDriver.t`; what the library
     asks of it is a section of
     [concurrent-runtime.md](concurrent-runtime/concurrent-runtime.md).
+  * *Done in December 2026:* a call that waits holds up its own fiber alone, by
+    io_uring or epoll on Linux and by a completion port on Windows
+    ([runtime.md](../runtime.md), *What fibers wait for outside*). `lib/net`'s
+    driver of the system has it from `NetSys`, without a change. What still
+    waits in place is listed there under *What is left*.
 * **One signal only:** no signal but the interrupt has a handler, and
-  `Posix.Signal` only names the others.
+  `Posix.Signal` only names the others. *Still so,* and left by the concurrent
+  runtime. The one other that a program sees is `Posix.Process.alarm`'s,
+  which in a program with fibers that catches the interrupt is raised in the
+  fiber that set it. What is there now to build it on: a fiber could wait for a signal as it
+  waits for a child's end, and the operations that wait have one interface for
+  every system (`runtime/io_ops.h`). Not settled is which signals Windows has a
+  meaning for, and what a program with one fiber does with a signal while it
+  computes.
 * **No interrupt in native code:** the code of `runeopt` never polls, so
-  an interrupt never reaches it (`docs/runtime.md`).
-* **First step:** the threads and FFI roadmaps that heap-layout promised.
+  an interrupt never reaches it (`docs/runtime.md`). *Done since:* `runeopt` is
+  gone, and the code of `rune --native` looks at the interrupt, at the limits
+  and at the end of a fiber's turn at each call and in every loop
+  ([native.md](../native.md), *Interrupts and limits*, *Fibers*).
+* **First step:** the threads and FFI roadmaps that heap-layout promised. *Both
+  done.* What is left here is the signals, and what the concurrent runtime
+  leaves is a list of its own (its *What this roadmap leaves*).
 
 ## 7. Few platforms
 
@@ -280,7 +308,12 @@ date it gives.
   * There is nothing for macOS: no `__APPLE__` in the code. The JIT's
     `MAP_JIT` is only "noted for when there is a Mac" ([jit.md](jit.md)).
   * The 32-bit VMs only interpret. The native code of `runeopt` is for
-    x86-64 Linux only.
+    x86-64 Linux only. *Since then* `rune --native` makes code for x86-64 on
+    Linux and Windows and for AArch64 on Linux ([native.md](../native.md)).
+  * Several workers run a program on x86-64 alone; the AArch64 VM keeps
+    one, and what it would need is listed ([the register
+    VM](../../runtime/register/README.md), *Several workers*). The 32-bit
+    and big-endian VMs and the stack VM have no fibers.
 * **First step:**
   1. A macOS build on an arm64 machine, which would also run the aarch64
      JIT on hardware.

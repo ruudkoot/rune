@@ -758,12 +758,15 @@ struct
   fun flush_out () = TextIO.flushOut TextIO.stdOut
   fun input_line () = TextIO.inputLine TextIO.stdIn
   fun input_all () = TextIO.inputAll TextIO.stdIn
+  (* what the streams of the library hold is written as the program ends,
+     which atExit does but for posix_exit: file_buffer below *)
+  val buffersWritten : (unit -> unit) ref = ref (fn () => ())
   (* OS.Process.exit flushes the host's streams but knows two statuses only,
      and the number of failure is the host's: MLKit's is ~1, an exit status
      of 255. The others end as posix_exit does, once stdout is flushed. *)
   fun exit 0 = OS.Process.exit OS.Process.success
     | exit n =
-      (TextIO.flushOut TextIO.stdOut; Posix.Process.exit (Word8.fromInt n))
+      (!buffersWritten (); TextIO.flushOut TextIO.stdOut; Posix.Process.exit (Word8.fromInt n))
   fun posix_exit n = Posix.Process.exit (Word8.fromInt n)
   val command_args = CommandLine.arguments
   val command_name = CommandLine.name
@@ -782,7 +785,7 @@ struct
   val rw = FS.S.flags [FS.S.irusr, FS.S.iwusr, FS.S.irgrp, FS.S.iwgrp, FS.S.iroth, FS.S.iwoth]
 
   fun noteError (SOME e) = lastErrno := SysWord.toInt (Posix.Error.toWord e)
-    | noteError NONE = ()
+    | noteError NONE = if !lastErrno = 0 then lastErrno := ~1 else ()   (* (0 says that nothing failed) *)
 
   fun lookup h =
     let fun go [] = NONE
@@ -800,17 +803,43 @@ struct
     in next := h + 1; files := (h, f) :: !files; SOME h end
     handle OS.SysErr (msg, e) => (lastError := msg; noteError e; NONE)
 
+  (* the buffers of the library's streams: the first !waiting bytes of an
+     array wait to be written, and what the system does not take stays *)
+  val buffers : (int * (bytearray * int ref)) list ref = ref []
+  fun written h =
+    case (List.find (fn (h', _) => h = h') (!buffers), lookup h) of
+      (SOME (_, (array, waiting)), SOME (Writer fd)) =>
+        while !waiting > 0 do
+          let val k = Posix.IO.writeArr (fd, Word8ArraySlice.slice (array, 0, SOME (!waiting)))
+          in
+            Word8ArraySlice.copy {src = Word8ArraySlice.slice (array, k, SOME (!waiting - k)), dst = array, di = 0};
+            waiting := !waiting - k
+          end
+    | _ => ()
+  val () = buffersWritten := (fn () => List.app (fn (h, _) => written h handle OS.SysErr _ => ()) (!buffers))
+  (* (the last says how much of the array a stream fills without looking
+     further: it stays as the library made it, for a host spawns no fiber) *)
+  fun file_buffer (h, array, waiting, _ : int ref) =
+    (if null (!buffers) then OS.Process.atExit (fn () => !buffersWritten ()) else ();
+     buffers := (h, (array, waiting)) :: !buffers)
+
   (* false where the system's close fails, its error kept; the handle is
      gone either way *)
   fun file_close h =
     let
-      fun forget () = files := List.filter (fn (h', _) => h' <> h) (!files)
+      fun forget () =
+        (files := List.filter (fn (h', _) => h' <> h) (!files);
+         buffers := List.filter (fn (h', _) => h' <> h) (!buffers))
     in
-      ((case lookup h of
-          SOME (Reader {fd, ...}) => Posix.IO.close fd
-        | SOME (Writer fd) => Posix.IO.close fd
-        | NONE => ());
-       forget (); true)
+      let val unwritten = (written h; NONE) handle OS.SysErr e => SOME e
+      in
+        (case lookup h of
+           SOME (Reader {fd, ...}) => Posix.IO.close fd
+         | SOME (Writer fd) => Posix.IO.close fd
+         | NONE => ());
+        forget ();
+        case unwritten of NONE => true | SOME e => raise OS.SysErr e
+      end
       handle OS.SysErr (msg, e) => (forget (); lastError := msg; noteError e; false)
     end
 
@@ -827,18 +856,18 @@ struct
     | file_write (h, s) =
       (case lookup h of
          SOME (Writer fd) => (writeAll (fd, s); true)
-       | _ => (lastError := OS.errorMsg Posix.Error.badf; false))
+       | _ => (lastError := OS.errorMsg Posix.Error.badf; noteError (SOME Posix.Error.badf); false))
       handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
   fun file_write_char (h, c) = file_write (h, String.str c)
 
   (* false where the system's flush fails (a full device), its error kept;
-     a file's writer writes at once, so it has nothing to flush *)
+     a file has what its stream holds to write (file_buffer) *)
   fun flushed s =
     (TextIO.flushOut s; true)
     handle IO.Io {cause = OS.SysErr (msg, e), ...} => (lastError := msg; noteError e; false)
   fun file_flush 1 = flushed TextIO.stdOut
     | file_flush 2 = flushed TextIO.stdErr
-    | file_flush _ = true
+    | file_flush h = (written h; true) handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
 
   (* fill: append what the file has to the buffer; false when it has nothing
      more for now. A file may grow after it has been read to its end, so this
@@ -912,7 +941,8 @@ struct
      | NONE => ~1)
     handle OS.SysErr (_, e) => (noteError e; ~1)
   fun file_seek (h, p) =
-    (case lookup h of
+    (written h;
+     case lookup h of
        SOME (Reader {fd, buf, pos, eof, taken}) =>
          (ignore (Posix.IO.lseek (fd, Position.fromInt p, Posix.IO.SEEK_SET));
           buf := ""; pos := 0; eof := false; taken := p; 0)
@@ -1292,7 +1322,7 @@ struct
 
   (* The descriptors of the host are abstract; these hold the numbers. *)
 
-  fun posix_fork () =
+  fun posix_fork (_ : unit -> unit) =
     case Posix.Process.fork () of
       NONE => 0
     | SOME pid => SysWord.toInt (Posix.Process.pidToWord pid)
@@ -1655,6 +1685,7 @@ struct
   fun rt_promoted () = unsupported ~1
   fun rt_collect () = unsupported ()
   fun rt_share () = unsupported ~1
+  fun rt_alone (_ : bool) = ()
   fun repl_printer_add (_ : int -> 'a -> 'b -> 'c) = ()
   fun unsafe_cast (_ : 'a) : 'b = raise Fail "unsafe_cast: Rune's alone"
   (* a lazy front end's suspensions (docs/ir.md, Suspensions), which no
@@ -1666,6 +1697,60 @@ struct
   fun thunk_self_update (_ : 'a) : unit = raise Fail "thunk_self_update: Rune's alone"
   fun thunk_selector (_ : 'a susp, _ : 'b susp, _ : int) : unit = raise Fail "thunk_selector: Rune's alone"
   fun any_check (x : 'a) : 'a = x
+  (* cells that fibers share (the structure Atomic, host=no): a host runs
+     one fiber, to which a step is a step. A ticket is the word a ref held,
+     which no host has a name for: Rune's alone *)
+  fun atomic_get r = !r
+  fun atomic_set (r, x) = r := x
+  fun atomic_exchange (r, x) = let val old = !r in r := x; old end
+  fun atomic_add (r, n) = let val old : int = !r in r := old + n; old end
+  val atomic_array_get = Array.sub
+  val atomic_array_set = Array.update
+  fun atomic_array_exchange (a, i, x) = let val old = Array.sub (a, i) in Array.update (a, i, x); old end
+  datatype 'a ticket = Ticket of 'a
+  fun ticket_value (Ticket x) = x
+  fun atomic_ticket (_ : 'a ref) : 'a ticket = raise Fail "atomic_ticket: Rune's alone"
+  fun atomic_swap (_ : 'a ref, _ : 'a ticket, _ : 'a) : bool = raise Fail "atomic_swap: Rune's alone"
+  fun atomic_array_ticket (_ : 'a Array.array, _ : int) : 'a ticket = raise Fail "atomic_array_ticket: Rune's alone"
+  fun atomic_array_swap (_ : 'a Array.array, _ : int, _ : 'a ticket, _ : 'a) : bool =
+    raise Fail "atomic_array_swap: Rune's alone"
+  (* the primitives of fibers: a host's program is one fiber, which makes no
+     other and waits for none. What a value given comes back as has a type
+     that no host can say: Rune's alone *)
+  local val me = ref () in fun fiber_self () = me end
+  fun fiber_spawn (_ : unit -> 'a, e : exn) : unit ref = raise e
+  fun fiber_yield (_ : exn) = ()
+  fun fiber_local () : 'a = raise Fail "fiber_local: Rune's alone"
+  fun fiber_local_set (_ : 'a) : unit = raise Fail "fiber_local_set: Rune's alone"
+  fun fiber_workers () = 1
+  fun fiber_end (_ : 'a) : unit = raise Fail "fiber_end: Rune's alone"
+  fun fiber_stat (_ : int) : int = unsupported 0
+  fun fiber_wait () : 'a ref = raise Fail "fiber_wait: Rune's alone"
+  fun fiber_wait_park (_ : 'a ref, _ : exn * exn) : 'a = raise Fail "fiber_wait_park: Rune's alone"
+  fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
+  fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
+  fun fiber_interrupt (_ : unit ref, _ : exn) : unit = raise Fail "fiber_interrupt: Rune's alone"
+  (* one thread, so what was asked for is all there is of it *)
+  local val bound = ref 0
+  in
+    fun fiber_bind p =
+      let val was = !bound in if p = was orelse p = 0 orelse was = 0 then (bound := p; was) else ~1 end
+  end
+  fun rt_io_backend () = ""
+  (* the library's locks, which it takes once there are other fibers *)
+  fun lock_try (_ : int ref) = true
+  fun lock_take (_ : int ref, _ : exn * exn) = ()
+  fun lock_give (_ : int ref) = ()
+  fun files_end (_ : bool) = ()
+  (* a host's writes are over when they return *)
+  fun file_wait (_ : int) = true
+  (* what is ready a host's own library may tell, and these readers and
+     writers do not say *)
+  fun file_ready (_ : int, what) = if what = 0 then 0 else ~1
+  fun file_try_read (h, n) = file_read_vec (h, n)
+  fun file_try_write (h, s) = if file_write (h, s) then size s else ~1
+  fun posix_try_read (n, k) = posix_read (n, k)
+  fun posix_try_write (n, s) = if s = "" then ~1 else posix_write (n, s)
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0
@@ -1676,6 +1761,8 @@ struct
   fun rt_link (_ : string) : (unit -> unit) option = unsupported NONE
   fun rt_link_error () = "a host of another compiler links no units of Rune's"
   fun rt_linked_units () : string list = unsupported []
+  (* a host's program ends at an uncaught exception as the host has it *)
+  fun rt_uncaught (_ : unit -> unit) = ()
   fun rt_interrupt_catch (_ : exn) = false
   fun rt_interrupt_mask (_ : bool) = false
   fun rt_interrupt_is (_ : exn) = false
@@ -1737,6 +1824,7 @@ struct
      queries, have no implementation on a host's portable primitive shim. *)
   fun foreign_callback _ = unsupported (false, (0w0 : Word64.word), "host has no Rune VM foreign callback bridge", 38, (0w0 : Word32.word))
   fun foreign _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
+  fun foreign_blocking _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
   (* The raw-address family (docs/ffi/addresses.md) is rhc's Core's alone,
      which the elaborator refuses to SML: no host runs it. *)
   fun address_peek_int (_ : int, _ : Word64.word) : int = raise Fail "address_peek_int: rhc's Core's alone"
@@ -1810,5 +1898,8 @@ struct
   fun net_sendfile (_ : int, _ : int, _ : int, _ : int) = noNet ()
   fun net_icmp_echo (_ : string, _ : string, _ : int, _ : bytearray) = noNet ()
   fun net_stable_bytes () = ~1
+  (* these two say it as file_errno does *)
+  fun net_recv_vec (_ : int, _ : int, _ : int) = (lastErrno := posix_const "ENOSYS"; "")
+  fun net_recvfrom_vec (_ : int, _ : int, _ : int) = (lastErrno := posix_const "ENOSYS"; ("", ""))
 
 end

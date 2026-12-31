@@ -1,0 +1,12 @@
+AArch64 HDR-mixed+arm+llsc32-vs-byte
+"the mutator 32-bit exclusive pair succeeds (it read 0) and the collector byte store to pad is erased"
+Variant=mixed
+{
+uint64_t x=0;
+0:X1=x; uint32_t 0:X4=0x10000;
+1:X1=x; 1:X0=1;
+}
+ P0              | P1              ;
+ LDXR W6,[X1]    | STRB W0,[X1,#1] ;
+ STXR W7,W4,[X1] |                 ;
+exists (0:X6=0 /\ 0:X7=0 /\ x=0x10000)

@@ -2,7 +2,7 @@
    compatibility facade (`lib/compat/nag/stats`), strictly isolated from
    `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/stats-g.md, P8.M6). *)
-requires collections random math/algebra math/float tensor sparse fft stats/core stats/multivar stats end
+requires random tensor stats/core stats/multivar stats end
 exports (signature NAG_G01, structure NagG01,
          signature NAG_G02, structure NagG02,
          signature NAG_G03, structure NagG03,

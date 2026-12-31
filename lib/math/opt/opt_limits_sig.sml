@@ -2,7 +2,7 @@
    and `lib/math/opt/io` to guard against oversized models, codec bombs,
    and runaway solver iterations.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `SparseLimits`; `TensorLimits`.
 

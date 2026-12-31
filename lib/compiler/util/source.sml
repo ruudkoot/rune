@@ -38,8 +38,26 @@ struct
   (* A loaded source file with a table of line start offsets; line is the
      number, less one, of its first line in the file it is from: 0 for a
      whole file, more for a part of one compiled on its own
-     (Compiler.compile); mode is how it is read. *)
-  type file = {name : string, text : string, lineStarts : int vector, line : int, mode : mode}
+     (Compiler.compile); mode is how it is read; name is what its spans say,
+     and path what a person, a line table and the file system call it
+     (pathOf). *)
+  type file = {name : string, path : string, text : string, lineStarts : int vector, line : int, mode : mode}
+
+  (* A span is resolved late: to a line and a column where its error is
+     shown, or where the code that holds it is made, which for a function
+     that is copied into its caller is the caller's compile. A session that
+     compiles several texts of one path (the REPL: its entries, a file used
+     again after an edit, the parts of a file that Compiler.compile is
+     given) so gives each a name of its own, its path, a NUL, which no path
+     holds, and a number: a span finds its own text whatever was compiled
+     since. *)
+  fun ownName (path : string, n : int) : string = path ^ "\000" ^ Int.toString n
+  fun pathOf (name : string) : string =
+    let
+      fun go i = if i >= size name then name
+                 else if String.sub (name, i) = #"\000" then String.substring (name, 0, i)
+                 else go (i + 1)
+    in go 0 end
 
   fun computeLineStarts (text : string) : int vector =
     let
@@ -57,14 +75,15 @@ struct
     end
 
   fun fromStringIn (mode, name, text) : file =
-    {name = name, text = text, lineStarts = computeLineStarts text, line = 0, mode = mode}
+    {name = name, path = pathOf name, text = text, lineStarts = computeLineStarts text, line = 0, mode = mode}
 
   (* a text the compiler makes for itself, which is read in the default *)
   fun fromString (name, text) : file = fromStringIn (Ascii, name, text)
 
   (* a part of a file that begins at its line `line` (from 1) *)
   fun fromStringAt (mode, name, text, line) : file =
-    {name = name, text = text, lineStarts = computeLineStarts text, line = Int.max (line - 1, 0), mode = mode}
+    {name = name, path = pathOf name, text = text, lineStarts = computeLineStarts text, line = Int.max (line - 1, 0),
+     mode = mode}
 
   (* the text of a file that is other than the file system's: an editor's
      buffer, which the compiler as a service compiles (Serve) *)
@@ -139,6 +158,21 @@ struct
 
   fun register (f : file) = (files := StringMap.insert (!files, #name f, f); forget (#name f); lastFile := NONE)
 
+  (* a text of a name of its own made what its path finds too: a frame of a
+     trace names its file by the path alone (columnOf) *)
+  fun registerPath (f : file) =
+    if #path f = #name f then () else (files := StringMap.insert (!files, #path f, f); lastFile := NONE)
+  (* the names a text is registered by: its own, and its path where that
+     finds it *)
+  fun namesOf (name : string) : string list =
+    let val path = pathOf name
+    in
+      if path = name then [name]
+      else case StringMap.find (!files, path) of
+             SOME f => if #name f = name then [name, path] else [name]
+           | NONE => [name]
+    end
+
   fun isAscii (s : string) : bool = CharVector.all (fn c => Char.ord c < 128) s
 
   (* What a session that compiles one source after another (the REPL)
@@ -148,7 +182,7 @@ struct
      and nothing of one it made for itself. *)
   fun keepLines (name : string) =
     case StringMap.find (!files, name) of
-      SOME {text, lineStarts, line, mode, ...} =>
+      SOME {path, text, lineStarts, line, mode, ...} =>
         let
           val n = Vector.length lineStarts
           fun lineAt k =
@@ -160,16 +194,16 @@ struct
             if isAscii text then IntMap.empty
             else Vector.foldli (fn (k, _, m) => let val l = lineAt k in if isAscii l then m else IntMap.insert (m, k, l) end)
                                IntMap.empty lineStarts
+          val lines = {name = name, path = path, text = "", lineStarts = lineStarts, line = line, mode = mode}
         in
-          files := StringMap.insert (!files, name, {name = name, text = "", lineStarts = lineStarts, line = line,
-                                                    mode = mode});
+          files := List.foldl (fn (n, m) => StringMap.insert (m, n, lines)) (!files) (namesOf name);
           forget name;
           if IntMap.isEmpty kept then () else keptLines := StringMap.insert (!keptLines, name, kept);
           lastFile := NONE
         end
     | NONE => ()
   fun unregister (name : string) =
-    (files := (if StringMap.member (!files, name) then StringMap.remove (!files, name) else !files);
+    (files := List.foldl (fn (n, m) => if StringMap.member (m, n) then StringMap.remove (m, n) else m) (!files) (namesOf name);
      forget name; lastFile := NONE)
 
   fun load (mode : mode, name : string) : file =
@@ -201,7 +235,7 @@ struct
   fun lineColOf ({file, start, ...} : span) : (string * int * int) option =
     case findFile file of
       NONE => NONE
-    | SOME f => let val (l, c) = lineCol (f, start) in SOME (file, l, c) end
+    | SOME f => let val (l, c) = lineCol (f, start) in SOME (#path f, l, c) end
 
   (* ---- what a person reads (docs/plans/utf8.md, D15; docs/diagnostics.md) ----
      Positions are bytes, and so are the columns of the line table
@@ -244,8 +278,7 @@ struct
   (* the column, from 1, counted by count, of byte column col of the line
      of index k: the byte column where the line is ASCII or gone, and
      where the line is shorter than the column, which is then of another
-     text the name was given to (the REPL's entries, stdIn, take one name
-     in turn) *)
+     text of the path (the REPL's entries are all stdIn in the basic mode) *)
   fun columnIn (count : string * int * int -> int) (f : file, k : int, col : int) : int =
     case lineOfIndex (f, k) of
       SOME (text, a, b) => if a + col - 1 > b then col else 1 + count (text, a, a + col - 1)
@@ -320,8 +353,8 @@ struct
      characters and the name escaped *)
   fun describe ({file, start, ...} : span) : string =
     case StringMap.find (!files, file) of
-      NONE => if file = "" then "<unknown>" else shownName file
+      NONE => if file = "" then "<unknown>" else shownName (pathOf file)
     | SOME f =>
       let val (l, c) = shownLineCol (f, start)
-      in shownName file ^ ":" ^ Int.toString l ^ ":" ^ Int.toString c end
+      in shownName (#path f) ^ ":" ^ Int.toString l ^ ":" ^ Int.toString c end
 end

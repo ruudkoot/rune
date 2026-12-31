@@ -4,7 +4,7 @@
    nonlinear objectives and constraints with zero mutable handle state,
    automatic problem classification, and conic solver dispatch.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` Optimization Modelling Suite
    (`e04ra`-`e04zz`); JuMP `Model`; CVXPY `Problem`.

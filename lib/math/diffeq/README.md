@@ -1,6 +1,6 @@
 # Differential and Integral Equations
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 solvers for stiff and non-stiff initial-value ODEs,
 implicit and singular mass-matrix DAEs, nonlinear two-point boundary-value

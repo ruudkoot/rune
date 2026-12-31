@@ -3,7 +3,7 @@
    Shared across `lib/math/routing`, `lib/math/routing/io`, and
    `lib/compat/ortools/routing`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `ortools/routing` validation errors; `OptError`. *)
 signature ROUTING_ERROR =

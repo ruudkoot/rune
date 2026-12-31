@@ -4,21 +4,6 @@
    flatzinc,mathopt,routing,combopt}`, strictly vendor-isolated
    (docs/plans/math/or-tools/compat-oracle.md, P7.M0-P7.M1). *)
 requires
-  collections
-  random
-  fd
-  graph
-  graph/exact
-  tensor
-  sparse
-  math/opt
-  math/opt/io
-  math/cpsat
-  math/cpsat/io
-  math/routing
-  math/routing/io
-  math/combopt
-  math/combopt/io
   compat/ortools/base
   compat/ortools/lp
   compat/ortools/sat

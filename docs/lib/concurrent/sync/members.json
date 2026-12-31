@@ -1,0 +1,181 @@
+{
+ "signatures": {
+  "CONDITION": {
+   "doc": "A condition: where fibers wait until something that a mutex guards has\nchanged.\n\nWho waits holds the mutex under which it looked, and looks again once it is\nwoken, since another fiber may have come before it:\n\n```sml\n(* the next of a queue, once there is one *)\nfun next () =\n  protect (m, fn () =>\n    let\n      fun look () = case !queue of [] => (wait (some, m); look ())\n                                 | x :: rest => (queue := rest; x)\n    in look () end)\nfun add x = (protect (m, fn () => queue := !queue @ [x]); signal some)\n```\n\nWho changes it holds the same mutex while it does, and signals then or\nafter. So nobody sleeps through it: the mutex is let go only once its fiber is\nin line.\n\nIn a function that foreign code has called back, no other fiber of its worker\nruns until it returns. So a wait raises `Fail` there, with the mutex held as\nwith any other exception, and `signal` and `broadcast` may, where another fiber\nis in the middle of an operation on the condition: nobody was woken then.\n\n**See also** `MUTEX`\n\n",
+   "page": "sig/CONDITION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "condition",
+     "spec": "type condition",
+     "doc": "What fibers wait at.\n\n",
+     "page": "sig/CONDITION.md#type-condition"
+    },
+    {
+     "kind": "type",
+     "name": "mutex",
+     "spec": "type mutex",
+     "doc": "The mutexes of `MUTEX`.\n\n",
+     "page": "sig/CONDITION.md#type-mutex"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> condition",
+     "doc": "`new ()` is a condition that nobody waits at.\n\n",
+     "page": "sig/CONDITION.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "wait",
+     "spec": "val wait : condition * mutex -> unit",
+     "doc": "`wait (c, m)` unlocks `m`, which the caller holds, waits for a signal at\n`c`, and locks `m` again.\n\nThe caller holds `m` as it returns and as it raises an exception. An\ninterrupt ends the wait for the signal, and not that for `m`. A signal that\ncomes with an interrupt goes to the next who waits.\n\nOn several workers (`Fiber.workers`) a wait costs one turn more: the caller\ngives its own away once before it unlocks `m`, so that the `Fail` of a function\nthat foreign code has called back comes while it holds `m`.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n**Raises** `Fail` where nobody holds `m`.\n\n",
+     "page": "sig/CONDITION.md#val-wait"
+    },
+    {
+     "kind": "val",
+     "name": "waitUntil",
+     "spec": "val waitUntil : condition * mutex * Time.time -> bool",
+     "doc": "`waitUntil (c, m, t)` is `wait (c, m)`, but for no longer than until the\nclock of `Runtime.clock` reaches `t`, and is whether a signal came.\n\nWhere `t` has passed it unlocks and locks `m` and is false.\n\nIt raises what `wait (c, m)` does.\n\n**Example** `let val m = Mutex.new () in Mutex.protect (m, fn () => waitUntil (new (), m, Time.zeroTime)) end = false`\n\n",
+     "page": "sig/CONDITION.md#val-waituntil"
+    },
+    {
+     "kind": "val",
+     "name": "signal",
+     "spec": "val signal : condition -> unit",
+     "doc": "`signal c` wakes the first who waits at `c`, where anybody does.\n\n",
+     "page": "sig/CONDITION.md#val-signal"
+    },
+    {
+     "kind": "val",
+     "name": "broadcast",
+     "spec": "val broadcast : condition -> unit",
+     "doc": "`broadcast c` wakes all who wait at `c`.\n\n",
+     "page": "sig/CONDITION.md#val-broadcast"
+    }
+   ]
+  },
+  "MUTEX": {
+   "doc": "A mutex: at most one fiber holds it at a time.\n\nIt is for what takes a while, or waits for something, while no other fiber may\ncome near what it guards:\n\n```sml\nfun transfer (from, to, n) =\n  protect (bank, fn () => (from := !from - n; to := !to + n))\n```\n\nWho finds it held waits in line and leaves the machine to the others. It is\nhanded on in the order in which they came: nobody who comes later has it\nbefore one that waits.\n\nA fiber that holds a mutex and locks it again waits for itself, for good. A\nmutex has no owner: any fiber may unlock it.\n\nIn a function that foreign code has called back, no other fiber of its worker\nruns until it returns. So `lock` and `protect` raise `Fail` there where another\nfiber holds the mutex, and `unlock` may, of a mutex that was locked before the\ncall, which is held still then: who called the foreign function unlocks it.\n\n**See also** `CONDITION`, `MVAR`\n\n",
+   "page": "sig/MUTEX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mutex",
+     "spec": "type mutex",
+     "doc": "A mutex, held or free.\n\n",
+     "page": "sig/MUTEX.md#type-mutex"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> mutex",
+     "doc": "`new ()` is a mutex that nobody holds.\n\n",
+     "page": "sig/MUTEX.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "protect",
+     "spec": "val protect : mutex * (unit -> 'a) -> 'a",
+     "doc": "`protect (m, f)` is `f ()`, done while the caller holds `m`, which it\nunlocks before it returns or raises an exception, whatever comes in between.\n\nIt raises what `f` raises.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits for `m`;\n`f` is not done then.\n\n**Example** `let val m = new () in ((protect (m, fn () => hd [])) handle Empty => 0, protect (m, fn () => 1)) end = (0, 1)`\n\n",
+     "page": "sig/MUTEX.md#val-protect"
+    },
+    {
+     "kind": "val",
+     "name": "lock",
+     "spec": "val lock : mutex -> unit",
+     "doc": "`lock m` waits until nobody else holds `m`, and has the caller hold it.\n\nWhere it raises an exception the caller does not hold it. After it has\nreturned the next one that comes leaves `m` locked, unless it is\nhandled: `protect` sees to that.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n",
+     "page": "sig/MUTEX.md#val-lock"
+    },
+    {
+     "kind": "val",
+     "name": "tryLock",
+     "spec": "val tryLock : mutex -> bool",
+     "doc": "`tryLock m` is whether the caller holds `m` now, which it does where\nnobody held it.\n\n**Example** `let val m = new () val a = tryLock m val b = tryLock m in unlock m; (a, b, tryLock m) end = (true, false, true)`\n\n",
+     "page": "sig/MUTEX.md#val-trylock"
+    },
+    {
+     "kind": "val",
+     "name": "unlock",
+     "spec": "val unlock : mutex -> unit",
+     "doc": "`unlock m` hands `m` to the first who waits for it, or leaves it to\nwhoever comes.\n\n**Raises** `Fail` where nobody holds `m`.\n\n",
+     "page": "sig/MUTEX.md#val-unlock"
+    }
+   ]
+  },
+  "MVAR": {
+   "doc": "A cell that is full or empty, Haskell's `MVar`: taking its value waits while\nit is empty, and putting one in waits while it is full.\n\nSo it is a value that fibers share, which each takes, changes and puts back\n(`modify`), or a place where one hands values to another.\n\nThose who wait are served in the order in which they came.\n\nIn a function that foreign code has called back any operation may raise `Fail`,\nas those of a `CHANNEL` may (`concurrent/channel`), and has done nothing then.\n\n**See also** `MUTEX`, `CHANNEL`\n\n",
+   "page": "sig/MVAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mvar",
+     "spec": "type 'a mvar",
+     "doc": "A cell for one value of the type `'a`.\n\n",
+     "page": "sig/MVAR.md#type-mvar"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> 'a mvar",
+     "doc": "`empty ()` is a cell without a value.\n\n",
+     "page": "sig/MVAR.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : 'a -> 'a mvar",
+     "doc": "`new x` is a cell with the value `x`.\n\n",
+     "page": "sig/MVAR.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : 'a mvar -> 'a",
+     "doc": "`take m` is the value of `m`, which it leaves empty, once it has one.\n\nWhere somebody waits to put a value in, it has that at once.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n**Example** `let val m = new 1 val a = take m in put (m, a + 1); take m end = 2`\n\n",
+     "page": "sig/MVAR.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "put",
+     "spec": "val put : 'a mvar * 'a -> unit",
+     "doc": "`put (m, x)` gives `m` the value `x`, once it is empty.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; `x` is\nnot put in then.\n\n",
+     "page": "sig/MVAR.md#val-put"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : 'a mvar -> 'a",
+     "doc": "`read m` is the value of `m`, once it has one, and leaves it there.\n\nIt is one step, and no `take` with a `put` after it. Where fibers wait, the\nvalue that is put in goes to all who wait to read one up to the first who\nwaits to take one, and to that.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n**Example** `let val m = new 1 in (read m, read m) end = (1, 1)`\n\n",
+     "page": "sig/MVAR.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "modify",
+     "spec": "val modify : 'a mvar * ('a -> 'a) -> unit",
+     "doc": "`modify (m, f)` takes the value `x` of `m` and puts `f x` in.\n\nWhere `f x` raises an exception `x` is put back, whatever exception that is,\nand it is raised.\nWhile `f` is done the cell is empty, and what others do to it waits, but\nthat a `put` of theirs may come before this one's: it is one step where\nall who use the cell put in no more than they took.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits for the\nvalue.\n\n**Example** `let val m = new 1 in modify (m, fn x => x + 1); read m end = 2`\n\n",
+     "page": "sig/MVAR.md#val-modify"
+    },
+    {
+     "kind": "val",
+     "name": "tryTake",
+     "spec": "val tryTake : 'a mvar -> 'a option",
+     "doc": "`tryTake m` is `SOME` of the value of `m`, which it leaves empty, and\n`NONE` where it has none.\n\n**Example** `let val m = new 1 val a = tryTake m in (a, tryTake m) end = (SOME 1, NONE)`\n\n",
+     "page": "sig/MVAR.md#val-trytake"
+    },
+    {
+     "kind": "val",
+     "name": "tryPut",
+     "spec": "val tryPut : 'a mvar * 'a -> bool",
+     "doc": "`tryPut (m, x)` gives `m` the value `x` and is true, or is false where\nit has one.\n\n**Example** `let val m = empty () val a = tryPut (m, 1) in (a, tryPut (m, 2), read m) end = (true, false, 1)`\n\n",
+     "page": "sig/MVAR.md#val-tryput"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Condition": "CONDITION",
+  "MVar": "MVAR",
+  "Mutex": "MUTEX"
+ }
+}

@@ -1,6 +1,6 @@
 # Index: S (su-sz)
 
-[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) **su-sz** [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SU` (val): [MAGMA_GRP_MAT](../compat/magma-group/sig/MAGMA_GRP_MAT.md#val-su) (`compat/magma/group`)
 - `su` (val): [MAT_GROUP](../math/group/sig/MAT_GROUP.md#val-su) (`math/group`)
@@ -493,6 +493,7 @@
 - `SwanConductor` (val): [MAGMA_ART_REP](../compat/magma-fields/sig/MAGMA_ART_REP.md#val-swanconductor) (`compat/magma/fields`), [MAGMA_GAL_REP](../compat/magma-fields/sig/MAGMA_GAL_REP.md#val-swanconductor) (`compat/magma/fields`)
 - `swanConductor` (val): [ARTIN_REP](../math/nf/sig/ARTIN_REP.md#val-swanconductor) (`math/nf`), [LOCAL_GAL_REP](../math/padic/sig/LOCAL_GAL_REP.md#val-swanconductor) (`math/padic`)
 - `Swap` (con): [NLP_PARSE](../nlp/sig/NLP_PARSE.md#con-swap) (`nlp`)
+- `swap` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-swap) (`native`)
 - `swap16` (val): [BINARY](../binary/sig/BINARY.md#val-swap16) (`binary`)
 - `Swap2` (con): [BCJ](../compress/sig/BCJ.md#con-swap2) (`compress`), [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-swap2) (`7z`)
 - `swap24` (val): [BINARY](../binary/sig/BINARY.md#val-swap24) (`binary`)
@@ -500,6 +501,7 @@
 - `Swap4` (con): [BCJ](../compress/sig/BCJ.md#con-swap4) (`compress`), [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-swap4) (`7z`)
 - `swap_metrics` (type): [PRICING](../finance/sig/PRICING.md#type-swap_metrics) (`finance`)
 - `swapAxes` (val): [TENSOR](../tensor/sig/TENSOR.md#val-swapaxes) (`tensor`)
+- `swapImm` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-swapimm) (`native`)
 - `swapMetrics` (val): [PRICING](../finance/sig/PRICING.md#val-swapmetrics) (`finance`)
 - `Swaption` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-swaption) (`finance`)
 - `swaption_swap` (type): [INSTRUMENT](../finance/sig/INSTRUMENT.md#type-swaption_swap) (`finance`)
@@ -657,7 +659,7 @@
 - `symv` (val): [BLAS](../tensor/sig/BLAS.md#val-symv) (`tensor`)
 - `O.sync` (val): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-o.sync) (`basis`), [POSIX_IO](../basis/sig/POSIX_IO.md#val-o.sync) (`basis`)
 - `sync` (type): [NATIVE_IMAGE](../native/sig/NATIVE_IMAGE.md#type-sync) (`native`)
-- `sync` (val): [NET_DRIVER](../net/sig/NET_DRIVER.md#val-sync) (`net`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sync) (`sqlite`)
+- `sync` (val): [EVENT](../concurrent/channel/sig/EVENT.md#val-sync) (`concurrent/channel`), [NET_DRIVER](../net/sig/NET_DRIVER.md#val-sync) (`net`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sync) (`sqlite`)
 - `sync_mode` (type): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#type-sync_mode) (`sqlite`)
 - `SyncDataOnly` (con): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#con-syncdataonly) (`sqlite`)
 - `SyncExtra` (con): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#con-syncextra) (`sqlite`)

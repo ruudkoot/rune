@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+PROMISE	signature			extension	declared	lib/concurrent/task/promise_sig.sml
+TASK	signature			extension	declared	lib/concurrent/task/task_sig.sml
+Promise	structure	PROMISE		extension	claimed	lib/concurrent/task/promise.sml
+Task	structure	TASK		extension	claimed	lib/concurrent/task/task.sml

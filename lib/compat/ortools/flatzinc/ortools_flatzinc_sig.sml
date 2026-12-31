@@ -4,7 +4,7 @@
    CP-SAT solving, AST solution verification, and MiniZinc formatting 100% to
    `FlatZinc` and `CpSatIo`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/flatzinc` (`ParseFlatzincString`,
    `ParseFlatzincFile`, `SolveFzWithCpModelProto`, `CheckSolution`).

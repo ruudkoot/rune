@@ -4,7 +4,7 @@
    arbitrary-order partial derivatives, definite integrals, and
    shape-constrained B-spline fitting.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E02` (`e02ba`, `e02bb`, `e02bc`, `e02bd`,
    `e02be`, `e02bf`, `e02bg`, `e02da`, `e02db`, `e02dc`, `e02dd`, `e02de`,

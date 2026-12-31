@@ -1,6 +1,6 @@
 # Index: S (sh-sn)
 
-[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) **sh-sn** [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) **sh-sn** [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `sh` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-sh) (`rdf`)
 - `SHA1` (val): [MAGMA_PSEUDO_RANDOM](../compat/magma-discrete/sig/MAGMA_PSEUDO_RANDOM.md#val-sha1) (`compat/magma/discrete`)
@@ -119,6 +119,9 @@
 - `share` (val): [RUNTIME](../basis/sig/RUNTIME.md#val-share) (`basis`)
 - `ShareCycle` (con): [MATHML_ERROR](../mathml/sig/MATHML_ERROR.md#con-sharecycle) (`mathml`)
 - `shared` (val): [GEN](../test/property/sig/GEN.md#val-shared) (`test/property`)
+- `SHARED_BUILTIN_EXNS` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-shared_builtin_exns) (`native`)
+- `SHARED_LINKED` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-shared_linked) (`native`)
+- `SHARED_REAL_BOXES` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-shared_real_boxes) (`native`)
 - `SharedLibrary` (con): [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#con-sharedlibrary) (`binfmt/obj`)
 - `sharedStrings` (val): [OOXML_XLSX](../ooxml/sig/OOXML_XLSX.md#val-sharedstrings) (`ooxml`)
 - `SharpLeft` (con): [GEO_ROUTE](../gis-network/sig/GEO_ROUTE.md#con-sharpleft) (`gis/network`)
@@ -367,8 +370,9 @@
 - `sign` (type): [NUFFT](../fft/sig/NUFFT.md#type-sign) (`fft`)
 - `sign` (val): [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-sign) (`math/realinf`), [INTEGER](../basis/sig/INTEGER.md#val-sign) (`basis`), [JUPYTER](../jupyter/sig/JUPYTER.md#val-sign) (`jupyter`), [NF](../math/nf/sig/NF.md#val-sign) (`math/nf`), [ORDERED_FIELD](../math/algebra/sig/ORDERED_FIELD.md#val-sign) (`math/algebra`), [PARI](../compat/pari/sig/PARI-p2.md#val-sign) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-sign) (`compat/pari`), [PERM](../math/algebra/sig/PERM.md#val-sign) (`math/algebra`), [PKI_KEY](../pki/sig/PKI_KEY.md#val-sign) (`pki`), [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-sign) (`math/linalg`), [RATIONAL](../rational/sig/RATIONAL.md#val-sign) (`rational`), [REAL](../basis/sig/REAL.md#val-sign) (`basis`), [TENSOR](../tensor/sig/TENSOR.md#val-sign) (`tensor`)
 - `Signal` (str): [POSIX](../basis/sig/POSIX.md#str-signal) (`basis`)
+- `ConditionVar.signal` (val): [THREAD](../concurrent/polyml/sig/THREAD.md#val-conditionvar.signal) (`concurrent/polyml`)
 - `signal` (type): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#type-signal) (`basis`), [POSIX_SIGNAL](../basis/sig/POSIX_SIGNAL.md#type-signal) (`basis`), [UNIX](../basis/sig/UNIX.md#type-signal) (`basis`)
-- `signal` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-signal) (`language/lisp`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-signal) (`test/property/basis`)
+- `signal` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-signal) (`language/lisp`), [CONDITION](../concurrent/sync/sig/CONDITION.md#val-signal) (`concurrent/sync`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-signal) (`test/property/basis`)
 - `Signalled` (con): [SUPERVISOR](../test/runner/sig/SUPERVISOR.md#con-signalled) (`test/runner`)
 - `SignalTrack` (con): [BIO_VIZ_TRACK](../bio-plot/sig/BIO_VIZ_TRACK.md#con-signaltrack) (`bio/plot`)
 - `signAt` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-signat) (`math/realinf`)

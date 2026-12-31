@@ -102,6 +102,7 @@ void a64_str32(A64 *a, int rt, int rn, int32_t off);
 void a64_ldrsw(A64 *a, int rt, int rn, int32_t off);     /* 32 bits, sign-extended */
 void a64_ldrb(A64 *a, int rt, int rn, int32_t off);
 void a64_strb(A64 *a, int rt, int rn, int32_t off);
+void a64_strh(A64 *a, int rt, int rn, int32_t off);
 void a64_ldrh(A64 *a, int rt, int rn, int32_t off);
 void a64_ldr_rr(A64 *a, int rt, int rn, int rm, int scaled);
 void a64_str_rr(A64 *a, int rt, int rn, int rm, int scaled);

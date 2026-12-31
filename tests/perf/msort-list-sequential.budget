@@ -1,0 +1,4 @@
+benchmark msort-list-sequential normal
+instructions 28133691
+bytes 60770116
+objects 2532068

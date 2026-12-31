@@ -1,6 +1,6 @@
 # signature PIECEWISE_LINEAR
 
-[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **PIECEWISE_LINEAR**
+[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **PIECEWISE_LINEAR**
 
 |  |  |
 | --- | --- |

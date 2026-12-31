@@ -132,6 +132,13 @@ sig
   val subRM : t * reg * reg * int -> unit
   (* `cmpRM (a, x, b, k)` sets the flags of `x` less the 64 bits at `b + k`. *)
   val cmpRM : t * reg * reg * int -> unit
+  (* `xchgMR (a, b, k, r)` exchanges `r` and the 64 bits at `b + k`, in one step for every thread. *)
+  val xchgMR : t * reg * int * reg -> unit
+  (* `casMR (a, b, k, c, r)` stores `r` at `b + k` where the 64 bits there are `c`'s, and else loads them into `c`, in one step for every thread.
+
+     The flags say `Equal` where it stored. `c` is the target's first
+     scratch register, %rax on x86-64, whose instruction has no other. *)
+  val casMR : t * reg * int * reg * reg -> unit
   (* `cmpMI (a, b, k, n)` sets the flags of the 64 bits at `b + k` less `n`. *)
   val cmpMI : t * reg * int * int -> unit
   (* `cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`. *)

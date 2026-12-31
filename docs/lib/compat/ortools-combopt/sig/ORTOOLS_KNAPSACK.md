@@ -1,6 +1,6 @@
 # signature ORTOOLS_KNAPSACK
 
-[Google OR-Tools Combinatorial OR Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_KNAPSACK**
+[Google OR-Tools Combinatorial OR Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_KNAPSACK**
 
 |  |  |
 | --- | --- |

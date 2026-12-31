@@ -4,7 +4,7 @@
    `KnapsackSolver` (`SolverType`, `Init`, `Solve`, `BestSolutionContains`,
    `IsSolutionOptimal`), delegating all solving to `Knapsack`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/algorithms/knapsack_solver.h`
    (`KnapsackSolver`).

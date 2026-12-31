@@ -1,6 +1,6 @@
 # signature SET_COVER
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SET_COVER**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **SET_COVER**
 
 |  |  |
 | --- | --- |

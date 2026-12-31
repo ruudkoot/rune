@@ -1,6 +1,6 @@
 # structure RoutingProto
 
-[Vehicle Routing File I/O and Protobuf Codecs](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **RoutingProto**
+[Vehicle Routing File I/O and Protobuf Codecs](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **RoutingProto**
 
 |  |  |
 | --- | --- |

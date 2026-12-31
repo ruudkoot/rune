@@ -3,7 +3,7 @@
    Shared across `lib/math/combopt`, `lib/math/combopt/io`, and
    `lib/compat/ortools/combopt`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptError`; `RoutingError`; `CpSatError`. *)
 signature COMBOPT_ERROR =

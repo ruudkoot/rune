@@ -5,7 +5,7 @@
    custom OR-Tools mznlib globals into `CpModel.t`, independently verifies
    candidate assignments against the parsed AST, and formats MiniZinc output.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/flatzinc` (`Parser`, `Model`,
    `CpModelFzSolver`, `CheckSolution`).

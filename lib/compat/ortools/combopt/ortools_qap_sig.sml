@@ -4,7 +4,7 @@
    paired with exact CP-SAT/MILP and Robust Tabu Search solvers, delegating
    100% to `Qap`, `CombOptCodec`, and `CombOptIo`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/util/qap_reader.h` (`QapProblem`).
 

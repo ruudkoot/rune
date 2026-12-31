@@ -1,6 +1,6 @@
 # signature ORTOOLS_GLOP
 
-[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_GLOP**
+[Google OR-Tools LP and PDLP Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_GLOP**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Index: O (oq-oz)
 
-[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) **oq-oz** [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) **oq-oz** [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `OR` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-or) (`sgml`), [X64](../x64/sig/X64.md#con-or) (`x64`)
 - `Or` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-or) (`finance`)
@@ -180,6 +180,7 @@
 - `oreDegree` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-oredegree) (`math/funfield`)
 - `oreEqual` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-oreequal) (`math/funfield`)
 - `oreFromCoeffs` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-orefromcoeffs) (`math/funfield`)
+- `orElse` (val): [STM](../concurrent/stm/sig/STM.md#val-orelse) (`concurrent/stm`)
 - `oreMul` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-oremul) (`math/funfield`)
 - `oreNeg` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-oreneg) (`math/funfield`)
 - `oreOne` (val): [DRINFELD_MOD](../math/funfield/sig/DRINFELD_MOD.md#val-oreone) (`math/funfield`)
@@ -509,6 +510,7 @@
 - `owlThing` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owlthing) (`rdf`)
 - `owlTransitiveProperty` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owltransitiveproperty) (`rdf`)
 - `owlUnionOf` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owlunionof) (`rdf`)
+- `Own` (con): [FIBER](../basis/sig/FIBER.md#con-own) (`basis`)
 - `Owned` (con): [FOREIGN_POLICY](../ffi/model/sig/FOREIGN_POLICY.md#con-owned) (`ffi/model`)
 - `owner` (type): [FOREIGN_OWNER](../ffi/runtime/sig/FOREIGN_OWNER.md#type-owner) (`ffi/runtime`)
 - `owner_kind` (type): [SGML_CATALOG](../sgml/sig/SGML_CATALOG.md#type-owner_kind) (`sgml`)

@@ -1,0 +1,132 @@
+{
+ "signatures": {
+  "PROMISE": {
+   "doc": "A value that is there later: it is given once, and any number of fibers wait\nfor it.\n\nA promise may be given an exception in place of the value, which is raised in\nwhoever asks. `async` gives one the value of a function done in a fiber of its\nown, and is what a `Task` is but for the times: `awaitUntil` waits so long and\nno longer.\n\nA fiber that waits is interrupted where it waits, and the promise is what it\nwas. In a function that foreign code has called back no other fiber of its\nworker runs until it returns: a wait raises `Fail` there, and `fulfil` and\n`break` may, where another fiber is in the middle of an operation on the\npromise. It has been given nothing then.\n\n**See also** `TASK`\n\n",
+   "page": "sig/PROMISE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "promise",
+     "spec": "type 'a promise",
+     "doc": "A promise of a value of type `'a`.\n\n",
+     "page": "sig/PROMISE.md#type-promise"
+    },
+    {
+     "kind": "exception",
+     "name": "Twice",
+     "spec": "exception Twice",
+     "doc": "What a promise raises that is given a second value.\n\n",
+     "page": "sig/PROMISE.md#exn-twice"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> 'a promise",
+     "doc": "`new ()` is a promise that nobody has given anything yet.\n\n",
+     "page": "sig/PROMISE.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "fulfil",
+     "spec": "val fulfil : 'a promise * 'a -> unit",
+     "doc": "`fulfil (p, x)` gives `x` to `p`, and to all who wait for it.\n\n**Raises** `Twice` where `p` was given a value or an exception before.\n\n**Example** `let val p = new () in fulfil (p, 1); (await p, (fulfil (p, 2); \"again\") handle Twice => \"once\") end = (1, \"once\")`\n\n",
+     "page": "sig/PROMISE.md#val-fulfil"
+    },
+    {
+     "kind": "val",
+     "name": "break",
+     "spec": "val break : 'a promise * exn -> unit",
+     "doc": "`break (p, e)` gives `p` the exception `e`, which is raised in all who\nwait for it and all who ask later.\n\n**Raises** `Twice` where `p` was given a value or an exception before.\n\n**Example** `let val p : int promise = new () in break (p, Empty); (await p handle Empty => 0) end = 0`\n\n",
+     "page": "sig/PROMISE.md#val-break"
+    },
+    {
+     "kind": "val",
+     "name": "await",
+     "spec": "val await : 'a promise -> 'a",
+     "doc": "`await p` is the value of `p`, once there is one.\n\nIt raises the exception that `p` was given.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n",
+     "page": "sig/PROMISE.md#val-await"
+    },
+    {
+     "kind": "val",
+     "name": "awaitUntil",
+     "spec": "val awaitUntil : 'a promise * Time.time -> 'a option",
+     "doc": "`awaitUntil (p, t)` is `SOME` of the value of `p`, and `NONE` where the clock\nof `Runtime.clock` reaches `t` before there is one.\n\nA value that is there is given though the time has passed.\n\nIt raises what `await p` does.\n\n**Example** `awaitUntil (new () : int promise, Time.zeroTime) = NONE`\n\n",
+     "page": "sig/PROMISE.md#val-awaituntil"
+    },
+    {
+     "kind": "val",
+     "name": "poll",
+     "spec": "val poll : 'a promise -> 'a option",
+     "doc": "`poll p` is `SOME` of the value of `p` where there is one, and `NONE` where\nthere is none yet.\n\nIt raises the exception that `p` was given.\n\n",
+     "page": "sig/PROMISE.md#val-poll"
+    },
+    {
+     "kind": "val",
+     "name": "async",
+     "spec": "val async : (unit -> 'a) -> 'a promise",
+     "doc": "`async f` is a promise of what `f ()` gives or raises, done in a fiber of its\nown.\n\n**Raises** `Fail` where the program runs one fiber alone (`Fiber.spawn`).\n\n**Example** `await (async (fn () => 6 * 7)) = 42`\n\n",
+     "page": "sig/PROMISE.md#val-async"
+    }
+   ]
+  },
+  "TASK": {
+   "doc": "Fork and join: a function done in a fiber of its own, and its value once\nsomebody asks.\n\nA task that raises an exception keeps it for `join`, and does not end the\nprogram.\n\n```sml\nfun sum (Leaf x) = x\n  | sum (Node (l, r)) =\n      if small l then sum l + sum r\n      else op + (par (fn () => sum l, fn () => sum r))\n```\n\nWhen one half raises an exception, the other is not stopped. `par` waits\nuntil both are over, and raises the exception then: that of its first half\narrives only once the second has ended, however long that takes, and never\nwhere the second never ends. So what is raised is the same in whatever order\nthe two run, and nothing that `par` began outlives it, but in two cases that\nare told of there: a second interrupt, and a function that foreign code has\ncalled back. `parFor` and `parReduce` do the same for their pieces. Where the\nrest is to be given up as soon as one part fails, use a scope (`SCOPE`),\nwhich cancels it.\n\nHow big does a task have to be? `par` costs what some 90 calls of a small function\ndo. A task that is worth a thousand of them pays a tenth for being one, and\none that is worth less pays more: so a function that divides its work goes on\nwithout `par` below some size, which `parFor` and `parReduce` are given as the\ngrain. Where the program has one worker (`Fiber.workers`) nothing is won by a\ntask, and it is that share that is lost.\n\nIn a function that foreign code has called back, no other fiber of its worker\nruns until it returns. So `join` raises `Fail` there where the task is not\nover, and so does `par` once it has done its first half, unless another worker\nhas done the second meanwhile: it is done later then. `limit 0` before the call\nhas `par` do both itself.\n\n**See also** `SCOPE`, `PROMISE`, `FIBER`\n\n",
+   "page": "sig/TASK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "task",
+     "spec": "type 'a task",
+     "doc": "A function under way in a fiber of its own, or what became of it.\n\n",
+     "page": "sig/TASK.md#type-task"
+    },
+    {
+     "kind": "val",
+     "name": "fork",
+     "spec": "val fork : (unit -> 'a) -> 'a task",
+     "doc": "`fork f` has `f ()` done in a fiber of its own.\n\n**Raises** `Fail` where the program runs one fiber alone (`Fiber.spawn`).\n\n",
+     "page": "sig/TASK.md#val-fork"
+    },
+    {
+     "kind": "val",
+     "name": "join",
+     "spec": "val join : 'a task -> 'a",
+     "doc": "`join t` is what the function of `t` gives, once it has, or raises what\nit raised. Any number of fibers may join a task, as often as they like.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; the task\ngoes on.\n\n**Example** `let val t = fork (fn () => 6 * 7) in join t + join t end = 84`\n\n**Example** `(join (fork (fn () => hd [])) handle Empty => 0) = 0`\n\n",
+     "page": "sig/TASK.md#val-join"
+    },
+    {
+     "kind": "val",
+     "name": "par",
+     "spec": "val par : (unit -> 'a) * (unit -> 'b) -> 'a * 'b",
+     "doc": "`par (f, g)` is `(f (), g ())`, the second done in a fiber of its own while\nthe first is done in the caller's.\n\nWhere one of them raises an exception, the other is not stopped. `par` waits\nuntil both are over and raises it then. Where both raise one, it raises that\nof `f`, and that of `g` is lost.\n\nWhere many tasks are under way (`limit`), and in a program that runs one\nfiber alone, both are done in the caller, the first and then the second. If\n`f` raises an exception there, `g` is not begun. And neither may wait for\nsomething that the other does.\n\nAn interrupt that ends `f`, or that comes while `par` waits for `g`, is\ngiven to `g` as well (`Fiber.interrupt`), so that `g` ends where it next\nwaits; `par` waits for that and raises `SML90.Interrupt`, whatever the two\nhave raised. A second interrupt ends this wait: but for a function that\nforeign code has called back that is the one case in which `par` raises an\nexception while `g` may still run.\n\nIt raises what `f` or `g` raises.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits.\n\n**Raises** `Fail` in a function that foreign code has called back, where `g` is\nnot over once `f` is. With several workers (`Fiber.workers`) another may have\ndone it by then, and `par` gives both values there as it does elsewhere.\n\n**Example** `par (fn () => 1, fn () => \"two\") = (1, \"two\")`\n\n**Example** `(#1 (par (fn () => hd [], fn () => raise Fail \"later\")) handle Empty => 0) = 0`\n\n**Example** `let val over = Atomic.new false in (par (fn () => raise Fail \"f\", fn () => (Fiber.yield (); Atomic.set (over, true))); ()) handle Fail _ => (); Atomic.get over end`\n\n",
+     "page": "sig/TASK.md#val-par"
+    },
+    {
+     "kind": "val",
+     "name": "parFor",
+     "spec": "val parFor : int * int * int * (int -> unit) -> unit",
+     "doc": "`parFor (lo, hi, grain, f)` does `f i` for every `i` from `lo` up to but\nnot `hi`, in pieces of at most `grain` of them, each piece in order and\nthe pieces in any.\n\nA grain below 1 is 1. A piece that raises an exception ends there, and the\nothers are not stopped: as with `par`, the exception is raised once all are\nover, that of the first piece where several raise one.\n\n**Example** `let val sum = Atomic.new 0 in parFor (0, 100, 10, fn i => ignore (Atomic.fetchAdd (sum, i))); Atomic.get sum end = 4950`\n\n",
+     "page": "sig/TASK.md#val-parfor"
+    },
+    {
+     "kind": "val",
+     "name": "parReduce",
+     "spec": "val parReduce : int * int * int * (int * int -> 'a) * ('a * 'a -> 'a) -> 'a",
+     "doc": "`parReduce (lo, hi, grain, piece, both)` is what `piece` gives for the parts\nof the integers from `lo` up to but not `hi`, put together with `both`.\n\nEach part has at most `grain` of them, and `piece (i, j)` is for those from\n`i` up to but not `j`. Two neighbours are put together, the lower first, so\nthat `both` need be associative and no more. Of no integers it is `piece (lo, hi)`. A grain below 1 is 1.\n\nIt raises what `piece` or `both` raises, once all the parts are over, as\n`par` does.\n\n**Example** `parReduce (0, 26, 4, fn (i, j) => CharVector.tabulate (j - i, fn k => chr (97 + i + k)), op ^) = \"abcdefghijklmnopqrstuvwxyz\"`\n\n",
+     "page": "sig/TASK.md#val-parreduce"
+    },
+    {
+     "kind": "val",
+     "name": "limit",
+     "spec": "val limit : int -> int",
+     "doc": "`limit n` lets `par`, and what is made of it, have at most `n` tasks under\nway at a time in the whole program, and is what the limit was before.\n\nPast it `par` does both of its functions itself. It is 1000 at first: a\nbound on what a program takes that divides its work too finely, and no care\nfor the grain. With 0 nothing is done in a fiber of its own but what `fork`\nis given.\n\n**Example** `let val was = limit 0 val both = par (fn () => 1, fn () => 2) in (limit was, both) end = (0, (1, 2))`\n\n",
+     "page": "sig/TASK.md#val-limit"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Promise": "PROMISE",
+  "Task": "TASK"
+ }
+}

@@ -7,7 +7,7 @@
    rejection); and school Course Scheduling, each with an independent solution
    verifier.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/scheduling` (`JsspInputProblem`,
    `RcpspProblem`, `CourseSchedulingModel`).

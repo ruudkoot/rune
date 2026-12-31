@@ -5,7 +5,7 @@
    Solomon VRPTW, Li-Lim PDPTW, TSPTW, PDTSP, and CARP, enforcing `RoutingLimits`
    before allocating matrices or index managers.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/routing/parsers/*` (`tsplib`,
    `cvrptw_lib`, `solomon`, `lilim`, `tsptw`, `pdtsp`, `carp`,

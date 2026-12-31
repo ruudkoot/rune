@@ -1,6 +1,6 @@
 # signature OPT_IO
 
-[Optimization Problem File I/O and Protobuf Codecs](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_IO**
+[Optimization Problem File I/O and Protobuf Codecs](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_IO**
 
 |  |  |
 | --- | --- |

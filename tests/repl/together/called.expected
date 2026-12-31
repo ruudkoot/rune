@@ -1,0 +1,6 @@
+- = = = = val it = () : unit
+val it = ("int",
+          "Fail: the session is another fiber's, in a function that foreign code called back")
+  : string * string
+val it = (35, 4) : int * int
+

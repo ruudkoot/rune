@@ -1,6 +1,6 @@
 # Google OR-Tools Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Unified Google OR-Tools v10.0 compatibility facade (`lib/compat/ortools`)
 exposing `OrTools`, the 31-directory ledger, and all 18 slice sub-structures.

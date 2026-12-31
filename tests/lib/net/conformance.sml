@@ -3,9 +3,10 @@
    R9 and Part D): the same scenarios under each driver -- the system's
    (`NetDriver.sync`, on 127.0.0.1 and on ::1 where the machine has it) and
    the simulated one (lib/net/sim, between two hosts, by IPv4 and by IPv6) --
-   each run with `NetDriver.using`. A driver that is to become a default
-   passes it first. A scenario that a driver cannot run is listed as skipped,
-   with the reason. *)
+   each run with `NetDriver.using`; and the system's again in a program with
+   fibers, where a wait is the calling fiber's alone and another runs
+   meanwhile. A driver that is to become a default passes it first. A
+   scenario that a driver cannot run is listed as skipped, with the reason. *)
 
 (* What the suite needs of a driver: two ends, A and B, that reach each
    other, made afresh for each scenario. *)
@@ -23,6 +24,10 @@ sig
   (* a loop of the driver, and running it until it has nothing to do *)
   val loop : env -> NetLoop.loop
   val runLoop : env -> unit
+  (* `meanwhile (env, f)` has `f ()` run 50 ms later, while the caller waits *)
+  val meanwhile : env * (unit -> unit) -> unit
+  (* a scenario, run where the driver is to be tried *)
+  val run : (unit -> unit) -> unit
   (* why the driver cannot run a scenario, if it cannot *)
   val skip : string -> string option
 end
@@ -200,8 +205,7 @@ struct
   fun closeWakes env =
     let
       val (l, c, s) = pair env
-      val lp = D.loop env
-      val _ = at (D.a env) (fn () => NetLoop.after (lp, ms 50, fn () => NetConn.close c))
+      val () = D.meanwhile (env, fn () => at (D.a env) (fn () => NetConn.close c))
     in
       expectKind ("a read that waits is woken by close", E.Closed, fn () => at (D.a env) (fn () => NetConn.read (c, Word8ArraySlice.full (fresh 4))));
       NetConn.close s;
@@ -317,7 +321,7 @@ struct
       (List.map (fn (name, f) =>
                    case D.skip name of
                      SOME why => Test.pending why (Test.it name (fn () => ()))
-                   | NONE => Test.it name (fn () => f (D.fresh ())))
+                   | NONE => Test.it name (fn () => D.run (fn () => f (D.fresh ()))))
                 scenarios)
 end
 
@@ -334,6 +338,8 @@ struct
   fun otherB _ = IpAddr.loopbackV6
   fun loop l = l
   fun runLoop l = NetLoop.run l
+  fun meanwhile _ = ()
+  fun run f = f ()
   fun skip "close wakes a pending read" =
         SOME "only another thread of control can close a socket while a read waits, and the sync driver runs one"
     | skip _ = NONE
@@ -350,6 +356,37 @@ struct
     (NetConn.closeListener (NetDriver.using (NetDriver.sync, fn () => Tcp.listen (SockAddr.ip (IpAddr.loopbackV6, 0)))); true)
     handle NetError.Error _ => false
   fun skip name = if here then SyncV4.skip name else SOME "this machine has no ::1"
+end
+
+(* The system's driver in a program with fibers: a scenario runs in one, and
+   another counts how often it has its turn meanwhile. *)
+structure FibersV4 =
+struct
+  open SyncV4
+  val name = "sync/127.0.0.1, in fibers"
+  fun spawn (f : unit -> unit) = Fiber.spawn f
+  val here = (ignore (spawn (fn () => ())); true) handle _ => false
+  fun meanwhile (_, f) = ignore (spawn (fn () => (OS.Process.sleep (Time.fromMilliseconds 50); f ())))
+  fun run f =
+    let
+      val over = ref NONE
+      val w : unit Fiber.wait = Fiber.wait ()
+      fun ticks () = if isSome (!over) then () else (OS.Process.sleep (Time.fromMilliseconds 1); ticks ())
+    in
+      ignore (spawn (fn () => ((f (); over := SOME NONE) handle e => over := SOME (SOME e); ignore (Fiber.unpark (w, ())))));
+      ignore (spawn ticks);
+      Fiber.park w;
+      case !over of SOME (SOME e) => raise e | _ => ()
+    end
+  fun skip _ = if here then NONE else SOME "this machine runs no fibers"
+end
+structure FibersV6 =
+struct
+  open SyncV6
+  val name = "sync/::1, in fibers"
+  val meanwhile = FibersV4.meanwhile
+  val run = FibersV4.run
+  fun skip name = if not FibersV4.here then FibersV4.skip name else if SyncV6.here then NONE else SyncV6.skip name
 end
 
 (* The simulated driver: two hosts a millisecond or more apart. *)
@@ -373,6 +410,8 @@ struct
   fun otherB (_ : env) = ip "fd00::2"
   fun loop ({world, ...} : env) = SimNet.loop world
   fun runLoop ({world, ...} : env) = SimNet.run (world, fn () => ())
+  fun meanwhile (env, f) = ignore (NetDriver.using (a env, fn () => NetLoop.after (loop env, Time.fromMilliseconds 50, f)))
+  fun run f = f ()
   fun skip _ = NONE
 end
 
@@ -387,6 +426,8 @@ end
 
 structure ConformanceSyncV4 = Conformance (SyncV4)
 structure ConformanceSyncV6 = Conformance (SyncV6)
+structure ConformanceFibersV4 = Conformance (FibersV4)
+structure ConformanceFibersV6 = Conformance (FibersV6)
 structure ConformanceSimV4 = Conformance (SimV4)
 structure ConformanceSimV6 = Conformance (SimV6)
 
@@ -394,6 +435,7 @@ structure ConformanceMain =
   Main (struct
           val name = "net/conformance"
           val tests = Test.describe "net/conformance"
-                        [ConformanceSyncV4.tests, ConformanceSyncV6.tests, ConformanceSimV4.tests, ConformanceSimV6.tests]
+                        [ConformanceSyncV4.tests, ConformanceSyncV6.tests, ConformanceFibersV4.tests, ConformanceFibersV6.tests,
+                         ConformanceSimV4.tests, ConformanceSimV6.tests]
         end)
 val () = ConformanceMain.main ()

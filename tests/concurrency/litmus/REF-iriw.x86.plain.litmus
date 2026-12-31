@@ -1,0 +1,9 @@
+X86_64 REF-iriw+x86+plain
+"two readers see the two independent writes in opposite orders"
+{
+
+}
+ P0          | P1          | P2            | P3            ;
+ MOVQ $1,(x) | MOVQ $1,(y) | MOVQ (x),%RAX | MOVQ (y),%RAX ;
+             |             | MOVQ (y),%RBX | MOVQ (x),%RBX ;
+exists (2:RAX=1 /\ 2:RBX=0 /\ 3:RAX=1 /\ 3:RBX=0)

@@ -5,7 +5,7 @@
    VectorBinPackingSolution, MultipleDimensionsBinPackingProblem,
    JsspInputProblem, RcpspProblem, and CourseSchedulingModel over `ProtoWire`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `SetCoverProto`, `CapacityConstraintProto`,
    `VectorBinPackingProblem`, `MultipleDimensionsBinPackingProblem`,

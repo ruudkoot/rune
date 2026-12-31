@@ -10,7 +10,7 @@
    reuse, bipartite connected-component LP block decomposition, and exact
    objective and RHS sensitivity ranging.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools `Glop` (`revised_simplex`, `sifting`,
    `preprocessor`, `LPDecomposer`); NAG Mark 31.1 `E04` (`e04mt`, `e04mf`);

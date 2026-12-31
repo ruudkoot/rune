@@ -22,8 +22,9 @@ structure NetLoop :> NET_LOOP
 | [`NetLoop`](../str/NetLoop.md) | A loop keeps, for each socket it waits on, the operations waiting to read and to write, in order; the socket is watched by the driver's poller for the directions that have one, and only while they have one, so that the poller is changed only when a queue empties or fills (docs/plans/lib/net.md, D5). An operation is tried when it is begun, if none is ahead of it, and again whenever its socket is ready; readiness is a hint, and an operation that would wait waits again. Timers are a binary heap on the driver's clock. | [lib/net/loop.sml](../../../../lib/net/loop.sml) |
 
 An event loop: operations begun now whose results come later, to a
-function, so that one program serves many sockets at once on a runtime
-that has one thread of control (docs/plans/lib/net.md, D5).
+function, so that one fiber serves many sockets at once
+(docs/plans/lib/net.md, D5). A program may also give each socket a fiber
+of its own ([`Fiber`](../../basis/str/Fiber.md)) and call [`NetConn`](../str/NetConn.md) there, whose waits hold up no other.
 
 An operation of a loop is begun at once and completes in [`run`](#val-run), where its
 function is called exactly once with its outcome: `Done` with what it
@@ -257,6 +258,9 @@ val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.o
 
 `write (l, c, slices, k)` writes all of the slices, in order, by the
 connection's write deadline, then calls `k`.
+
+One that fails, or is cancelled, may have written a part: `transferred`
+is how many bytes.
 
 ### <a name="val-recvfrom"></a>`recvFrom`
 

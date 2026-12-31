@@ -1,6 +1,6 @@
 # Index: F (ff-fk)
 
-[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) **ff-fk** [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) **ff-fk** [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `ff` (type): [MAGMA_RING](../compat/magma-discrete/sig/MAGMA_RING.md#type-ff) (`compat/magma/discrete`)
 - `ff_cohom_group` (type): [GROUP_COHOM](../math/group/sig/GROUP_COHOM.md#type-ff_cohom_group) (`math/group`)
@@ -83,6 +83,11 @@
 - `fht_opts` (type): [HARMONIC](../fft/sig/HARMONIC.md#type-fht_opts) (`fft`)
 - `fhtLog` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-fhtlog) (`fft`)
 - `fhtOffset` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-fhtoffset) (`fft`)
+- `FIBER` (sig): [`basis`](../basis/sig/FIBER.md)
+- `Fiber` (str): [`basis`](../basis/str/Fiber.md)
+- `fiber` (type): [FIBER](../basis/sig/FIBER.md#type-fiber) (`basis`)
+- `FIBER_INTERRUPT_MASK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask) (`native`)
+- `FIBER_PENDING` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-fiber_pending) (`native`)
 - `Fibonacci` (val): [MAGMA_ENUM_COMB](../compat/magma-discrete/sig/MAGMA_ENUM_COMB.md#val-fibonacci) (`compat/magma/discrete`)
 - `fibonacci` (val): [COMB](../math/nt/sig/COMB.md#val-fibonacci) (`math/nt`), [PARI](../compat/pari/sig/PARI-p1.md#val-fibonacci) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-fibonacci) (`compat/pari`)
 - `FIELD` (sig): [`math/algebra`](../math/algebra/sig/FIELD.md)
@@ -389,7 +394,7 @@
 - `FiniteType` (con): [KAC_MOODY](../math/lie/sig/KAC_MOODY.md#con-finitetype) (`math/lie`)
 - `Finnish` (con): [STEMMER](../nlp-morph/sig/STEMMER.md#con-finnish) (`nlp/morph`)
 - `Agg.first` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-agg.first) (`relation`)
-- `first` (val): [IP_PREFIX](../net-addr/sig/IP_PREFIX.md#val-first) (`net/addr`), [ORD_SET](../collections/sig/ORD_SET.md#val-first) (`collections`), [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#val-first) (`sqlite`), [SUBSTRING](../basis/sig/SUBSTRING.md#val-first) (`basis`)
+- `first` (val): [IP_PREFIX](../net-addr/sig/IP_PREFIX.md#val-first) (`net/addr`), [ORD_SET](../collections/sig/ORD_SET.md#val-first) (`collections`), [SCOPE](../concurrent/scope/sig/SCOPE.md#val-first) (`concurrent/scope`), [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#val-first) (`sqlite`), [SUBSTRING](../basis/sig/SUBSTRING.md#val-first) (`basis`)
 - `first_arg_key` (type): [PL_DB](../language/prolog/sig/PL_DB.md#type-first_arg_key) (`language/prolog`)
 - `first_solution_strategy` (type): [ORTOOLS_ROUTING](../compat/ortools-routing/sig/ORTOOLS_ROUTING.md#type-first_solution_strategy) (`compat/ortools/routing`), [ROUTING_SOLVER](../math/routing/sig/ROUTING_SOLVER.md#type-first_solution_strategy) (`math/routing`)
 - `firstArgKeyOfHead` (val): [PL_DB](../language/prolog/sig/PL_DB.md#val-firstargkeyofhead) (`language/prolog`)

@@ -4,7 +4,7 @@
    start and end variable index while mapping every non-depot node to a unique
    internal index.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/routing/index_manager.h`
    (`RoutingIndexManager`).

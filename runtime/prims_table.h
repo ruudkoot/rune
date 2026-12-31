@@ -292,239 +292,282 @@ enum Prim {
   PRIM_rt_heap_size = 286,
   PRIM_rt_collect = 287,
   PRIM_rt_share = 288,
-  PRIM_repl_printer_add = 289,
-  PRIM_unsafe_cast = 290,
-  PRIM_rt_version = 291,
-  PRIM_rt_trace = 292,
-  PRIM_rt_raise_mark = 293,
-  PRIM_rt_raise_trace = 294,
-  PRIM_rt_save = 295,
-  PRIM_rt_restore = 296,
-  PRIM_rt_link = 297,
-  PRIM_rt_link_error = 298,
-  PRIM_rt_interrupt_catch = 299,
-  PRIM_rt_interrupt_mask = 300,
-  PRIM_rt_interrupt_is = 301,
-  PRIM_rt_debug_hook = 302,
-  PRIM_rt_debug_mode = 303,
-  PRIM_rt_debug_user = 304,
-  PRIM_rt_debug_break = 305,
-  PRIM_rt_debug_step = 306,
-  PRIM_rt_debug_frames = 307,
-  PRIM_rt_debug_where = 308,
-  PRIM_rt_debug_live = 309,
-  PRIM_rt_debug_local = 310,
-  PRIM_rt_debug_env = 311,
-  PRIM_rt_debug_exn = 312,
-  PRIM_rt_debug_return = 313,
-  PRIM_rt_debug_program = 314,
-  PRIM_rt_random_bytes = 315,
-  PRIM_win_event_new = 316,
-  PRIM_win_event_set = 317,
-  PRIM_int_order = 318,
-  PRIM_word_order = 319,
-  PRIM_char_order = 320,
-  PRIM_string_order = 321,
-  PRIM_imm_eq = 322,
-  PRIM_int64_add = 323,
-  PRIM_int64_sub = 324,
-  PRIM_int64_mul = 325,
-  PRIM_int64_div = 326,
-  PRIM_int64_mod = 327,
-  PRIM_int64_quot = 328,
-  PRIM_int64_rem = 329,
-  PRIM_int64_neg = 330,
-  PRIM_int64_abs = 331,
-  PRIM_int64_lt = 332,
-  PRIM_int64_le = 333,
-  PRIM_int64_gt = 334,
-  PRIM_int64_ge = 335,
-  PRIM_int64_order = 336,
-  PRIM_int64_to_string = 337,
-  PRIM_int64_to_int = 338,
-  PRIM_int64_from_int = 339,
-  PRIM_word64_add = 340,
-  PRIM_word64_sub = 341,
-  PRIM_word64_mul = 342,
-  PRIM_word64_div = 343,
-  PRIM_word64_mod = 344,
-  PRIM_word64_neg = 345,
-  PRIM_word64_lt = 346,
-  PRIM_word64_le = 347,
-  PRIM_word64_gt = 348,
-  PRIM_word64_ge = 349,
-  PRIM_word64_order = 350,
-  PRIM_word64_andb = 351,
-  PRIM_word64_orb = 352,
-  PRIM_word64_xorb = 353,
-  PRIM_word64_notb = 354,
-  PRIM_word64_lsl = 355,
-  PRIM_word64_lsr = 356,
-  PRIM_word64_asr = 357,
-  PRIM_word64_to_int = 358,
-  PRIM_word64_to_int_x = 359,
-  PRIM_word64_from_int = 360,
-  PRIM_word64_to_word = 361,
-  PRIM_word64_from_word = 362,
-  PRIM_word64_from_word_x = 363,
-  PRIM_word64_to_string = 364,
-  PRIM_word64_to_int64 = 365,
-  PRIM_word64_from_int64 = 366,
-  PRIM_bytes_new = 367,
-  PRIM_bytes_length = 368,
-  PRIM_bytes_sub = 369,
-  PRIM_bytes_update = 370,
-  PRIM_bytes_blit = 371,
-  PRIM_bytes_blit_string = 372,
-  PRIM_bytes_extract = 373,
-  PRIM_reals_new = 374,
-  PRIM_reals_length = 375,
-  PRIM_reals_sub = 376,
-  PRIM_reals_update = 377,
-  PRIM_reals_blit = 378,
-  PRIM_rt_minor_collections = 379,
-  PRIM_rt_major_collections = 380,
-  PRIM_rt_promoted = 381,
-  PRIM_term_size = 382,
-  PRIM_term_resizes = 383,
-  PRIM_term_enter = 384,
-  PRIM_term_leave = 385,
-  PRIM_term_read = 386,
-  PRIM_rt_clock_ns = 387,
-  PRIM_rt_processors = 388,
-  PRIM_proc_spawn = 389,
-  PRIM_proc_wait = 390,
-  PRIM_proc_kill = 391,
-  PRIM_intinf_unpack = 392,
-  PRIM_intinf_pack = 393,
-  PRIM_intinf_gmp_available = 394,
-  PRIM_intinf_max_bits = 395,
-  PRIM_intinf_check_bits = 396,
-  PRIM_intinf_binary = 397,
-  PRIM_intinf_divmod = 398,
-  PRIM_intinf_shift = 399,
-  PRIM_intinf_power = 400,
-  PRIM_intinf_decimal = 401,
-  PRIM_vector_concat = 402,
-  PRIM_vector_concat_list = 403,
-  PRIM_vector_extract = 404,
-  PRIM_utf8_decode = 405,
-  PRIM_string_eq = 406,
-  PRIM_array_to_vector = 407,
-  PRIM_pty_spawn = 408,
-  PRIM_pty_resize = 409,
-  PRIM_pty_close = 410,
-  PRIM_foreign = 411,
-  PRIM_foreign_callback = 412,
-  PRIM_rt_linked_units = 413,
-  PRIM_intinf_add = 414,
-  PRIM_intinf_sub = 415,
-  PRIM_intinf_mul = 416,
-  PRIM_intinf_div = 417,
-  PRIM_intinf_mod = 418,
-  PRIM_intinf_quot = 419,
-  PRIM_intinf_rem = 420,
-  PRIM_intinf_neg = 421,
-  PRIM_intinf_lt = 422,
-  PRIM_intinf_le = 423,
-  PRIM_intinf_gt = 424,
-  PRIM_intinf_ge = 425,
-  PRIM_intinf_order = 426,
-  PRIM_intinf_from_int = 427,
-  PRIM_intinf_to_int = 428,
-  PRIM_intinf_is_small = 429,
-  PRIM_intinf_parts = 430,
-  PRIM_intinf_make = 431,
-  PRIM_thunk_make = 432,
-  PRIM_thunk_force = 433,
-  PRIM_thunk_blackhole = 434,
-  PRIM_thunk_self_update = 435,
-  PRIM_any_check = 436,
-  PRIM_thunk_selector = 437,
-  PRIM_rt_limit_stack = 438,
-  PRIM_rt_limit_heap = 439,
-  PRIM_rt_max_length = 440,
-  PRIM_shm_map = 441,
-  PRIM_shm_unmap = 442,
-  PRIM_shm_read = 443,
-  PRIM_shm_write = 444,
-  PRIM_shm_load32 = 445,
-  PRIM_shm_store32 = 446,
-  PRIM_shm_fence = 447,
-  PRIM_net_socket = 448,
-  PRIM_net_socketpair = 449,
-  PRIM_net_nonblocking = 450,
-  PRIM_net_bind = 451,
-  PRIM_net_listen = 452,
-  PRIM_net_connect = 453,
-  PRIM_net_connect_result = 454,
-  PRIM_net_accept = 455,
-  PRIM_net_recv = 456,
-  PRIM_net_send = 457,
-  PRIM_net_send_bytes = 458,
-  PRIM_net_sendv = 459,
-  PRIM_net_recvfrom = 460,
-  PRIM_net_sendto = 461,
-  PRIM_net_sendto_bytes = 462,
-  PRIM_net_recvmsg = 463,
-  PRIM_net_sendmsg = 464,
-  PRIM_net_recvmmsg = 465,
-  PRIM_net_sendmmsg = 466,
-  PRIM_net_shutdown = 467,
-  PRIM_net_close = 468,
-  PRIM_net_local = 469,
-  PRIM_net_peer = 470,
-  PRIM_net_getopt = 471,
-  PRIM_net_setopt = 472,
-  PRIM_net_setopt_bytes = 473,
-  PRIM_net_getopt_bytes = 474,
-  PRIM_net_wait = 475,
-  PRIM_net_poller_new = 476,
-  PRIM_net_poller_ctl = 477,
-  PRIM_net_poller_wait = 478,
-  PRIM_net_poller_close = 479,
-  PRIM_net_poller_backend = 480,
-  PRIM_net_resolve = 481,
-  PRIM_net_nameinfo = 482,
-  PRIM_net_interfaces = 483,
-  PRIM_net_if_index = 484,
-  PRIM_net_if_name = 485,
-  PRIM_net_sendfile = 486,
-  PRIM_net_icmp_echo = 487,
-  PRIM_net_stable_bytes = 488,
-  PRIM_int_add_wrap = 489,
-  PRIM_int_sub_wrap = 490,
-  PRIM_int_mul_wrap = 491,
-  PRIM_int_neg_wrap = 492,
-  PRIM_int_abs_wrap = 493,
-  PRIM_int_quot_wrap = 494,
-  PRIM_int_div_wrap = 495,
-  PRIM_intinf_to_int_wrap = 496,
-  PRIM_int_andb = 497,
-  PRIM_int_orb = 498,
-  PRIM_int_xorb = 499,
-  PRIM_int_notb = 500,
-  PRIM_int_lsl = 501,
-  PRIM_int_lsr = 502,
-  PRIM_int_asr = 503,
-  PRIM_address_peek_int = 504,
-  PRIM_address_peek_word64 = 505,
-  PRIM_address_peek_real = 506,
-  PRIM_address_poke_int = 507,
-  PRIM_address_poke_word64 = 508,
-  PRIM_address_poke_real = 509,
-  PRIM_address_peek_bytes = 510,
-  PRIM_address_poke_bytes = 511,
-  PRIM_address_of = 512,
-  PRIM_address_adopt = 513,
-  PRIM_address_call = 514,
-  PRIM_file_write_char = 515,
-  PRIM_bytes_sub_word = 516,
-  PRIM_string_sub_word = 517,
-  PRIM_bytes_update_word = 518,
-  PRIM_array_freeze = 519,
-  PRIM_string_concat3 = 520,
-  PRIM_string_concat4 = 521,
+  PRIM_rt_alone = 289,
+  PRIM_repl_printer_add = 290,
+  PRIM_unsafe_cast = 291,
+  PRIM_rt_version = 292,
+  PRIM_rt_trace = 293,
+  PRIM_rt_raise_mark = 294,
+  PRIM_rt_raise_trace = 295,
+  PRIM_rt_save = 296,
+  PRIM_rt_restore = 297,
+  PRIM_rt_link = 298,
+  PRIM_rt_link_error = 299,
+  PRIM_rt_interrupt_catch = 300,
+  PRIM_rt_interrupt_mask = 301,
+  PRIM_rt_interrupt_is = 302,
+  PRIM_rt_debug_hook = 303,
+  PRIM_rt_debug_mode = 304,
+  PRIM_rt_debug_user = 305,
+  PRIM_rt_debug_break = 306,
+  PRIM_rt_debug_step = 307,
+  PRIM_rt_debug_frames = 308,
+  PRIM_rt_debug_where = 309,
+  PRIM_rt_debug_live = 310,
+  PRIM_rt_debug_local = 311,
+  PRIM_rt_debug_env = 312,
+  PRIM_rt_debug_exn = 313,
+  PRIM_rt_debug_return = 314,
+  PRIM_rt_debug_program = 315,
+  PRIM_rt_random_bytes = 316,
+  PRIM_win_event_new = 317,
+  PRIM_win_event_set = 318,
+  PRIM_int_order = 319,
+  PRIM_word_order = 320,
+  PRIM_char_order = 321,
+  PRIM_string_order = 322,
+  PRIM_imm_eq = 323,
+  PRIM_int64_add = 324,
+  PRIM_int64_sub = 325,
+  PRIM_int64_mul = 326,
+  PRIM_int64_div = 327,
+  PRIM_int64_mod = 328,
+  PRIM_int64_quot = 329,
+  PRIM_int64_rem = 330,
+  PRIM_int64_neg = 331,
+  PRIM_int64_abs = 332,
+  PRIM_int64_lt = 333,
+  PRIM_int64_le = 334,
+  PRIM_int64_gt = 335,
+  PRIM_int64_ge = 336,
+  PRIM_int64_order = 337,
+  PRIM_int64_to_string = 338,
+  PRIM_int64_to_int = 339,
+  PRIM_int64_from_int = 340,
+  PRIM_word64_add = 341,
+  PRIM_word64_sub = 342,
+  PRIM_word64_mul = 343,
+  PRIM_word64_div = 344,
+  PRIM_word64_mod = 345,
+  PRIM_word64_neg = 346,
+  PRIM_word64_lt = 347,
+  PRIM_word64_le = 348,
+  PRIM_word64_gt = 349,
+  PRIM_word64_ge = 350,
+  PRIM_word64_order = 351,
+  PRIM_word64_andb = 352,
+  PRIM_word64_orb = 353,
+  PRIM_word64_xorb = 354,
+  PRIM_word64_notb = 355,
+  PRIM_word64_lsl = 356,
+  PRIM_word64_lsr = 357,
+  PRIM_word64_asr = 358,
+  PRIM_word64_to_int = 359,
+  PRIM_word64_to_int_x = 360,
+  PRIM_word64_from_int = 361,
+  PRIM_word64_to_word = 362,
+  PRIM_word64_from_word = 363,
+  PRIM_word64_from_word_x = 364,
+  PRIM_word64_to_string = 365,
+  PRIM_word64_to_int64 = 366,
+  PRIM_word64_from_int64 = 367,
+  PRIM_bytes_new = 368,
+  PRIM_bytes_length = 369,
+  PRIM_bytes_sub = 370,
+  PRIM_bytes_update = 371,
+  PRIM_bytes_blit = 372,
+  PRIM_bytes_blit_string = 373,
+  PRIM_bytes_extract = 374,
+  PRIM_reals_new = 375,
+  PRIM_reals_length = 376,
+  PRIM_reals_sub = 377,
+  PRIM_reals_update = 378,
+  PRIM_reals_blit = 379,
+  PRIM_rt_minor_collections = 380,
+  PRIM_rt_major_collections = 381,
+  PRIM_rt_promoted = 382,
+  PRIM_term_size = 383,
+  PRIM_term_resizes = 384,
+  PRIM_term_enter = 385,
+  PRIM_term_leave = 386,
+  PRIM_term_read = 387,
+  PRIM_rt_clock_ns = 388,
+  PRIM_rt_processors = 389,
+  PRIM_proc_spawn = 390,
+  PRIM_proc_wait = 391,
+  PRIM_proc_kill = 392,
+  PRIM_intinf_unpack = 393,
+  PRIM_intinf_pack = 394,
+  PRIM_intinf_gmp_available = 395,
+  PRIM_intinf_max_bits = 396,
+  PRIM_intinf_check_bits = 397,
+  PRIM_intinf_binary = 398,
+  PRIM_intinf_divmod = 399,
+  PRIM_intinf_shift = 400,
+  PRIM_intinf_power = 401,
+  PRIM_intinf_decimal = 402,
+  PRIM_vector_concat = 403,
+  PRIM_vector_concat_list = 404,
+  PRIM_vector_extract = 405,
+  PRIM_utf8_decode = 406,
+  PRIM_string_eq = 407,
+  PRIM_array_to_vector = 408,
+  PRIM_pty_spawn = 409,
+  PRIM_pty_resize = 410,
+  PRIM_pty_close = 411,
+  PRIM_foreign = 412,
+  PRIM_foreign_callback = 413,
+  PRIM_rt_linked_units = 414,
+  PRIM_intinf_add = 415,
+  PRIM_intinf_sub = 416,
+  PRIM_intinf_mul = 417,
+  PRIM_intinf_div = 418,
+  PRIM_intinf_mod = 419,
+  PRIM_intinf_quot = 420,
+  PRIM_intinf_rem = 421,
+  PRIM_intinf_neg = 422,
+  PRIM_intinf_lt = 423,
+  PRIM_intinf_le = 424,
+  PRIM_intinf_gt = 425,
+  PRIM_intinf_ge = 426,
+  PRIM_intinf_order = 427,
+  PRIM_intinf_from_int = 428,
+  PRIM_intinf_to_int = 429,
+  PRIM_intinf_is_small = 430,
+  PRIM_intinf_parts = 431,
+  PRIM_intinf_make = 432,
+  PRIM_thunk_make = 433,
+  PRIM_thunk_force = 434,
+  PRIM_thunk_blackhole = 435,
+  PRIM_thunk_self_update = 436,
+  PRIM_any_check = 437,
+  PRIM_thunk_selector = 438,
+  PRIM_rt_limit_stack = 439,
+  PRIM_rt_limit_heap = 440,
+  PRIM_rt_max_length = 441,
+  PRIM_shm_map = 442,
+  PRIM_shm_unmap = 443,
+  PRIM_shm_read = 444,
+  PRIM_shm_write = 445,
+  PRIM_shm_load32 = 446,
+  PRIM_shm_store32 = 447,
+  PRIM_shm_fence = 448,
+  PRIM_net_socket = 449,
+  PRIM_net_socketpair = 450,
+  PRIM_net_nonblocking = 451,
+  PRIM_net_bind = 452,
+  PRIM_net_listen = 453,
+  PRIM_net_connect = 454,
+  PRIM_net_connect_result = 455,
+  PRIM_net_accept = 456,
+  PRIM_net_recv = 457,
+  PRIM_net_send = 458,
+  PRIM_net_send_bytes = 459,
+  PRIM_net_sendv = 460,
+  PRIM_net_recvfrom = 461,
+  PRIM_net_sendto = 462,
+  PRIM_net_sendto_bytes = 463,
+  PRIM_net_recvmsg = 464,
+  PRIM_net_sendmsg = 465,
+  PRIM_net_recvmmsg = 466,
+  PRIM_net_sendmmsg = 467,
+  PRIM_net_shutdown = 468,
+  PRIM_net_close = 469,
+  PRIM_net_local = 470,
+  PRIM_net_peer = 471,
+  PRIM_net_getopt = 472,
+  PRIM_net_setopt = 473,
+  PRIM_net_setopt_bytes = 474,
+  PRIM_net_getopt_bytes = 475,
+  PRIM_net_wait = 476,
+  PRIM_net_poller_new = 477,
+  PRIM_net_poller_ctl = 478,
+  PRIM_net_poller_wait = 479,
+  PRIM_net_poller_close = 480,
+  PRIM_net_poller_backend = 481,
+  PRIM_net_resolve = 482,
+  PRIM_net_nameinfo = 483,
+  PRIM_net_interfaces = 484,
+  PRIM_net_if_index = 485,
+  PRIM_net_if_name = 486,
+  PRIM_net_sendfile = 487,
+  PRIM_net_icmp_echo = 488,
+  PRIM_net_stable_bytes = 489,
+  PRIM_int_add_wrap = 490,
+  PRIM_int_sub_wrap = 491,
+  PRIM_int_mul_wrap = 492,
+  PRIM_int_neg_wrap = 493,
+  PRIM_int_abs_wrap = 494,
+  PRIM_int_quot_wrap = 495,
+  PRIM_int_div_wrap = 496,
+  PRIM_intinf_to_int_wrap = 497,
+  PRIM_int_andb = 498,
+  PRIM_int_orb = 499,
+  PRIM_int_xorb = 500,
+  PRIM_int_notb = 501,
+  PRIM_int_lsl = 502,
+  PRIM_int_lsr = 503,
+  PRIM_int_asr = 504,
+  PRIM_address_peek_int = 505,
+  PRIM_address_peek_word64 = 506,
+  PRIM_address_peek_real = 507,
+  PRIM_address_poke_int = 508,
+  PRIM_address_poke_word64 = 509,
+  PRIM_address_poke_real = 510,
+  PRIM_address_peek_bytes = 511,
+  PRIM_address_poke_bytes = 512,
+  PRIM_address_of = 513,
+  PRIM_address_adopt = 514,
+  PRIM_address_call = 515,
+  PRIM_file_write_char = 516,
+  PRIM_bytes_sub_word = 517,
+  PRIM_string_sub_word = 518,
+  PRIM_bytes_update_word = 519,
+  PRIM_array_freeze = 520,
+  PRIM_string_concat3 = 521,
+  PRIM_string_concat4 = 522,
+  PRIM_atomic_get = 523,
+  PRIM_atomic_set = 524,
+  PRIM_atomic_exchange = 525,
+  PRIM_atomic_ticket = 526,
+  PRIM_ticket_value = 527,
+  PRIM_atomic_swap = 528,
+  PRIM_atomic_add = 529,
+  PRIM_atomic_array_get = 530,
+  PRIM_atomic_array_set = 531,
+  PRIM_atomic_array_exchange = 532,
+  PRIM_atomic_array_ticket = 533,
+  PRIM_atomic_array_swap = 534,
+  PRIM_file_buffer = 535,
+  PRIM_rt_uncaught = 536,
+  PRIM_fiber_spawn = 537,
+  PRIM_fiber_self = 538,
+  PRIM_fiber_yield = 539,
+  PRIM_fiber_local = 540,
+  PRIM_fiber_local_set = 541,
+  PRIM_fiber_workers = 542,
+  PRIM_fiber_end = 543,
+  PRIM_fiber_stat = 544,
+  PRIM_fiber_wait = 545,
+  PRIM_fiber_wait_park = 546,
+  PRIM_fiber_wait_unpark = 547,
+  PRIM_fiber_wait_until = 548,
+  PRIM_rt_io_backend = 549,
+  PRIM_foreign_blocking = 550,
+  PRIM_fiber_interrupt = 551,
+  PRIM_file_wait = 552,
+  PRIM_lock_try = 553,
+  PRIM_lock_take = 554,
+  PRIM_lock_give = 555,
+  PRIM_file_ready = 556,
+  PRIM_file_try_read = 557,
+  PRIM_file_try_write = 558,
+  PRIM_posix_try_read = 559,
+  PRIM_posix_try_write = 560,
+  PRIM_files_end = 561,
+  PRIM_net_recv_vec = 562,
+  PRIM_net_recvfrom_vec = 563,
+  PRIM_fiber_bind = 564,
   PRIM__COUNT
 };
 
@@ -818,6 +861,7 @@ static const char *const prim_names[] = {
   "rt_heap_size",
   "rt_collect",
   "rt_share",
+  "rt_alone",
   "repl_printer_add",
   "unsafe_cast",
   "rt_version",
@@ -1051,6 +1095,48 @@ static const char *const prim_names[] = {
   "array_freeze",
   "string_concat3",
   "string_concat4",
+  "atomic_get",
+  "atomic_set",
+  "atomic_exchange",
+  "atomic_ticket",
+  "ticket_value",
+  "atomic_swap",
+  "atomic_add",
+  "atomic_array_get",
+  "atomic_array_set",
+  "atomic_array_exchange",
+  "atomic_array_ticket",
+  "atomic_array_swap",
+  "file_buffer",
+  "rt_uncaught",
+  "fiber_spawn",
+  "fiber_self",
+  "fiber_yield",
+  "fiber_local",
+  "fiber_local_set",
+  "fiber_workers",
+  "fiber_end",
+  "fiber_stat",
+  "fiber_wait",
+  "fiber_wait_park",
+  "fiber_wait_unpark",
+  "fiber_wait_until",
+  "rt_io_backend",
+  "foreign_blocking",
+  "fiber_interrupt",
+  "file_wait",
+  "lock_try",
+  "lock_take",
+  "lock_give",
+  "file_ready",
+  "file_try_read",
+  "file_try_write",
+  "posix_try_read",
+  "posix_try_write",
+  "files_end",
+  "net_recv_vec",
+  "net_recvfrom_vec",
+  "fiber_bind",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1359,6 +1445,7 @@ static const unsigned char prim_arity[] = {
   1,
   1,
   1,
+  1,
   3,
   1,
   1,
@@ -1576,6 +1663,48 @@ static const unsigned char prim_arity[] = {
   1,
   3,
   4,
+  1,
+  2,
+  2,
+  1,
+  1,
+  3,
+  2,
+  2,
+  3,
+  3,
+  2,
+  4,
+  4,
+  1,
+  2,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  3,
+  1,
+  2,
+  2,
+  1,
+  1,
+  2,
+  1,
+  2,
+  2,
+  2,
+  2,
+  2,
+  1,
+  3,
+  3,
+  1,
 };
 
 /* what each primitive's result is (the representations of
@@ -1754,7 +1883,7 @@ static const unsigned char prim_result[] = {
   1,
   7,
   1,
-  1,
+  0,
   1,
   1,
   1,
@@ -1871,6 +2000,7 @@ static const unsigned char prim_result[] = {
   1,
   8,
   1,
+  8,
   0,
   0,
   6,
@@ -2104,7 +2234,448 @@ static const unsigned char prim_result[] = {
   6,
   6,
   6,
+  0,
+  8,
+  0,
+  0,
+  0,
+  5,
+  1,
+  0,
+  8,
+  0,
+  0,
+  5,
+  8,
+  0,
+  6,
+  6,
+  8,
+  0,
+  8,
+  1,
+  8,
+  1,
+  6,
+  0,
+  5,
+  5,
+  6,
+  0,
+  8,
+  5,
+  5,
+  8,
+  8,
+  1,
+  6,
+  1,
+  6,
+  1,
+  8,
+  6,
+  0,
+  1,
 };
+
+/* whether a primitive may give the worker to another fiber (the effect
+   Switches of src/isa/isa.sml; runtime/fiber.h) */
+static inline int prim_switches(int prim) {
+  switch (prim) {
+  case PRIM_input_line:
+  case PRIM_input_all:
+  case PRIM_file_open:
+  case PRIM_file_read_line:
+  case PRIM_file_read_all:
+  case PRIM_file_read_vec:
+  case PRIM_time_sleep:
+  case PRIM_os_system:
+  case PRIM_os_poll:
+  case PRIM_posix_fork:
+  case PRIM_posix_exec:
+  case PRIM_posix_exece:
+  case PRIM_posix_spawn:
+  case PRIM_posix_waitpid:
+  case PRIM_posix_pause:
+  case PRIM_posix_getlogin:
+  case PRIM_posix_openf:
+  case PRIM_posix_read:
+  case PRIM_posix_write:
+  case PRIM_posix_fsync:
+  case PRIM_posix_getpw:
+  case PRIM_posix_getgr:
+  case PRIM_netdb_host_byname:
+  case PRIM_netdb_host_byaddr:
+  case PRIM_netdb_proto_byname:
+  case PRIM_netdb_proto_bynumber:
+  case PRIM_netdb_serv_byname:
+  case PRIM_netdb_serv_byport:
+  case PRIM_posix_lock:
+  case PRIM_posix_tcsetattr:
+  case PRIM_posix_tcop:
+  case PRIM_win_shell_execute:
+  case PRIM_win_wait:
+  case PRIM_term_enter:
+  case PRIM_term_leave:
+  case PRIM_term_read:
+  case PRIM_proc_spawn:
+  case PRIM_proc_wait:
+  case PRIM_net_connect:
+  case PRIM_net_accept:
+  case PRIM_net_recv:
+  case PRIM_net_send:
+  case PRIM_net_send_bytes:
+  case PRIM_net_sendv:
+  case PRIM_net_recvfrom:
+  case PRIM_net_sendto:
+  case PRIM_net_sendto_bytes:
+  case PRIM_net_recvmsg:
+  case PRIM_net_sendmsg:
+  case PRIM_net_recvmmsg:
+  case PRIM_net_sendmmsg:
+  case PRIM_net_wait:
+  case PRIM_net_poller_wait:
+  case PRIM_net_resolve:
+  case PRIM_net_nameinfo:
+  case PRIM_net_sendfile:
+  case PRIM_net_icmp_echo:
+  case PRIM_fiber_spawn:
+  case PRIM_fiber_yield:
+  case PRIM_fiber_end:
+  case PRIM_fiber_wait_park:
+  case PRIM_fiber_wait_until:
+  case PRIM_foreign_blocking:
+  case PRIM_file_wait:
+  case PRIM_lock_take:
+  case PRIM_file_try_read:
+  case PRIM_posix_try_read:
+  case PRIM_files_end:
+  case PRIM_net_recv_vec:
+  case PRIM_net_recvfrom_vec:
+  case PRIM_fiber_bind:
+    return 1;
+  default: return 0;
+  }
+}
+
+/* those that touch more than the heap and what the worker has to itself: the
+   effect System of src/isa/isa.sml, or one that counts as it (runtime/world.h) */
+#define RUNE_SYSTEM_PRIMS(X) \
+  X(print) \
+  X(print_err) \
+  X(flush_out) \
+  X(input_line) \
+  X(input_all) \
+  X(exit) \
+  X(command_args) \
+  X(command_name) \
+  X(file_open) \
+  X(file_close) \
+  X(file_write) \
+  X(file_flush) \
+  X(file_read_line) \
+  X(file_read_all) \
+  X(file_error) \
+  X(real_set_round) \
+  X(real_get_round) \
+  X(file_read_vec) \
+  X(file_avail) \
+  X(sys_errno) \
+  X(sys_error_msg) \
+  X(sys_error_name) \
+  X(sys_error_of_name) \
+  X(time_now) \
+  X(time_user) \
+  X(time_sys) \
+  X(time_sleep) \
+  X(time_gc_user) \
+  X(time_gc_sys) \
+  X(date_parts) \
+  X(date_seconds) \
+  X(date_offset) \
+  X(date_format) \
+  X(os_system) \
+  X(os_getenv) \
+  X(file_errno) \
+  X(os_mkdir) \
+  X(os_rmdir) \
+  X(os_chdir) \
+  X(os_getcwd) \
+  X(os_remove) \
+  X(os_rename) \
+  X(os_access) \
+  X(os_file_kind) \
+  X(os_link_kind) \
+  X(os_file_size) \
+  X(os_mod_time) \
+  X(os_set_time) \
+  X(os_read_link) \
+  X(os_real_path) \
+  X(os_tmp_name) \
+  X(os_file_id) \
+  X(os_open_dir) \
+  X(os_read_dir) \
+  X(os_rewind_dir) \
+  X(os_close_dir) \
+  X(os_desc_kind) \
+  X(os_poll) \
+  X(posix_const) \
+  X(posix_fork) \
+  X(posix_exec) \
+  X(posix_exece) \
+  X(posix_spawn) \
+  X(posix_waitpid) \
+  X(posix_kill) \
+  X(posix_alarm) \
+  X(posix_pause) \
+  X(posix_getpid) \
+  X(posix_getppid) \
+  X(posix_getuid) \
+  X(posix_geteuid) \
+  X(posix_getgid) \
+  X(posix_getegid) \
+  X(posix_setuid) \
+  X(posix_setgid) \
+  X(posix_getgroups) \
+  X(posix_getlogin) \
+  X(posix_getpgrp) \
+  X(posix_setsid) \
+  X(posix_setpgid) \
+  X(posix_uname) \
+  X(posix_times) \
+  X(posix_environ) \
+  X(posix_ctermid) \
+  X(posix_ttyname) \
+  X(posix_isatty) \
+  X(posix_sysconf) \
+  X(posix_openf) \
+  X(posix_close) \
+  X(posix_dup) \
+  X(posix_dup2) \
+  X(posix_pipe) \
+  X(posix_read) \
+  X(posix_write) \
+  X(posix_lseek) \
+  X(posix_fsync) \
+  X(posix_fcntl) \
+  X(posix_ftruncate) \
+  X(posix_stat) \
+  X(posix_chmod) \
+  X(posix_chown) \
+  X(posix_link) \
+  X(posix_symlink) \
+  X(posix_mkfifo) \
+  X(posix_umask) \
+  X(posix_getpw) \
+  X(posix_getgr) \
+  X(socket_create) \
+  X(socket_pair) \
+  X(socket_bind) \
+  X(socket_connect) \
+  X(socket_listen) \
+  X(socket_accept) \
+  X(socket_send) \
+  X(socket_sendto) \
+  X(socket_recv) \
+  X(socket_recvfrom) \
+  X(socket_shutdown) \
+  X(socket_name) \
+  X(socket_peer) \
+  X(socket_getopt) \
+  X(socket_setopt) \
+  X(socket_inet_addr) \
+  X(socket_unix_addr) \
+  X(socket_addr_family) \
+  X(socket_inet_parts) \
+  X(socket_unix_path) \
+  X(netdb_host_byname) \
+  X(netdb_host_byaddr) \
+  X(netdb_hostname) \
+  X(netdb_proto_byname) \
+  X(netdb_proto_bynumber) \
+  X(netdb_serv_byname) \
+  X(netdb_serv_byport) \
+  X(file_descriptor) \
+  X(posix_exit) \
+  X(posix_lock) \
+  X(posix_pathconf) \
+  X(posix_utime) \
+  X(file_tell) \
+  X(file_seek) \
+  X(posix_tcgetattr) \
+  X(posix_tcsetattr) \
+  X(posix_tcop) \
+  X(socket_linger) \
+  X(socket_query) \
+  X(socket_inet6_addr) \
+  X(socket_inet6_parts) \
+  X(win_reg_open) \
+  X(win_reg_close) \
+  X(win_reg_delete) \
+  X(win_reg_enum) \
+  X(win_reg_query) \
+  X(win_reg_set) \
+  X(win_config) \
+  X(win_version) \
+  X(win_volume) \
+  X(win_find_executable) \
+  X(win_shell_execute) \
+  X(win_spawn) \
+  X(win_wait) \
+  X(win_dde_start) \
+  X(win_dde_execute) \
+  X(win_dde_stop) \
+  X(rt_instructions) \
+  X(rt_bytes) \
+  X(rt_objects) \
+  X(rt_collections) \
+  X(rt_live) \
+  X(rt_heap_size) \
+  X(rt_collect) \
+  X(rt_share) \
+  X(rt_alone) \
+  X(repl_printer_add) \
+  X(rt_version) \
+  X(rt_trace) \
+  X(rt_raise_mark) \
+  X(rt_raise_trace) \
+  X(rt_save) \
+  X(rt_restore) \
+  X(rt_link) \
+  X(rt_interrupt_catch) \
+  X(rt_interrupt_mask) \
+  X(rt_debug_hook) \
+  X(rt_debug_mode) \
+  X(rt_debug_user) \
+  X(rt_debug_break) \
+  X(rt_debug_step) \
+  X(rt_debug_frames) \
+  X(rt_debug_where) \
+  X(rt_debug_live) \
+  X(rt_debug_local) \
+  X(rt_debug_env) \
+  X(rt_debug_exn) \
+  X(rt_debug_return) \
+  X(rt_debug_program) \
+  X(rt_random_bytes) \
+  X(win_event_new) \
+  X(win_event_set) \
+  X(rt_minor_collections) \
+  X(rt_major_collections) \
+  X(rt_promoted) \
+  X(term_size) \
+  X(term_resizes) \
+  X(term_enter) \
+  X(term_leave) \
+  X(term_read) \
+  X(rt_clock_ns) \
+  X(rt_processors) \
+  X(proc_spawn) \
+  X(proc_wait) \
+  X(proc_kill) \
+  X(pty_spawn) \
+  X(pty_resize) \
+  X(pty_close) \
+  X(foreign) \
+  X(foreign_callback) \
+  X(thunk_force) \
+  X(thunk_blackhole) \
+  X(thunk_self_update) \
+  X(any_check) \
+  X(thunk_selector) \
+  X(rt_limit_stack) \
+  X(rt_limit_heap) \
+  X(rt_max_length) \
+  X(shm_map) \
+  X(shm_unmap) \
+  X(shm_read) \
+  X(shm_write) \
+  X(shm_load32) \
+  X(shm_store32) \
+  X(shm_fence) \
+  X(net_socket) \
+  X(net_socketpair) \
+  X(net_nonblocking) \
+  X(net_bind) \
+  X(net_listen) \
+  X(net_connect) \
+  X(net_connect_result) \
+  X(net_accept) \
+  X(net_recv) \
+  X(net_send) \
+  X(net_send_bytes) \
+  X(net_sendv) \
+  X(net_recvfrom) \
+  X(net_sendto) \
+  X(net_sendto_bytes) \
+  X(net_recvmsg) \
+  X(net_sendmsg) \
+  X(net_recvmmsg) \
+  X(net_sendmmsg) \
+  X(net_shutdown) \
+  X(net_close) \
+  X(net_local) \
+  X(net_peer) \
+  X(net_getopt) \
+  X(net_setopt) \
+  X(net_setopt_bytes) \
+  X(net_getopt_bytes) \
+  X(net_wait) \
+  X(net_poller_new) \
+  X(net_poller_ctl) \
+  X(net_poller_wait) \
+  X(net_poller_close) \
+  X(net_poller_backend) \
+  X(net_resolve) \
+  X(net_nameinfo) \
+  X(net_interfaces) \
+  X(net_if_index) \
+  X(net_if_name) \
+  X(net_sendfile) \
+  X(net_icmp_echo) \
+  X(net_stable_bytes) \
+  X(address_peek_int) \
+  X(address_peek_word64) \
+  X(address_peek_real) \
+  X(address_poke_int) \
+  X(address_poke_word64) \
+  X(address_poke_real) \
+  X(address_peek_bytes) \
+  X(address_poke_bytes) \
+  X(address_of) \
+  X(address_adopt) \
+  X(address_call) \
+  X(file_write_char) \
+  X(file_buffer) \
+  X(rt_uncaught) \
+  X(fiber_spawn) \
+  X(fiber_self) \
+  X(fiber_yield) \
+  X(fiber_local) \
+  X(fiber_local_set) \
+  X(fiber_workers) \
+  X(fiber_end) \
+  X(fiber_stat) \
+  X(fiber_wait) \
+  X(fiber_wait_park) \
+  X(fiber_wait_unpark) \
+  X(fiber_wait_until) \
+  X(rt_io_backend) \
+  X(foreign_blocking) \
+  X(fiber_interrupt) \
+  X(file_wait) \
+  X(lock_try) \
+  X(lock_take) \
+  X(lock_give) \
+  X(file_ready) \
+  X(file_try_read) \
+  X(file_try_write) \
+  X(posix_try_read) \
+  X(posix_try_write) \
+  X(files_end) \
+  X(net_recv_vec) \
+  X(net_recvfrom_vec) \
+  X(fiber_bind)
 
 #define RUNE_PRIM_LIST(X) \
   X(poly_eq) \
@@ -2396,6 +2967,7 @@ static const unsigned char prim_result[] = {
   X(rt_heap_size) \
   X(rt_collect) \
   X(rt_share) \
+  X(rt_alone) \
   X(repl_printer_add) \
   X(unsafe_cast) \
   X(rt_version) \
@@ -2628,6 +3200,48 @@ static const unsigned char prim_result[] = {
   X(bytes_update_word) \
   X(array_freeze) \
   X(string_concat3) \
-  X(string_concat4)
+  X(string_concat4) \
+  X(atomic_get) \
+  X(atomic_set) \
+  X(atomic_exchange) \
+  X(atomic_ticket) \
+  X(ticket_value) \
+  X(atomic_swap) \
+  X(atomic_add) \
+  X(atomic_array_get) \
+  X(atomic_array_set) \
+  X(atomic_array_exchange) \
+  X(atomic_array_ticket) \
+  X(atomic_array_swap) \
+  X(file_buffer) \
+  X(rt_uncaught) \
+  X(fiber_spawn) \
+  X(fiber_self) \
+  X(fiber_yield) \
+  X(fiber_local) \
+  X(fiber_local_set) \
+  X(fiber_workers) \
+  X(fiber_end) \
+  X(fiber_stat) \
+  X(fiber_wait) \
+  X(fiber_wait_park) \
+  X(fiber_wait_unpark) \
+  X(fiber_wait_until) \
+  X(rt_io_backend) \
+  X(foreign_blocking) \
+  X(fiber_interrupt) \
+  X(file_wait) \
+  X(lock_try) \
+  X(lock_take) \
+  X(lock_give) \
+  X(file_ready) \
+  X(file_try_read) \
+  X(file_try_write) \
+  X(posix_try_read) \
+  X(posix_try_write) \
+  X(files_end) \
+  X(net_recv_vec) \
+  X(net_recvfrom_vec) \
+  X(fiber_bind)
 
 #endif

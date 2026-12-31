@@ -21,7 +21,7 @@ bounded file I/O live in Rune Layer 1 (`lib/math/cpsat` and `lib/math/cpsat/io`)
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Numerical computing and statistics
+## Mathematics
 
 | Signature |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature PDE_BLACK_SCHOLES
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **PDE_BLACK_SCHOLES**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; **PDE_BLACK_SCHOLES**
 
 |  |  |
 | --- | --- |

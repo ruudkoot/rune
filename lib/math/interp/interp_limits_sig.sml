@@ -1,7 +1,7 @@
 (* Pre-allocation and solver resource bounds shared across `lib/math/interp`
    to guard against oversized grids, knot bombs, and runaway iterations.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `TensorLimits`; `SparseLimits`.
 

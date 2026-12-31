@@ -30,3 +30,5 @@ val () = RuneCompiler.feedback := "silent";
 val hidden = 1;
 val () = RuneCompiler.feedback := "normal";
 hidden;
+(* a name of the session's that the printers have too *)
+val d = {depth = 7, left = SOME [1]};

@@ -1,6 +1,6 @@
 # structure OrToolsLinearSolver
 
-[Google OR-Tools MathOpt and Linear Solver Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsLinearSolver**
+[Google OR-Tools MathOpt and Linear Solver Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **OrToolsLinearSolver**
 
 |  |  |
 | --- | --- |

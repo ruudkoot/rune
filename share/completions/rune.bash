@@ -52,8 +52,8 @@ _runevm() {
     esac
 
     if [[ $cur == -* ]]; then
-        COMPREPLY=($(compgen -W '--heap-size --heap-fill --heap-stack --disasm --trace --stats --count
-            --gc-stress --check-bytecode --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
+        COMPREPLY=($(compgen -W '--heap-size --heap-limit --heap-fill --heap-stack --disasm --trace --stats --count
+            --gc --gc-log --events --workers= --processors= --slice= --quantum= --io= --bind= --gc-stress --check-bytecode --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
             --version --help' -- "$cur"))
         return
     fi

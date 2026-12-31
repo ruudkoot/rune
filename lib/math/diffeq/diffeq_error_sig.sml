@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and uniform exception shared across
    `lib/math/diffeq` and `lib/compat/nag/diffeq`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D02`/`D05` error diagnostics (`IFAIL`);
    SUNDIALS CVODE/IDA return codes; `TensorError`. *)

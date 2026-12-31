@@ -1,6 +1,6 @@
 # Google OR-Tools Combinatorial OR Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Shallow vendor-isolated Google OR-Tools v10.0 compatibility facades for knapsack, set cover, bin packing, scheduling, and QAP over `lib/math/combopt`.
 

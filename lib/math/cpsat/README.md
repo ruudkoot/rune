@@ -1,6 +1,6 @@
 # Constraint Programming SAT Solver
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 Lazy-Clause-Generation CP-SAT solver with globals,
 scheduling, deterministic portfolio, BOP 0-1 optimization, and FlatZinc 2.0.

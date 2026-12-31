@@ -1,0 +1,11 @@
+X86_64 THUNK-enter+x86+plain
+"ENTER, having seen K_THUNK, takes the value an UPDATE wrote for the function index"
+{
+int64_t t[2]={1,7};
+0:RDI=t;
+1:RDI=t;
+}
+ P0                | P1               ;
+ MOVQ (%RDI),%RAX  | MOVQ $42,8(%RDI) ;
+ MOVQ 8(%RDI),%RBX | MOVQ $2,(%RDI)   ;
+exists (0:RAX=1 /\ 0:RBX=42)

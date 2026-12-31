@@ -1,0 +1,21 @@
+returns 1: 13
+raises 1: up 7
+cut 1: cut
+overflow 1: overflow
+subscript 1: subscript
+returns 10: 169
+raises 10: up 8
+cut 10: cut
+overflow 10: overflow
+subscript 10: subscript
+returns 40: 2275
+raises 40: up 11
+cut 40: cut
+overflow 40: overflow
+subscript 40: subscript
+returns 150: 30787
+raises 150: up 22
+cut 150: cut
+overflow 150: overflow
+subscript 150: subscript
+416 looked at, 0 wrong

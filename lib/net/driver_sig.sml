@@ -1,6 +1,6 @@
-(* How the library waits: the one place that knows whether a wait stops the
-   program (the driver of the system, `sync`, on the current runtime), a
-   green thread (a driver of the concurrent runtime, later) or a simulated
+(* How the library waits: the one place that knows whether a wait is on the
+   system, for the calling fiber (the driver of the system, `sync`), or in a
+   simulated
    world (lib/net/sim's). Every operation of lib/net goes through the driver
    of the socket it acts on, which is the driver that was current when the
    socket was made (docs/plans/lib/net.md, D3, D4 and D13).
@@ -125,12 +125,13 @@ sig
   (* A poller's event seen: an error waits on the socket. *)
   val failed : int
 
-  (* The driver of the system's sockets on the current runtime.
+  (* The driver of the system's sockets.
 
      Its sockets are in non-blocking mode; each operation is tried and, where
-     it would wait, the one socket is waited on (`NetSys.wait`), so that
-     waiting stops the program until the socket is ready or the deadline
-     passes (D3). Name lookups block the program and keep no deadline. *)
+     it would wait, the one socket is waited on (`NetSys.wait`), so that the
+     calling fiber (`Fiber`) waits until the socket is ready or the deadline
+     passes, and the program's other fibers run meanwhile. So does a name's
+     lookup, which keeps no deadline. *)
   val sync : t
 
   (* `current ()` is the driver new sockets, loops and lookups are made
@@ -138,7 +139,10 @@ sig
   val current : unit -> t
 
   (* `using (d, f)` is `f ()` with `d` current, and its clock the deadlines',
-     put back when `f` returns or raises. *)
+     put back when `f` returns or raises.
+
+     That holds for the fiber that calls it alone: one that `f` spawns starts
+     with `sync`, and calls `using` itself. *)
   val using : t * (unit -> 'a) -> 'a
 
   (* `fail (operation, r, address)` raises the error of NetSys's negative

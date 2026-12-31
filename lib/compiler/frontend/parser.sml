@@ -14,6 +14,13 @@ struct
     case StringMap.find (!topdecEnds, file) of
       SOME t => isSome (StampTable.find (t, stop))
     | NONE => false
+  (* those of one text, for a session to put away once the text is compiled
+     and to bring back where it compiles it again (ReplLoop) *)
+  fun endings (name : string) : unit StampTable.table option = StringMap.find (!topdecEnds, name)
+  fun setEndings (name : string, table : unit StampTable.table option) : unit =
+    topdecEnds := (case table of
+                     SOME t => StringMap.insert (!topdecEnds, name, t)
+                   | NONE => if StringMap.member (!topdecEnds, name) then StringMap.remove (!topdecEnds, name) else !topdecEnds)
 
   (* The extension of or-patterns, (p1 | ... | pn): off (Standard ML '97)
      unless the driver sets it (--or-patterns). *)

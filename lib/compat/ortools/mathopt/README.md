@@ -1,6 +1,6 @@
 # Google OR-Tools MathOpt and Linear Solver Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Shallow vendor-isolated Google OR-Tools v10.0 MathOpt and `MPSolver` facades delegating to `OptModel`, `OptDispatch`, `OptIis`, `OptCodec`, and `OptProto`.
 

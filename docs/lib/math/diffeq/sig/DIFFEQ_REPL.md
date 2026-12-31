@@ -1,6 +1,6 @@
 # signature DIFFEQ_REPL
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **DIFFEQ_REPL**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **DIFFEQ_REPL**
 
 |  |  |
 | --- | --- |

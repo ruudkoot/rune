@@ -1,7 +1,17 @@
 #compdef runevm runevm-stack
 
 _arguments -s \
-  '--heap-size[initial semispace size in bytes]:bytes:' \
+  '--heap-size[the bytes of objects before a full collection, at first]:bytes:' \
+  '--heap-limit[the most that size may grow to]:bytes:' \
+  '--gc[the collector]:collector:(throughput low-pause)' \
+  '--gc-log[a line about every collection]:file:_files' \
+  '--events[what the workers do, and when]:file:_files' \
+  '--workers=[the threads that run the fibers]:number or processors:(processors)' \
+  '--processors=[what Runtime.processors says]:number or kind:(threads cores)' \
+  '--slice=[the instructions of a turn of a fiber]:instructions:' \
+  '--quantum=[the microseconds of a turn of a fiber]:microseconds:' \
+  '--io=[what serves the operations that fibers wait for]:backend:(uring epoll port)' \
+  '--bind=[keep each worker in one group of the machine]:kind:(pu core l2 l3 die node package)' \
   '--disasm[print the bytecode and exit]' \
   '--trace[trace every instruction to stderr]' \
   '--stats[print heap statistics at exit]' \

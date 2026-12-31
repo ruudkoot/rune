@@ -1,6 +1,6 @@
 # signature OPT_DISPATCH
 
-[Combinatorial Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_DISPATCH**
+[Combinatorial Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_DISPATCH**
 
 |  |  |
 | --- | --- |

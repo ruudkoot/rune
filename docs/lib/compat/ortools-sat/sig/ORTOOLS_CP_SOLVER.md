@@ -1,6 +1,6 @@
 # signature ORTOOLS_CP_SOLVER
 
-[Google OR-Tools CP-SAT and BOP Compatibility](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ORTOOLS_CP_SOLVER**
+[Google OR-Tools CP-SAT and BOP Compatibility](../README.md) &rsaquo; Mathematics &rsaquo; **ORTOOLS_CP_SOLVER**
 
 |  |  |
 | --- | --- |

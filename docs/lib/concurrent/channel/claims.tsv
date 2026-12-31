@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+BUFFER	signature			extension	declared	lib/concurrent/channel/buffer_sig.sml
+CHANNEL	signature			extension	declared	lib/concurrent/channel/channel_sig.sml
+EVENT	signature			extension	declared	lib/concurrent/channel/event_sig.sml
+MAILBOX	signature			extension	declared	lib/concurrent/channel/mailbox_sig.sml
+Buffer	structure	BUFFER		extension	claimed	lib/concurrent/channel/buffer.sml
+Channel	structure	CHANNEL		extension	claimed	lib/concurrent/channel/channel.sml
+Event	structure	EVENT		extension	claimed	lib/concurrent/channel/event.sml
+Mailbox	structure	MAILBOX		extension	claimed	lib/concurrent/channel/mailbox.sml

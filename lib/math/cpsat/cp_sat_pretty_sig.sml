@@ -3,7 +3,7 @@
    Formats immutable `CpModel.t` handles and `CpSolver.response` records via
    `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `OptPretty`; OR-Tools `CpModelStats` / `CpSolverResponseStats`.
 

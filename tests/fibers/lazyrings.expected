@@ -1,0 +1,7 @@
+2 in one fiber: the bodies ran 3 times and gave lists of 2,3
+2 in a ring: the bodies ran 3 times and gave lists of 2,3
+3 in one fiber: the bodies ran 4 times and gave lists of 2,3,4
+3 in a ring: the bodies ran 4 times and gave lists of 2,3,4
+8 in one fiber: the bodies ran 9 times and gave lists of 2,3,4,5,6,7,8,9
+8 in a ring: the bodies ran 9 times and gave lists of 2,3,4,5,6,7,8,9
+one of each: 8, and Loop or 18

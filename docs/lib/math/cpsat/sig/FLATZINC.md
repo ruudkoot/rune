@@ -1,6 +1,6 @@
 # signature FLATZINC
 
-[Constraint Programming SAT Solver](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **FLATZINC**
+[Constraint Programming SAT Solver](../README.md) &rsaquo; Mathematics &rsaquo; **FLATZINC**
 
 |  |  |
 | --- | --- |

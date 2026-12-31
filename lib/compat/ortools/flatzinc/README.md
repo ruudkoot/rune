@@ -1,6 +1,6 @@
 # Google OR-Tools FlatZinc Compatibility
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Shallow vendor-isolated Google OR-Tools v10.0 FlatZinc 2.0 compatibility facade
 (`lib/compat/ortools/flatzinc`) providing `OrToolsFlatZinc` delegating 100% of

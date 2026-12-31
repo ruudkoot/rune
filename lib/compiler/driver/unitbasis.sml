@@ -1881,7 +1881,7 @@ struct
   fun sourcesOf (u : Link.unitCode, file : string) : (string * string) list =
     List.mapPartial (fn f => if f = file then NONE
                              else Option.map (fn (l : loaded) => (f, #name l))
-                                             (List.find (fn (l : loaded) => #file l = f) (!units)))
+                                             (List.find (fn (l : loaded) => Source.pathOf (#file l) = f) (!units)))
                     (#files (#code u))
 
   (* Where a file of a unit's code is now: its own, file, is name, and one
@@ -1891,7 +1891,7 @@ struct
     else
       case List.find (fn (g, _) => g = f) others of
         SOME (_, uname) => (case List.find (fn (l : loaded) => #name l = uname) (!units) of
-                              SOME l => #file l
+                              SOME l => Source.pathOf (#file l)
                             | NONE => f)
       | NONE => f
 
@@ -2774,7 +2774,7 @@ struct
                      the path the compile was given it by *)
                   MidCodec.write (w, {stamp = global, tycon = fn c => name (e, kTycon, c),
                                       tvar = fn v => name (e, kTvar, v),
-                                      file = fn f => P.option P.string (w, if f = #file e then NONE else SOME f),
+                                      file = fn f => P.option P.string (w, if f = #file e then NONE else SOME (Source.pathOf f)),
                                       offset = fn n => P.nat (w, n), position = linePosition lines}) f;
                   P.list (fn (_, c) => name (e, kTycon, c))
                          (w, List.filter Ty.isOpen (List.map #stamp (#bound paramSig)));
@@ -2791,7 +2791,7 @@ struct
     if f = #file e then NONE
     else case List.find (fn (l : loaded) => #file l = f) (!units) of
            SOME l => SOME ("\001" ^ #name l)
-         | NONE => SOME f
+         | NONE => SOME (Source.pathOf f)
 
   (* A function a later unit copies (Expand.keepValues; functors-units M10):
      its global, and its Mid as a marked functor's function is written, but

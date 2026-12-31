@@ -1,0 +1,41 @@
+# Where the reader of the machine and hwloc read one set of files otherwise
+# (tests/runner/topology.sml holds the two together): the recording, the
+# readings of hwloc's, what differs, and why, with tabs between.
+#
+# What differs is a kind of set; node: and the numbers of the memory nodes
+# that only one of them has or that they place otherwise; or distance: and
+# the nodes whose rows differ. The class is
+#   differs   the two read the same fact otherwise
+#   scope     one of the two leaves it out, or puts it in, by a rule of its own
+# A difference that has no line fails the test, and so does a line that says
+# nothing any more.
+#
+# The readings: master is hwloc's own expected output for the recording at
+# its commit f40043b0, release what lstopo 2.15.0 printed of the recording
+# as the release has it, lstopo what it printed of a machine's XML, xml the
+# sets that stand in an XML of hwloc's tests.
+sysfs/64amd64-4s2n4ca2co	master release	core	differs	The two threads of a compute unit of AMD's family 15h are siblings in the files but have core numbers of their own, by which hwloc makes two cores of them; the reader goes by the siblings
+sysfs/64amd64-4p2n4ca2co	master	core	differs	The two threads of a compute unit of AMD's family 15h are siblings in the files but have core numbers of their own, by which hwloc makes two cores of them; the reader goes by the siblings
+sysfs/40intel64-4n10c+pci-conflicts	master release	l3 package	differs	The files contradict themselves, with an L3 cache and a package of threads 0-3 across those of the four packages: hwloc drops one of two sets that cross, the reader keeps both and marks the machine odd
+sysfs/64intel64-fakeKNL-A2A-cache	release	l3	differs	A memory-side cache in front of the MCDRAM, which the release calls an L3 cache (master does not): the reader reads the processors' caches alone
+sysfs/64intel64-fakeKNL-SNC4-hybrid	release	l3	differs	A memory-side cache in front of the MCDRAM, which the release calls an L3 cache (master does not): the reader reads the processors' caches alone
+sysfs/fakeheterocpunuma	release	node:4-5	differs	Two nodes whose threads cross those of the packages: lstopo drops them unless HWLOC_DEBUG_ALLOW_OVERLAPPING_NODE_CPUSETS is set, as hwloc's own test of the recording sets it
+sysfs/16amd64-4n4c-cgroup-distance-merge	master	core l1d l2	scope	hwloc's test of the recording has the sets that are the same merged into one, so the threads stand for their cores and caches
+sysfs/16amd64-4n4c-cgroup-distance-merge	master release	node:0-1	scope	Nodes outside the memory nodes of the process's cpuset (cpuset.mems), which hwloc leaves out; the reader has every node there is, and no use yet for the ones allowed
+sysfs/16amd64-8n2c-cpusets	master release	node:0,5-7	scope	Nodes outside the memory nodes of the process's cpuset (cpuset.mems), which hwloc leaves out; the reader has every node there is, and no use yet for the ones allowed
+sysfs/32amd64-4s2n4c-cgroup2	master release	node:6-7	scope	Nodes outside the memory nodes of the process's cpuset (cpuset.mems), which hwloc leaves out; the reader has every node there is, and no use yet for the ones allowed
+sysfs/4fake-4gr1nu1pu	master release	node:1,3	scope	Nodes outside the memory nodes of the process's cpuset (cpuset.mems), which hwloc leaves out; the reader has every node there is, and no use yet for the ones allowed
+sysfs/4fake-4gr1nu1pu	master release	core	scope	The files name no cores: the reader takes each thread for one, hwloc has none
+sysfs/2s390-2c	release	core	scope	The files name no cores: the reader takes each thread for one, hwloc has none
+sysfs/40intel64-2g2n4c+pcilocality	master	group	scope	hwloc makes groups of the threads that PCI devices say they are near to; the reader does not look at devices
+sysfs/fakepcilocalities	master	group	scope	hwloc makes groups of the threads that PCI devices say they are near to; the reader does not look at devices
+sysfs/8em64t-2s2ca2c-buggynuma	master release	node:1-7	scope	Eight nodes that all say they have every thread: hwloc keeps the first, the reader keeps the table and marks the machine odd
+sysfs/fakememinitiators-1np2c+1npp+gi	master release	node:0-4	scope	Nodes without memory, of processors or of a device alone: hwloc leaves them out, the reader needs the processors' ones to say where a thread is
+sysfs/nvidiagpunumanodes	master-default release	node:250-255	scope	The memory of NVIDIA's processors, which hwloc leaves out unless HWLOC_KEEP_NVIDIA_GPU_NUMA_NODES is set; the reader has every node there is
+sysfs/nvidiagpunumanodes	master	node:250-252	differs	The memory of the second processor's devices: hwloc knows from the devices that it is the second's; the files the reader has say that both processors are equally far, and it takes the first
+xmls/Oracle-Sparc-T5-4pa8gr2co8t	lstopo	group	scope	Groups that Solaris named, of which Linux has no file
+xml/16-2gr2gr2n2c+misc	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file
+xml/16amd64-4distances	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file
+xml/fakeheterodistances	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file
+xml/8intel64-4n2t-memattrs	xml	core	scope	The XML names no cores: the reader takes each thread for one
+xml/fakeheterodistances	xml	core	scope	The XML names no cores: the reader takes each thread for one

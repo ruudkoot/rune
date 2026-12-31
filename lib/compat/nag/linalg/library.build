@@ -2,7 +2,7 @@
    compatibility facade (`lib/compat/nag/linalg`) covering chapters `F01`-`F08`,
    `F10`, and `F16`, strictly isolated from `lib/compat/pari*` and
    `lib/compat/magma*` (docs/plans/math/nag/linalg-dense.md, P2.M6). *)
-requires collections random math/algebra math/float tensor end
+requires random tensor end
 exports (signature NAG_F01, structure NagF01,
          signature NAG_F02, structure NagF02,
          signature NAG_F03, structure NagF03,

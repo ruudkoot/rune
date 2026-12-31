@@ -76,7 +76,11 @@ static Obj *los_make(VM *vm, size_t size, int fields, int may_fail) {
     vm->gc.los_bytes += size;
     if (vm->gc.marking) {
         Chunk *c = chunk_of(o);
+#if defined(__GNUC__)
+        __atomic_store_n(&chunk_marks(c)[unit_of(c, o)], 1, __ATOMIC_RELAXED);   /* (others mark meanwhile: beside.c) */
+#else
         chunk_marks(c)[unit_of(c, o)] = 1;
+#endif
     }
     return o;
 }
@@ -85,6 +89,10 @@ Obj *los_alloc(VM *vm, size_t size, int fields) { return los_make(vm, size, fiel
    cannot be had */
 Obj *los_try(VM *vm, size_t size, int fields) { return los_make(vm, size, fields, 1); }
 
+uint8_t *los_marks(const Obj *o) {
+    Chunk *c = chunk_of(o);
+    return &chunk_marks(c)[unit_of(c, o)];
+}
 void los_mark(VM *vm, Obj *o) {
     Chunk *c = chunk_of(o);
     size_t u = unit_of(c, o);
@@ -148,7 +156,7 @@ void los_sweep(VM *vm) {
 }
 
 void los_release(VM *vm) {
-    for (Chunk *c = vm->gc.los, *n; c; c = n) { n = c->next; sys_mem_release(c, c->size); }
+    for (Chunk *c = vm->gc.los, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }   /* (a slot goes with its range) */
     vm->gc.los = NULL;
     vm->gc.los_bytes = 0;
 }

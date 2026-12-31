@@ -1,6 +1,6 @@
 # structure CombOptIo
 
-[Combinatorial OR File and Protobuf I/O](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **CombOptIo**
+[Combinatorial OR File and Protobuf I/O](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CombOptIo**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,7 @@
    against every constraint variant, half-reification enforcement literal,
    assumption, and objective domain on the original unpresolved model.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model_checker.h`
    (`ValidateCpModel`, `SolutionIsFeasible`).

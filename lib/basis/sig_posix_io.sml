@@ -74,6 +74,11 @@ sig
      A shorter vector than `n` means only that less was there; the empty
      vector means the end of the file.
 
+     This is the system's call and nothing more: of descriptor 0 it does not
+     first write what `print` has kept, as a read of `TextIO.stdIn` does. A
+     program that asks its question by `print` and reads the answer here
+     calls `TextIO.flushOut TextIO.stdOut` in between.
+
      Raises: `Size` if `n < 0`; `OS.SysErr` if the read fails.
 
      Example: `((readVec (Posix.FileSys.stdin, ~1); "read") handle Size =>
@@ -174,7 +179,8 @@ sig
 
   (* `fsync fd` waits until what was written to `fd` has reached the device.
 
-     Raises: `OS.SysErr` if `fd` is not open, or the write fails. *)
+     Raises: `OS.SysErr` if `fd` is not open, or the write fails, and for
+     what has no device to reach, as a pipe. *)
   val fsync : file_desc -> unit
 
   (* What a lock is for, and what `F_UNLCK` says when a lock is asked about. *)
@@ -241,7 +247,8 @@ sig
 
   (* `setlk (fd, fl)` takes or releases the lock `fl` without waiting.
 
-     Raises: `OS.SysErr` if another process holds a lock in the way. *)
+     Raises: `OS.SysErr` if another process holds a lock in the way, or
+     the system locks no file of the kind `fd` is (a pipe on Windows). *)
   val setlk : file_desc * FLock.flock -> FLock.flock
 
   (* `setlkw (fd, fl)` takes or releases the lock `fl`, waiting until it can.
@@ -254,6 +261,13 @@ sig
 
      `name` is what an `IO.Io` from it will carry; `initBlkMode` says whether
      the descriptor starts in blocking mode.
+
+     Implementation: `Posix.IO.mkBinReader/mode`. The descriptor's mode, which
+     other processes may share, is left as it is. The entries that do not wait
+     ask the system so whatever the mode is, and with `initBlkMode` false
+     `readVec` and `readArr` wait until the descriptor is ready. The other
+     three do the same; a writer has no such entries where the system cannot
+     tell that there is room (a pipe on Windows).
 
      Implementation: `Posix.IO.mkBinReader/positions`. Only a regular file
      has positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are

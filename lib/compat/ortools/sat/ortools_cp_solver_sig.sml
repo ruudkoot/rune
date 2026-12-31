@@ -4,7 +4,7 @@
    solution enumeration, variable/Boolean value inspection, objective bounds,
    and UNSAT assumption core retrieval.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model_solver.h`
    (`CpSolver`, `CpSolverResponse`, `SolutionIntegerValue`, `SolutionBooleanValue`).

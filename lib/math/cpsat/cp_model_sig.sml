@@ -6,7 +6,7 @@
    decision strategies, solution hints, assumptions, and symmetries with zero
    mutable `ref` state.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model.h` (`CpModelBuilder`)
    and `ortools/sat/cp_model.proto` (`CpModelProto`).

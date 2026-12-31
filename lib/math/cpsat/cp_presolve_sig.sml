@@ -6,7 +6,7 @@
    bound shaving, GraphIso.canonicalNauty symmetry and orbitope breaking,
    and immutable `postsolve` solution reconstruction.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: Google OR-Tools v10.0 `ortools/sat/cp_model_presolve.h`,
    `cp_model_postsolve.h`, `cp_model_symmetries.h`, `probing.h`.

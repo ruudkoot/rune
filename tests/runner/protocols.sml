@@ -188,6 +188,38 @@ struct
             end
         in List.app one inputs end
 
+  (* A transcript of tests/repl/together, whose fibers use files at once
+     (docs/repl.md, Several fibers), typed to a session whose fibers' turns
+     are of several lengths, so that one ends anywhere in what another has
+     compiled of a declaration; by the clock; and on several workers. It
+     prints the same in each. No cache, so that all is compiled; and once with
+     one, and again from what that has kept. A function that foreign code
+     called back (called) finds the session taken at some turns alone. The
+     debugger (debugger) is not for several workers, and says so. *)
+  fun together name =
+    let
+      val out = run ^ "/repl-together/" ^ name
+      val () = (rmTree out; mkdirs out)
+      val cache = out ^ "/cache"
+      val expected = "tests/repl/together/" ^ name ^ ".expected"
+      val slices = List.map (fn n => ("slice-" ^ n, ["--slice=" ^ n], "")) ["97", "1009", "20011"]
+      val ways = if name = "debugger" then [("workers", ["--workers=2"], ""), ("compiled", ["--workers=2", "--jit=all"], "")] else
+                 slices
+                 @ (if name = "called" then []
+                    else [("clock", [], ""), ("workers", ["--workers=2"], ""),
+                          ("cached", ["--slice=1009"], cache), ("again", ["--slice=1013"], cache)])
+      fun one (way, vmopts, cache) =
+        let val got = out ^ "/" ^ way ^ ".out"
+        in
+          ignore (execEnv (setEnv ("RUNE_CACHE", cache) o unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"])
+                          {cmd = ["bin/runevm"] @ vmopts @ ["--heap-size", "67108864", "--restore", "bin/rune-repl.img", "--", "--no-init"],
+                           dir = NONE, stdin = "tests/repl/together/" ^ name ^ ".in", stdout = got, stderr = got, timeout = 120});
+          if same (expected, got) then ()
+          else if accepting then write (expected, read got)
+          else fail ("repl-together." ^ name ^ ", " ^ way ^ " (diff " ^ expected ^ " " ^ got ^ "): " ^ difference (expected, got))
+        end
+    in List.app one ways end
+
   (* the REPL's exit status where a file of its command line fails
      (big-adts, defect 7): a failure after -e's text and at the end of its
      input, success where every file compiles *)
@@ -427,6 +459,7 @@ struct
      image, or the compiler *)
   fun made ("repl" :: _) = ["bin/runevm", "bin/rune-repl.img"]
     | made ("repl-status" :: _) = ["bin/runevm", "bin/rune-repl.img"]
+    | made ("repl-together" :: _) = ["bin/runevm", "bin/rune-repl.img"]
     | made _ = ["bin/rune"]
   fun jobIn pools (path, args, after, memory, timeout) =
     Test.needs (made args) (Test.it path
@@ -479,6 +512,7 @@ struct
     case args of
       ["repl", suffix] => SOME (fn () => repl (if suffix = "-" then "" else suffix))
     | ["repl-status"] => SOME replStatus
+    | ["repl-together", name] => SOME (fn () => together name)
     | ["diagnostics-one", n] => SOME (fn () => diagnosticsOne n)
     | ["diagnostics-latin1"] => SOME diagnosticsLatin1
     | ["diagnostics-names"] => SOME diagnosticsNames
@@ -503,7 +537,10 @@ struct
                 jobIn ["repl-files"] ("2of2", ["repl", "-off-2of2"], [], 1000, 1800)],
              jobIn ["repl-files"] ("all", ["repl", "-all"], [], 1000, 1800),
              jobIn ["repl-files"] ("tier2", ["repl", "-tier2"], [], 1000, 1800),
-             job ("status", ["repl-status"], [], 1000, 1800)]),
+             job ("status", ["repl-status"], [], 1000, 1800),
+             Test.describe "together" (List.map (fn f => let val n = basename (String.substring (f, 0, size f - 3) ^ ".sml")
+                                                         in job (n, ["repl-together", n], [], 1000, 600) end)
+                                                (glob ("tests/repl/together", ".in")))]),
        tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))
