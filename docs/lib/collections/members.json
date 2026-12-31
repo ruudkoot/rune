@@ -879,7 +879,7 @@
      "kind": "val",
      "name": "insertWeighted",
      "spec": "val insertWeighted : 'a cache * key * 'a * int -> unit",
-     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.\n\nIf `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached\nwithout evicting other entries.\n\n**Raises** `Domain` if `weight < 0`.\n\n",
+     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.\n\nIf `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached\nwithout evicting other entries.\n\n**Raises** `Domain` if `weight < 0`, and `Overflow` if the total weight would pass `Int.maxInt`:\n`c` then has no entry for `k`.\n\n",
      "page": "sig/LRU_CACHE.md#val-insertweighted"
     },
     {

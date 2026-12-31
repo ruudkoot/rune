@@ -1068,7 +1068,23 @@ struct
       check ("weight cap, oversized preservation, zero-weight & cap=1",
              w1 = 5 andalso w2 = 4 andalso sz2 = 1
              andalso hugeNotCached andalso staleRemovedKeepOther
-             andalso zUpdated andalso zEvicted)
+             andalso zUpdated andalso zEvicted);
+      case Int.maxInt of
+        NONE => ()
+      | SOME most =>
+          let
+            val o1 = StrLru.new {maxEntries = 3, maxWeight = NONE}
+            val () = StrLru.insertWeighted (o1, "a", 1, most)
+            val refused = (StrLru.insertWeighted (o1, "b", 2, 1); false) handle Overflow => true
+            val kept = StrLru.size o1 = 1 andalso StrLru.totalWeight o1 = most
+                       andalso StrLru.peek (o1, "b") = NONE andalso StrLru.peek (o1, "a") = SOME 1
+            val () = StrLru.insertWeighted (o1, "a", 3, 1)
+            val () = StrLru.insertWeighted (o1, "b", 4, 1)
+          in
+            check ("a total weight above the largest int is refused, and the cache goes on",
+                   refused andalso kept andalso StrLru.size o1 = 2 andalso StrLru.totalWeight o1 = 2
+                   andalso StrLru.peek (o1, "a") = SOME 3 andalso StrLru.peek (o1, "b") = SOME 4)
+          end
     end
 
   (* ---- 15. Glob ---- *)
@@ -1183,6 +1199,7 @@ struct
        Test.it "hash-table" testHashTable,
        Test.it "intern-table" testInternTable,
        Test.it "dyn-array" testDynArray,
+       Test.it "dyn-array-changed" testDynArrayChanged,
        Test.it "char-buf" testCharBuf,
        Test.it "queue" testQueue,
        Test.it "list-sort" testListSort,
@@ -1197,4 +1214,3 @@ end
 structure CollectionsMain =
   Main (struct val name = "collections" val tests = CollectionsTest.tests end)
 val () = CollectionsMain.main ()
-       Test.it "dyn-array-changed" testDynArrayChanged,
