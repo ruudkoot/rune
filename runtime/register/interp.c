@@ -153,8 +153,9 @@ int vm_jit_arg(const char *arg, JitOptions *jit, int *check) {
     if (strncmp(arg, "--jit-only=", 11) == 0) {
         /* LO-HI, odd or even (runtime/register/jit.c) */
         unsigned long a, b;
+        char more;
         const char *spec = arg + 11;
-        if (strcmp(spec, "odd") == 0 || strcmp(spec, "even") == 0 || (sscanf(spec, "%lu-%lu", &a, &b) == 2 && a <= b)) { jit->only = spec; return 1; }
+        if (strcmp(spec, "odd") == 0 || strcmp(spec, "even") == 0 || (sscanf(spec, "%lu-%lu%c", &a, &b, &more) == 2 && a <= b)) { jit->only = spec; return 1; }
         fprintf(stderr, "runevm: %s: LO-HI, odd or even\n", arg);
         return 0;
     }

@@ -1348,7 +1348,14 @@ struct
                      if same (f ("stdout." ^ mode), probe ^ ".expected") then ()
                      else say ("FAIL jit.@probe: " ^ probe ^ ".sml does not print " ^ probe ^ ".expected with "
                                ^ String.concatWith " " jit ^ " under " ^ jitVm () ^ ": " ^ firstLine (f ("stderr." ^ mode)) ^ "\n")))
-                 [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])]
+                 [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])];
+      (* what is no range of functions to its last character is refused *)
+      List.app (fn only =>
+                  if exec {cmd = [jitVm (), "--jit-only=" ^ only, "prog.rbc"], dir = SOME dir, stdin = "", stdout = f "stdout.only",
+                           stderr = f "stderr.only", timeout = 60} = 2
+                     andalso String.isSubstring "LO-HI, odd or even" (read (f "stderr.only")) then ()
+                  else say ("FAIL jit.@probe: --jit-only=" ^ only ^ " is not refused\n"))
+               ["1-2foo", "2-1", "1"]
     end
 
   (* the stress of invalidation invalidates: invalidated.sml, whose functions
