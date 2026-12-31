@@ -1104,6 +1104,25 @@ struct
           then SOME (Option.map #start (#definition occurrence),Option.map #start (#declaration occurrence)) else NONE) (A.occurrences snapshot)
     in check ("Z.x",found "Z"=[(SOME defined,SOME defined)]);check ("A.x",found "A"=[(SOME defined,SOME specified)]);
        A.close context;C.close parent end
+  (* An alias in the unit of what it names, made of another structure there,
+     its unit's identity standing: a client of the one it was of keeps it *)
+  fun retargetedBeside () =
+    let val parent=compiler ()
+        val pair="structure Z=struct val x=1 end structure C=struct val x=2 end structure B="
+        val both=input ("both.sml",pair ^ "Z\n","1")
+        val passes=input ("passes.sml","structure S=Z\n","1")
+        val user=input ("user.sml","val y=Z.x val z=S.x val w=B.x\n","1")
+        fun run focus=
+          let val context=A.create (parent,{context="retargeted-beside"})
+              val ()=A.focus (context,focus)
+              val before'=analyze (context,[both,passes,user])
+              val inputs=[edited (both,pair ^ "C\n"),passes,user]
+              val after=analyze (context,inputs)
+              val back=analyze (context,[both,passes,user])
+              val how=case focus of NONE => "open" | SOME _ => "closed"
+          in check ("Z.x stays Z's (" ^ how ^ ")",sameUnits (after,freshly (parent,inputs)));
+             check ("and B.x goes back (" ^ how ^ ")",sameUnits (back,before'));A.close context end
+    in List.app run [NONE,SOME []];C.close parent end
   (* A comment is found from a closed unit's text as from an open one's,
      where the text is read by a fixity that another unit gives *)
   fun closedDocumentation () =
@@ -1196,6 +1215,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
      Test.it "definition-moved-onto-another" CompilerAnalysisTests.movedOntoAnother,
      Test.it "declared-beside-an-alias" CompilerAnalysisTests.declaredBeside,
+     Test.it "alias-retargeted-beside" CompilerAnalysisTests.retargetedBeside,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
      Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
      Test.it "counted-once" CompilerAnalysisTests.countedOnce]

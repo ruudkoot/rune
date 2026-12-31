@@ -361,18 +361,23 @@ struct
           SOME {delta,sigs,funs} => definitions (delta,sigs,funs)
         | NONE => []
   fun isLight (k:kept)=case !(#live k) of SOME {light,...} => light | NONE => false
-  (* in its world: what a client elaborated there holds (hold) *)
-  fun keysOf (k:kept)=case !(#keys k) of SOME keys => keys | NONE =>
-    let (* where a signature constrains a definition, the place of what it
-           constrains and that of its specification are each by the key and
-           the side of it, after a space, which no name has: another name
-           may go to either alone (structure A:S=B beside B) *)
-        fun leaves (key,origin,all)=case origin of
+  (* The key that each place of a unit's definitions is known by to its
+     clients: of the names that go there (structure B=A beside A) the least, so
+     that definitions that share their places alike share their keys. Where a
+     signature constrains a definition, the place of what it constrains and
+     that of its specification are each by the key and the side of it, after a
+     space, which no name has: another name may go to either alone (structure
+     A:S=B beside B) *)
+  fun placeKeys definitions=
+    let fun leaves (key,origin,all)=case origin of
             Env.Constrained (a,b) => leaves (key ^ " >",b,leaves (key ^ " <",a,all))
           | _ => case leafKey origin of NONE => all | SOME leaf =>
-              if StringMap.member (all,leaf) then all else StringMap.insert (all,leaf,key)
-        val keys=List.foldr (fn ((key,origin),all) => leaves (key,origin,all)) StringMap.empty (loadedDefinitions (k,true))
-    in #keys k:=SOME keys;keys end
+              if (case StringMap.find (all,leaf) of SOME other => other<=key | NONE => false) then all
+              else StringMap.insert (all,leaf,key)
+    in List.foldl (fn ((key,origin),all) => leaves (key,origin,all)) StringMap.empty definitions end
+  (* in its world: what a client elaborated there holds (hold) *)
+  fun keysOf (k:kept)=case !(#keys k) of SOME keys => keys | NONE =>
+    let val keys=placeKeys (loadedDefinitions (k,true)) in #keys k:=SOME keys;keys end
   (* An origin that names another unit, made a reference to that definition.
      find: a unit by its name. The origins a unit is loaded with are such
      references already (UnitBasis.export), so that one that is not is of a
@@ -673,20 +678,25 @@ struct
         fun priorOf name=case StringMap.find (!next,name) of SOME k => SOME k | NONE => StringMap.find (#kept old,name)
         (* the key of a unit's text, by its name *)
         fun keyOf name=Option.map (fn k:kept => #key (#entry k)) (priorOf name)
-        (* What a unit's definitions name in other units, by key: where an
-           alias takes each, a definition of another unit by its key there.
-           A unit's own definitions are its own wherever they move, which a
-           reference by key follows, so they are left out *)
-        fun foreign own origin=case origin of Env.Named {unit,...} => unit<>own | Env.Held {unit,...} => unit<>own
-          | Env.Constrained (a,b) => foreign own a orelse foreign own b | Env.Unknown => false
-        fun foreignTargets own fold=
-          let fun target origin=case origin of
-                  Env.Named {unit,kind,name,span} => unit ^ "\000" ^ kind ^ "\000" ^ name ^
-                    (if unit=own then "" else "\000" ^ #file span ^ "\000" ^ Int.toString (#start span))
-                | Env.Held {unit,key,...} => unit ^ "\000" ^ key
-                | Env.Constrained (a,b) => "(" ^ target a ^ "," ^ target b ^ ")"
-                | Env.Unknown => ""
-          in fold (fn (key,origin,all) => if foreign own origin then StringMap.insert (all,key,target origin) else all) StringMap.empty end
+        (* What a unit's definitions name elsewhere, by key: where an alias
+           takes each, a definition of another unit by its key there, or one
+           of this unit that clients know by another key (placeKeys). The rest
+           are where they are defined, wherever they move, which a reference
+           by key follows, so they are left out *)
+        fun aliasTargets own definitions=
+          let val keys=placeKeys definitions
+              fun target (key,origin)=case origin of
+                  Env.Named {unit,kind,name,span} =>
+                    if unit<>own then (true,unit ^ "\000" ^ kind ^ "\000" ^ name ^ "\000" ^ #file span ^ "\000" ^ Int.toString (#start span))
+                    else let val known=getOpt (Option.mapPartial (fn leaf => StringMap.find (keys,leaf)) (leafKey origin),key)
+                         in (known<>key,unit ^ "\000" ^ known) end
+                | Env.Held {unit,key,...} => (unit<>own,unit ^ "\000" ^ key)
+                | Env.Constrained (a,b) =>
+                    let val (there,actual)=target (key ^ " <",a) val (here,spec)=target (key ^ " >",b)
+                    in (there orelse here,"(" ^ actual ^ "," ^ spec ^ ")") end
+                | Env.Unknown => (false,"")
+          in List.foldl (fn ((key,origin),all) => case target (key,origin) of
+               (true,text) => StringMap.insert (all,key,text) | _ => all) StringMap.empty definitions end
         fun primaryUnit origin=case Env.primary origin of Env.Named {unit,...} => SOME unit | Env.Held {unit,...} => SOME unit | _ => NONE
         (* a unit's as it was before this check elaborated it: where it was
            elaborated (defined), or from what was loaded while it is (live),
@@ -696,7 +706,7 @@ struct
         val priorMemo=ref StringMap.empty : prior option StringMap.map ref
         fun priorTargets (name,k:kept)=case StringMap.find (!priorMemo,name) of SOME found => found | NONE =>
           let val found=case !(#defined k) of
-                  SOME all => SOME {targets=foreignTargets name (fn f => fn init => StringMap.foldli f init all),
+                  SOME all => SOME {targets=aliasTargets name (StringMap.toList all),
                     origin=fn key => StringMap.find (all,key)}
                 | NONE => if not (isSome (!(#live k))) then NONE else
                     let val holding=hold (priorOf,name)
@@ -705,12 +715,12 @@ struct
                            not by a walk of the pairs for each key (big-adts M7) *)
                         val byKey=List.foldl (fn ((key,origin),m) => if StringMap.member (m,key) then m else StringMap.insert (m,key,origin))
                                              StringMap.empty pairs
-                    in SOME {targets=foreignTargets name (fn f => fn init => List.foldl (fn ((key,origin),all) => f (key,holding origin,all)) init pairs),
+                    in SOME {targets=aliasTargets name (List.map (fn (key,origin) => (key,holding origin)) pairs),
                         origin=fn key => Option.map holding (StringMap.find (byKey,key))} end
           in priorMemo:=StringMap.insert (!priorMemo,name,found);found end
         (* The keys a unit elaborated again defines through another
            definition than before: one it defined before and defines now,
-           through others' either time (a name added or gone is no client's
+           through another either time (a name added or gone is no client's
            to have held). Where what it was is not known, each it defines by
            a definition of a unit involved, if it was elaborated for a use
            of a name rerouted (forced): an alias of that name. The units
@@ -719,7 +729,7 @@ struct
         fun reroutes (name,k:kept,defined:Env.origin StringMap.map option)=case defined of NONE => [] | SOME now =>
           case priorTargets (name,k) of
             SOME {targets=before',origin} =>
-              let val after=foreignTargets name (fn f => fn init => StringMap.foldli f init now)
+              let val after=aliasTargets name (StringMap.toList now)
                   fun moved (key,all)=
                     (note name;Option.app note (Option.mapPartial primaryUnit (origin key));
                      Option.app note (Option.mapPartial primaryUnit (StringMap.find (now,key)));key::all)

@@ -130,8 +130,9 @@ name now holds for a compile's code, but the unit's references go through a
 binding that may be gone (a rebinding, `structure M = M`, removed), and it is
 elaborated again. An identity says what a unit declares, not which definitions
 its aliases take: `structure A = B` made `structure A = C`, B and C of one
-interface in other units, keeps it. So a unit elaborated again compares what it
-defines through other units' definitions with what it did, by key, of the names
+interface, in other units or its own, keeps it. So a unit elaborated again compares
+what it defines through other units' definitions, or its own by another name, with
+what it did, by key, of the names
 it defined both times (a name added or gone is no client's to have held);
 where one moved, it is loaded as it is now, the units after it are taken by
 their usages, and those that use such a name (its binder key, `s A`) are
