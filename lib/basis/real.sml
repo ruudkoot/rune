@@ -92,7 +92,7 @@ struct
   (* "If r = t then it returns r": ~0.0 for nextAfter (~0.0, 0.0), where C's
      nextafter returns t *)
   local val next = _prim "real_next_after" : real * real -> real
-  in fun nextAfter (r, t) = if r == t orelse not (isFinite r orelse isNan r) then r else next (r, t) end
+  in fun nextAfter (r, t) = if isNan t then t else if r == t orelse not (isFinite r orelse isNan r) then r else next (r, t) end
 
   fun checkFloat r = if isNan r then raise Div else if isFinite r then r else raise Overflow
 

@@ -258,7 +258,7 @@ sig
      `~0.0`. C's `nextafter` returns `t` there, and MLton and Poly/ML follow
      C.
 
-     A NaN in either argument gives a NaN, and an infinity `x` is the
+     A NaN in either argument gives a NaN; else an infinity `x` is the
      result, whatever `y` is.
 
      Example: `== (nextAfter (0.0, 1.0), minPos) = true` *)

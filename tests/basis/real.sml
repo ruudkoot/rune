@@ -637,6 +637,9 @@ struct
   (*>> split *)
 
   (*<< nextafter *)
+  (* "If either argument is NaN, this returns NaN": of an infinity too *)
+  val () = T.check ("Real.nextAfter/infinity-and-NaN",
+                    fn () => List.all (fn r => Real.isNan (Real.nextAfter (r, posInf - posInf))) [posInf, negInf, 0.0, 1.0])
   val () = eqR ("Real.nextAfter/up-from-one", 1.0 + pow2 ~52, fn () => Real.nextAfter (1.0, 2.0))
   val () = eqR ("Real.nextAfter/down-from-one", 1.0 - pow2 ~53, fn () => Real.nextAfter (1.0, 0.0))
   val () = eqR ("Real.nextAfter/towards-posInf", 1.0 + pow2 ~52, fn () => Real.nextAfter (1.0, posInf))
