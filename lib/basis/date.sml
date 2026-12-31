@@ -207,89 +207,49 @@ struct
        "Thu Sep 18 23:39:29 2026" *)
     fun toString d = fmt "%a %b %d %H:%M:%S %Y" d
 
-    (* The reverse of toString: "Thu Sep 18 23:39:29 2026". *)
+    (* The reverse of toString: "Thu Sep 18 23:39:29 2026". "The format of the
+       string must be precisely as produced by toString": after the whitespace
+       that may come first, the 24 characters are the names as it writes them,
+       one space where it writes one, and two digits of each number but the
+       year's four. *)
     fun scan getc src =
       let
+        exception Not
+        fun next src = case getc src of SOME r => r | NONE => raise Not
+        fun expect (text, src) =
+          let
+            fun go (i, src) =
+              if i >= size text then src
+              else
+                case next src of
+                  (c, rest) => if c = String.sub (text, i) then go (i + 1, rest) else raise Not
+          in go (0, src) end
         fun word (names, src) =
           let
-            fun try ((text, value) :: rest) =
-                (case exactly (text, src) of
-                   SOME after => SOME (value, after)
-                 | NONE => try rest)
-              | try [] = NONE
-            and exactly (text, src) =
-              let
-                fun go (i, src) =
-                  if i >= size text then SOME src
-                  else
-                    case getc src of
-                      SOME (c, rest) => if Char.toLower c = Char.toLower (String.sub (text, i)) then go (i + 1, rest) else NONE
-                    | NONE => NONE
-              in go (0, src) end
+            fun try ((text, value) :: rest) = ((value, expect (text, src)) handle Not => try rest)
+              | try [] = raise Not
           in try names end
-        fun number (src, atMost) =
-          let
-            fun go (src, acc, n) =
-              if n >= atMost then (SOME acc, src)
-              else
-                case getc src of
-                  SOME (c, rest) => if Char.isDigit c then go (rest, acc * 10 + (ord c - 48), n + 1)
-                                    else (if n = 0 then NONE else SOME acc, src)
-                | NONE => (if n = 0 then NONE else SOME acc, src)
-          in go (src, 0, 0) end
-        fun literal (c, src) =
-          case getc src of SOME (c', rest) => if c = c' then SOME rest else NONE | NONE => NONE
-        fun spaces src =
-          case getc src of SOME (c, rest) => if Char.isSpace c then spaces rest else src | NONE => src
+        fun number (0, acc, src) = (acc, src)
+          | number (digits, acc, src) =
+              case next src of
+                (c, rest) => if Char.isDigit c then number (digits - 1, acc * 10 + (ord c - 48), rest) else raise Not
         val dayNames = List.map (fn d => (String.substring (dayName d, 0, 3), d)) weekdays
         val monthNames = List.map (fn m => (String.substring (monthName m, 0, 3), m)) months
-        val src = StringCvt.skipWS getc src
-      in
-        case word (dayNames, src) of
-          NONE => NONE
-        | SOME (wday, src) =>
-            let val src = spaces src
-            in
-              case word (monthNames, src) of
-                NONE => NONE
-              | SOME (mon, src) =>
-                  let val src = spaces src
-                  in
-                    case number (src, 2) of
-                      (NONE, _) => NONE
-                    | (SOME day, src) =>
-                        let val src = spaces src
-                        in
-                          case number (src, 2) of
-                            (NONE, _) => NONE
-                          | (SOME hour, src) =>
-                              (case literal (#":", src) of
-                                 NONE => NONE
-                               | SOME src =>
-                                   (case number (src, 2) of
-                                      (NONE, _) => NONE
-                                    | (SOME minute, src) =>
-                                        (case literal (#":", src) of
-                                           NONE => NONE
-                                         | SOME src =>
-                                             (case number (src, 2) of
-                                                (NONE, _) => NONE
-                                              | (SOME second, src) =>
-                                                  let val src = spaces src
-                                                  in
-                                                    case number (src, 4) of
-                                                      (NONE, _) => NONE
-                                                    | (SOME year, src) =>
-                                                        SOME ({year = year, month = mon, day = day,
-                                                               hour = hour, minute = minute, second = second,
-                                                               wday = wday, isDst = NONE, offset = NONE,
-                                                               yday = daysFromCivil (year, monthNumber mon + 1, day)
-                                                                      - daysFromCivil (year, 1, 1)} : date, src)
-                                                  end))))
-                        end
-                  end
-            end
-      end
+        fun date src =
+          let
+            val (wday, src) = word (dayNames, src)
+            val (mon, src) = word (monthNames, expect (" ", src))
+            val (day, src) = number (2, 0, expect (" ", src))
+            val (hour, src) = number (2, 0, expect (" ", src))
+            val (minute, src) = number (2, 0, expect (":", src))
+            val (second, src) = number (2, 0, expect (":", src))
+            val (year, src) = number (4, 0, expect (" ", src))
+          in
+            ({year = year, month = mon, day = day, hour = hour, minute = minute, second = second,
+              wday = wday, isDst = NONE, offset = NONE,
+              yday = daysFromCivil (year, monthNumber mon + 1, day) - daysFromCivil (year, 1, 1)} : date, src)
+          end
+      in SOME (date (StringCvt.skipWS getc src)) handle Not => NONE end
 
     and dayName Mon = "Monday" | dayName Tue = "Tuesday" | dayName Wed = "Wednesday"
       | dayName Thu = "Thursday" | dayName Fri = "Friday" | dayName Sat = "Saturday"
