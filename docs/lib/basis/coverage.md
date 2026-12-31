@@ -123,6 +123,7 @@ be pinned: many are about the text and not about behaviour.
 - `RUNTIME/not-in-the-specification` (Deviation), RUNTIME
 - `SHM/not-in-the-specification` (Deviation), SHM
 - `SML90/is-history` (Limitation), SML90
+- `Shm.map/file-cut-afterwards` (Limitation), SHM
 - `StreamIO/takes-the-slice-structures` (Deviation), in `StreamIO`
 - `TERMINAL/not-in-the-specification` (Deviation), TERMINAL
 

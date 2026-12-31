@@ -37,6 +37,18 @@ struct
   val () = eqB ("PrimIO/compare-is-the-argument", true, fn () => P.compare (1, 2) = LESS)
   (*>> primio *)
 
+  (* A reader that gives more than it is asked for: what augmentReader makes of
+     it writes nothing past the slice, though the array is longer. *)
+  val () = T.check ("PrimIO/augmentReader-of-a-reader-that-gives-more", fn () =>
+             let
+               val a = IntArray.array (6, 0)
+               val P.RD {readArr, ...} = P.augmentReader (P.RD {name = "more", chunkSize = 4, readVec = SOME (fn n => IntVector.tabulate (n + 1, fn i => i + 1)),
+                 readArr = NONE, readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE, avail = fn () => NONE, getPos = NONE,
+                 setPos = NONE, endPos = NONE, verifyPos = NONE, close = fn () => (), ioDesc = NONE})
+             in
+               ((valOf readArr (IntArraySlice.slice (a, 0, SOME 2)); false) handle Subscript => true)
+               andalso IntArray.foldr (op +) 0 a = 0
+             end)
   (*<< streamio *)
   structure S = StreamIO (structure PrimIO = P
                           structure Vector = IntVector
@@ -51,21 +63,24 @@ struct
      reader back to the start of the chunk it buffered, reads the elements
      again and asks the reader where it is; a reader without readVec, getPos
      and setPos raises Io, which the page allows. *)
-  fun counting () =
+  (* most (): the most that a read gives now, as one of a pipe may give fewer
+     than it is asked for *)
+  fun reader {most, avail, close} =
     let
       val at = ref 0
       fun readVec n =
-        let val take = Int.min (n, IntVector.length v - !at)
+        let val take = Int.min (Int.min (n, most ()), IntVector.length v - !at)
             val got = IntVectorSlice.vector (IntVectorSlice.slice (v, !at, SOME take))
         in at := !at + take; got end
     in
       P.RD {name = "counting", chunkSize = 4, readVec = SOME readVec, readArr = NONE,
             readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
-            avail = fn () => SOME (IntVector.length v - !at),
+            avail = fn () => avail (IntVector.length v - !at),
             getPos = SOME (fn () => !at), setPos = SOME (fn p => at := p),
             endPos = SOME (fn () => IntVector.length v),
-            verifyPos = SOME (fn () => !at), close = fn () => (), ioDesc = NONE}
+            verifyPos = SOME (fn () => !at), close = close, ioDesc = NONE}
     end
+  fun counting () = reader {most = fn () => 100, avail = SOME, close = fn () => ()}
   val () = T.eq T.int ("StreamIO/filePosIn-at-the-start", 0,
                        fn () => S.filePosIn (S.mkInstream (counting (), IntVector.fromList [])))
   val () = T.eq T.int ("StreamIO/filePosIn-inside-a-chunk", 3,
@@ -76,6 +91,29 @@ struct
                        fn () => let val s = S.mkInstream (counting (), IntVector.fromList [])
                                     val (_, s') = S.inputN (s, 6)
                                 in S.filePosIn s' end)
+  (* "readVec(n) ... reads upto n elements": the elements read again may come
+     in several pieces, and may be gone, when there is no position to tell; the
+     reader is left where it was, so that the stream reads on *)
+  val () = eqL ("StreamIO/filePosIn-with-short-reads", [3, 5, 9],
+                fn () => let val few = ref 100
+                             val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
+                             val (_, s') = S.inputN (s, 3)
+                             val at = (few := 1; S.filePosIn s')
+                             val (_, s'') = S.inputN (s', 1)
+                         in few := 100; at :: ints (#1 (S.inputN (s'', 2))) end)
+  val () = eqL ("StreamIO/filePosIn-of-elements-gone", [~1, 1, 5, 9],
+                fn () => let val few = ref 100
+                             val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
+                             val (_, s') = S.inputN (s, 3)
+                             val at = (few := 0; S.filePosIn s') handle IO.Io _ => ~1
+                         in few := 100; at :: ints (#1 (S.inputN (s', 3))) end)
+  (* "avail () returns the number of bytes available", of which no more than is
+     asked for counts, however many there are *)
+  val () = T.eq (T.option T.int) ("StreamIO/canInput-with-much-available", SOME 7,
+                                  fn () => let val s = S.mkInstream (reader {most = fn () => 100, avail = fn _ => Int.maxInt, close = fn () => ()},
+                                                                     IntVector.fromList [])
+                                               val _ = S.inputN (s, 2)
+                                           in S.canInput (s, 7) end)
   val () = T.check ("StreamIO/filePosIn-without-positions",
                     fn () => let val s = S.mkInstream (P.openVector v, IntVector.fromList [])
                                  val (_, s') = S.inputN (s, 3)
@@ -107,6 +145,16 @@ struct
                              val out = S.mkOutstream (w, IO.BLOCK_BUF)
                          in S.output (out, IntVector.fromList [2, 7]); S.output1 (out, 1);
                             S.output1 (out, 8); S.flushOut out; got () end)
+  (* A writer "blocks until the output device can accept at least one element":
+     one that takes none is not tried for ever *)
+  val () = T.raises ("StreamIO/writer-that-takes-nothing", fn IO.Io _ => true | _ => false,
+                     fn () => let val (P.WR {name, chunkSize, close, ...}, _) = collector ()
+                                  val out = S.mkOutstream (P.WR {name = name, chunkSize = chunkSize, writeVec = SOME (fn _ => 0),
+                                                                 writeArr = SOME (fn _ => 0), writeVecNB = NONE, writeArrNB = NONE,
+                                                                 block = NONE, canOutput = NONE, getPos = NONE, setPos = NONE,
+                                                                 endPos = NONE, verifyPos = NONE, close = close, ioDesc = NONE},
+                                                           IO.NO_BUF)
+                              in S.output (out, IntVector.fromList [1, 2]) end)
   (*>> streamio *)
 
   (*<< imperativeio *)
@@ -118,6 +166,14 @@ struct
                          in case I.input1 ins of
                               SOME x => x :: ints (I.inputAll ins)
                             | NONE => [] end)
+  (* "Any subsequent operations on the closed stream" find it empty, whether
+     the reader's close did what it is to do or raised *)
+  val () = eqL ("ImperativeIO/closeIn-that-raises", [3, ~1],
+                fn () => let val rd = reader {most = fn () => 100, avail = SOME, close = fn () => raise Fail "close"}
+                             val ins = I.mkInstream (S.mkInstream (rd, IntVector.fromList []))
+                             val x = valOf (I.input1 ins)
+                             val raised = (I.closeIn ins; []) handle IO.Io _ => [~1]
+                         in x :: raised @ ints (I.inputAll ins) end)
   val () = eqL ("ImperativeIO/output-then-closeOut", [1, 6, 1, 8],
                 fn () => let val (w, got) = collector ()
                              val out = I.mkOutstream (S.mkOutstream (w, IO.NO_BUF))

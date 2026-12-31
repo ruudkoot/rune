@@ -5,7 +5,7 @@ struct
     structure N = RuneNetSys
     val getOpt' = _prim "net_getopt" : int * int -> int
     val setOpt' = _prim "net_setopt" : int * int * int -> int
-    datatype inet' = InetFamily
+    abstype inet' = InetFamily with end
     (* the four bytes of the dotted text of an address, which NetHostDB
        always writes as four decimal numbers *)
     fun quad text =
@@ -25,14 +25,17 @@ struct
 
     (* the family byte 4, the port and the address (RuneNetSys) *)
     fun toAddr (host : RuneNetHostDB.in_addr, port) : sock_addr =
-      RuneSocket.ADDR (String.str (Char.chr 4) ^ N.be16 port ^ quad (RuneNet.toText host))
+      RuneSocket.ofEncoding (String.str (Char.chr 4) ^ N.be16 port ^ quad (RuneNet.toText host))
 
-    fun any port : sock_addr = RuneSocket.ADDR (String.str (Char.chr 4) ^ N.be16 port ^ quad "0.0.0.0")
+    fun any port : sock_addr = RuneSocket.ofEncoding (String.str (Char.chr 4) ^ N.be16 port ^ quad "0.0.0.0")
 
-    fun fromAddr (RuneSocket.ADDR a : sock_addr) =
-      if size a <> 7 orelse N.byteOf (a, 0) <> 4 then raise N.invalid ()
-      else (RuneNet.ofText (String.concatWith "." (List.tabulate (4, fn i => Int.toString (N.byteOf (a, 3 + i))))),
-            N.u16 (a, 1))
+    fun fromAddr (address : sock_addr) =
+      let val a = RuneSocket.encoding address
+      in
+        if size a <> 7 orelse N.byteOf (a, 0) <> 4 then raise N.invalid ()
+        else (RuneNet.ofText (String.concatWith "." (List.tabulate (4, fn i => Int.toString (N.byteOf (a, 3 + i))))),
+              N.u16 (a, 1))
+      end
 
     (* The datagram sockets of IPv4, which carry messages that may be lost or
        arrive out of order. *)
@@ -48,9 +51,9 @@ struct
     struct
       fun 'mode socket () : 'mode stream_sock = RuneSocket.socket (inetAF, RuneSocket.SOCK.stream)
       fun 'mode socket' protocol : 'mode stream_sock = RuneSocket.socket' (inetAF, RuneSocket.SOCK.stream, protocol)
-      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) = N.check (getOpt' (fd, N.optNoDelay)) <> 0
-      fun 'mode setNODELAY (RuneSocket.SOCK fd : 'mode stream_sock, v) =
-        ignore (N.check (setOpt' (fd, N.optNoDelay, if v then 1 else 0)))
+      fun 'mode getNODELAY (s : 'mode stream_sock) = N.check (getOpt' (RuneSocket.handle' s, N.optNoDelay)) <> 0
+      fun 'mode setNODELAY (s : 'mode stream_sock, v) =
+        ignore (N.check (setOpt' (RuneSocket.handle' s, N.optNoDelay, if v then 1 else 0)))
     end
   end
 end
@@ -59,7 +62,7 @@ structure RuneUnixSock =
 struct
   local
     structure N = RuneNetSys
-    datatype unix' = UnixFamily
+    abstype unix' = UnixFamily with end
   in
     type unix = unix'
     type 'sock_type sock = (unix, 'sock_type) RuneSocket.sock
@@ -75,15 +78,18 @@ struct
        it takes the path when the address is bound or connected to. *)
     fun toAddr path : sock_addr =
       if size path > 0 andalso String.sub (path, 0) = #"\000" then
-        RuneSocket.ADDR (String.str (Char.chr 2) ^ N.be16 (size path - 1) ^ String.extract (path, 1, NONE))
-      else RuneSocket.ADDR (String.str (Char.chr 1) ^ N.be16 (size path) ^ path)
-    fun fromAddr (RuneSocket.ADDR a : sock_addr) =
-      if size a < 3 then raise N.invalid ()
-      else
-        case N.byteOf (a, 0) of
-          1 => String.extract (a, 3, NONE)
-        | 2 => "\000" ^ String.extract (a, 3, NONE)
-        | _ => raise N.invalid ()
+        RuneSocket.ofEncoding (String.str (Char.chr 2) ^ N.be16 (size path - 1) ^ String.extract (path, 1, NONE))
+      else RuneSocket.ofEncoding (String.str (Char.chr 1) ^ N.be16 (size path) ^ path)
+    fun fromAddr (address : sock_addr) =
+      let val a = RuneSocket.encoding address
+      in
+        if size a < 3 then raise N.invalid ()
+        else
+          case N.byteOf (a, 0) of
+            1 => String.extract (a, 3, NONE)
+          | 2 => "\000" ^ String.extract (a, 3, NONE)
+          | _ => raise N.invalid ()
+      end
 
     (* UnixSock.Strm: the stream sockets of the Unix family. *)
     structure Strm =

@@ -30,7 +30,7 @@ struct
     type status = RuneStatus.status
     val success = RuneStatus.fromInt 0
     val failure = RuneStatus.fromInt 1
-    fun isSuccess s = s = success
+    fun isSuccess s = RuneStatus.toInt s = 0
 
     local
       val system' = _prim "os_system" : string -> int

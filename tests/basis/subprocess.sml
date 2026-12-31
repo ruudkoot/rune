@@ -44,6 +44,11 @@ struct
                                             dir = NONE, stdin = NONE, stdout = NONE, stderr = NONE, group = false,
                                             limits = Subprocess.unlimited}))) = Posix.Process.W_EXITED))
 
+  (* a limit below zero is none that a system has *)
+  val () = T.raises ("Subprocess.spawn/negative-limit", fn OS.SysErr (_, SOME e) => e = Posix.Error.inval | _ => false,
+                     fn () => start {command = "exit 0", env = NONE, group = false, stdout = NONE,
+                                     limits = {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME ~1}})
+
   (* standard output to a pipe *)
   val () = T.check ("Subprocess.spawn/stdout",
                     fn () =>
@@ -57,6 +62,36 @@ struct
                       in
                         ignore (Subprocess.wait (SOME p)); String.isPrefix "hello" text
                       end)
+
+  (* standard output and error exchanged, and one that is its own number,
+     which is the child's though it is closed in every other program *)
+  fun redirected (stdout, stderr, cloexec) =
+    let
+      val fds as (out, err) = (Posix.FileSys.stdout, Posix.FileSys.stderr)
+      val a = Posix.IO.pipe () and b = Posix.IO.pipe ()
+      val () = (TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr)
+      val kept = (Posix.IO.dup out, Posix.IO.dup err)
+      fun back () =
+        (Posix.IO.dup2 {old = #1 kept, new = out}; Posix.IO.dup2 {old = #2 kept, new = err};
+         Posix.IO.close (#1 kept); Posix.IO.close (#2 kept))
+      val p =
+        (Posix.IO.dup2 {old = #outfd a, new = out}; Posix.IO.dup2 {old = #outfd b, new = err};
+         if cloexec then List.app (fn fd => Posix.IO.setfd (fd, Posix.IO.FD.cloexec)) [out, err] else ();
+         Subprocess.spawn {program = shell, args = args "echo OUT; echo ERR >&2", env = NONE, search = false, dir = NONE,
+                           stdin = NONE, stdout = stdout, stderr = stderr, group = false, limits = Subprocess.unlimited})
+        handle e => (back (); raise e)
+      val () = (back (); Posix.IO.close (#outfd a); Posix.IO.close (#outfd b))
+      val _ = Subprocess.wait (SOME p)
+      fun got {infd, outfd = _} = Byte.bytesToString (Posix.IO.readVec (infd, 100)) before Posix.IO.close infd
+    in (got a, got b) end
+  val () = T.skipUnless (not windows, "descriptors 1 and 2 are inherited on POSIX")
+             (fn () =>
+               (T.eq (T.pair (T.string, T.string)) ("Subprocess.spawn/exchanged", ("ERR\n", "OUT\n"),
+                                                    fn () => redirected (SOME 2, SOME 1, false));
+                T.eq (T.pair (T.string, T.string)) ("Subprocess.spawn/both-to-stderr", ("", "OUT\nERR\n"),
+                                                    fn () => redirected (SOME 2, SOME 2, false));
+                T.eq (T.pair (T.string, T.string)) ("Subprocess.spawn/its-own-number", ("OUT\n", "ERR\n"),
+                                                    fn () => redirected (SOME 1, SOME 2, true))))
 
   (* any child, and no child *)
   val () = T.check ("Subprocess.wait/any-child",

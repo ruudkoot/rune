@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Fiber : FIBER
+structure Fiber :> FIBER
 ```
 
 The fibers of the runtime (docs/runtime.md, Fibers) by its primitives,

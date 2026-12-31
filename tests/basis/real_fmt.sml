@@ -419,6 +419,12 @@ struct
                 fn () => Real.toDecimal Real.maxFinite)
   val () = eqD ("Real.toDecimal/minNormalPos", dec (NORMAL, false, [2, 2, 2, 5, 0, 7, 3, 8, 5, 8, 5, 0, 7, 2, 0, 1, 4], ~307),
                 fn () => Real.toDecimal Real.minNormalPos)
+  (* 2^~44 = 5.684341886080801486968994140625E~14: the reals below a power of two
+     lie half as near, so that the nearest decimal of 16 digits, ...801, reads
+     as the one below it, and the next above, ...802, as itself. Seventeen
+     digits would not be "only as many digits as are necessary". *)
+  val () = eqD ("Real.toDecimal/power-of-two", dec (NORMAL, false, [5, 6, 8, 4, 3, 4, 1, 8, 8, 6, 0, 8, 0, 8, 0, 2], ~13),
+                fn () => Real.toDecimal (pow2 ~44))
   (* minPos = 4.94...E~324; one digit is enough (both 4E~324 and 5E~324 read
      back as minPos, so only the length is checked) *)
   val () = T.check ("Real.toDecimal/minPos", fn () =>
@@ -465,6 +471,13 @@ struct
   val () = eqRO ("Real.fromDecimal/normal-class-ignored", SOME (pow2 ~1074), fn () => Real.fromDecimal (dec (NORMAL, false, [5], ~323)))
   val () = eqRO ("Real.fromDecimal/too-large", SOME posInf, fn () => Real.fromDecimal (dec (NORMAL, false, [1], 400)))
   val () = eqRO ("Real.fromDecimal/too-large-negative", SOME negInf, fn () => Real.fromDecimal (dec (NORMAL, true, [1], 400)))
+  (* the largest and the smallest exponents that there are *)
+  val () = case (Int.minInt, Int.maxInt) of
+             (SOME least, SOME most) =>
+               (eqRO ("Real.fromDecimal/least-exponent", SOME 0.0, fn () => Real.fromDecimal (dec (NORMAL, false, [1], least)));
+                eqRO ("Real.fromDecimal/least-exponent-of-zero", SOME ~0.0, fn () => Real.fromDecimal (dec (NORMAL, true, [], least)));
+                eqRO ("Real.fromDecimal/most-exponent", SOME posInf, fn () => Real.fromDecimal (dec (NORMAL, false, [1], most))))
+           | _ => ()
   val () = eqRO ("Real.fromDecimal/too-small", SOME 0.0, fn () => Real.fromDecimal (dec (NORMAL, false, [1], ~400)))
   val () = eqRO ("Real.fromDecimal/too-small-negative", SOME ~0.0, fn () => Real.fromDecimal (dec (NORMAL, true, [1], ~400)))
   (* "if the digits field contains integers outside the range [0,9], it returns NONE" *)
@@ -529,6 +542,16 @@ struct
   val below = 0.1 - Real.fromManExp {man = 1.0, exp = ~56}
 
   (*<< scan-rounding-mode *)
+  (* The digits are those of the number with its sign, rounded in the mode in
+     force: a half of the last digit goes up in TO_POSINF, whatever the sign. *)
+  val () = List.app (fn (name, mode, spec, x, text) =>
+             eqS ("Real.fmt/" ^ name, text, fn () => inMode mode (fn () => Real.fmt spec x)))
+             [("FIX-TO_POSINF", IEEEReal.TO_POSINF, StringCvt.FIX (SOME 1), 1.25, "1.3"),
+              ("FIX-TO_POSINF-negative", IEEEReal.TO_POSINF, StringCvt.FIX (SOME 1), ~1.25, "~1.2"),
+              ("FIX-TO_NEGINF", IEEEReal.TO_NEGINF, StringCvt.FIX (SOME 1), 1.25, "1.2"),
+              ("FIX-TO_NEGINF-negative", IEEEReal.TO_NEGINF, StringCvt.FIX (SOME 1), ~1.25, "~1.3"),
+              ("SCI-TO_POSINF-negative", IEEEReal.TO_POSINF, StringCvt.SCI (SOME 1), ~1.25, "~1.2E0"),
+              ("GEN-TO_NEGINF-negative", IEEEReal.TO_NEGINF, StringCvt.GEN (SOME 2), ~1.25, "~1.3")]
   val () = T.eqReal ("Real.fromString/TO_NEGINF-negative", ~0.1,
                      fn () => inMode IEEEReal.TO_NEGINF (fn () => valOf (Real.fromString "~0.1")))
   val () = T.eqReal ("Real.fromString/TO_POSINF-negative", Real.~ below,

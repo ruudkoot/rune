@@ -7,7 +7,7 @@
 | Status | extension |
 | Implementations | 1 |
 | Documentation | 8 of 8 entries documented |
-| Tests | 14 checks of 5 entries |
+| Tests | 18 checks of 5 entries |
 | Source | [lib/basis/subprocess\_sig.sml](../../../../lib/basis/subprocess_sig.sml) |
 
 ## Synopsis
@@ -139,7 +139,8 @@ process group of its own, which [`kill`](#val-kill) ends as one. Its signals sta
 at their default actions. A program that cannot be run is, on POSIX, a
 child that exits with 126.
 
-**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) when the child cannot be started.
+**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) when the child cannot be started, and with `inval`
+for a limit below 0.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -154,9 +155,9 @@ child that exits with 126.
 | <a name="fld-spawn.group"></a>`group` | `bool` |  |
 | <a name="fld-spawn.limits"></a>`limits` | `limits` |  |
 
-<details><summary>Tests (5)</summary>
+<details><summary>Tests (9)</summary>
 
-For `Subprocess`, in [tests/basis/subprocess.sml](../../../../tests/basis/subprocess.sml): `env` &middot; `search` &middot; `stdout` &middot; `file-size-limit` &middot; `cpu-time-limit`
+For `Subprocess`, in [tests/basis/subprocess.sml](../../../../tests/basis/subprocess.sml): `env` &middot; `search` &middot; `negative-limit` (raises) &middot; `stdout` &middot; `exchanged` &middot; `both-to-stderr` &middot; `its-own-number` &middot; `file-size-limit` &middot; `cpu-time-limit`
 
 </details>
 

@@ -61,6 +61,12 @@ struct
         val (b0, b1) = if big then (List.nth (b, 0), List.nth (b, 1)) else (List.nth (b, 3), List.nth (b, 2))
     in b0 mod 128 = 0x7F andalso b1 >= 0x80 andalso (b1 > 0x80 orelse List.exists (fn x => x <> 0) (List.take (ordered b, 2))) end)
   val () = T.check (lab "fromBytes/nan", fn () => Real32.isNan (P.fromBytes (P.toBytes nan)))
+  (* the sign of a NaN is that of its bytes, and is packed again *)
+  val () = List.app (fn (what, sign, bytes) =>
+    T.check (lab "fromBytes/" ^ what, fn () =>
+      let val x = P.fromBytes (vecOf (ordered bytes))
+      in Real32.isNan x andalso Real32.signBit x = sign andalso toInts (P.toBytes x) = ordered bytes end))
+    [("nan-positive", false, [0x7F, 0xC0, 0, 0]), ("nan-negative", true, [0xFF, 0xC0, 0, 0])]
   (* "otherwise the first bytesPerElem bytes are used" *)
   val () = check (lab "fromBytes/longer-uses-the-first", r 1.0,
                   fn () => P.fromBytes (vecOf (ordered [0x3F, 0x80, 0, 0] @ [0x40, 0])))

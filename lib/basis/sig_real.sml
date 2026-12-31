@@ -258,7 +258,7 @@ sig
      `~0.0`. C's `nextafter` returns `t` there, and MLton and Poly/ML follow
      C.
 
-     A NaN in either argument gives a NaN, and an infinity `x` is the
+     A NaN in either argument gives a NaN; else an infinity `x` is the
      result, whatever `y` is.
 
      Example: `== (nextAfter (0.0, 1.0), minPos) = true` *)
@@ -416,6 +416,11 @@ sig
      shorter of the scientific and the fixed form is taken, a tie going to
      the fixed one: `fmt (GEN NONE) 1.0` is `"1"` and `fmt (GEN NONE) 1000.0`
      is `"1E3"`.
+
+     Reading: `Real.fmt/in-the-rounding-mode`. The page does not say how the
+     digits are rounded: they are in the rounding mode in force, as those of
+     the number with its sign, so that `FIX (SOME 1)` of `~1.25` in
+     `IEEEReal.TO_POSINF` is `"~1.2"`. `EXACT` is `toDecimal`'s.
 
      Example: `fmt (StringCvt.FIX (SOME 2)) 3.14159 = "3.14"`
 

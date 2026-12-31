@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Posix : POSIX where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode
+structure Posix :> POSIX where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode
 ```
 
 Posix: the interface of the operating system itself.

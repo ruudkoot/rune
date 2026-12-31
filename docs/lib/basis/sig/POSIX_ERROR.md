@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 49 of 49 entries documented |
-| Tests | 77 checks of 48 entries |
+| Tests | 79 checks of 48 entries |
 | Source | [lib/basis/sig\_posix\_error.sml](../../../../lib/basis/sig_posix_error.sml) |
 
 ## Synopsis
@@ -113,6 +113,12 @@ type syserror = OS.syserror
 
 The type of a condition the system reports: the [`syserror`](#val-syserror) of [`OS`](../sig/OS.md).
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
+
 ### <a name="val-toword"></a>`toWord`
 
 ```sml
@@ -204,9 +210,15 @@ or not. (for every `e : RuneError.syserror`)
 
 **Example** `syserror "noent" = SOME noent`
 
-<details><summary>Tests (4)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `is-OS.syserror`
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `of-errorName-of-any-number` &middot; `not-as-errorName-writes-it` &middot; `is-OS.syserror`
 
 </details>
 

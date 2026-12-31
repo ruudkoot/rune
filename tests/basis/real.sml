@@ -637,6 +637,9 @@ struct
   (*>> split *)
 
   (*<< nextafter *)
+  (* "If either argument is NaN, this returns NaN": of an infinity too *)
+  val () = T.check ("Real.nextAfter/infinity-and-NaN",
+                    fn () => List.all (fn r => Real.isNan (Real.nextAfter (r, posInf - posInf))) [posInf, negInf, 0.0, 1.0])
   val () = eqR ("Real.nextAfter/up-from-one", 1.0 + pow2 ~52, fn () => Real.nextAfter (1.0, 2.0))
   val () = eqR ("Real.nextAfter/down-from-one", 1.0 - pow2 ~53, fn () => Real.nextAfter (1.0, 0.0))
   val () = eqR ("Real.nextAfter/towards-posInf", 1.0 + pow2 ~52, fn () => Real.nextAfter (1.0, posInf))
@@ -953,6 +956,18 @@ struct
                 fn () => inMode IEEEReal.TO_NEGINF (fn () => Real.fromLargeInt (LargeInt.~ odd)))
   val () = eqR ("Real.fromLargeInt/TO_ZERO-negative", ~ (pow2 53),
                 fn () => inMode IEEEReal.TO_ZERO (fn () => Real.fromLargeInt (LargeInt.~ odd)))
+  (* past the 55 bits that an int converts: 2^60 + 1, whose neighbours are 2^60
+     and 2^60 + 2^8, and 2^1030, which is beyond every real. What is rounded is
+     the number with its sign. *)
+  fun large k = let fun go (0, p) = p | go (n, p) = go (n - 1, LargeInt.* (p, LargeInt.fromInt 2)) in go (k, LargeInt.fromInt 1) end
+  val () = List.app (fn (name, mode, i, r) =>
+             eqR ("Real.fromLargeInt/" ^ name, r, fn () => inMode mode (fn () => Real.fromLargeInt (i ()))))
+             [("TO_POSINF-of-61-bits", IEEEReal.TO_POSINF, fn () => LargeInt.+ (large 60, LargeInt.fromInt 1), pow2 60 + pow2 8),
+              ("TO_POSINF-negative-of-61-bits", IEEEReal.TO_POSINF, fn () => LargeInt.~ (LargeInt.+ (large 60, LargeInt.fromInt 1)), ~ (pow2 60)),
+              ("TO_NEGINF-negative-of-61-bits", IEEEReal.TO_NEGINF, fn () => LargeInt.~ (LargeInt.+ (large 60, LargeInt.fromInt 1)), ~ (pow2 60 + pow2 8)),
+              ("TO_POSINF-negative-beyond", IEEEReal.TO_POSINF, fn () => LargeInt.~ (large 1030), ~ Real.maxFinite),
+              ("TO_NEGINF-negative-beyond", IEEEReal.TO_NEGINF, fn () => LargeInt.~ (large 1030), negInf),
+              ("TO_NEGINF-beyond", IEEEReal.TO_NEGINF, fn () => large 1030, Real.maxFinite)]
   (* the same for fromInt, where an int holds 2^53 + 1 *)
   val wide = case Int.precision of SOME p => p >= 55 | NONE => true
   val () = T.check ("Real.fromInt/TO_POSINF-rounds-up",

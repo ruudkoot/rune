@@ -47,8 +47,9 @@ val cases : (string * (unit -> unit)) list =
       end),
    ("by its last declaration", fn () =>
       (action "an action"; RuneExit.ended (); action "another"; ignore (Fiber.spawn (fn () => (Fiber.yield (); say "a fiber"))); drain ())),
+   (* the actions that are left run too *)
    ("an exit in an action of the first", fn () =>
-      (action "WRONG"; OS.Process.atExit (fn () => (say "an action"; leaves 0w3)); written "what it wrote"; RuneExit.ended (); say "WRONG")),
+      (action "one before it"; OS.Process.atExit (fn () => (say "an action"; leaves 0w3)); written "what it wrote"; RuneExit.ended (); say "WRONG")),
    (* the fiber that was at that end is not out of the others' reach *)
    ("interrupted behind", fn () =>
       let

@@ -14,7 +14,7 @@
 
 ```sml
 signature VECTOR_SLICE
-structure VectorSlice : VECTOR_SLICE
+structure VectorSlice :> VECTOR_SLICE
 ```
 
 | Implementation |  | Source |

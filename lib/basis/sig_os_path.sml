@@ -256,9 +256,12 @@ sig
      Reading: `OS.Path.mkRelative/what-is-kept`. `relativeTo` is
      canonicalised first, while the arcs of `path` are kept as written, a
      trailing empty arc included: `"/a/b/"` relative to `"/a/c"` is
-     `"../b/"`. A root alone has no arcs to keep.
+     `"../b/"`. A root alone has no arcs to keep. Where the first arc kept is
+     an empty one, `"."` goes before it, for a path that begins with an empty
+     arc is not relative: `"//a"` relative to `"/"` is `".//a"`.
 
-     Pinned by: `OS.Path.mkAbsolute/inverts-mkRelative-random`,
+     Pinned by: `OS.Path.mkRelative/an-empty-arc-first`,
+     `OS.Path.mkAbsolute/inverts-mkRelative-random`,
      `OS.Path.mkRelative/is-relative-random`
 
      Example: `mkRelative {path = "/a/b/c", relativeTo = "/a/d"} = "../b/c"`

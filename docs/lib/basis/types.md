@@ -12,7 +12,7 @@ as a reader or a record, is not listed. Every name says why it is a name of its 
 - **required of the top level** (5): the top level is defined to have the type of that
   structure, as `int` is `Int.int`;
 - **the implementation's choice** (18): the structure is another structure by name, which the
-  specification leaves open, as `Position` is `Int` here; a program that relies on it is not portable;
+  specification leaves open, as `LargeWord` is `Word64` here; a program that relies on it is not portable;
 - **abstract in the specification** (0): nothing says which type it is, and the library shows
   what it is made of. A program that relies on it is not portable, and the type checker of another
   system rejects it. There should be none of these.

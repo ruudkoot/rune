@@ -7,13 +7,13 @@
 | Signature | [`PTY`](../sig/PTY.md) |
 | Status | extension |
 | Members | 8 |
-| Tests | 7 checks |
+| Tests | 8 checks |
 | Source | [lib/basis/pty.sml](../../../../lib/basis/pty.sml) |
 
 ## Synopsis
 
 ```sml
-structure Pty : PTY
+structure Pty :> PTY
 ```
 
 Pseudo-terminal ownership over the system-layer PTY operations.

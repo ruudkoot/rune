@@ -38,7 +38,7 @@ struct
       let
         val ms = case wait of
                    NONE => ~1
-                 | SOME t => Int.max (0, Int.fromLarge (Time.toMilliseconds t))
+                 | SOME t => Int.max (0, Int.fromLarge (Time.toMilliseconds t) handle Overflow => valOf Int.maxInt)
       in
         case read' (0, 4096, ms) of
           SOME s => SOME s
