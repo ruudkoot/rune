@@ -1087,8 +1087,10 @@ struct
              check ("the comment of a declaration",A.documentationAt (snapshot,{file="uses.sml",start=at,stop=at+6})=SOME "the answer");
              A.close context end
     in List.app run [NONE,SOME ["last.sml"]];C.close parent end
-  (* Two units edited together, of which one keeps its identity: each is
-     checked or reused, and counted once *)
+  (* Two units edited together, of which the first keeps its identity: it is
+     elaborated at its place, and the walk that the second asks for takes it
+     so. Each unit is checked or reused, and counted once: the third, an open
+     file's past an identity that moved, is elaborated too *)
   fun countedOnce () =
     let val parent=compiler ()
         val context=A.create (parent,{context="counted-once"})
@@ -1099,7 +1101,7 @@ struct
         val after=analyze (context,[edited (a,"(* said *)\nstructure A=struct val x=1 end\n"),edited (b,"structure B=struct val y=A.x val w=2 end\n"),c])
         val {checked,reused,...}=A.work after
     in check ("a walk was needed",#walked (A.route after));
-       check ("each unit is checked or reused",checked=2 andalso reused=1);A.close context;C.close parent end
+       check ("each unit is checked or reused",checked=3 andalso reused=0);A.close context;C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
