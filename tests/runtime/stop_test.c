@@ -256,7 +256,7 @@ static void seen_b(void) {
     stop_until_asleep(B, 1);
     UNTIL(now.came[0][AT_AGAIN]);
     if (!world_stop(B)) fail("nobody else stops the world, and it was stopped by another");
-    NOTE((now.stopped = B, now.turned = now.came[0][AT_INSIDE]));
+    NOTE((now.stopped = B, now.turned = now.came[0][AT_INSIDE] >= 2));   /* (it was there once before it slept) */
     if (!now.turned) fail("a stop of --gc-stress comes before who waited for the end of the last could run");
     UNTIL(now.ran || now.came[0][AT_SLEEPS] >= 2);
     NOTE(now.stopped = NULL);
