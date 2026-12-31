@@ -31,7 +31,7 @@ sig
   type <a href="#type-output">output</a> = {<a href="#fld-output.signaturetext">signatureText</a> : string, <a href="#fld-output.structuretext">structureText</a> : string}
   exception <a href="#exn-error">Error</a> of ForeignModel.source * string
   val <a href="#val-emit">emit</a> : {<a href="#fld-emit.policy">policy</a> : ForeignPolicy.policy, <a href="#fld-emit.profile">profile</a> : ForeignTarget.profile,
-    <a href="#fld-emit.declarations">declarations</a> : CParse.declaration list} -&gt; output
+    <a href="#fld-emit.declarations">declarations</a> : CParse.declaration list, <a href="#fld-emit.macros">macros</a> : CPreprocess.macro list} -&gt; output
 end
 </pre>
 
@@ -60,20 +60,23 @@ A source-located unsupported or contradictory public projection.
 
 ```sml
 val emit : {policy : ForeignPolicy.policy, profile : ForeignTarget.profile,
-  declarations : CParse.declaration list} -> output
+  declarations : CParse.declaration list, macros : CPreprocess.macro list} -> output
 ```
 
-`emit {policy, profile, declarations}` generates complete selected wrappers.
+`emit {policy, profile, declarations, macros}` generates complete selected wrappers.
 
 Explicit adapters are recorded by the outer generator and excluded from
 this automatic projection. Native ownership is established before a
-deferred callback exception can escape. Unsupported policies fail here.
+deferred callback exception can escape. The macros are those of the
+headers, which an expression of the policy may name. Unsupported policies
+fail here.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-emit.policy"></a>`policy` | `ForeignPolicy.policy` |  |
 | <a name="fld-emit.profile"></a>`profile` | `ForeignTarget.profile` |  |
 | <a name="fld-emit.declarations"></a>`declarations` | `CParse.declaration list` |  |
+| <a name="fld-emit.macros"></a>`macros` | `CPreprocess.macro list` |  |
 
 ---
 

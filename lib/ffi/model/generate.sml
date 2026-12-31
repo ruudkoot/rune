@@ -211,7 +211,7 @@ struct
         "  fun offset (name, path) = lookup measurements (\"offset_\" ^ name ^ \"_\" ^ String.concatWith \"_\" path)\n" ^
         "  val constants : (string * IntInf.int) list = " ^ list(List.map(fn(n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")constants) ^ "\n" ^
         "  fun constant name = lookup constants name\nend\n"
-      val projected=ForeignPublic.emit {policy=p,profile=profile,declarations=declarations}
+      val projected=ForeignPublic.emit {policy=p,profile=profile,declarations=declarations,macros=macros}
       val publicSignature=prefix ^ #signatureText projected
       val publicStructure=prefix ^ #structureText projected
       val adapters=List.filter(fn f=>isSome(#adapter(#policy f)))functions

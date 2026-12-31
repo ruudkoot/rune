@@ -539,8 +539,8 @@
     {
      "kind": "val",
      "name": "emit",
-     "spec": "val emit : {policy : ForeignPolicy.policy, profile : ForeignTarget.profile,\n  declarations : CParse.declaration list} -> output",
-     "doc": "`emit {policy, profile, declarations}` generates complete selected wrappers.\n\nExplicit adapters are recorded by the outer generator and excluded from\nthis automatic projection. Native ownership is established before a\ndeferred callback exception can escape. Unsupported policies fail here.\n\n",
+     "spec": "val emit : {policy : ForeignPolicy.policy, profile : ForeignTarget.profile,\n  declarations : CParse.declaration list, macros : CPreprocess.macro list} -> output",
+     "doc": "`emit {policy, profile, declarations, macros}` generates complete selected wrappers.\n\nExplicit adapters are recorded by the outer generator and excluded from\nthis automatic projection. Native ownership is established before a\ndeferred callback exception can escape. The macros are those of the\nheaders, which an expression of the policy may name. Unsupported policies\nfail here.\n\n",
      "page": "sig/FOREIGN_PUBLIC.md#val-emit"
     }
    ]

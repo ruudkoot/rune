@@ -98,6 +98,20 @@ struct
        in
          makes (using "drop", "public.sml", ["fun consume session value_it"]);
          refuses (using "give_away", "must be the destructor of every owned item")
+       end),
+     Test.it "a callback's failure cases by the macros of the headers" (fn () =>
+       let
+         fun using key : subject = {target = "linux-x86_64",
+           header = "#define BASE 0x400\n#define MESSAGE(n) (BASE + (n))\n#define CREATED MESSAGE(1)\n\
+                    \typedef int (*procedure)(unsigned int code);\nint enter(procedure action);\n",
+           functions = [function ("enter", "enter", [lent "action" "in" "'callback':'procedure'"], "'type':'int'", "")],
+           callbacks = ["{'foreign':'procedure','lifetime':'call','thread':'owner-vm-thread',\
+                        \'failure':{'parameter':'code','cases':{'" ^ key ^ "':-1},'otherwise':0}}"],
+           resources = [], layouts = [], fields = []}
+       in
+         makes (using "CREATED", "public.sml", ["(Word64.fromLargeInt 1025,"]);
+         makes (using "MESSAGE(2) + 1", "public.sml", ["(Word64.fromLargeInt 1027,"]);
+         refuses (using "DESTROYED", "C expression \"DESTROYED\"")
        end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)

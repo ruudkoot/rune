@@ -6,7 +6,7 @@ struct
   fun q text="\"" ^ String.toString text ^ "\""
   fun join values=String.concatWith ", " values
   fun list values="[" ^ join values ^ "]"
-  fun emit {policy:ForeignPolicy.policy,profile:ForeignTarget.profile,declarations} =
+  fun emit {policy:ForeignPolicy.policy,profile:ForeignTarget.profile,declarations,macros} =
     let
       val module= #structureName policy val raw=module ^ "Raw" val signatureName=String.map Char.toUpper module
       val source= #source policy
@@ -57,6 +57,23 @@ struct
         in {policy=cbPolicy,function=function,input=input,output=callbackType(#result function),
           abi=if convention=ForeignConvention.Stdcall then 1 else 0,
           name="callback_" ^ ForeignPolicy.rawName name} end
+      (* the value of an expression of the policy, with the macros of the headers that it reaches: `WM_CREATE` is one *)
+      fun evaluate at text=
+        let fun known name (m:CPreprocess.macro)= #name m=name
+            fun reach [] reached=reached
+              | reach ((token:CLex.token)::rest) reached=
+                  if #kind token<>CLex.Identifier orelse List.exists(known(#text token))reached then reach rest reached
+                  else case List.find(known(#text token))macros of NONE=>reach rest reached | SOME m=>reach(#body m @ rest)(m::reached)
+            fun definition (m:CPreprocess.macro)=
+              (#name m ^ (case #parameters m of NONE=>"" | SOME names=>"(" ^ join(names @ (if #variadic m then ["..."] else [])) ^ ")"),
+               CLex.spelling(#body m))
+            val source={file= #file(at:ForeignModel.source),text=text}
+            fun refused message=fail at ("C expression " ^ q text ^ ": " ^ message)
+            val tokens= #tokens(CPreprocess.run{source=source,predefined=List.map definition (reach(CLex.scan source)[]),
+              resolve=fn _=>NONE,width=64,maxDepth=1,maxExpansions=100000})
+              handle CLex.Error(_,message)=>refused message | CPreprocess.Error(_,message)=>refused message
+        in CAnalysis.expression analysis(List.filter(fn token:CLex.token=> #kind token<>CLex.Newline)tokens)
+           handle CAnalysis.Error(_,message)=>refused message end
       fun annotation (p:ForeignPolicy.functionPolicy) name=List.find(fn a:ForeignPolicy.valuePolicy=> #name a=SOME name)(#parameters p)
       fun pointee ty=case resolve ty of CParse.Pointer{target,...}=>target | CParse.Array{element,...}=>element
         | _=>fail source "output projection requires a native pointer"
@@ -307,8 +324,7 @@ struct
                             val selected=index(0,cn)
                             val selector=case List.nth(#parameters function,selected) of CParse.Parameter{ctype,...}=>
                               (case integer ctype of SOME ty=>ty | NONE=>fail (#source cb) "callback failure selector must be an integer")
-                            fun value expression= #integer(CInteger.convert selector
-                              (CAnalysis.expression analysis(CLex.scan{file= #file(#source cb),text=expression})))
+                            fun value expression= #integer(CInteger.convert selector(evaluate (#source cb) expression))
                             val cases=List.map(fn(expression,result)=>(value expression,result))cases
                             fun distinct []=() | distinct((key,_)::rest)=
                               if List.exists(fn(other,_)=>key=other)rest then fail (#source cb) "duplicate callback failure selectors after native conversion" else distinct rest
