@@ -701,10 +701,6 @@ native:mlkit@* | *IO.StreamIO.filePosIn/Io-closed | HOST-BUG | filePosIn of a cl
 native:mlkit@* | *StreamIO.output1/Io-when-the-writer-fails | HOST-BUG | output1 on an unbuffered stream lets the exception of the writer through instead of raising Io with it as the cause (output raises Io)
 native:mlkit@* | ImperativeIO.input1/passes-an-end-of-stream | HOST-BUG | the input1 of a stream of the functor ImperativeIO does not move past an end-of-stream: after NONE the next input1 gives NONE again, not what follows ("the input stream should be positioned after the end-of-stream")
 native:mlkit@* | *IO.inputN/more-than-maxSize-of-a-short-file | SPEC-AMBIGUOUS | inputN raises Size when n is greater than the greatest length of a vector, as IMPERATIVE_IO puts it; the test takes STREAM_IO's reading, that Size is about the number of elements returned
-native:mlton@* | @section/textio/instream-equality | HOST-ABSENT | TextIO.instream admits no equality, as the specification's `type instream` allows; the section pins Rune's, which is a deviation that Rune documents (IMPERATIVE_IO.instream/admits-equality)
-native:smlnj*@* | @section/textio/instream-equality | HOST-ABSENT | TextIO.instream admits no equality, as the specification's `type instream` allows; the section pins Rune's, which is a deviation that Rune documents (IMPERATIVE_IO.instream/admits-equality)
-native:polyml@* | @section/textio/instream-equality | HOST-ABSENT | TextIO.instream admits no equality, as the specification's `type instream` allows; the section pins Rune's, which is a deviation that Rune documents (IMPERATIVE_IO.instream/admits-equality)
-native:mlkit@* | @section/textio/instream-equality | HOST-ABSENT | TextIO.instream admits no equality, as the specification's `type instream` allows; the section pins Rune's, which is a deviation that Rune documents (IMPERATIVE_IO.instream/admits-equality)
 
 # ---- Socket, INetSock, UnixSock, GenericSock (net group)
 native:mlton@* | Socket.Ctl.setLINGER/negative | HOST-BUG | setLINGER takes a negative time without raising Time

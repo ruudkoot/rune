@@ -21,8 +21,8 @@ struct
 
   type vector = Word8Vector.vector
   type elem = Word8.word
-  datatype instream = datatype Imperative.instream
-  datatype outstream = datatype Imperative.outstream
+  type instream = Imperative.instream
+  type outstream = Imperative.outstream
 
   val input = Imperative.input
   fun input1 strm = Imperative.input1With (0w0, strm)

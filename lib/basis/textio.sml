@@ -68,8 +68,8 @@ struct
   type vector = string
   type elem = char
   type substring = Substring.substring
-  datatype instream = datatype Imperative.instream
-  datatype outstream = datatype Imperative.outstream
+  type instream = Imperative.instream
+  type outstream = Imperative.outstream
 
   val input = Imperative.input
   fun input1 strm = Imperative.input1With (#"\000", strm)
@@ -185,8 +185,9 @@ struct
     val stdErr = standardOut (2, "<stdErr>", IO.NO_BUF)
   end
 
-  fun inputLine (InStream r) =
+  fun inputLine strm =
     let
+      val r = Imperative.cell strm
       (* "" for none, which no line is *)
       val l =
         if !RuneLock.fibers then Imperative.shared (r, fn s => getOpt (StreamIO.inputLine s, ("", s)))
@@ -200,6 +201,6 @@ struct
 
   (* The scanner reads from the functional stream and the imperative one is
      left where it stopped. *)
-  fun scanStream scan (InStream r) =
-    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
+  fun scanStream scan strm =
+    Imperative.shared (Imperative.cell strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

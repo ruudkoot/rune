@@ -120,8 +120,8 @@ struct
   type vector = WideString.string
   type elem = WideChar.char
   type substring = WideSubstring.substring
-  datatype instream = datatype Imperative.instream
-  datatype outstream = datatype Imperative.outstream
+  type instream = Imperative.instream
+  type outstream = Imperative.outstream
 
   val input = Imperative.input
   fun input1 strm = Imperative.input1With (#"\000", strm)
@@ -259,13 +259,13 @@ struct
     val stdErr = outstreamOf (TextIO.stdErr, "<stdErr>")
   end
 
-  fun inputLine (InStream r) =
-    Imperative.shared (r, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
+  fun inputLine strm =
+    Imperative.shared (Imperative.cell strm, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
 
   fun outputSubstr (strm, ss) = output (strm, WideSubstring.string ss)
 
   fun print s = (output (stdOut, s); flushOut stdOut)
 
-  fun scanStream scan (InStream r) =
-    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
+  fun scanStream scan strm =
+    Imperative.shared (Imperative.cell strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

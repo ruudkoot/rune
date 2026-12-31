@@ -1210,15 +1210,9 @@ struct
       fun updateColStr s =
         List.app (fn cp => if cp = 10 then colRef := 0 else colRef := !colRef + 1) (Utf8.explode s)
       fun writeOutStr (s : string, strmOpt : I.value option) : unit =
-        let
-          val outs =
-            case strmOpt of
-              SOME (I.VSym {name = "ERROR", ...}) => TextIO.stdErr
-            | _ => TextIO.stdOut
-        in
-          TextIO.output (outs, s);
-          if outs = TextIO.stdOut then updateColStr s else ()
-        end
+        case strmOpt of
+          SOME (I.VSym {name = "ERROR", ...}) => TextIO.output (TextIO.stdErr, s)
+        | _ => (TextIO.output (TextIO.stdOut, s); updateColStr s)
       fun strOf v =
         case v of
           I.VStr (arr, _) => SOME (Utf8.implode (Array.foldr op:: [] arr))
