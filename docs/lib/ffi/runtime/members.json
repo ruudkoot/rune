@@ -71,7 +71,7 @@
      "kind": "val",
      "name": "close",
      "spec": "val close : session -> unit",
-     "doc": "`close session` releases prepared calls, symbols and libraries in order.\n\nA live native dependent can prevent unloading. Successfully released\nentries are removed, so closing can be retried after dependents close.\n\n",
+     "doc": "`close session` releases prepared calls, symbols and libraries in order.\n\nA live native dependent can prevent unloading. Successfully released\nentries are removed, so closing can be retried after dependents close.\n\n**Raises** `Closed`, `ForeignOwner.Busy` while an owner lives whose\ndestructor is a call of the session: nothing is released then.\n\n",
      "page": "sig/FOREIGN_GENERATED.md#val-close"
     }
    ]
@@ -253,6 +253,13 @@
      "spec": "val isClosed : owner -> bool",
      "doc": "`isClosed owner` refreshes its shared state from the native registry.\n\n",
      "page": "sig/FOREIGN_OWNER.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "destroys",
+     "spec": "val destroys : RuneForeign.resource -> bool",
+     "doc": "`destroys call` is whether an owner that is not closed has the prepared\n`call` for its destructor, so that releasing `call` would leave it with\nnone.\n\n",
+     "page": "sig/FOREIGN_OWNER.md#val-destroys"
     },
     {
      "kind": "val",

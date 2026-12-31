@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/ffi/runtime/owner\_sig.sml](../../../../../lib/ffi/runtime/owner_sig.sml) |
 
@@ -37,6 +37,7 @@ sig
   exception <a href="#exn-failed">Failed</a> of RuneForeign.result
   val <a href="#val-adopt">adopt</a> : {<a href="#fld-adopt.pointer">pointer</a> : RuneForeign.resource, <a href="#fld-adopt.destructor">destructor</a> : destructor} -&gt; owner
   val <a href="#val-isclosed">isClosed</a> : owner -&gt; bool
+  val <a href="#val-destroys">destroys</a> : RuneForeign.resource -&gt; bool
   val <a href="#val-withborrow">withBorrow</a> : owner -&gt; (RuneForeign.resource -&gt; 'a) -&gt; 'a
   val <a href="#val-retain">retain</a> : owner -&gt; (unit -&gt; unit)
   val <a href="#val-close">close</a> : owner -&gt; unit
@@ -123,6 +124,16 @@ val isClosed : owner -> bool
 ```
 
 `isClosed owner` refreshes its shared state from the native registry.
+
+### <a name="val-destroys"></a>`destroys`
+
+```sml
+val destroys : RuneForeign.resource -> bool
+```
+
+`destroys call` is whether an owner that is not closed has the prepared
+`call` for its destructor, so that releasing `call` would leave it with
+none.
 
 ### <a name="val-withborrow"></a>`withBorrow`
 

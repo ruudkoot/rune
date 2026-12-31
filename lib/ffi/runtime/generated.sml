@@ -60,7 +60,8 @@ struct
                 | loop (entry :: rest) =
                     (RuneForeign.release (resource entry); entries := rest; loop rest)
           in loop (!entries) end
-    in if !closed then raise Closed else
+    in if !closed then raise Closed
+      else if List.exists (fn (_, call) => ForeignOwner.destroys call) (!calls) then raise ForeignOwner.Busy else
       (releaseList calls #2; releaseList symbols (fn x => x);
        releaseList opened #2; closed := true) end
 end
