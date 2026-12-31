@@ -1626,7 +1626,7 @@ struct
               val boundSet = List.foldl (fn (k : Types.tycon, m) => IntMap.insert (m, #stamp k, k)) IntMap.empty bound
               fun clause ((tvs, longid, ty, csp), defined) =
                 let
-                  val params = List.map (fn v => (v, ownVar false)) tvs
+                  val params = List.map (fn v => (v, ownVar (String.isPrefix "''" v))) tvs
                   val scope = List.foldl (fn ((v, (_, t)), m) => StringMap.insert (m, v, t)) StringMap.empty params
                   val body = elabTy ({env = #env c, ftv = #ftv c, scope = scope}, ty)
                   val fcn = FAbbrev (List.map (#1 o #2) params, body)
