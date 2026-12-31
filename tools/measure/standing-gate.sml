@@ -233,10 +233,14 @@ struct
          ("a run that failed", judge {programs = programs, budget = 1.0, moves = [], state = "", failures = ["a on tier2: exit 1"]}
                                      (record good, record good), false, "* a on tier2: exit 1")]
       val wrong = List.filter (fn (_, (report, reasons), passes, text) => null reasons <> passes orelse not (says (report, text))) cases
+      (* the processors a run is pinned to, by what the system lets this process use *)
+      val pins = [("0-15", [2, 4, 6, 8, 10, 12]), ("\t0-3", [2]), ("0-1", [0, 1]), ("0,5-6,9", [6]), ("7", [7]), ("", [2, 4, 6, 8, 10, 12])]
+      val astray = List.filter (fn (text, wanted) => pinned (allowed text) <> wanted) pins
     in
       List.app (fn (name, (report, _), _, _) =>
         say ("FAIL standing-gate --self-test: " ^ name ^ "\n" ^ String.concat (List.map (fn l => "  " ^ l ^ "\n") report))) wrong;
-      if null wrong then (say ("PASS standing-gate --self-test: " ^ Int.toString (length cases) ^ " verdicts\n"); 0) else 1
+      List.app (fn (text, _) => say ("FAIL standing-gate --self-test: the processors to pin to of \"" ^ text ^ "\"\n")) astray;
+      if null wrong andalso null astray then (say ("PASS standing-gate --self-test: " ^ Int.toString (length cases) ^ " verdicts\n"); 0) else 1
     end
 
   (* --- Running a side --- *)
@@ -618,7 +622,7 @@ struct
     | main args =
     let
       val set = ref "quick" and filter = ref "" and names = ref "interpreter,tier1,tier2,native"
-      val runs = ref 5 and jobs = ref 3 and cpus = ref "2,4,6,8,10,12" and budget = ref 1.0 and moves = ref ""
+      val runs = ref 5 and jobs = ref 3 and cpus = ref "" and budget = ref 1.0 and moves = ref ""
       val record = ref "" and out = ref "" and given = ref ([] : string list)
       fun parse [] = ()
         | parse ("--set" :: v :: rest) = (set := v; parse rest)
@@ -655,7 +659,7 @@ struct
       val first = if timed then SOME (MeasureQuiet.look ()) else NONE
       val (measured, failures) =
         if null sides then ([], [])
-        else measure {programs = chosen, engines = wanted, runs = !runs, jobs = !jobs, cpus = List.map integer (fields #"," (!cpus)), out = out,
+        else measure {programs = chosen, engines = wanted, runs = !runs, jobs = !jobs, cpus = processorsOf (!cpus), out = out,
                       costs = costs}
                      (sides, sources out chosen (Option.map #tree baseSide, baseRecord))
       val state = case first of SOME first => MeasureQuiet.text (first, MeasureQuiet.look ()) | NONE => "nothing was timed"

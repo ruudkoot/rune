@@ -49,7 +49,7 @@ struct
   fun main args =
     let
       val filter = ref "" and names = ref "interpreter,tier1,tier2,native" and runs = ref 3 and jobs = ref 3
-      val cpus = ref "2,4,6,8,10,12" and out = ref "" and given = ref ([] : string list)
+      val cpus = ref "" and out = ref "" and given = ref ([] : string list)
       fun parse [] = ()
         | parse ("--filter" :: v :: rest) = (filter := v; parse rest)
         | parse ("--engines" :: v :: rest) = (names := v; parse rest)
@@ -73,7 +73,7 @@ struct
       val programs = List.concat (List.map (fn o' => [program o' ("small", #small o'), program o' ("large", #large o')]) chosen)
       val (measured, failures) =
         MeasureGate.measure {programs = programs, engines = engines, runs = !runs, jobs = !jobs,
-                             cpus = List.map integer (fields #"," (!cpus)), out = out, costs = NONE}
+                             cpus = processorsOf (!cpus), out = out, costs = NONE}
                             (sides, MeasureGate.sources out programs (SOME root, NONE))
       val rows = List.map (fn (side : MeasureGate.side, rows) => (#name side, rows)) measured
       fun figures (SOME ([i, b, n], user), native) =
