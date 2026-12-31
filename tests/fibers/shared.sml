@@ -12,10 +12,12 @@ val stat = _prim "fiber_stat" : int -> int
 fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s ^ s, n)
 val big = again ("0123456789abcdef", 200000)
 
-(* putchar and getchar (): C's, or where there is no foreign interface what
-   the program has for them *)
+(* putchar and getchar (): C's, or where there is no foreign interface, or no
+   libc.so.6, what the program has for them; asked for in the child alone,
+   since a process that has opened a library cannot fork *)
+fun there () = RuneForeign.available () andalso ((ignore (RuneForeign.openLibrary "libc.so.6"); true) handle RuneForeign.Error _ => false)
 fun stdio () =
-  if not (RuneForeign.available ()) then
+  if not (there ()) then
     ((ignore (RuneForeign.openLibrary "none") handle RuneForeign.Error _ => ());
      (fn c => print (str c), fn () => case TextIO.input1 TextIO.stdIn of SOME c => Char.ord c | NONE => ~1))
   else
@@ -105,7 +107,7 @@ val () = child ("a callback",
       val _ = Fiber.spawn (fn () => ())
       fun says () = (TextIO.output (TextIO.stdErr, big); TextIO.output (TextIO.stdErr, "its end\n"))
     in
-      (if not (RuneForeign.available ()) then says () else
+      (if not (there ()) then says () else
       let
         val library = RuneForeign.openLibrary "libc.so.6"
         val word = if #pointerBytes (RuneForeign.target ()) = 4 then RuneForeign.UInt32 else RuneForeign.UInt64

@@ -3,8 +3,8 @@
    foreign functions too: each fiber has C's qsort call a comparison that
    raises an exception of its own, over and over, and gets that one and no
    other's (RuneForeign.activation). Some comparisons sleep first, in place,
-   and no other worker may call meanwhile. A build without the foreign functions has
-   nothing to show. Named libc.so.6, so for this system alone. *)
+   and no other worker may call meanwhile. A build without the foreign functions, or
+   without a libc.so.6, has nothing to show. *)
 exception Mine of int * int
 fun sort () =
   let
@@ -40,7 +40,7 @@ fun one (k, often) () =
   in go rounds; ignore (Atomic.fetchAdd (over, 1)) end
 fun until () = if Atomic.get over < fibers then (Fiber.yield (); until ()) else ()
 val () =
-  if RuneForeign.available () then
+  if RuneForeign.available () andalso ((ignore (RuneForeign.openLibrary "libc.so.6"); true) handle RuneForeign.Error _ => false) then
     let val often = asked (sort (), fn () => ())
     in List.app (fn k => ignore (Fiber.spawn (one (k, often)))) (List.tabulate (fibers, fn k => k)); until () end
   else ()
