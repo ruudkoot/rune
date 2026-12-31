@@ -609,9 +609,10 @@ typedef struct Scan {
     uint8_t *phantom;   /* 1 at a RESULT after a call: the callee's RET does it, and it is passed over (M5) */
     uint32_t *owed;     /* tier 2: the instructions before one that are counted with its run (leaves_count); NULL: every run counts its own */
 } Scan;
-/* from one branch before it and from nowhere else, or in any other way: the
-   first is entered by no code but this function's, and has no landing */
-enum { BY_BRANCH = 1, BY_ANY };
+/* from one branch before it and from nowhere else, from the landing of the
+   call before it alone, or in any other way: the first is entered by no code
+   but this function's, and has no landing */
+enum { BY_BRANCH = 1, BY_RETURN, BY_ANY };
 
 AsmLabel *jit_label(Jit *j, uint32_t pc) { return &j->labels[pc - j->from]; }
 AsmLabel *jit_landing(Jit *j, uint32_t pc) { return j->landings ? &j->landings[pc - j->from] : &j->labels[pc - j->from]; }
@@ -1149,7 +1150,7 @@ static int scan(Jit *j, Scan *sc) {
         uint8_t op = code[pc];
         if (!supported(op)) return 0;
         if (falls && sc->target[pc - j->from]) sc->target[pc - j->from] = BY_ANY;
-        falls = rop_flow[op] == FLOW_NEXT || rop_flow[op] == FLOW_BRANCH;
+        falls = (rop_flow[op] == FLOW_NEXT || rop_flow[op] == FLOW_BRANCH) && !sc->phantom[pc - j->from];
         sc->start[pc - j->from] = 1;
         uint32_t l = rop_length(code + pc);
         /* a run ends where control goes elsewhere, not where it may (a
@@ -1158,7 +1159,7 @@ static int scan(Jit *j, Scan *sc) {
         if (rop_flow[op] != FLOW_NEXT) sc->ends[pc - j->from] = 1;
         if ((op == ROP_CALL || op == ROP_CALLK || op == ROP_ENTER || op == ROP_CALLN) && pc + l < j->to && code[pc + l] == ROP_RESULT) {
             sc->phantom[pc + l - j->from] = 1;
-            if (pc + l + 5 < j->to) reached(j, sc, pc + l + 5, BY_ANY);
+            if (pc + l + 5 < j->to) reached(j, sc, pc + l + 5, BY_RETURN);
         }
         /* the RESULT after a PRIMPUSH: where an image resumes (M6) */
         if (op == ROP_PRIMPUSH && pc + l < j->to && code[pc + l] == ROP_RESULT) reached(j, sc, pc + l, BY_ANY);
@@ -1265,7 +1266,12 @@ static int emit_function(Jit *j, Scan *sc) {
         uint32_t at = pc - j->from;
         if (!sc->start[at]) { pc++; continue; }
         if (sc->phantom[at]) { pc += rop_length(code + pc); in_run = 0; j->nknown = 0; continue; }
-        if (sc->target[at]) { as_bind(&m->a, &j->labels[at]); in_run = 0; j->nknown = 0; }
+        if (sc->target[at]) {
+            as_bind(&m->a, &j->labels[at]);
+            in_run = 0;
+            j->nknown = 0;
+            if (sc->target[at] != BY_RETURN) m->slots = 0;
+        }
         ms_mark_pc(m, pc);
         if (!in_run) {
             /* the run's length: to the next end, or the next target */
@@ -1333,6 +1339,7 @@ static int emit_function(Jit *j, Scan *sc) {
         default: j->unsupported = 1;
         }
         if (j->tier == 2) known_after(j, code + pc, op);
+        m->slots &= ~m->cur_def;
         if (sc->ends[at]) in_run = 0;
         /* --deopt-stress=N (M11): after an instruction whose effects are
            complete and whose successor is the next (not a branch, a call,
@@ -1575,7 +1582,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     j.m.ahead = 0;
     if (ok && j.landings) {
         for (uint32_t i = 1; i < len; i++)
-            if (sc.target[i] == BY_ANY && j.labels[i].at >= 0) {
+            if (sc.target[i] > BY_BRANCH && j.labels[i].at >= 0) {
                 as_bind(&j.m.a, &j.landings[i]);
                 ms_begin(&j.m, j.from + i);
                 ms_role(&j.m, MR_LAND);
@@ -1612,7 +1619,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 jit->code_used += size;
                 /* the table of pc to address: every target bound (M6), at
                    tier 2 those that have a landing */
-                uint8_t least = j.landings ? BY_ANY : BY_BRANCH;
+                uint8_t least = j.landings ? BY_RETURN : BY_BRANCH;
                 uint32_t nosr = 0;
                 for (uint32_t i = 0; i < len; i++) if (sc.target[i] >= least && j.labels[i].at >= 0) nosr++;
                 CodeObject *co = &jit->codes[f];

@@ -318,7 +318,7 @@ static void slot_to_home(Masm *m, int32_t s, const Home *h) {
     }
     as_ld64(&m->a, h->reg, BASER, SLOT(s));
 }
-void ms_begin(Masm *m, uint32_t pc) { m->cur_pc = pc; m->cur_reals = 0; m->cur_def = 0; }
+void ms_begin(Masm *m, uint32_t pc) { m->cur_pc = pc; m->cur_reals = m->in_slow ? 0 : m->slots; m->cur_def = 0; }
 void ms_need_word(Masm *m, int32_t s) {
     const Home *h = ms_home(m, s);
     if (is_xmm(h)) real_to_slot(m, s, h, 0, m->cur_pc);
@@ -1040,6 +1040,7 @@ void ms_store_counts(Masm *m) {
     store_count(m);
     store_alloc(m);
 }
+static int in_slot(const Masm *m, uint32_t r) { return !m->in_slow && r < 64 && ((m->slots >> r) & 1); }
 static void writeback(Masm *m, uint32_t pc, int pushed) {
     if (!m->homes) return;
 #ifdef RUNE_JIT_CONV
@@ -1048,7 +1049,7 @@ static void writeback(Masm *m, uint32_t pc, int pushed) {
 #endif
     for (uint32_t r = 0; r < m->nlocals; r++) {
         const Home *h = &m->homes[r];
-        if (h->kind == HOME_SLOT || !live_at(m, pc, r)) continue;
+        if (h->kind == HOME_SLOT || !live_at(m, pc, r) || in_slot(m, r)) continue;
         if (h->kind == HOME_XMM) real_to_slot(m, (int32_t)r, h, pushed, pc);
         else if (is_raw_gpr(h)) num_to_slot(m, (int32_t)r, h, pushed, pc);
         else home_to_slot(m, (int32_t)r, h);
@@ -1075,7 +1076,7 @@ void ms_writeback_call(Masm *m, uint32_t pc, uint32_t after, int32_t result) {
 #endif
     for (uint32_t r = 0; r < m->nlocals; r++) {
         const Home *h = &m->homes[r];
-        if (h->kind == HOME_SLOT || !live_at(m, after, r) || (int32_t)r == result) continue;
+        if (h->kind == HOME_SLOT || !live_at(m, after, r) || (int32_t)r == result || in_slot(m, r)) continue;
         if (h->kind == HOME_XMM) real_to_slot(m, (int32_t)r, h, 0, pc);
         else if (is_raw_gpr(h)) num_to_slot(m, (int32_t)r, h, 0, pc);
         else home_to_slot(m, (int32_t)r, h);
@@ -1195,8 +1196,12 @@ void ms_reload_clobbered(Masm *m, uint32_t pc) {
 }
 void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d) {
     if (!m->homes) return;
-    for (uint32_t r = 0; r < m->nlocals; r++)
-        if (m->homes[r].kind != HOME_SLOT && (int32_t)r != d && live_at(m, pc, r)) slot_to_home(m, (int32_t)r, &m->homes[r]);
+    m->slots = 0;
+    for (uint32_t r = 0; r < m->nlocals; r++) {
+        if (m->homes[r].kind == HOME_SLOT || (int32_t)r == d || !live_at(m, pc, r)) continue;
+        slot_to_home(m, (int32_t)r, &m->homes[r]);
+        if (r < 64) m->slots |= (uint64_t)1 << r;
+    }
 }
 void ms_frame_back(Masm *m) {
     as_sub_ri(&m->a, BASER, VALUE_SIZE * (int32_t)(m->nlocals + MS_HEADER));

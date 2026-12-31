@@ -2493,6 +2493,7 @@ void emit_FORCE(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     Slow *s = ms_slow(M, SLOW_SELECT, j->next);
     if (s) {
         s->a = b;
+        if (b < 64) M->slots &= ~((uint64_t)1 << b);   /* its home gets the field there, and its slot not */
         s->b = !j->vm->prog.reruns;
         ms_load_state(M, R_S1, R_S0);
         as_cmp_ri(A, R_S1, THUNK_SELECTOR);

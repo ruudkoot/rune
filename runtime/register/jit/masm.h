@@ -188,6 +188,12 @@ typedef struct Masm {
        brought up to date in the code of the instruction being emitted, in
        a straight line from where it was done, and not written since */
     uint64_t cur_reals;
+    /* the registers whose slot holds their home's word since the landing of
+       a call loaded them from there: no call and no sync writes them back,
+       until they are defined again or control may have come another way
+       (compile.c, emit_function). A slow path, made when the code is done,
+       knows of none */
+    uint64_t slots;
     void (*box_real)(void);   /* the helper that boxes a real into a slot (compile.c, jit_h_box_real) */
     void (*box_num)(void);    /* and the one that boxes an int or a word of 64 bits (jit_h_box_num) */
     /* --jit-dump: the marks of the code's roles (NULL: none kept), and
@@ -316,7 +322,7 @@ void ms_writeback(Masm *m, uint32_t pc);
 void ms_reload_homes(Masm *m, uint32_t pc);
 void ms_writeback_call(Masm *m, uint32_t pc, uint32_t after, int32_t result);   /* at a call of an SML function, the homes the frame needs after it (at after; result: the register it returns into, or -1) */
 void ms_reload_clobbered(Masm *m, uint32_t pc);   /* after a call into C that touched no slot: the homes live at pc that C does not keep */
-void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d);   /* the homes live at pc loaded again, but d's (a call's result, M6) */
+void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d);   /* the homes live at pc loaded again, but d's (a call's result, M6), and remembered as in their slots (Masm.slots) */
 /* a call's landing (M6): r14 the caller's again, from the callee's, whose
    registers began past the caller's and a header */
 void ms_frame_back(Masm *m);

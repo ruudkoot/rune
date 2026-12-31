@@ -1142,7 +1142,9 @@ which of them live in a machine register:
   loaded again at the call's *landing*. An argument that dies at the
   call goes from its home into the callee's register and is not written
   back (where its home is raw, its slot is given its word first,
-  `ms_need_word`). In a function with a handler every home live at the
+  `ms_need_word`), nor is one that an earlier call's landing loaded from
+  its slot and nothing has defined since, whose word is there still
+  (`Masm.slots`). In a function with a handler every home live at the
   call is written back, what a handler needs being live at every call
   in its scope, and so at a call through a closure under
   `--jit-profile`, whose helper loads them again (`ms_writeback_call`,
