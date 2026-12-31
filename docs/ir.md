@@ -2311,7 +2311,10 @@ says that it returns and changes nothing (*Effects*, above).
   every argument alone: the twin of a function with one is called where a
   call gives it them all, and the function as a value stays as it is, since
   a partial application that forced later would raise later, or never
-  (`tests/ir/force-late.mid`). A closure given to `thunk_make`, a foreign callback or the runtime stays
+  (`tests/ir/force-late.mid`). A frame of the twin has the name of the
+  innermost function, and calls in a row are one only where they are at one
+  place of the source, so that a trace says what it says at `-O0`
+  (`tests/lang/rt.trace_curried`). A closure given to `thunk_make`, a foreign callback or the runtime stays
   one of one parameter. How the engines call through such a closure is
   *Calls through a closure* of [bytecode.md](bytecode.md)
   (`tests/ir/uncurry.sml`, `tests/ir/uncurry-worker.mid`).
