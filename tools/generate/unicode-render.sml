@@ -401,14 +401,19 @@ struct
       val latin1 = List.tabulate (256, fn c => Array.sub (lb, c))
       val data =
         [headerBy "bin/rune-generate unicode" cfg true
+      val eastAsian = merge (List.mapPartial (fn (a, b, f) =>
+        if List.exists (fn width => width = hd f) ["F", "W", "H"] then SOME (a, b, 1) else NONE)
+        (records (directory ^ "/EastAsianWidth.txt")))
            "The Line_Break property values of UAX #14 (lib/unicode/line_break.sml)."
-           ["LineBreak.txt"]]
+           ["LineBreak.txt", "EastAsianWidth.txt"]]
         @ beginModule cfg "UnicodeLineBreakData"
         @ [numbers cfg,
            numberTable "latin1" latin1
              "Line_Break class (0..48) of each code point below 0x100" "numbers", "",
            numberTable "lineBreak" (deltaRanges lbRanges)
-             "Line_Break classes other than XX (46): lo, hi, value" "ranges",
+             "Line_Break classes other than XX (46): lo, hi, value" "ranges", "",
+           numberTable "eastAsian" (deltaRanges eastAsian)
+             "East_Asian_Width F, W or H: lo, hi, 1" "ranges",
            "end", ""]
       val summary = "line break: " ^ Int.toString (length lbRanges) ^ " ranges (" ^ Int.toString (length lbNames) ^ " classes)"
     in

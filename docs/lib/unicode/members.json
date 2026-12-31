@@ -568,7 +568,7 @@
    ]
   },
   "LINE_BREAK": {
-   "doc": "Unicode Line Breaking Algorithm (UAX \\#14): `Line_Break` property values\nand line-break opportunity classification over UTF-8 text.\n\n",
+   "doc": "Unicode Line Breaking Algorithm (UAX \\#14): `Line_Break` property values\nand line-break opportunity classification over UTF-8 text.\n\nThe rules are those of the Annex for the version `version` of Unicode; the\ntest data of that version (LineBreakTest.txt) passes.\n\n",
    "page": "sig/LINE_BREAK.md",
    "members": [
     {

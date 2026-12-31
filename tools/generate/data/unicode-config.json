@@ -89,6 +89,10 @@
       "ucd/Blocks.txt",
       "a58f8d322f3c5e254f9f97b1cbf76a454a7e02de6ac35619a5e4f27aaabfd553"
     ],
+    "LineBreakTest.txt": [
+      "ucd/auxiliary/LineBreakTest.txt",
+      "fd9ff9eca411080085b41471bba79ae19d9db2e16924f9770b8509f1affd3f95"
+    ],
     "LineBreak.txt": [
       "ucd/LineBreak.txt",
       "ae8cf1970c73f3f1a12d77852df96c4b2b1723ca8b388e36bb5739250c6849de"
@@ -122,6 +126,7 @@
     "GraphemeBreakTest.txt",
     "WordBreakTest.txt",
     "SentenceBreakTest.txt",
+    "LineBreakTest.txt",
     "NormalizationTest.txt",
     "DerivedCoreProperties.txt",
     "confusables.txt",

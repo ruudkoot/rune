@@ -7,6 +7,7 @@
    use. Made from (sha256, first 16 digits):
 
      ae8cf1970c73f3f1 LineBreak.txt
+     a0cf29eacd00cfca EastAsianWidth.txt
 
    Area: Text and terminals *)
 structure UnicodeLineBreakData =
@@ -190,4 +191,14 @@ struct
     \^728M22;2412>82^7;200?01H00?07H07?05H00?08H09?01H02?0^GH00?0^LH01?00H01?\
     \00H00?0@H02?00H0<?0^1H0_G20`:H02?0^9H0:?04H0aB21_K209^10025|MH2^||MH2^||\
     \MHq]]30<N_O<a0d?<")
+
+  (* East_Asian_Width F, W or H: lo, hi, 1 *)
+  val eastAsian : unit -> int vector = once (ranges
+    "ae0_O1`w901p@11=11bN31301201m911E11J71@;1^;01:51301=01811A11511801501E01\
+    \711101401201701411L01^301101421101^M21H01>01wK11^C01401v:I11_H1<cE1J_>12\
+    \_E12`615^:11_M11_E19^?11^718ynL13^F1^aIL1q3gz31egLlO1u@91F^211B1131aEbM1\
+    \351251251221361161x|A41;619dcJ1^4^11_O`B1=yA1>^B1dmM311611111f81901M2120\
+    \1>417i;1e]4_F19F1da=01c:01bN01291C01_A21=^;1481711>51aJ^01<811_511E1<^:1\
+    \441<@13013_611011bJ12^N1=311G1B01J11=01_F_D1^@_51601321241231;11781cM015\
+    \;1401eK^>11911bH1`@<13_611013A11<13;1^e5^||M12^||M1")
 end
