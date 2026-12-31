@@ -117,6 +117,7 @@ tests/concurrency/*	runtime
 tests/fibers/*	runtime
 tests/runner/platformfaults.sml	runtime
 tests/runner/vmchecks.sml	runtime
+tests/runner/vmcrafted.sml	runtime
 tests/runner/vmoracles.sml	runtime
 tests/runner/portability.sml	runtime
 tests/runner/concurrency.sml	runtime

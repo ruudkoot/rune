@@ -164,6 +164,11 @@ struct
       val () = need (#status r = 2 andalso String.isSubstring "--census-dir" (#err r), "--census-dir with --restore: " ^ String.toString (#err r))
     in say "PASS the census VM's worlds\n" end
 
+  (* ---- files that no compiler makes (VMCrafted) *)
+  fun crafted f = f () handle VMCrafted.Failed why => raise Failed why | BytecodeFixture.Bad why => raise Failed why
+  fun bytecode () =
+    crafted (fn () => VMCrafted.run {vms = [("bin/runevm", true), ("bin/runevm-stack", false)], directory = fresh "bytecode"})
+
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
     ("options", options, ["bin/runevm", "bin/runevm-stack"], 200) ::
@@ -173,6 +178,7 @@ struct
     ("hook", hook, ["bin/runevm"], 200) ::
     ("foreign", foreign, ["bin/runevm"], 300) ::
     ("census", census, ["bin/runevm-census"], 200) ::
+    ("bytecode", bytecode, ["bin/runevm", "bin/runevm-stack"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)

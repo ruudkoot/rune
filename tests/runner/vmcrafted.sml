@@ -1,0 +1,62 @@
+(* Bytecode that no compiler makes, each file wrong in one thing that the
+   loader's check of the structure sees (docs/bytecode.md, What is checked):
+   refused, with that message and status 2, before anything of it runs. The
+   listings are those of tests/runner/bytecode.sml. What the loader reads
+   before the code is in vmchecks.sml. *)
+structure VMCrafted =
+struct
+  open Sh
+  exception Failed of string
+  fun need (ok, why) = if ok then () else raise Failed why
+  fun times (n, s) = String.concat (List.tabulate (n, fn _ => s))
+
+  (* of the stack bytecode: a name, what the message says, and the listing *)
+  val stack =
+    [("under", "the stack underflows at 0", ["function main 1", "POP", "UNIT", "RET"]),
+     ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
+     ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
+     ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
+
+  (* and of the register one *)
+  val registers =
+    [("end", "the code runs off the end of main", ["function main 1", "UNIT 0"]),
+     ("end-call", "the code runs off the end of main", ["function main 1", "CALL 0 0", "RESULT 0", "function f 1", "RET 0"]),
+     ("empty", "a function without code", ["function main 1", "function f 1", "RET 0"]),
+     ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
+
+  fun refused {vm, defs, listings, files, directory} =
+    let
+      val () = mkdirs directory
+      fun spaced data =
+        let val (before', from) = Substring.position "<apply_2_1>" (Substring.full data)
+        in if Substring.isEmpty from then data else BytecodeFixture.patched (data, Substring.size before', "<apply 2 1>") end
+      fun assembled lines =
+        let val listing = directory ^ "/listing"
+        in write (listing, String.concat (List.map (fn l => l ^ "\n") lines));
+           spaced (BytecodeFixture.assemble {opdefs = defs, primdefs = "runtime/prims.def", listing = listing}) end
+      fun check (name, message, data) =
+        let
+          val file = directory ^ "/" ^ name
+          val () = write (file ^ ".rbc", data)
+          val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"])
+                         {cmd = [fromRoot vm, file ^ ".rbc"], dir = SOME directory, stdin = "", stdout = file ^ ".out", stderr = file ^ ".err", timeout = 60}
+        in need (status = 2 andalso String.isSubstring message (read (file ^ ".err")),
+                 name ^ ": expected status 2 and " ^ message ^ "; got " ^ Int.toString status ^ ": " ^ firstLine (file ^ ".err")) end
+    in
+      List.app (fn (name, message, lines) => check (name, message, assembled lines)) listings;
+      List.app check files;
+      length listings + length files
+    end
+  fun run {vms, directory} =
+    let
+      fun one (vm, registerCode) =
+        let
+          val defs = if registerCode then "runtime/register/regs.def" else "runtime/stack/opcodes.def"
+          val files =
+            []
+          val n = refused {vm = vm, defs = defs, listings = if registerCode then registers else stack,
+                           files = files, directory = directory ^ "/" ^ OS.Path.file vm}
+        in say ("PASS " ^ vm ^ " refuses " ^ Int.toString n ^ " files\n") end
+    in List.app one vms end
+
+end

@@ -148,6 +148,14 @@ uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
 }
 
+/* whether the instruction after one of this opcode is come to from it */
+static int goes_on(int op) {
+    switch (rop_flow[op]) {
+    case FLOW_JUMP: case FLOW_TAILCALL: case FLOW_RETURN: case FLOW_RAISE: case FLOW_HALT: return 0;
+    default: return 1;
+    }
+}
+
 uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t errlen) {
     if (first >= p->nfuncs) { fail(err, errlen, "no function to check"); return NULL; }
     /* what a frame's info word holds (regvm.h, reg_info) */
@@ -155,7 +163,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     const uint32_t base = p->funcs[first].code_offset;
     for (uint32_t i = first; i < p->nfuncs; i++) {
         if (p->funcs[i].code_offset >= p->code_len) { fail(err, errlen, "function offset out of range"); return NULL; }
-        if (i > 0 && p->funcs[i].code_offset < p->funcs[i - 1].code_offset) { fail(err, errlen, "functions out of order"); return NULL; }
+        if (i > 0 && p->funcs[i].code_offset <= p->funcs[i - 1].code_offset) {
+            snprintf(err, errlen, p->funcs[i].code_offset < p->funcs[i - 1].code_offset ? "functions out of order" : "a function without code");
+            return NULL;
+        }
         if (p->funcs[i].nlocals < 1 || p->funcs[i].nlocals > 1000000) { fail(err, errlen, "bad frame size"); return NULL; }
         uint32_t end = (i + 1 < p->nfuncs) ? p->funcs[i + 1].code_offset : p->code_len;
         if (p->funcs[i].code_end != end) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
@@ -167,8 +178,18 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     facts_begin(&facts, p, first);
     uint32_t fi = first;
     uint32_t pc = base;
-    while (pc < p->code_len) {
-        while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) { facts_leave(&facts); facts.fi = ++fi; }
+    int before = -1;           /* the opcode of the instruction before in this function, or -1 */
+#define REFUSE(...) do { free(starts); snprintf(err, errlen, __VA_ARGS__); return NULL; } while (0)
+    for (;; ) {
+        /* the end of a function: its last instruction does not go on */
+        if (pc >= p->funcs[fi].code_end) {
+            if (before >= 0 && goes_on(before)) REFUSE("the code runs off the end of %s", p->funcs[fi].name);
+            facts_leave(&facts);
+            before = -1;
+            if (++fi == p->nfuncs) break;
+            facts.fi = fi;
+            if (pc != p->funcs[fi].code_offset) REFUSE("function entry is not an instruction");
+        }
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         if (op >= ROP__COUNT) { free(starts); snprintf(err, errlen, "invalid opcode %u at %u", op, pc); return NULL; }
@@ -188,12 +209,11 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
         facts_of(&facts, at, n);
         starts[pc - base] = 1;
+        before = op;
         pc += len;
     }
-    facts_leave(&facts);
-    /* jump targets and function entries must be instruction boundaries,
-       and a jump stays in its function; a SWITCH's table is JUMPs of its
-       own function, which the code goes on after */
+    /* a jump goes to an instruction of its function; a SWITCH's table is
+       JUMPs of its own function, which the code goes on after */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -221,8 +241,6 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             }
         pc += rop_length(at);
     }
-    for (uint32_t i = first; i < p->nfuncs; i++)
-        if (!starts[p->funcs[i].code_offset - base]) { free(starts); fail(err, errlen, "function entry is not an instruction"); return NULL; }
     /* the representations section, where the file has one: its blocks
        and loop heads begin at instructions of their functions, and each
        register's representation agrees with what the code writes into it,
@@ -286,6 +304,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             else at += l;
         }
     }
+#undef REFUSE
     return starts;
 }
 
