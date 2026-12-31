@@ -292,6 +292,11 @@ struct
            ("address-allowed.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end a.sml b.sml main.sml"),
            (* a file listed twice has each time what its annotations there say *)
            ("address-twice.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end annotate \"allowPrim\" in address.sml end"),
+           (* --allow-prim is the program's, and no library's, whenever its file is compiled *)
+           ("final/library.build", "exports (structure P)\nannotate \"always\" in p.sml end\nannotate \"final\" in ../prim.sml end"),
+           ("final/p.sml", "structure P = struct end"),
+           ("final.build", "libraries ./final end\nmain-alone.sml"),
+           ("main-alone.sml", "val () = print \"alone\\n\""),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -694,6 +699,8 @@ struct
     | "address" => buildRefused c which "takes a raw address"
     | "address-allowed" => builds c which "address-allowed" [] "42\n"
     | "address-twice" => buildRefused c which "takes a raw address"
+    | "prim-final" =>
+        refused (compiler c which "" ["--allow-prim", "--build", "final.build", "--no-cache", "-o", "final.rbc"]) "_prim is only allowed"
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1074,7 +1081,7 @@ struct
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed",
-                    "prim", "prim-allowed", "address", "address-allowed", "address-cache", "address-twice",
+                    "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

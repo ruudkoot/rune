@@ -913,7 +913,7 @@ struct
                             Workspace.fresh (ranks, Workspace.name (logical, name)), mode) end)
                      (ListPair.zip (userToks, inputs), planned)
       val () = List.app nameEntry final
-      val finalPart = List.map (fn e => file (e, !Options.allowPrim)) final
+      val finalPart = List.map (fn e => file (e, inBasis e)) final
       val sources = basisPart @ userPart @ finalPart
       val buildContext=CompilerBuildContext.new (env,fixity)
       fun logDeclared result=CompilerBuildContext.note (buildContext,result)
@@ -1510,7 +1510,7 @@ struct
                                 fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,inBasis e),acc)) acc group, acc)
       fun finals (es,acc) =
         LibraryScope.finals (libraryWalk, entryGroups es,
-                             fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,!Options.allowPrim),acc)) acc group, acc)
+                             fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,inBasis e),acc)) acc group, acc)
       val implemented : string list ref = ref []
       (* the plan's units, which its steps go through in order *)
       val remaining = ref userPart
@@ -1795,7 +1795,8 @@ struct
         (Elaborate.allowPrim := inBasis (hd es);
          LibraryScope.group (elaborating,es,fn () => Elaborate.elabTop (env,ds)))
       fun elabFinal (es : entry list,ds) =
-        LibraryScope.final (elaborating,es,fn () => Elaborate.elabTop (env,ds))
+        (Elaborate.allowPrim := inBasis (hd es);
+         LibraryScope.final (elaborating,es,fn () => Elaborate.elabTop (env,ds)))
       fun elaborate (progs as (b, l, u, fin)) =
         (lintWanted ();
          List.app elabLibrary (!syntaxGroups);
