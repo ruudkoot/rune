@@ -104,6 +104,15 @@ struct
       (* a time zone of 72 characters, forty times *)
       val zone = String.concat (List.tabulate (9, fn _ => "ABCDEFGH"))
       val () = ignore (prints ("a long time zone", "72 true", ["/usr/bin/env", "TZ=<" ^ zone ^ ">0", vm, prog, "zone"]))
+      (* the collections' log has the slots of the stack once, whatever collects the old space *)
+      fun slots options =
+        let val r = prints ("--gc-log", "10000", vm :: options @ ["--gc-log", "log", prog, "live"])
+            val l = lines (read (dir ^ "/log"))
+            val names = case List.find (String.isPrefix "# seq ") l of SOME s => tl (String.tokens Char.isSpace s) | NONE => raise Failed "a log without a head"
+            val row = case List.find (fn s => s <> "" andalso not (String.isPrefix "#" s)) l of SOME s => String.tokens Char.isSpace s | NONE => raise Failed "a log without a collection"
+            fun of' name = case List.find (fn (n, _) => n = name) (ListPair.zip (names, row)) of SOME (_, v) => v | NONE => raise Failed ("no " ^ name ^ " in the log")
+        in ignore r; of' "slots" ^ " " ^ of' "live_slots" ^ " " ^ of' "frames" end
+      val () = need (slots ["--old-space", "compact"] = slots [], "the log counts the stack's slots twice where the old space is compacted")
     in say "PASS what the VM finds around it\n" end
 
   (* ---- a stack of so many bytes, whose end the program catches: it comes at
