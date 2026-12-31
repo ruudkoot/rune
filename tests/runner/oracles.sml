@@ -389,7 +389,8 @@ struct
      fourteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
      the first of (docs/plans/correctness/vm-verifier.md). The last is of a
-     suspension's code, and made in a program that has one *)
+     suspension's code, and made in a program that has one. And a program with a
+     tag past 16 bits, clean (tag) *)
   val regverifyKinds =
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
@@ -410,14 +411,16 @@ struct
       val out = run ^ "/regverify"
       val () = mkdirs out
       val err = out ^ "/" ^ kind ^ ".err"
-      val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
+      val clean = kind = "clean" orelse kind = "tag"
+      val inject = if clean then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
-                           {cmd = (if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
+                           {cmd = (if kind = "tag" then ["bin/rune", "-O0", "--lint=0", "--read-mid", "tests/register/regverify-tag.mid"]
+                                   else if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
                                    else ["bin/rune", "--allow-prim", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in
-      if kind = "clean" then (if status = 0 then () else say ("FAIL regverify.clean: does not compile: " ^ firstLine err ^ "\n"))
+      if clean then (if status = 0 then () else say ("FAIL regverify." ^ kind ^ ": does not compile: " ^ firstLine err ^ "\n"))
       else
         case List.find (fn (k, _) => k = kind) regverifyKinds of
           NONE => say ("FAIL regverify." ^ kind ^ ": no such corruption\n")
@@ -2502,7 +2505,7 @@ struct
                 job ("@dead-roots", ["register-dead-roots"], [], 1, 500, 600),
                 job ("@call-index", ["call-index"], [], 1, 500, 600)]
              @ List.map (fn k => job ("@regverify-" ^ k, ["regverify-one", k], [], 1, 500, 600))
-                        ("clean" :: List.map #1 regverifyKinds))),
+                        ("clean" :: "tag" :: List.map #1 regverifyKinds))),
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
        (* native code made ahead of time: tests/aot at every level, tests/perf at the default one (the oracle levels

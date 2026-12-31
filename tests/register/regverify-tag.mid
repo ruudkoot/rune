@@ -1,0 +1,13 @@
+(* A constructor whose tag is past an object's 16 bits, which RegVerify holds as the tag it is and no other fact: the
+   arm of tag 0 is not reached with it (tests/runner/oracles.sml, regverify). A datatype of two names stands for one
+   of more than 65,536: of the checks, RegVerify alone is asked for. *)
+(datatype big () (0 "A" : string) (1 "B"))
+(funs
+  (fn g5 ((v0 : unit)) : string
+    (let (v1 : big) (con0 65537 : big)
+    (case v1
+      (0 (let (v2 : string) (decon 0 v1 : big) (return v2)))
+      (else (return "another\n"))))))
+(do ()
+  (let (v6 : string) (app g5 ())
+  (return (prim print v6 : string -> unit))))

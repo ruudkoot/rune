@@ -94,12 +94,20 @@ struct
     if le (a, b) then b else if le (b, a) then a else if conish a andalso conish b then RCON else ANY
 
   (* A register's cell: its representation, or UNSET, and a fact of its
-     value, in one int: (rep + 1) + 16 * fact. A fact is 0, none; 1 + t, a
-     constructor of tag t; ~1 - i, one of a tag of the i-th set of the
-     function's (sets), of two tags or more; notBase + t, one of another tag
-     than t; closBase + i, a closure of the function of index i. *)
-  val notBase = 65537
-  val closBase = 131074
+     value, in one int: (rep + 1) + 16 * fact. A fact is 0, none; ~1 - i, a
+     constructor of a tag of the i-th set of the function's (sets), of two
+     tags or more; else one of three of a number k, by its rest by 3: one of
+     tag k, one of another tag than k, a closure of the function of index k.
+     Of a number too large for a cell in an int of 31 bits it says nothing. *)
+  val mostFact = 20000000
+  fun factOfTag k = if k < 0 orelse k > mostFact then 0 else 3 * k + 1
+  fun factOfOther k = if k < 0 orelse k > mostFact then 0 else 3 * k + 2
+  fun factOfClosure k = if k < 0 orelse k > mostFact then 0 else 3 * k + 3
+  fun isTag fact = fact > 0 andalso fact mod 3 = 1
+  fun isOther fact = fact > 0 andalso fact mod 3 = 2
+  fun isClosure fact = fact > 0 andalso fact mod 3 = 0
+  (* the number of a fact above 0 *)
+  fun numberOf fact = (fact - 1) div 3
   fun cRep x = x mod 16 - 1
   fun cFact x = x div 16
   fun cell (r, fact) = r + 1 + 16 * fact
@@ -417,7 +425,7 @@ struct
           fun setOf fact = Array.sub (!sets, ~1 - fact)
           (* the fact of one of the tags of a set of one or more *)
           fun oneOf (s : S.set) : int =
-            if #1 s = 1 then 1 + hd (S.keys s)
+            if #1 s = 1 then factOfTag (hd (S.keys s))
             else
               let val n = !nsets val old = !sets
               in
@@ -426,43 +434,42 @@ struct
                 nsets := n + 1;
                 ~1 - n
               end
-          fun saysTags fact = fact < 0 orelse fact >= 1 andalso fact < notBase
-          fun saysNot fact = fact >= notBase andalso fact < closBase
+          fun saysTags fact = fact < 0 orelse isTag fact
           (* what is known of a value of the one fact or the other, each a
              tag or a set *)
           fun either (fx, fy) =
             if fx > 0 andalso fy > 0 then
-              (if fx + fy = 3 then ~1 else oneOf (S.ofList [fx - 1, fy - 1]))
+              (if numberOf fx + numberOf fy = 1 then ~1 else oneOf (S.ofList [numberOf fx, numberOf fy]))
             else if fx > 0 then either (fy, fx)
             else
               let val sx = setOf fx
               in
-                if fy > 0 then (if S.member (sx, fy - 1) then fx else oneOf (S.add (sx, fy - 1)))
+                if fy > 0 then (if S.member (sx, numberOf fy) then fx else oneOf (S.add (sx, numberOf fy)))
                 else
                   let val sy = setOf fy
                   in if S.subset (sy, sx) then fx else if S.subset (sx, sy) then fy else oneOf (S.setUnion (sx, sy)) end
               end
-          (* a negated tag fact (notBase + t) joined with a positive tag fact
-             keeps the negation: if any reaching path proved s <> t, an
-             unguarded DECON/FIELD of tag t at the join is unsound *)
+          (* a fact of another tag than t joined with one of tags keeps
+             the first: if any reaching path proved s <> t, an unguarded
+             DECON/FIELD of tag t at the join is unsound *)
           fun meetFact (fx, fy) =
             if fx = fy then fx
             else if saysTags fx andalso saysTags fy then either (fx, fy)
-            else if saysNot fx andalso saysTags fy then fx
-            else if saysNot fy andalso saysTags fx then fy
+            else if isOther fx andalso saysTags fy then fx
+            else if isOther fy andalso saysTags fx then fy
             else 0
           (* the fact of a value of this one on the way where a test says its
              tag is t, and on that where it says another: NONE, where no
              value takes the way *)
           fun withTag (fact, t) =
-            if fact < 0 then (if S.member (setOf fact, t) then SOME (1 + t) else NONE)
-            else if saysTags fact andalso fact <> 1 + t then NONE
-            else SOME (1 + t)
+            if fact < 0 then (if S.member (setOf fact, t) then SOME (factOfTag t) else NONE)
+            else if isTag fact andalso numberOf fact <> t then NONE
+            else SOME (factOfTag t)
           fun without (fact, t) =
             if fact < 0 then
               let val s = setOf fact in SOME (if S.member (s, t) then oneOf (S.drop (s, t)) else fact) end
-            else if saysTags fact then (if fact = 1 + t then NONE else SOME fact)
-            else SOME (notBase + t)
+            else if isTag fact then (if numberOf fact = t then NONE else SOME fact)
+            else SOME (factOfOther t)
           fun meetCell (x, y) =
             if x = y then x
             else if cRep x = UNSET orelse cRep y = UNSET then cUnset
@@ -636,7 +643,7 @@ struct
                       setCell (d, cell (q, cFact x)))
               end
           fun factOf r = if r < 0 orelse r >= nl1 then 0 else cFact (Array.sub (!c, r))
-          fun closOf r = let val f = factOf r in if f >= closBase then f - closBase else ~1 end
+          fun closOf r = let val f = factOf r in if isClosure f then numberOf f else ~1 end
           fun setFact (r, fact) = if r < 0 orelse r >= nl1 then () else setCell (r, cell (cRep (Array.sub (!c, r)), fact))
           fun stop () = reach := false
           fun leaving opc = if !depth = 0 then () else breach (opName opc ^ " with " ^ i2s (!depth) ^ " handlers pushed")
@@ -703,7 +710,7 @@ struct
             | _ =>
                 if opc = R.CONTAG then define (TagOf (valueIn (nth (ops, 1))))
                 else if opc = R.INT then
-                  let val k = nth (ops, 1) in if k >= 0 andalso k < notBase - 1 then define (Small k) else fresh () end
+                  let val k = nth (ops, 1) in if k >= 0 then define (Small k) else fresh () end
                 else if opc = R.ENV then again (captured, nth (ops, 1))
                 else if opc = R.GLOBAL then again (globals, nth (ops, 1))
                 else fresh ()
@@ -714,8 +721,8 @@ struct
             | (k, v) :: wr =>
                 let
                   val y = made (opc, ops, v)
-                  val y = if #tag info >= 0 then cell (cRep y, 1 + nth (ops, #tag info))
-                          else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, closBase + i))
+                  val y = if #tag info >= 0 then cell (cRep y, factOfTag (nth (ops, #tag info)))
+                          else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, factOfClosure i))
                           else y
                 in write (opc, nth (ops, k), y, numbered (opc, ops, v)); writes (opc, ops, info, wr) end
           (* the reads of the list, each holding the same, or what the
@@ -745,9 +752,9 @@ struct
               if fact < 0 then
                 breach (opName opc ^ " of tag " ^ i2s want ^ " where the ways here say "
                         ^ String.concatWith " or " (List.map i2s (S.keys (setOf fact))))
-              else if saysTags fact andalso fact <> 1 + want then
-                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s (fact - 1))
-              else if fact = notBase + want then
+              else if isTag fact andalso numberOf fact <> want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s (numberOf fact))
+              else if isOther fact andalso numberOf fact = want then
                 breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says not " ^ i2s want)
               else ()
             end
@@ -807,8 +814,8 @@ struct
                 else SOME (if fx < 0 then fx else if fy < 0 then fy else 0)
               val changed = case both of SOME 0 => [] | _ => xs @ ys
             in
-              if saysTags fy andalso fy > 0 then test (l, xs, fy - 1, jumps)
-              else if saysTags fx andalso fx > 0 then test (l, ys, fx - 1, jumps)
+              if isTag fy then test (l, xs, numberOf fy, jumps)
+              else if isTag fx then test (l, ys, numberOf fx, jumps)
               else
                 case (both, jumps) of
                   (SOME fact, true) => let val e = !same in equal (); arrive (l, 0, changed, fact); same := e end
@@ -1053,7 +1060,7 @@ struct
                   if opc = R.JUMP then
                     (case ops of
                        [l] => if !tableSubject < 0 then arrive (l, 3, [], 0)
-                              else if isSome (withTag (!tableFact, !tableTag)) then arrive (l, 3, alike (!tableSubject), 1 + !tableTag)
+                              else if isSome (withTag (!tableFact, !tableTag)) then arrive (l, 3, alike (!tableSubject), factOfTag (!tableTag))
                               else ()
                      | _ => breach "the operands of a SWITCH's JUMP")
                   else breach ("a SWITCH's table that has " ^ opName opc);
@@ -1067,10 +1074,10 @@ struct
                   if !table > 0 orelse !tableSubject < 0 then ()
                   else if saysTags (!tableFact) then
                     let
-                      val s = if !tableFact < 0 then setOf (!tableFact) else S.ofList [!tableFact - 1]
+                      val s = if !tableFact < 0 then setOf (!tableFact) else S.ofList [numberOf (!tableFact)]
                       val past = S.foldSet (fn (t, s) => if t < !tableTag then S.drop (s, t) else s) s s
                     in if #1 past = 0 then stop () else learn (alike (!tableSubject), oneOf past) end
-                  else List.app (fn r => if saysNot (factOf r) then setFact (r, 0) else ()) (alike (!tableSubject)))
+                  else List.app (fn r => if isOther (factOf r) then setFact (r, 0) else ()) (alike (!tableSubject)))
                else instr (opc, ops))
 
           fun items ([], _) = ()
