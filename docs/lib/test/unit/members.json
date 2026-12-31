@@ -151,7 +151,7 @@
      "kind": "val",
      "name": "main",
      "spec": "val main : Test.test -> unit",
-     "doc": "`main tests` runs `tests` with the program's arguments, printing to\nstandard output, and ends the program with failure if a test failed.\n\n",
+     "doc": "`main tests` runs `tests` with the program's arguments, printing to\nstandard output, each line at once, and ends the program with failure if\na test failed.\n\n",
      "page": "sig/SUITE_RUN.md#val-main"
     }
    ]
