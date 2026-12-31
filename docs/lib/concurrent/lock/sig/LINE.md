@@ -197,7 +197,13 @@ An exception that comes instead, an interrupt, ends the wait and leaves
 the line, wherever between the two it is raised: a value that is given to
 the wait afterwards is refused.
 
-**Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes first.
+In a function that foreign code has called back nothing waits, and [`Fail`](../../../basis/sig/GENERAL.md#exn-fail)
+is raised where nothing has been given to the wait by its end. What another
+worker's fiber gave it just before that is the result: whoever gave it was
+told that it was taken.
+
+**Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes first. [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where the
+fiber cannot wait.
 
 ### <a name="val-parkuntil"></a>`parkUntil`
 
@@ -207,7 +213,8 @@ val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option
 
 `parkUntil (w, t, p, was)` is `Fiber.parkUntil (w, t)`, as `park (w, p, was)` is `Fiber.park w`.
 
-**Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes first.
+**Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes first. [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where the
+fiber cannot wait and `t` has not come.
 
 ### <a name="val-hold"></a>`hold`
 
