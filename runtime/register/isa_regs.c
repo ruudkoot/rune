@@ -139,6 +139,14 @@ int program_facts(Program *p, char *err, size_t errlen) {
    deepest stack among them: the loop's pushes do not check
    (runtime/register/interp.c), which this is what makes safe.
 
+   Nothing lies above a frame's registers but between a call, or a
+   primitive's PRIMPUSH, and the RESULT after it, and between a raise and
+   the CATCH that the handler begins with. So the balance of the stack needs
+   no walk along the ways through the code: a RESULT follows a call and
+   nothing else does, no jump goes to one, and a CATCH is come to by a raise
+   alone. What a function has of handlers needs one (handlers_walk), which
+   few functions have to be given.
+
    validate_program_from checks the functions from first on, and the code
    from where the first of them begins, which is what a unit appended to
    the program brings (runtime/loader.c, load_unit_mem): what is before it
@@ -150,6 +158,7 @@ uint8_t *validate_program(Program *p, char *err, size_t errlen) {
 
 /* what the check says of a byte of the code where an instruction begins */
 enum { START = 1,
+       START_ENTRY = 2,      /* a JUMP of a switch's table: nothing but the SWITCH comes to it */
        START_HANDLES = 4 };  /* the first of a function that says PUSHHANDLER or POPHANDLER */
 
 /* whether the instruction after one of this opcode is come to from it */
@@ -159,6 +168,8 @@ static int goes_on(int op) {
     default: return 1;
     }
 }
+/* whether it leaves a value on the stack, for the RESULT after it */
+static int leaves_result(int op) { return rop_flow[op] == FLOW_CALL || op == ROP_PRIMPUSH; }
 
 /* How many handlers of function fi are installed at each instruction that
    it can reach from its entry (held, by how far from its start; -1 where
@@ -251,6 +262,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     uint32_t fi = first;
     uint32_t pc = base;
     int before = -1;           /* the opcode of the instruction before in this function, or -1 */
+    uint64_t table_end = 0;    /* where the table of the last SWITCH ends */
 #define REFUSE(...) do { free(starts); snprintf(err, errlen, __VA_ARGS__); return NULL; } while (0)
     for (;; ) {
         /* the end of a function: its last instruction does not go on */
@@ -281,17 +293,32 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
         facts_of(&facts, at, n);
         starts[pc - base] = START;
+        if (op == ROP_RESULT ? before < 0 || !leaves_result(before) : before >= 0 && leaves_result(before))
+            REFUSE(op == ROP_RESULT ? "a RESULT that follows no call at %u" : "a call that no RESULT follows at %u", pc);
         switch (op) {
+        /* come to by a raise alone, from the handler that begins with it */
+        case ROP_CATCH:
+            if (before < 0 || goes_on(before)) REFUSE("a CATCH that code runs into at %u", pc);
+            break;
         case ROP_PUSHHANDLER: case ROP_POPHANDLER:
             starts[p->funcs[fi].code_offset - base] |= START_HANDLES;
             break;
         default: break;
         }
+        /* a SWITCH's table is JUMPs of its own function, which the code goes on after */
+        if (pc < table_end) {
+            if (op != ROP_JUMP) REFUSE("bad table of a switch at %u", pc);
+            starts[pc - base] |= START_ENTRY;
+        }
         before = op;
         pc += len;
+        if (rop_flow[op] == FLOW_SWITCH) {
+            table_end = pc + 5 * (uint64_t)(uint32_t)read_i32(at + 5);
+            if (table_end >= p->funcs[fi].code_end) REFUSE("bad table of a switch at %u", pc);
+        }
     }
-    /* a jump goes to an instruction of its function; a SWITCH's table is
-       JUMPs of its own function, which the code goes on after */
+    /* a jump goes to an instruction of its function, and to none that takes
+       what a call or a raise left, nor into a switch's table */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -299,23 +326,13 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
-        if (rop_flow[op] == FLOW_SWITCH) {
-            uint32_t n = (uint32_t)read_i32(at + 5);
-            uint64_t table = (uint64_t)pc + rop_length(at);
-            uint64_t end = table + 5 * (uint64_t)n;
-            int bad = end >= p->funcs[fi].code_end;
-            for (uint32_t k = 0; k < n && !bad; k++) {
-                uint64_t e = table + 5 * (uint64_t)k;
-                bad = !starts[e - base] || p->code[e] != ROP_JUMP;
-            }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", rop_names[op], pc); return NULL; }
-        }
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL) {
                 int32_t t = read_i32(at + 1 + 4 * k);
-                if (t < 0 || (uint32_t)t < from || (uint32_t)t >= to || !starts[(uint32_t)t - base]) {
-                    free(starts); snprintf(err, errlen, "bad jump target at %u", pc); return NULL;
-                }
+                if (t < 0 || (uint32_t)t < from || (uint32_t)t >= to || !starts[(uint32_t)t - base]
+                    || (starts[(uint32_t)t - base] & START_ENTRY) || p->code[t] == ROP_RESULT
+                    || (p->code[t] == ROP_CATCH) != (rop_kinds[op][k] == RK_HANDLER_LABEL))
+                    REFUSE("bad jump target at %u", pc);
             }
         pc += rop_length(at);
     }

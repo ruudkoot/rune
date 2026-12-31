@@ -32,6 +32,12 @@ struct
     [("end", "the code runs off the end of main", ["function main 1", "UNIT 0"]),
      ("end-call", "the code runs off the end of main", ["function main 1", "CALL 0 0", "RESULT 0", "function f 1", "RET 0"]),
      ("empty", "a function without code", ["function main 1", "function f 1", "RET 0"]),
+     ("result", "a RESULT that follows no call at 5", ["function main 1", "UNIT 0", "RESULT 0", "RET 0"]),
+     ("no-result", "a call that no RESULT follows at 9", ["function main 1", "CALL 0 0", "RET 0"]),
+     ("result-jump", "bad jump target at 0", ["function main 1", "JUMP @a", "CALL 0 0", "a:", "RESULT 0", "RET 0"]),
+     ("catch", "a CATCH that code runs into at 5", ["function main 1", "UNIT 0", "CATCH 0", "RET 0"]),
+     ("catch-jump", "bad jump target at 5", ["function main 1", "PUSHHANDLER @h", "JUMP @h", "h:", "CATCH 0", "RET 0"]),
+     ("no-catch", "bad jump target at 0", ["function main 1", "PUSHHANDLER @h", "POPHANDLER", "h:", "RET 0"]),
      ("handler-left", "a handler still installed where main is left at 5",
       ["function main 1", "PUSHHANDLER @h", "RET 0", "h:", "CATCH 0", "RET 0"]),
      ("handler-tail", "a handler still installed where main is left at 5",
@@ -39,6 +45,8 @@ struct
      ("handler-none", "a handler removed at 0 where none is installed", ["function main 1", "POPHANDLER", "RET 0"]),
      ("handler-ways", "handlers are installed at",
       ["function main 1", "JUMPIF 0 @a", "PUSHHANDLER @h", "a:", "RET 0", "h:", "CATCH 0", "RET 0"]),
+     ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
+     ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
   fun refused {vm, defs, listings, files, directory} =
