@@ -92,6 +92,9 @@ int sys_access(const char *path, int read, int write, int exec);   /* 1, 0, or -
 int sys_file_kind(const char *path);
 int sys_link_kind(const char *path);
 int64_t sys_file_size(const char *path);      /* -1 on failure */
+/* how many bytes a file has from where it is read; -1 where there is no
+   saying, as of a pipe */
+int64_t sys_left(FILE *f);
 int64_t sys_mod_time(const char *path);       /* seconds since the epoch, below 0 before it; INT64_MIN on failure */
 int sys_set_time(const char *path, int64_t seconds, int now);
 char *sys_read_link(const char *path);  /* NULL on failure */

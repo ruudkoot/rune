@@ -80,7 +80,7 @@ static double real_of(const char *text) {
 
 /* The whole file, read to its end: its size is never asked, since ftell
    gives a long, which is 32 bits on Windows. */
-static uint8_t *read_file(FILE *f, size_t *size) {
+uint8_t *vm_read_file(FILE *f, size_t *size) {
     size_t cap = 1 << 16, n = 0;
     uint8_t *data = malloc(cap);
     while (data) {
@@ -269,7 +269,7 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen) {
     FILE *f = sys_fopen(path, "rb");
     if (!f) return fail(err, errlen, "cannot open file");
     size_t size = 0;
-    uint8_t *data = read_file(f, &size);
+    uint8_t *data = vm_read_file(f, &size);
     fclose(f);
     if (!data) return fail(err, errlen, "cannot read file");
     int ok = load_program_mem(vm, data, size, 0, err, errlen);
