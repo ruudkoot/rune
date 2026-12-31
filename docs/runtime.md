@@ -913,7 +913,14 @@ to all of that.
   about 2% of its collections' instructions and 0.01% of a run's (the
   compiler compiling itself 0.16%). Where the program reruns (lazy ML's),
   the walk keeps the indirection's guard and gives no field a component
-  that is a suspension or an indirection. The low-pause collector's cycle
+  that is a suspension or an indirection, nor one of a tuple that the
+  selector still reaches through an indirection: a suspension that runs may
+  have written that, forced from inside, and write it again. The selector's
+  own field is given the tuple where the indirection may be shortcut, and
+  its component is taken from then on; `FORCE` enters it till then. A unit
+  may bring the first such suspension while the program runs: what was
+  reduced before that is right, since nothing wrote an indirection twice
+  until then. The low-pause collector's cycle
   reduces none. `FORCE` applies the same rule where the program meets a
   selector (`vm_selected`, `runtime/heap.c`; every engine: the two loops,
   the JIT's tiers): one whose tuple is evaluated is
@@ -922,7 +929,7 @@ to all of that.
   reduced either. A program's `--count` is then the same wherever its
   collections fall, which differs between the engines (tier 2 boxes reals
   otherwise, and fills its nursery otherwise) and with `--nursery`
-  (`hs/selectors`; D17's count).
+  (`hs/selectors`; D17's count); of a program that reruns it may differ.
 * **The collector's state is the program's** (`GcState`, and `GcRun`, what
   one collection remembers from its beginning to its end, in `VMShared`),
   where the next object goes is a worker's (`AllocState`), and what the

@@ -198,9 +198,6 @@ its size is made. Of the code:
   of the one with each of the other (*Calls through a closure*), of which
   the compiler makes no more than 8. A `RETN` returns from 2 to 16 values,
   and a `RESULTX` takes one that a `RETN` may have left.
-* **Suspensions.** A program that makes selectors (`thunk_selector`) has none
-  that runs again, `UPDATE` without `BLACKHOLE`: a collector takes a
-  selector's field from a tuple that the one of those evaluated.
 * **The representations**, where the file has them: what is said above. A
   unit has the section where the program it is linked to has it, since
   compiled code goes by it.
