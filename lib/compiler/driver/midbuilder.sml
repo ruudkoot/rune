@@ -383,8 +383,10 @@ struct
   fun emitReal (r : real, k : M.atom -> M.exp) : M.exp =
     emitRealWith formatFiniteReal (r, k)
 
+  (* a unit's own numbers are below what its exports' begin at *)
+  val firstExport = 65536
   fun exportNumber (name : string) : int =
-    65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
+    firstExport + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
 
   fun keyStr ({unit, number} : Link.key) : string =
     unit ^ "\000" ^ Int.toString number
@@ -527,6 +529,9 @@ struct
                           SOME n => n
                         | NONE =>
                             let val n = IntMap.size (!privates) in
+                              if n < firstExport then ()
+                              else raise (onError ("unit \"" ^ identity ^ "\" has more than " ^ Int.toString firstExport
+                                                   ^ " names of its own"));
                               privates := IntMap.insert (!privates, s, n);
                               n
                             end}
