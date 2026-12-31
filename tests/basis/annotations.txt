@@ -348,6 +348,7 @@ Posix.IO.FLock.* | SML/NJ development 2026.2 | FLock.start returns garbage (a la
 *StreamIO.closeIn/truncated-stream-closes-the-reader | MLton | closeIn of a stream that getReader truncated does not close the reader ("one can close a truncated or terminated string")
 *StreamIO.closeOut/terminated-closes-the-writer | MLton | closeOut of a stream that getWriter terminated does not close the writer ("one can close a truncated or terminated string")
 *IO.StreamIO.filePosIn/Io-truncated | MLton | filePosIn of a truncated stream raises nothing
+*IO.input/Io-function | MLton | inputAll and endOfStream raise Io with the function "input"
 *StreamIO.output1/Io-when-the-writer-fails | MLton | output1 lets the exception of the writer through instead of raising Io with it as the cause (output raises Io)
 OS.Process.exit/[ks]* | MLton | exit of the status of a command raises (the exit code must be below 256), where the specification's implementation note asks that the command's exit code be passed on, and failure for a command that a signal ended (docs/bugreport/mlton/OS.Process.status/two-representations)
 *IO.[gs]etOutstream/flushes* | SML/NJ | getOutstream and setOutstream do not flush the stream ("flushes strm and returns the underlying StreamIO output stream", "flushes the stream underlying strm, and then assigns")
@@ -379,6 +380,8 @@ TextIO.StreamIO.getBufferMode/openAppend-is-BLOCK_BUF | SML/NJ | openAppend make
 *StreamIO.inputAll/is-input-to-end-of-stream | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it as the definition by input does
 *StreamIO.inputN/allAndN-random-* | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it, so that inputN and inputAll disagree (allAndN)
 *StreamIO.inputN/exactly-n-before-end-of-stream | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it
+*IO.input/Io-function | Poly/ML | the functions that read let the exception of the reader through instead of raising Io with it as the cause
+*IO.StreamIO.inputLine/Io-function | Poly/ML | inputLine lets the exception of the reader through instead of raising Io with it as the cause
 OS.Process.exit/keeps-the-exit-code-of-a-command | Poly/ML | a child that calls exit with the status of a command has not ended after 5 seconds, when the check kills it (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 Real32.Math.* | Poly/ML | where the result of a function of Real32.Math is a NaN it gives 0.0: asin 2.0, acos ~2.0, ln ~1.0, log10 ~1.0, pow (nan, 1.0)
 TextIO.StreamIO.outputSubstr/LINE_BUF | Poly/ML | outputSubstr does not flush a line-buffered stream at a newline, which output does ("equivalent to: output (strm, Substring.string ss)")

@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 25 of 25 entries documented |
-| Tests | 293 checks of 24 entries |
+| Tests | 294 checks of 24 entries |
 | Source | [lib/basis/sig\_imperative\_io.sml](../../../../lib/basis/sig_imperative_io.sml) |
 
 ## Synopsis
@@ -191,13 +191,15 @@ of stream.
 
 **Example** `Byte.bytesToString (input (mkInstream (StreamIO.mkInstream (BinPrimIO.openVector (Byte.stringToBytes "abc"), Byte.stringToBytes "")))) = "abc"`
 
-<details><summary>Other implementations (1)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 
 </details>
 
-<details><summary>Tests (18)</summary>
+<details><summary>Tests (19)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `at-least-one-character` &middot; `empty-file` &middot; `pieces-make-the-file` &middot; `empty-again-at-end-of-stream` &middot; `large` &middot; `after-inputLine` &middot; `empty-after-input-and-inputAll` &middot; `closed-stream`
 
@@ -206,6 +208,8 @@ For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `at-
 For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `what-is-there` &middot; `empty-at-end-of-stream`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `gives-the-characters-then-raises`
+
+In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `BinIO`, `WideTextIO`: `Io-function`
 
 </details>
 

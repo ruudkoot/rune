@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 2 |
 | Documentation | 3 of 3 entries documented |
-| Tests | 18 checks of 2 entries |
+| Tests | 20 checks of 2 entries |
 | Source | [lib/basis/sig\_text\_stream\_io.sml](../../../../lib/basis/sig_text_stream_io.sml) |
 
 ## Synopsis
@@ -114,11 +114,19 @@ val inputLine : instream -> (vector * instream) option
 
 **Example** `Option.map #1 (inputLine (TextIO.getInstream (TextIO.openString "a\nb"))) = SOME "a\n"`
 
-<details><summary>Tests (12)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `TextIO.StreamIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `lines-then-NONE` &middot; `last-line-gets-a-newline` &middot; `empty-stream` &middot; `at-end-of-stream` &middot; `line-ends-at-end-of-stream` &middot; `empty-lines` &middot; `same-result-twice` &middot; `residual-stream` &middot; `does-not-change-the-stream` &middot; `long-line` &middot; `carriage-return-is-kept`
+- **Poly/ML** &mdash; inputLine lets the exception of the reader through instead of raising Io with it as the cause
+
+</details>
+
+<details><summary>Tests (14)</summary>
+
+For `TextIO.StreamIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `Io-function` &middot; `lines-then-NONE` &middot; `last-line-gets-a-newline` &middot; `empty-stream` &middot; `at-end-of-stream` &middot; `line-ends-at-end-of-stream` &middot; `empty-lines` &middot; `same-result-twice` &middot; `residual-stream` &middot; `does-not-change-the-stream` &middot; `long-line` &middot; `carriage-return-is-kept`
 
 For `WideTextIO.StreamIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `of-a-string`
+
+For `WideTextIO.StreamIO`, in [tests/basis/widetextio\_streamio.sml](../../../../tests/basis/widetextio_streamio.sml): `Io-function`
 
 </details>
 

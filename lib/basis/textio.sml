@@ -45,7 +45,7 @@ struct
           fun after (v, i) =
             if i >= size v then 0 else if String.sub (v, i) = #"\n" then i + 1 else after (v, i + 1)
           fun go (strm, acc) =
-            case chunk strm of
+            case chunk (strm, "inputLine") of
               NONE =>
                 (case acc of
                    [] => NONE

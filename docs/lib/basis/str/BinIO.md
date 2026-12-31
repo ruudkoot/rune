@@ -7,7 +7,7 @@
 | Signatures | [`BIN_IO`](../sig/BIN_IO.md), [`IMPERATIVE_IO`](../sig/IMPERATIVE_IO.md) |
 | Status | required |
 | Members | 28 |
-| Tests | 172 checks |
+| Tests | 173 checks |
 | Source | [lib/basis/binio.sml](../../../../lib/basis/binio.sml) |
 
 ## Synopsis
@@ -63,10 +63,12 @@ What each means is on [`BIN_IO`](../sig/BIN_IO.md) and [`IMPERATIVE_IO`](../sig/
 > way round: on POSIX nothing is translated between the two, for all 256
 > values.
 
-<details><summary>Other implementations (14)</summary>
+<details><summary>Other implementations (16)</summary>
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **MLton, SML/NJ, Poly/ML, MLKit** &mdash; getOutstream and setOutstream do not flush the stream ("flushes strm and returns the underlying StreamIO output stream", "flushes the stream underlying strm, and then assigns")
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 - **MLton, MLKit** &mdash; the input1 that returns NONE leaves the stream before the end-of-stream; a second one consumes it
 - **SML/NJ** &mdash; input1 never moves past an end-of-stream
 - **MLton, Poly/ML** &mdash; another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end

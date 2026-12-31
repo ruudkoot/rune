@@ -149,6 +149,7 @@ struct
     | SOME _ => "<another cause>"
     | NONE => "<no Io>"
   fun ioName f = case ioOf f of SOME {name, ...} => name | NONE => "<no Io>"
+  fun ioFunction f = case ioOf f of SOME {function, ...} => function | NONE => "<no Io>"
   (* The exception at the end of the chain of causes of the Io that f ()
      raises, for an operation that may report the Io of another one it calls
      as its cause. *)

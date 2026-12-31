@@ -34,6 +34,13 @@ sig
 
      Pinned by: `*IO.open*/Io-function`
 
+     Reading: `IO.Io/function-is-the-one-called`. An operation that is made of
+     others gives its own name: `inputAll` gives `"inputAll"` and not
+     `"input"`, by which the specification defines it, as SML/NJ has it. The
+     imperative `lookahead` gives `"input1"`, as MLton and SML/NJ do.
+
+     Pinned by: `*input/Io-function`, `*inputLine/Io-function`
+
      Example: `((TextIO.openIn "no such file"; "") handle Io {function, ...} =>
      function) = "openIn"` *)
   exception Io of {name : string, function : string, cause : exn}

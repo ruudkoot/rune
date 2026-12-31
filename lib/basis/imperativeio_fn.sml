@@ -8,13 +8,14 @@
    stopped. The functional stream keeps what was read, so each element is
    given once, and an operation gives what is one piece of the stream.
 
-   chunk s is, of a stream that is made of chunks and has one left, the chunk
-   that it is in, where in it, and the stream itself there; past (s, i) is that
-   stream i elements into the chunk. *)
+   chunk (s, function) is, of a stream that is made of chunks and has one left,
+   the chunk that it is in, where in it, and the stream itself there, and an Io
+   of it names that function; past (s, i) is that stream i elements into the
+   chunk. *)
 functor RuneImperativeIOFn (structure SIO : STREAM_IO
                             structure V : MONO_VECTOR where type elem = SIO.elem
                                            where type vector = SIO.vector
-                            val chunk : SIO.instream -> (SIO.vector * int * SIO.instream) option
+                            val chunk : SIO.instream * string -> (SIO.vector * int * SIO.instream) option
                             val past : SIO.instream * int -> SIO.instream) =
 struct
   type elem = SIO.elem
@@ -60,7 +61,7 @@ struct
        input stream should be positioned after the end-of-stream", as
        StreamIO.inputN (f, 1) leaves it. *)
     fun input1 strm =
-      let val v = shared (strm, fn s => SIO.inputN (s, 1)) in if V.length v = 0 then NONE else SOME (V.sub (v, 0)) end
+      shared (strm, fn s => case SIO.input1 s of SOME (e, s) => (SOME e, s) | NONE => (NONE, #2 (SIO.inputN (s, 1))))
     (* The same, for who has an element, any one, to give in the place of none:
        so there is one place that makes the option, and who takes it apart at
        once has none made. *)
@@ -75,7 +76,7 @@ struct
         fun next () =
           let val s = left (!r)
           in
-            case chunk s of
+            case chunk (s, "input1") of
               SOME (v, i, stream) => (r := Within {chunk = v, next = ref (i + 1), stream = stream}; (true, V.sub (v, i)))
             | NONE => let val (some, e, s) = one s in r := Stream s; (some, e) end
           end
