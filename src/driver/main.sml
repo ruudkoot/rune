@@ -1594,8 +1594,11 @@ struct
                               (ident, #provides e, List.filter (fn n => not (String.isPrefix "-" n)) (#requires e ()),
                                #when e = Always))
                            (basis, basisPart)
+            (* the index gives a library's names alone; the program's have
+               their kind too, which two of one name may differ in *)
             fun userUnit ((_, _, _, ident, _), {deps = f, ...} : LibraryIndex.facts) =
-              (ident, List.map #2 (#declares f), List.map #2 (#uses f), not (List.null (#breaks f)))
+              (ident, List.map Deps.key (#declares f), List.concat (List.map (fn n => [Deps.key n, #2 n]) (#uses f)),
+               not (List.null (#breaks f)))
             val described = Vector.fromList (basisPart @ userPart)
             fun hasEntry i =
               case cache of

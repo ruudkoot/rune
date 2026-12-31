@@ -316,6 +316,11 @@ struct
            ("marks/plain.build", "f.sml use.sml"),
            ("search/parts/part.sml", "structure Part = struct fun f (x, y) = if x > 0 then (y, x) else f (x + 1, y) end"),
            ("search/entry.sml", "exception E of int\nval r = ref 0\nval () = (r := #1 (Part.f (!r, 2)); if !r = 3 then raise E (!r) else print (Int.toString (!r) ^ \"\\n\"))"),
+           (* a signature of the name of a structure before it *)
+           ("kinds/slow.sml", "structure M = struct\n" ^ String.concat (List.tabulate (400, fn i => "fun f" ^ Int.toString i ^ " x = x + " ^ Int.toString i ^ "\n"))
+                              ^ "val answer = f399 1 end"),
+           ("kinds/sig.sml", "signature M = sig end"), ("kinds/first.sml", "structure First = struct end"),
+           ("kinds/use.sml", "val () = print (Int.toString M.answer ^ \"\\n\")"),
            (* a file declared the prelude, and given again after as what it is *)
            ("twice/values.sml", "val v = 1"), ("twice/use.sml", "val w = v + 1"),
            ("twice/twice.build", "annotate \"prelude\" in values.sml end values.sml use.sml"),
@@ -802,6 +807,14 @@ struct
            refuses, finds what -I gives once more *)
         refused (execute c which "search" ["/usr/bin/env", "RUNE_FAULT=translate:scope", #compiler c, "-O2", "--lint=1", "-I", "parts", "entry.sml",
                                            "-o", "entry.rbc"]) "rune: lint after translate: internal compiler error: variable v999999937 is not in scope\n"
+    | "kinds-of-one-name" =>
+        (* a unit waits for the one that declares the structure it uses, and
+           no signature of that name is taken for it: a child that did not
+           wait fails, and is the compile's to do again *)
+        let val r = execute c which "kinds" ["/usr/bin/env", "RUNE_PARALLEL_MIN=0", "RUNE_PARALLEL_DEBUG=1", #compiler c, "--units", "-j", "4",
+                                             "--cache-dir", "cache", "first.sml", "slow.sml", "sig.sml", "use.sml", "-o", "kinds.rbc"]
+        in success r; need (String.isSubstring "compiled" (#errors r), "no child compiled a unit: " ^ #errors r);
+           need (not (String.isSubstring "status 1" (#errors r)), "a unit did not wait for the one it uses: " ^ #errors r) end
     | "given-twice" =>
         (* others depend on a file where they do on it at one of its places *)
         let val r = compiler c which "twice" ["--deps", "--build", "twice.build"]
@@ -1198,7 +1211,7 @@ struct
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
-                    "given-twice", "final-given-twice", "generate-elsewhere",
+                    "kinds-of-one-name", "given-twice", "final-given-twice", "generate-elsewhere",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
