@@ -540,6 +540,7 @@ static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out) {
 
 /* The program's arrays grown to hold n more of their elements, or 0 */
 static int grow(void **a, size_t elem, size_t have, size_t more) {
+    if (more > SIZE_MAX / elem - have) return 0;   /* (32 bits) */
     void *g = realloc(*a, (have + more ? have + more : 1) * elem);
     if (!g) return 0;
     *a = g;
