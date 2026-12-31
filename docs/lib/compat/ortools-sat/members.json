@@ -1,0 +1,734 @@
+{
+ "signatures": {
+  "ORTOOLS_BOP": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 BOP 0-1 optimizer facade.\n\nProvides a pure immutable builder for LinearBooleanProblem instances and\ndelegates 100% of 0-1 portfolio optimization, checking, and Protobuf wire\nI/O to `Bop`, `CpSatProto`, and `CpSatIo`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/bop/bop_solver.h`\n(`BopSolver`, `LinearBooleanProblem`).\n\n**See also** `BOP`, `CPSAT_PROTO`, `CPSAT_IO`\n\n",
+   "page": "sig/ORTOOLS_BOP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "builder",
+     "spec": "type builder",
+     "doc": "Pure immutable builder handle for constructing a `Bop.problem`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#type-builder"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = Bop.problem",
+     "doc": "0-1 linear Boolean problem type aliasing `Bop.problem`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = Bop.options",
+     "doc": "Portfolio solver configuration aliasing `Bop.options`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = Bop.solution",
+     "doc": "Portfolio solve result aliasing `Bop.solution`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#type-solution"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype Bop.status",
+     "doc": "Termination status replicated from `Bop.status`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#type-status"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default BOP portfolio options (`Bop.defaultOptions`).\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "posLit",
+     "spec": "val posLit : int -> Bop.lit",
+     "doc": "`posLit v` returns the positive 1-based literal `v + 1` for 0-based variable `v`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-poslit"
+    },
+    {
+     "kind": "val",
+     "name": "negLit",
+     "spec": "val negLit : int -> Bop.lit",
+     "doc": "`negLit v` returns the negated 1-based literal `~(v + 1)` for 0-based variable `v`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-neglit"
+    },
+    {
+     "kind": "val",
+     "name": "newBuilder",
+     "spec": "val newBuilder : string -> builder",
+     "doc": "`newBuilder name` creates an empty immutable BOP problem builder named `name`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-newbuilder"
+    },
+    {
+     "kind": "val",
+     "name": "addVariable",
+     "spec": "val addVariable : string -> builder -> int * builder",
+     "doc": "`addVariable name b` appends a named Boolean variable and returns `(varIdx, b')`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-addvariable"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : {\n  name : string,\n  literals : Bop.lit list,\n  coefficients : IntInf.int list,\n  lowerBound : IntInf.int option,\n  upperBound : IntInf.int option\n} -> builder -> builder",
+     "doc": "`addConstraint spec b` appends a linear Boolean constraint to `b`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "setObjective",
+     "spec": "val setObjective : {\n  literals : Bop.lit list,\n  coefficients : IntInf.int list,\n  offset : real,\n  scalingFactor : real\n} -> builder -> builder",
+     "doc": "`setObjective spec b` attaches a scaled linear minimization objective to `b`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-setobjective"
+    },
+    {
+     "kind": "val",
+     "name": "setAssignment",
+     "spec": "val setAssignment : Bop.lit list -> builder -> builder",
+     "doc": "`setAssignment lits b` attaches an optional partial or complete literal assignment to `b`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-setassignment"
+    },
+    {
+     "kind": "val",
+     "name": "setOriginalNumVars",
+     "spec": "val setOriginalNumVars : int -> builder -> builder",
+     "doc": "`setOriginalNumVars n b` records the original variable count `n` on `b`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-setoriginalnumvars"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : builder -> problem",
+     "doc": "`build b` materializes `b` as a `Bop.problem`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves `prob` under `opts` by delegating to `Bop.solve`.\n\n**Raises** `CpSatError.Error` on invalid options or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveDefault",
+     "spec": "val solveDefault : problem -> solution",
+     "doc": "`solveDefault prob` solves `prob` under `defaultOptions`.\n\n**Raises** `CpSatError.Error` on exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-solvedefault"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : problem * bool vector -> string option",
+     "doc": "`checkSolution (prob, sol)` returns `NONE` iff `sol` satisfies all constraints of `prob`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-checksolution"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : problem * bool vector -> real",
+     "doc": "`objectiveValue (prob, sol)` returns the displayed objective value of `prob` at `sol`.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidModel` on assignment length mismatch.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase name of `st`.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "encodeProblem",
+     "spec": "val encodeProblem : problem -> Word8Vector.vector",
+     "doc": "`encodeProblem prob` encodes `prob` to binary LinearBooleanProblem bytes via `CpSatProto`.\n\n**Raises** `CpSatError.Error` on wire range overflow.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-encodeproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodeProblem",
+     "spec": "val decodeProblem : CpSatLimits.t -> Word8Vector.vector -> problem",
+     "doc": "`decodeProblem lim bytes` decodes binary LinearBooleanProblem `bytes` enforcing `lim`.\n\n**Raises** `CpSatError.Error` on codec or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-decodeproblem"
+    },
+    {
+     "kind": "val",
+     "name": "exportToFile",
+     "spec": "val exportToFile : {compress : bool} -> string * problem -> unit",
+     "doc": "`exportToFile {compress} (path, prob)` writes `prob` as plain or Gzip LinearBooleanProblem.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CpSatError.Error` on wire range overflow.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-exporttofile"
+    },
+    {
+     "kind": "val",
+     "name": "importFromFile",
+     "spec": "val importFromFile : CpSatLimits.t -> string -> problem",
+     "doc": "`importFromFile lim path` reads a plain or Gzip LinearBooleanProblem file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on codec or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_BOP.md#val-importfromfile"
+    }
+   ]
+  },
+  "ORTOOLS_CP_MODEL": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `CpModelBuilder` facade.\n\nProvides a pure immutable handle-passing CP-SAT model builder mirroring\nGoogle OR-Tools `CpModelBuilder` (variables, intervals, linear/Boolean/\nglobal/scheduling/routing/arithmetic constraints, objectives, hints,\nassumptions, and `onlyEnforceIf`) delegating 100% to `CpModel`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model.h`\n(`CpModelBuilder`, `IntVar`, `BoolVar`, `IntervalVar`, `LinearExpr`).\n\n**See also** `CP_MODEL`, `ORTOOLS_CP_SOLVER`, `ORTOOLS_CP_PROTO`\n\n",
+   "page": "sig/ORTOOLS_CP_MODEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Pure immutable OR-Tools CP-SAT model builder handle.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "int_var",
+     "spec": "type int_var = CpModel.var_id",
+     "doc": "Integer variable reference aliasing `CpModel.var_id`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-int_var"
+    },
+    {
+     "kind": "type",
+     "name": "bool_var",
+     "spec": "type bool_var = CpModel.lit",
+     "doc": "Boolean literal reference aliasing `CpModel.lit`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-bool_var"
+    },
+    {
+     "kind": "type",
+     "name": "interval_var",
+     "spec": "type interval_var = CpModel.interval_id",
+     "doc": "Scheduling interval handle aliasing `CpModel.interval_id`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-interval_var"
+    },
+    {
+     "kind": "type",
+     "name": "constraint_ref",
+     "spec": "type constraint_ref = int",
+     "doc": "0-based constraint reference handle used with `onlyEnforceIf`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-constraint_ref"
+    },
+    {
+     "kind": "type",
+     "name": "linear_expr",
+     "spec": "type linear_expr = CpModel.linear_expr",
+     "doc": "Exact arbitrary-precision linear expression aliasing `CpModel.linear_expr`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#type-linear_expr"
+    },
+    {
+     "kind": "val",
+     "name": "constExpr",
+     "spec": "val constExpr : IntInf.int -> linear_expr",
+     "doc": "`constExpr c` builds the constant linear expression `c`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-constexpr"
+    },
+    {
+     "kind": "val",
+     "name": "varExpr",
+     "spec": "val varExpr : int_var -> linear_expr",
+     "doc": "`varExpr v` builds the unit linear expression `1 * v`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-varexpr"
+    },
+    {
+     "kind": "val",
+     "name": "termExpr",
+     "spec": "val termExpr : IntInf.int * int_var -> linear_expr",
+     "doc": "`termExpr (c, v)` builds the single-term linear expression `c * v`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-termexpr"
+    },
+    {
+     "kind": "val",
+     "name": "affineExpr",
+     "spec": "val affineExpr : IntInf.int * int_var * IntInf.int -> linear_expr",
+     "doc": "`affineExpr (c, v, off)` builds the affine expression `c * v + off`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-affineexpr"
+    },
+    {
+     "kind": "val",
+     "name": "linearExpr",
+     "spec": "val linearExpr : (IntInf.int * int_var) list * IntInf.int -> linear_expr",
+     "doc": "`linearExpr (terms, off)` builds `sum c_i * v_i + off`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-linearexpr"
+    },
+    {
+     "kind": "val",
+     "name": "addExpr",
+     "spec": "val addExpr : linear_expr * linear_expr -> linear_expr",
+     "doc": "`addExpr (e1, e2)` returns the linear sum `e1 + e2`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addexpr"
+    },
+    {
+     "kind": "val",
+     "name": "negExpr",
+     "spec": "val negExpr : linear_expr -> linear_expr",
+     "doc": "`negExpr e` negates every term and offset of `e`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-negexpr"
+    },
+    {
+     "kind": "val",
+     "name": "scaleExpr",
+     "spec": "val scaleExpr : IntInf.int * linear_expr -> linear_expr",
+     "doc": "`scaleExpr (k, e)` multiplies `e` by exact integer scalar `k`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-scaleexpr"
+    },
+    {
+     "kind": "val",
+     "name": "notBool",
+     "spec": "val notBool : bool_var -> bool_var",
+     "doc": "`notBool b` returns the negated Boolean literal of `b`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-notbool"
+    },
+    {
+     "kind": "val",
+     "name": "newModel",
+     "spec": "val newModel : unit -> t",
+     "doc": "`newModel ()` creates an empty immutable OR-Tools CP-SAT model builder.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newmodel"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * t -> t",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name `name`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "newIntVar",
+     "spec": "val newIntVar : {name : string, lb : IntInf.int, ub : IntInf.int} -> t -> int_var * t",
+     "doc": "`newIntVar {name, lb, ub} m` adds an integer variable over `[lb, ub]` and returns `(v, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if variable limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newintvar"
+    },
+    {
+     "kind": "val",
+     "name": "newIntVarFromDomain",
+     "spec": "val newIntVarFromDomain : {name : string, domain : FdDomain.t} -> t -> int_var * t",
+     "doc": "`newIntVarFromDomain {name, domain} m` adds an integer variable with `domain` and returns `(v, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if variable or domain limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newintvarfromdomain"
+    },
+    {
+     "kind": "val",
+     "name": "newBoolVar",
+     "spec": "val newBoolVar : string -> t -> bool_var * t",
+     "doc": "`newBoolVar name m` adds a Boolean variable `[0, 1]` named `name` and returns `(b, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if variable limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newboolvar"
+    },
+    {
+     "kind": "val",
+     "name": "newConstant",
+     "spec": "val newConstant : IntInf.int -> t -> int_var * t",
+     "doc": "`newConstant c m` adds a fixed constant variable `{c}` and returns `(v, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if variable limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newconstant"
+    },
+    {
+     "kind": "val",
+     "name": "newIntervalVar",
+     "spec": "val newIntervalVar : {\n  name : string,\n  start : linear_expr,\n  size : linear_expr,\n  endExpr : linear_expr\n} -> t -> interval_var * t",
+     "doc": "`newIntervalVar spec m` adds a mandatory scheduling interval and returns `(iv, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newintervalvar"
+    },
+    {
+     "kind": "val",
+     "name": "newOptionalIntervalVar",
+     "spec": "val newOptionalIntervalVar : {\n  name : string,\n  start : linear_expr,\n  size : linear_expr,\n  endExpr : linear_expr,\n  isPresent : bool_var\n} -> t -> interval_var * t",
+     "doc": "`newOptionalIntervalVar spec m` adds an optional interval gated by `isPresent` and returns `(iv, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-newoptionalintervalvar"
+    },
+    {
+     "kind": "val",
+     "name": "addLinearConstraint",
+     "spec": "val addLinearConstraint : {expr : linear_expr, lb : IntInf.int, ub : IntInf.int} -> t -> constraint_ref * t",
+     "doc": "`addLinearConstraint {expr, lb, ub} m` posts `lb <= expr <= ub` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addlinearconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addLinearConstraintInDomain",
+     "spec": "val addLinearConstraintInDomain : {expr : linear_expr, domain : FdDomain.t} -> t -> constraint_ref * t",
+     "doc": "`addLinearConstraintInDomain {expr, domain} m` posts `expr in domain` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addlinearconstraintindomain"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolOr",
+     "spec": "val addBoolOr : bool_var list -> t -> constraint_ref * t",
+     "doc": "`addBoolOr lits m` posts a Boolean disjunction over `lits` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addboolor"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolAnd",
+     "spec": "val addBoolAnd : bool_var list -> t -> constraint_ref * t",
+     "doc": "`addBoolAnd lits m` posts a Boolean conjunction over `lits` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addbooland"
+    },
+    {
+     "kind": "val",
+     "name": "addAtMostOne",
+     "spec": "val addAtMostOne : bool_var list -> t -> constraint_ref * t",
+     "doc": "`addAtMostOne lits m` posts an at-most-one constraint over `lits` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addatmostone"
+    },
+    {
+     "kind": "val",
+     "name": "addExactlyOne",
+     "spec": "val addExactlyOne : bool_var list -> t -> constraint_ref * t",
+     "doc": "`addExactlyOne lits m` posts an exactly-one constraint over `lits` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addexactlyone"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolXor",
+     "spec": "val addBoolXor : bool_var list -> t -> constraint_ref * t",
+     "doc": "`addBoolXor lits m` posts an odd-parity XOR constraint over `lits` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addboolxor"
+    },
+    {
+     "kind": "val",
+     "name": "addAllDifferent",
+     "spec": "val addAllDifferent : linear_expr list -> t -> constraint_ref * t",
+     "doc": "`addAllDifferent exprs m` constrains all expressions in `exprs` to be pairwise distinct.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addalldifferent"
+    },
+    {
+     "kind": "val",
+     "name": "addElement",
+     "spec": "val addElement : {index : linear_expr, exprs : linear_expr list, target : linear_expr} -> t -> constraint_ref * t",
+     "doc": "`addElement {index, exprs, target} m` posts `target = exprs[index]` (0-based) and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addelement"
+    },
+    {
+     "kind": "val",
+     "name": "addAllowedAssignments",
+     "spec": "val addAllowedAssignments : {exprs : linear_expr list, tuples : IntInf.int list list} -> t -> constraint_ref * t",
+     "doc": "`addAllowedAssignments {exprs, tuples} m` posts a positive table constraint over `tuples`.\n\n**Raises** `CpSatError.Error` (`InvalidConstraint` or `LimitExceeded`) on ragged tuples or limit failure.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addallowedassignments"
+    },
+    {
+     "kind": "val",
+     "name": "addForbiddenAssignments",
+     "spec": "val addForbiddenAssignments : {exprs : linear_expr list, tuples : IntInf.int list list} -> t -> constraint_ref * t",
+     "doc": "`addForbiddenAssignments {exprs, tuples} m` posts a negated table constraint forbidding `tuples`.\n\n**Raises** `CpSatError.Error` (`InvalidConstraint` or `LimitExceeded`) on ragged tuples or limit failure.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addforbiddenassignments"
+    },
+    {
+     "kind": "val",
+     "name": "addAutomaton",
+     "spec": "val addAutomaton : {\n  exprs : linear_expr list,\n  startingState : IntInf.int,\n  finalStates : IntInf.int list,\n  transitions : (IntInf.int * IntInf.int * IntInf.int) list\n} -> t -> constraint_ref * t",
+     "doc": "`addAutomaton spec m` posts a DFA acceptance constraint over `(tail, label, head)` transitions.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addautomaton"
+    },
+    {
+     "kind": "val",
+     "name": "addInverse",
+     "spec": "val addInverse : {direct : linear_expr list, inverse : linear_expr list} -> t -> constraint_ref * t",
+     "doc": "`addInverse {direct, inverse} m` posts channeling bijection `direct[i] = j <=> inverse[j] = i`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addinverse"
+    },
+    {
+     "kind": "val",
+     "name": "addCircuit",
+     "spec": "val addCircuit : (int * int * bool_var) list -> t -> constraint_ref * t",
+     "doc": "`addCircuit arcs m` posts a single Hamiltonian circuit over `(tail, head, lit)` arcs.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addcircuit"
+    },
+    {
+     "kind": "val",
+     "name": "addMultipleCircuit",
+     "spec": "val addMultipleCircuit : {\n  arcs : (int * int * bool_var) list,\n  dimensions : linear_expr list list\n} -> t -> constraint_ref * t",
+     "doc": "`addMultipleCircuit {arcs, dimensions} m` posts multi-route cycles anchored at depot node `0`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addmultiplecircuit"
+    },
+    {
+     "kind": "val",
+     "name": "addNoOverlap",
+     "spec": "val addNoOverlap : interval_var list -> t -> constraint_ref * t",
+     "doc": "`addNoOverlap intervals m` posts a 1D disjunctive no-overlap constraint over `intervals`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addnooverlap"
+    },
+    {
+     "kind": "val",
+     "name": "addNoOverlap2D",
+     "spec": "val addNoOverlap2D : (interval_var * interval_var) list -> t -> constraint_ref * t",
+     "doc": "`addNoOverlap2D rects m` posts a 2D non-overlapping rectangles constraint over `(xIv, yIv)` pairs.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addnooverlap2d"
+    },
+    {
+     "kind": "val",
+     "name": "addCumulative",
+     "spec": "val addCumulative : {\n  intervals : interval_var list,\n  demands : linear_expr list,\n  capacity : linear_expr\n} -> t -> constraint_ref * t",
+     "doc": "`addCumulative {intervals, demands, capacity} m` posts a cumulative resource capacity constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addcumulative"
+    },
+    {
+     "kind": "val",
+     "name": "addReservoirConstraint",
+     "spec": "val addReservoirConstraint : {\n  times : linear_expr list,\n  levelChanges : linear_expr list,\n  activeLiterals : bool_var list,\n  minLevel : IntInf.int,\n  maxLevel : IntInf.int\n} -> t -> constraint_ref * t",
+     "doc": "`addReservoirConstraint spec m` posts a bounded cumulative reservoir level constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addreservoirconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addMultiplicationEquality",
+     "spec": "val addMultiplicationEquality : {target : linear_expr, exprs : linear_expr list} -> t -> constraint_ref * t",
+     "doc": "`addMultiplicationEquality {target, exprs} m` posts `target = prod exprs` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addmultiplicationequality"
+    },
+    {
+     "kind": "val",
+     "name": "addDivisionEquality",
+     "spec": "val addDivisionEquality : {\n  target : linear_expr,\n  numerator : linear_expr,\n  denominator : linear_expr\n} -> t -> constraint_ref * t",
+     "doc": "`addDivisionEquality {target, numerator, denominator} m` posts `target = trunc(numerator / denominator)`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-adddivisionequality"
+    },
+    {
+     "kind": "val",
+     "name": "addModuloEquality",
+     "spec": "val addModuloEquality : {\n  target : linear_expr,\n  dividend : linear_expr,\n  modulus : linear_expr\n} -> t -> constraint_ref * t",
+     "doc": "`addModuloEquality {target, dividend, modulus} m` posts `target = rem(dividend, modulus)`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addmoduloequality"
+    },
+    {
+     "kind": "val",
+     "name": "addMaxEquality",
+     "spec": "val addMaxEquality : {target : linear_expr, exprs : linear_expr list} -> t -> constraint_ref * t",
+     "doc": "`addMaxEquality {target, exprs} m` posts `target = max exprs` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addmaxequality"
+    },
+    {
+     "kind": "val",
+     "name": "addMinEquality",
+     "spec": "val addMinEquality : {target : linear_expr, exprs : linear_expr list} -> t -> constraint_ref * t",
+     "doc": "`addMinEquality {target, exprs} m` posts `target = min exprs` and returns `(cid, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if constraint limits are exceeded.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addminequality"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : linear_expr -> t -> t",
+     "doc": "`minimize expr m` sets the exact integer objective to minimize `expr`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "maximize",
+     "spec": "val maximize : linear_expr -> t -> t",
+     "doc": "`maximize expr m` sets the exact integer objective to maximize `expr`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-maximize"
+    },
+    {
+     "kind": "val",
+     "name": "addDecisionStrategy",
+     "spec": "val addDecisionStrategy : {\n  variables : int_var list,\n  varSelection : CpModel.var_selection,\n  domainReduction : CpModel.domain_reduction\n} -> t -> t",
+     "doc": "`addDecisionStrategy spec m` appends an explicit branching strategy over `variables`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-adddecisionstrategy"
+    },
+    {
+     "kind": "val",
+     "name": "addHint",
+     "spec": "val addHint : (int_var * IntInf.int) -> t -> t",
+     "doc": "`addHint (v, value) m` records or updates a solution hint for variable `v` in `m`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addhint"
+    },
+    {
+     "kind": "val",
+     "name": "addAssumptions",
+     "spec": "val addAssumptions : bool_var list -> t -> t",
+     "doc": "`addAssumptions lits m` appends unit assumption literals `lits` to `m`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-addassumptions"
+    },
+    {
+     "kind": "val",
+     "name": "onlyEnforceIf",
+     "spec": "val onlyEnforceIf : (constraint_ref * bool_var list) -> t -> t",
+     "doc": "`onlyEnforceIf (cid, lits) m` attaches half-reification enforcement literals `lits` to constraint `cid`.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidConstraint` if `cid` is out of range.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-onlyenforceif"
+    },
+    {
+     "kind": "val",
+     "name": "toCpModel",
+     "spec": "val toCpModel : t -> CpModel.t",
+     "doc": "`toCpModel m` materializes `m` as a Layer 1 `CpModel.t`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-tocpmodel"
+    },
+    {
+     "kind": "val",
+     "name": "fromCpModel",
+     "spec": "val fromCpModel : CpModel.t -> t",
+     "doc": "`fromCpModel model` wraps an existing Layer 1 `CpModel.t` into an `OrToolsCpModel.t`.\n\n",
+     "page": "sig/ORTOOLS_CP_MODEL.md#val-fromcpmodel"
+    }
+   ]
+  },
+  "ORTOOLS_CP_PROTO": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 CP-SAT Protobuf facade.\n\nDelegates binary CpModelProto and CpSolverResponse wire serialization,\ndeserialization, and plain/Gzip file export and import strictly to\n`CpSatProto` and `CpSatIo`.\n\n**Equivalents** Google OR-Tools v10.0 `CpModel::ExportToFile`,\n`CpModelProto`, and `CpSolverResponse` Protobuf I/O.\n\n**See also** `CPSAT_PROTO`, `CPSAT_IO`, `ORTOOLS_CP_MODEL`, `ORTOOLS_CP_SOLVER`\n\n",
+   "page": "sig/ORTOOLS_CP_PROTO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "exportToFile",
+     "spec": "val exportToFile : {compress : bool} -> string * OrToolsCpModel.t -> unit",
+     "doc": "`exportToFile {compress} (path, model)` writes `model` as plain or Gzip CpModelProto.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CpSatError.Error` on 64-bit wire overflow.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-exporttofile"
+    },
+    {
+     "kind": "val",
+     "name": "importFromFile",
+     "spec": "val importFromFile : CpSatLimits.t -> string -> OrToolsCpModel.t",
+     "doc": "`importFromFile lim path` reads a plain or Gzip CpModelProto file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on codec or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-importfromfile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeModel",
+     "spec": "val encodeModel : OrToolsCpModel.t -> Word8Vector.vector",
+     "doc": "`encodeModel model` serializes `model` into binary CpModelProto wire bytes.\n\n**Raises** `CpSatError.Error` on wire range overflow.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-encodemodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeModel",
+     "spec": "val decodeModel : CpSatLimits.t -> Word8Vector.vector -> OrToolsCpModel.t",
+     "doc": "`decodeModel lim bytes` decodes binary CpModelProto `bytes` enforcing `lim`.\n\n**Raises** `CpSatError.Error` on codec or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-decodemodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeResponse",
+     "spec": "val encodeResponse : OrToolsCpSolver.response -> Word8Vector.vector",
+     "doc": "`encodeResponse resp` serializes `resp` into binary CpSolverResponse wire bytes.\n\n**Raises** `CpSatError.Error` on wire range overflow.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-encoderesponse"
+    },
+    {
+     "kind": "val",
+     "name": "decodeResponse",
+     "spec": "val decodeResponse : CpSatLimits.t -> Word8Vector.vector -> OrToolsCpSolver.response",
+     "doc": "`decodeResponse lim bytes` decodes binary CpSolverResponse `bytes` enforcing `lim`.\n\n**Raises** `CpSatError.Error` on codec or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_CP_PROTO.md#val-decoderesponse"
+    }
+   ]
+  },
+  "ORTOOLS_CP_SOLVER": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `CpSolver` facade.\n\nWraps `CpSolver` with OR-Tools-style solving, solution callbacks, full\nsolution enumeration, variable/Boolean value inspection, objective bounds,\nand UNSAT assumption core retrieval.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model_solver.h`\n(`CpSolver`, `CpSolverResponse`, `SolutionIntegerValue`, `SolutionBooleanValue`).\n\n**See also** `CP_SOLVER`, `ORTOOLS_CP_MODEL`, `ORTOOLS_CP_PROTO`\n\n",
+   "page": "sig/ORTOOLS_CP_SOLVER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype CpSolver.status",
+     "doc": "Termination status replicated from `CpSolver.status`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_action",
+     "spec": "datatype callback_action = datatype CpSolver.callback_action",
+     "doc": "Callback action directive replicated from `CpSolver.callback_action`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#type-callback_action"
+    },
+    {
+     "kind": "type",
+     "name": "parameters",
+     "spec": "type parameters = CpSolver.options",
+     "doc": "Solver configuration options aliasing `CpSolver.options`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#type-parameters"
+    },
+    {
+     "kind": "type",
+     "name": "response",
+     "spec": "type response = CpSolver.response",
+     "doc": "Complete CP-SAT solver response aliasing `CpSolver.response`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#type-response"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParameters",
+     "spec": "val defaultParameters : parameters",
+     "doc": "Default OR-Tools CP-SAT solver parameters (`CpSolver.defaultOptions`).\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-defaultparameters"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : parameters -> OrToolsCpModel.t -> response",
+     "doc": "`solve params model` solves `model` under `params` via `CpSolver.solve`.\n\n**Raises** `CpSatError.Error` on invalid options or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveDefault",
+     "spec": "val solveDefault : OrToolsCpModel.t -> response",
+     "doc": "`solveDefault model` solves `model` under `defaultParameters`.\n\n**Raises** `CpSatError.Error` on exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-solvedefault"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithCallback",
+     "spec": "val solveWithCallback :\n  parameters -> (IntInf.int vector * real -> callback_action) -> OrToolsCpModel.t -> response",
+     "doc": "`solveWithCallback params onSolution model` solves `model`, invoking `onSolution` on each improving solution.\n\n**Raises** `CpSatError.Error` on invalid options or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-solvewithcallback"
+    },
+    {
+     "kind": "val",
+     "name": "enumerateAllSolutions",
+     "spec": "val enumerateAllSolutions :\n  parameters -> (IntInf.int vector -> callback_action) -> OrToolsCpModel.t -> response",
+     "doc": "`enumerateAllSolutions params onSolution model` enumerates feasible solutions of `model` via `CpSolver`.\n\n**Raises** `CpSatError.Error` on invalid options or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-enumerateallsolutions"
+    },
+    {
+     "kind": "val",
+     "name": "value",
+     "spec": "val value : response * OrToolsCpModel.int_var -> IntInf.int",
+     "doc": "`value (resp, v)` returns the exact integer value of variable reference `v` in `resp`.\n\nSupports both non-negative and negated variable references.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidVar` if `resp` has no solution or `v` is out of range.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-value"
+    },
+    {
+     "kind": "val",
+     "name": "booleanValue",
+     "spec": "val booleanValue : response * OrToolsCpModel.bool_var -> bool",
+     "doc": "`booleanValue (resp, b)` returns the Boolean value of literal `b` in `resp`.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidVar` if `resp` has no solution or `b` is out of range.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-booleanvalue"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : response -> real",
+     "doc": "`objectiveValue resp` returns the displayed objective value of `resp`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "bestObjectiveBound",
+     "spec": "val bestObjectiveBound : response -> real",
+     "doc": "`bestObjectiveBound resp` returns the proven dual objective bound of `resp`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-bestobjectivebound"
+    },
+    {
+     "kind": "val",
+     "name": "statusName",
+     "spec": "val statusName : status -> string",
+     "doc": "`statusName st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-statusname"
+    },
+    {
+     "kind": "val",
+     "name": "sufficientAssumptionsForInfeasibility",
+     "spec": "val sufficientAssumptionsForInfeasibility : response -> OrToolsCpModel.bool_var list",
+     "doc": "`sufficientAssumptionsForInfeasibility resp` returns the UNSAT assumption core literals of `resp`.\n\n",
+     "page": "sig/ORTOOLS_CP_SOLVER.md#val-sufficientassumptionsforinfeasibility"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsBop": "ORTOOLS_BOP",
+  "OrToolsCpModel": "ORTOOLS_CP_MODEL",
+  "OrToolsCpProto": "ORTOOLS_CP_PROTO",
+  "OrToolsCpSolver": "ORTOOLS_CP_SOLVER"
+ }
+}

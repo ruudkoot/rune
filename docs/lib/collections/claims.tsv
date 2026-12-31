@@ -4,6 +4,7 @@ BINARY_SEARCH	signature			required	declared	lib/collections/binary_search_sig.sm
 CHAR_BUF	signature			required	declared	lib/collections/char_buf_sig.sml
 DIGRAPH_ORDER	signature			required	declared	lib/collections/digraph_order_sig.sml
 DYN_ARRAY	signature			required	declared	lib/collections/dyn_array_sig.sml
+FENWICK_TREE	signature			required	declared	lib/collections/fenwick_tree_sig.sml
 GLOB	signature			required	declared	lib/collections/glob_sig.sml
 HASH	signature			required	declared	lib/collections/hash_sig.sml
 HASH_KEY	signature			required	declared	lib/collections/hash_key_sig.sml
@@ -17,12 +18,15 @@ ORD_SET	signature			required	declared	lib/collections/ord_set_sig.sml
 PRIORITY_QUEUE	signature			required	declared	lib/collections/priority_queue_sig.sml
 QUEUE	signature			required	declared	lib/collections/queue_sig.sml
 RANK	signature			required	declared	lib/collections/rank_sig.sml
+SEGMENT_TREE	signature			required	declared	lib/collections/segment_tree_sig.sml
+SPARSE_TABLE	signature			required	declared	lib/collections/sparse_table_sig.sml
 VECTOR_SORT	signature			required	declared	lib/collections/vector_sort_sig.sml
 ArraySort	structure	ARRAY_SORT		required	claimed	lib/collections/array_sort.sml
 BinarySearch	structure	BINARY_SEARCH		required	claimed	lib/collections/binary_search.sml
 CharBuf	structure	CHAR_BUF		required	claimed	lib/collections/char_buf.sml
 DigraphOrder	structure	DIGRAPH_ORDER		required	claimed	lib/collections/digraph_order.sml
 DynArray	structure	DYN_ARRAY		required	claimed	lib/collections/dyn_array.sml
+FenwickTree	structure	FENWICK_TREE		required	claimed	lib/collections/fenwick_tree.sml
 Glob	structure	GLOB		required	claimed	lib/collections/glob.sml
 Hash	structure	HASH		required	claimed	lib/collections/hash.sml
 HashTableFn	functor	HASH_TABLE		required	claimed	lib/collections/hash_table.sml
@@ -37,6 +41,8 @@ OrdSetFn	functor	ORD_SET		required	claimed	lib/collections/ord_set.sml
 PriorityQueue	structure	PRIORITY_QUEUE		required	claimed	lib/collections/priority_queue.sml
 Queue	structure	QUEUE		required	claimed	lib/collections/queue.sml
 Rank	structure	RANK		required	claimed	lib/collections/rank.sml
+SegmentTree	structure	SEGMENT_TREE		required	claimed	lib/collections/segment_tree.sml
+SparseTable	structure	SPARSE_TABLE		required	claimed	lib/collections/sparse_table.sml
 StringIntern	structure	INTERN_TABLE	where type key = string	required	claimed	lib/collections/intern_table.sml
 StringMap	structure	ORD_MAP	where type key = string	required	claimed	lib/collections/ord_map.sml
 StringSet	structure	ORD_SET	where type item = string	required	claimed	lib/collections/ord_set.sml

@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`AffineRelation`](str/AffineRelation.md) | :> | [`AFFINE_RELATION`](sig/AFFINE_RELATION.md) |  |  | [lib/fd/affine\_relation.sml](../../../lib/fd/affine_relation.sml) |
 | [`FdDomain`](str/FdDomain.md) | :> | [`FD_DOMAIN`](sig/FD_DOMAIN.md) |  |  | [lib/fd/fd\_domain.sml](../../../lib/fd/fd_domain.sml) |
 | [`FdSolver`](str/FdSolver.md) | :> | [`FD_SOLVER`](sig/FD_SOLVER.md) |  |  | [lib/fd/fd\_solver.sml](../../../lib/fd/fd_solver.sml) |
 

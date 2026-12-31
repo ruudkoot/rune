@@ -133,7 +133,7 @@
    ]
   },
   "OPT_CODEC": {
-   "doc": "Pure string and byte codecs (zero `lib/io` dependency) for mathematical\noptimization standards: fixed and free-format MPS (LP/MILP), Maros-Meszaros\nQPS (`QUADOBJ`), SDPA sparse SDP (`.dat-s`), and deterministic compact\nbinary `OptModel.t` snapshots with resource-limit bomb guards.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04sa` SDPA/MPS readers, `e04sb`\nmodel snapshot serialization); Netlib MPS; Maros-Meszaros QPS; SDPA 7.3.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `OPT_SDP`\n\n",
+   "doc": "Pure string and byte codecs (zero `lib/io` dependency) for MPS, QPS, CPLEX\n`.lp`/`.sol`, SDPA `.dat-s`, and compact binary `OptModel.t` snapshots.\n\nSupports fixed and free-format MPS (LP/MILP), Maros-Meszaros QPS\n(`QUADOBJ`), CPLEX `.lp` models and `.sol` primal assignments, SDPA sparse\nSDP (`.dat-s`), and deterministic compact binary `OptModel.t` snapshots with\nresource-limit bomb guards.\n\n**Equivalents** Google OR-Tools `lp_parser` and `sol_reader`; NAG Mark 31.1\n`E04` (`e04sa`, `e04sb`); Netlib MPS; Maros-Meszaros QPS; CPLEX LP/SOL;\nSDPA 7.3.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `OPT_SDP`\n\n",
    "page": "sig/OPT_CODEC.md",
    "members": [
     {
@@ -205,6 +205,34 @@
      "spec": "val decodeBinary : OptLimits.t -> Word8Vector.vector -> OptModel.t",
      "doc": "`decodeBinary lim bytes` validates magic, version, and `lim` bounds and decodes a binary snapshot into `OptModel.t`.\n\n**Equivalents** NAG `e04sb` model handle deserialization.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
      "page": "sig/OPT_CODEC.md#val-decodebinary"
+    },
+    {
+     "kind": "val",
+     "name": "parseLp",
+     "spec": "val parseLp : OptLimits.t -> string -> OptModel.t",
+     "doc": "`parseLp lim text` parses CPLEX `.lp` text into an immutable `OptModel.t`.\n\nSupports `Minimize`/`Maximize`, linear and quadratic `[ ... ] / 2`\nobjectives, `Subject To` (`st`, `s.t.`), named and unnamed linear\nconstraints (`<=`, `>=`, `=`), `Bounds` (`free`, `<=`, `>=`, `=`, `-inf`,\n`+inf`), `Generals`/`General`, `Binaries`/`Binary`, and `End`, enforcing\n`#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`.\n\n**Equivalents** Google OR-Tools `lp_parser`; CPLEX `.lp` format; HiGHS LP reader.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parselp"
+    },
+    {
+     "kind": "val",
+     "name": "formatLp",
+     "spec": "val formatLp : OptModel.t -> string",
+     "doc": "`formatLp model` serializes an LP, MILP, QP, or MIQP `OptModel.t` into canonical CPLEX `.lp` text.\n\n**Equivalents** Google OR-Tools `lp_parser` writer; CPLEX `.lp` format.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass`) if `model` has quadratic constraints, SOC, SDP, or nonlinear terms.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatlp"
+    },
+    {
+     "kind": "val",
+     "name": "parseSol",
+     "spec": "val parseSol : OptLimits.t -> string -> {objVal : real option, values : (string * real) list}",
+     "doc": "`parseSol lim text` parses a CPLEX/MIPLIB `.sol` primal assignment string into `{objVal, values}`.\n\nReads optional `#` comments, `=obj=` or objective-value comment headers,\nand `<varName> <value>` assignment lines while enforcing `#maxBytes` and\n`#maxVars` of `lim`.\n\n**Equivalents** Google OR-Tools `sol_reader`; MIPLIB `.sol` format.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parsesol"
+    },
+    {
+     "kind": "val",
+     "name": "formatSol",
+     "spec": "val formatSol : {objVal : real option, values : (string * real) list} -> string",
+     "doc": "`formatSol sol` serializes `{objVal, values}` into standard CPLEX/MIPLIB `.sol` text.\n\n**Equivalents** Google OR-Tools `sol_reader` writer; MIPLIB `.sol` format.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if `objVal` or any variable value is non-finite.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatsol"
     }
    ]
   },
@@ -527,6 +555,54 @@
     }
    ]
   },
+  "OPT_IIS": {
+   "doc": "Irreducible Infeasible Subsystem (IIS) extraction and verification for LP\nand MILP `OptModel.t` models.\n\nUses Farkas infeasibility ray support pruning followed by deletion filtering\nto isolate a provably minimal infeasible subset of variable bounds, linear\nconstraints, and indicator constraints, matching OR-Tools MathOpt\n`ComputeInfeasibleSubsystem`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystem`,\n`infeasible_subsystem.proto`); Gurobi `computeIIS`; CPLEX Conflict Refiner.\n\n**See also** `OPT_MODEL`, `OPT_LP`, `OPT_MILP`, `OPT_ERROR`, `OPT_LIMITS`\n\n",
+   "page": "sig/OPT_IIS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bound_side",
+     "spec": "datatype bound_side =\n    LowerBound\n  | UpperBound\n  | BothBounds",
+     "doc": "Bound side included in an infeasible subsystem for a decision variable.\n\n",
+     "page": "sig/OPT_IIS.md#type-bound_side"
+    },
+    {
+     "kind": "type",
+     "name": "iis",
+     "spec": "type iis = {\n  isInfeasible : bool,\n  isMinimal : bool,\n  varBounds : (int * bound_side) list,\n  linCons : int list,\n  indicatorCons : int list,\n  iterations : int\n}",
+     "doc": "Certified infeasible subsystem naming essential variable bounds, linear constraints, and indicators.\n\n",
+     "page": "sig/OPT_IIS.md#type-iis"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  maxIter : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options and resource limits for IIS extraction.\n\n",
+     "page": "sig/OPT_IIS.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default IIS options (`maxIter = 500`, `limits = OptLimits.default`).\n\n",
+     "page": "sig/OPT_IIS.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "compute",
+     "spec": "val compute : options -> OptModel.t -> iis",
+     "doc": "`compute opts m` computes a certified infeasible subsystem for LP or MILP model `m`.\n\nFor LP models, Farkas ray support from `OptLp` immediately prunes the active\nset before deletion filtering verifies minimality. For MILP models, deletion\nfiltering over `OptMilp` isolates a minimal infeasible set of bounds, linear\nconstraints, and indicator constraints. Returns `isInfeasible = false` with\nempty lists when `m` is feasible.\n\n**Equivalents** Google OR-Tools `MathOpt.ComputeInfeasibleSubsystem`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `UnsupportedProblemClass`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_IIS.md#val-compute"
+    },
+    {
+     "kind": "val",
+     "name": "verifyIis",
+     "spec": "val verifyIis : OptModel.t * iis -> bool",
+     "doc": "`verifyIis (m, iis)` independently checks that `iis` is infeasible and minimal if claimed.\n\nWhen `isInfeasible = false`, verifies that `m` is feasible and `iis` lists are\nempty. When `isInfeasible = true`, verifies that the named subset is infeasible\nand, if `isMinimal = true`, that removing any single constraint or variable\nbound side restores feasibility.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass`) if `m` is neither LP nor MILP.\n\n",
+     "page": "sig/OPT_IIS.md#val-verifyiis"
+    }
+   ]
+  },
   "OPT_LIMITS": {
    "doc": "Pre-allocation and solver resource bounds shared across `lib/math/opt`\nand `lib/math/opt/io` to guard against oversized models, codec bombs,\nand runaway solver iterations.\n\n**Equivalents** `SparseLimits`; `TensorLimits`.\n\n**See also** `OPT_ERROR`\n\n",
    "page": "sig/OPT_LIMITS.md",
@@ -569,7 +645,7 @@
    ]
   },
   "OPT_LP": {
-   "doc": "Sparse and dense linear programming (LP) solver featuring presolve and\nexact primal/dual postsolve, Ruiz equilibration, dual revised simplex with\nsteepest-edge pricing, Harris two-pass bound-flipping ratio test, and\nForrest-Tomlin eta updates over `SparseLu`, Mehrotra predictor-corrector\nprimal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors\nand optional crossover, plus exact objective and RHS sensitivity ranging.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04mt` sparse LP IPM, `e04mf` LP\nsimplex); SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `SPARSE_LU`, `SPARSE_LDLT`\n\n",
+   "doc": "Sparse and dense linear programming (LP) solver with presolve, equilibration,\nprimal/dual simplex, sifting, sparse IPM, warm-start, and block decomposition.\n\nFeatures expanded Glop-style presolve and exact primal/dual postsolve, Ruiz\nequilibration, dual and primal revised simplex with steepest-edge pricing,\nHarris two-pass bound-flipping ratio tests, and adaptive sparse LU eta\nupdates over `SparseLu`, Glop column-generation sifting for wide LPs,\nMehrotra predictor-corrector primal-dual sparse IPM over `SparseLdlt` with\nGondzio centrality correctors and optional crossover, warm-started basis\nreuse, bipartite connected-component LP block decomposition, and exact\nobjective and RHS sensitivity ranging.\n\n**Equivalents** Google OR-Tools `Glop` (`revised_simplex`, `sifting`,\n`preprocessor`, `LPDecomposer`); NAG Mark 31.1 `E04` (`e04mt`, `e04mf`);\nSciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `SPARSE_LU`, `SPARSE_LDLT`\n\n",
    "page": "sig/OPT_LP.md",
    "members": [
     {
@@ -589,7 +665,7 @@
     {
      "kind": "datatype",
      "name": "method",
-     "spec": "datatype method =\n    DualSimplex\n  | Ipm\n  | Auto",
+     "spec": "datatype method =\n    DualSimplex\n  | PrimalSimplex\n  | Sifting\n  | Ipm\n  | Auto",
      "doc": "LP solver algorithm selector.\n\n",
      "page": "sig/OPT_LP.md#type-method"
     },
@@ -613,6 +689,13 @@
      "spec": "type options = {\n  method : method,\n  presolve : bool,\n  scale : bool,\n  crossover : bool,\n  tolFeas : real,\n  tolOpt : real,\n  tolGap : real,\n  maxIter : int,\n  refactorFreq : int,\n  limits : OptLimits.t\n}",
      "doc": "Configuration options for LP presolve, equilibration, solver method, tolerances, and limits.\n\n",
      "page": "sig/OPT_LP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "warm_basis",
+     "spec": "type warm_basis = {\n  colStatus : basis_status vector,\n  rowStatus : basis_status vector\n}",
+     "doc": "Prior variable and constraint slack basis statuses for warm-started simplex solves.\n\n",
+     "page": "sig/OPT_LP.md#type-warm_basis"
     },
     {
      "kind": "type",
@@ -662,6 +745,27 @@
      "spec": "val sensitivity : problem * solution -> ranging",
      "doc": "`sensitivity (prob, sol)` computes exact allowable objective and RHS ranges around optimal basic `sol`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, or `SingularKkt`) if `sol` is not optimal or lacks a valid basis.\n\n",
      "page": "sig/OPT_LP.md#val-sensitivity"
+    },
+    {
+     "kind": "val",
+     "name": "solveWarmStart",
+     "spec": "val solveWarmStart : options -> warm_basis option -> problem -> solution",
+     "doc": "`solveWarmStart opts basisOpt prob` solves `prob` reusing prior basis `basisOpt` when compatible.\n\nFalls back smoothly to a fresh crash basis if `basisOpt` is `NONE`, has\nmismatched dimensions, or induces a rank-deficient basis matrix.\n\n**Equivalents** Google OR-Tools `Glop` incremental simplex warm-start.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_LP.md#val-solvewarmstart"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : problem -> {blocks : (int vector * int vector * problem) list}",
+     "doc": "`decompose prob` partitions `prob` into independent variable-constraint connected blocks.\n\nUses bipartite union-find over the sparsity pattern of `a`, returning\n`(colIndices, rowIndices, subProblem)` for each connected component.\n\n**Equivalents** Google OR-Tools `LPDecomposer`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_LP.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "solveDecomposed",
+     "spec": "val solveDecomposed : options -> problem -> solution",
+     "doc": "`solveDecomposed opts prob` decomposes `prob` into independent blocks and stitches their solutions.\n\nSolves each block independently via `solve`, combining primal/dual vectors,\nbasis statuses, and objective values, or propagating `Infeasible` /\n`Unbounded` certificates.\n\n**Equivalents** Google OR-Tools `LPDecomposer` independent block solve.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_LP.md#val-solvedecomposed"
     }
    ]
   },
@@ -719,6 +823,41 @@
      "page": "sig/OPT_MILP.md#type-solution"
     },
     {
+     "kind": "type",
+     "name": "lin_con",
+     "spec": "type lin_con = {\n  name : string,\n  coeffs : (int * real) list,\n  lower : real,\n  upper : real\n}",
+     "doc": "Linear constraint `lower <= sum_j coeff_j * x_j <= upper` used by solver callbacks.\n\n",
+     "page": "sig/OPT_MILP.md#type-lin_con"
+    },
+    {
+     "kind": "type",
+     "name": "indicator_con",
+     "spec": "type indicator_con = {\n  name : string,\n  indicatorVar : int,\n  activateOnZero : bool,\n  coeffs : (int * real) list,\n  lower : real,\n  upper : real\n}",
+     "doc": "Indicator constraint `x[indicatorVar] = (if activateOnZero then 0 else 1) => lower <= coeffs^T x <= upper`.\n\n",
+     "page": "sig/OPT_MILP.md#type-indicator_con"
+    },
+    {
+     "kind": "type",
+     "name": "sos_con",
+     "spec": "type sos_con = {\n  name : string,\n  vars : int vector,\n  weights : real vector\n}",
+     "doc": "Special Ordered Set (`SOS1` or `SOS2`) constraint over ordered variables and distinct weights.\n\n",
+     "page": "sig/OPT_MILP.md#type-sos_con"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_event",
+     "spec": "datatype callback_event =\n    MipSolution of {x : RealVector.vector, objVal : real}\n  | MipNode of {xRelax : RealVector.vector, bound : real, depth : int}\n  | SolverMessage of string",
+     "doc": "Solver event delivered to a pure functional MIP callback during branch-and-cut.\n\n",
+     "page": "sig/OPT_MILP.md#type-callback_event"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_action",
+     "spec": "datatype callback_action =\n    Continue\n  | AddLazyConstraints of lin_con list\n  | AddUserCuts of lin_con list\n  | AddHint of RealVector.vector\n  | Terminate",
+     "doc": "Algebraic action returned by a pure functional MIP callback to steer branch-and-cut.\n\n",
+     "page": "sig/OPT_MILP.md#type-callback_action"
+    },
+    {
      "kind": "val",
      "name": "defaultOptions",
      "spec": "val defaultOptions : options",
@@ -731,6 +870,13 @@
      "spec": "val solve : options -> problem -> solution",
      "doc": "`solve opts prob` solves sparse MILP `prob` via presolve, cutting planes, heuristics, and branch-and-bound.\n\n**Equivalents** NAG `h02bk` (`nag_mip_ilp_sparse`); SciPy `scipy.optimize.milp` (`HiGHS`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
      "page": "sig/OPT_MILP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveExtended",
+     "spec": "val solveExtended : options -> {\n  base : problem,\n  indicators : indicator_con list,\n  sos1 : sos_con list,\n  sos2 : sos_con list,\n  hint : RealVector.vector option,\n  callback : (callback_event -> callback_action) option\n} -> solution",
+     "doc": "`solveExtended opts spec` solves a MILP extended with indicators, SOS1/SOS2, primal hints, and callbacks.\n\nHandles indicator constraints via tight implied big-M or direct indicator branching when unbounded,\nSOS1 and SOS2 via weighted-average SOS branching, and functional callbacks for lazy constraints,\nuser cuts, primal hints, and early termination.\n\n**Equivalents** Google OR-Tools `MathOpt` MIP solver; Gurobi / SCIP branch-and-cut callbacks.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MILP.md#val-solveextended"
     }
    ]
   },
@@ -934,6 +1080,69 @@
      "page": "sig/OPT_MODEL.md#type-solution"
     },
     {
+     "kind": "type",
+     "name": "indicator_con",
+     "spec": "type indicator_con = {\n  name : string,\n  indicatorVar : int,\n  activateOnZero : bool,\n  coeffs : (int * real) list,\n  lower : real,\n  upper : real\n}",
+     "doc": "Indicator constraint `x[indicatorVar] = (if activateOnZero then 0 else 1) => lower <= coeffs^T x <= upper`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-indicator_con"
+    },
+    {
+     "kind": "type",
+     "name": "sos_con",
+     "spec": "type sos_con = {\n  name : string,\n  vars : int vector,\n  weights : real vector\n}",
+     "doc": "Special Ordered Set (`SOS1` or `SOS2`) constraint over ordered variables and distinct weights.\n\n",
+     "page": "sig/OPT_MODEL.md#type-sos_con"
+    },
+    {
+     "kind": "type",
+     "name": "aux_objective",
+     "spec": "type aux_objective = {\n  name : string,\n  priority : int,\n  sense : sense,\n  coeffs : (int * real) list,\n  offset : real,\n  absTol : real,\n  relTol : real\n}",
+     "doc": "Auxiliary objective for hierarchical lexicographic multi-objective optimization.\n\n",
+     "page": "sig/OPT_MODEL.md#type-aux_objective"
+    },
+    {
+     "kind": "datatype",
+     "name": "model_edit",
+     "spec": "datatype model_edit =\n    UpdateVarBounds of {idx : int, lower : real, upper : real}\n  | UpdateVarKind of {idx : int, kind : var_kind}\n  | UpdateLinObjCoeff of {idx : int, coeff : real}\n  | UpdateLinConBounds of {conIdx : int, lower : real, upper : real}\n  | UpdateLinConCoeff of {conIdx : int, varIdx : int, coeff : real}\n  | AddVarsEdit of {\n      count : int,\n      names : string list option,\n      lower : real,\n      upper : real,\n      kind : var_kind\n    }\n  | AddLinConEdit of lin_con\n  | DeleteVar of int\n  | DeleteLinCon of int",
+     "doc": "Incremental model edit applied via `applyEdits` while preserving stable variable and constraint IDs.\n\n",
+     "page": "sig/OPT_MODEL.md#type-model_edit"
+    },
+    {
+     "kind": "type",
+     "name": "warm_hint",
+     "spec": "type warm_hint = {\n  primal : RealVector.vector option,\n  basis : OptLp.warm_basis option\n}",
+     "doc": "Warm-start primal solution hint and optional simplex basis attached via `setWarmHint`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-warm_hint"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_event",
+     "spec": "datatype callback_event = datatype OptMilp.callback_event",
+     "doc": "Solver event delivered to a pure functional callback, shared with `OptMilp.callback_event`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-callback_event"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_action",
+     "spec": "datatype callback_action = datatype OptMilp.callback_action",
+     "doc": "Algebraic action returned by a pure functional callback, shared with `OptMilp.callback_action`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-callback_action"
+    },
+    {
+     "kind": "type",
+     "name": "backend_args",
+     "spec": "type backend_args = {\n  x0 : RealVector.vector option,\n  callback : (callback_event -> callback_action) option\n}",
+     "doc": "Per-solve arguments passed to a pluggable optimization backend via `solveWithBackend`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-backend_args"
+    },
+    {
+     "kind": "type",
+     "name": "backend",
+     "spec": "type backend = {\n  name : string,\n  solve : t * backend_args -> solution\n}",
+     "doc": "Pluggable acyclic solver backend record invoked by `solveWithBackend`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-backend"
+    },
+    {
      "kind": "val",
      "name": "empty",
      "spec": "val empty : unit -> t",
@@ -1121,6 +1330,97 @@
      "spec": "val solveWithStart : RealVector.vector -> t -> solution",
      "doc": "`solveWithStart x0 m` solves `m` using universal dispatch with initial primal guess `x0` for NLP, MINLP, and BMI-SDP classes.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or solver validation errors).\n\n",
      "page": "sig/OPT_MODEL.md#val-solvewithstart"
+    },
+    {
+     "kind": "val",
+     "name": "addIndicatorCon",
+     "spec": "val addIndicatorCon : indicator_con -> t -> t",
+     "doc": "`addIndicatorCon con m` appends indicator constraint `con` to `m`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addindicatorcon"
+    },
+    {
+     "kind": "val",
+     "name": "indicatorCons",
+     "spec": "val indicatorCons : t -> indicator_con vector",
+     "doc": "`indicatorCons m` returns all indicator constraints attached to `m` in insertion order.\n\n",
+     "page": "sig/OPT_MODEL.md#val-indicatorcons"
+    },
+    {
+     "kind": "val",
+     "name": "addSos1Con",
+     "spec": "val addSos1Con : sos_con -> t -> t",
+     "doc": "`addSos1Con con m` appends SOS1 constraint `con` to `m`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addsos1con"
+    },
+    {
+     "kind": "val",
+     "name": "addSos2Con",
+     "spec": "val addSos2Con : sos_con -> t -> t",
+     "doc": "`addSos2Con con m` appends SOS2 constraint `con` to `m`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addsos2con"
+    },
+    {
+     "kind": "val",
+     "name": "sos1Cons",
+     "spec": "val sos1Cons : t -> sos_con vector",
+     "doc": "`sos1Cons m` returns all SOS1 constraints attached to `m` in insertion order.\n\n",
+     "page": "sig/OPT_MODEL.md#val-sos1cons"
+    },
+    {
+     "kind": "val",
+     "name": "sos2Cons",
+     "spec": "val sos2Cons : t -> sos_con vector",
+     "doc": "`sos2Cons m` returns all SOS2 constraints attached to `m` in insertion order.\n\n",
+     "page": "sig/OPT_MODEL.md#val-sos2cons"
+    },
+    {
+     "kind": "val",
+     "name": "addAuxObjective",
+     "spec": "val addAuxObjective : aux_objective -> t -> t",
+     "doc": "`addAuxObjective obj m` appends prioritized auxiliary objective `obj` to `m`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addauxobjective"
+    },
+    {
+     "kind": "val",
+     "name": "auxObjectives",
+     "spec": "val auxObjectives : t -> aux_objective vector",
+     "doc": "`auxObjectives m` returns all auxiliary objectives attached to `m` in insertion order.\n\n",
+     "page": "sig/OPT_MODEL.md#val-auxobjectives"
+    },
+    {
+     "kind": "val",
+     "name": "applyEdits",
+     "spec": "val applyEdits : model_edit list -> t -> t",
+     "doc": "`applyEdits edits m` applies incremental edits `edits` to `m` while preserving stable IDs.\n\nDeleted variables are fixed to zero and masked while keeping existing variable and constraint IDs\nunchanged.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-applyedits"
+    },
+    {
+     "kind": "val",
+     "name": "setWarmHint",
+     "spec": "val setWarmHint : warm_hint -> t -> t",
+     "doc": "`setWarmHint hint m` attaches primal solution hint and optional simplex basis `hint` to `m`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setwarmhint"
+    },
+    {
+     "kind": "val",
+     "name": "warmHint",
+     "spec": "val warmHint : t -> warm_hint option",
+     "doc": "`warmHint m` returns the attached warm-start hint of `m`, or `NONE` if unset.\n\n",
+     "page": "sig/OPT_MODEL.md#val-warmhint"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithCallback",
+     "spec": "val solveWithCallback : (callback_event -> callback_action) -> t -> solution",
+     "doc": "`solveWithCallback cb m` solves `m` invoking functional callback `cb` at MIP and LP events.\n\nSupports lazy-constraint separation (`AddLazyConstraints`), user cutting planes (`AddUserCuts`),\nprimal hints (`AddHint`), and early termination (`Terminate`).\n\n**Equivalents** Google OR-Tools `MathOpt` solver callbacks.\n\n**Raises** `OptError.Error` on model validation, limit, or solver failures.\n\n",
+     "page": "sig/OPT_MODEL.md#val-solvewithcallback"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithBackend",
+     "spec": "val solveWithBackend : backend -> backend_args -> t -> solution",
+     "doc": "`solveWithBackend backend args m` validates `args` and dispatches `m` to pluggable `backend`.\n\nEnables acyclic multi-backend dispatchers (such as `OptDispatch`) to solve `OptModel.t` without\nintroducing cyclic dependencies on higher-level solver libraries.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`) if `x0` in `args` is invalid.\n\n",
+     "page": "sig/OPT_MODEL.md#val-solvewithbackend"
     }
    ]
   },
@@ -1426,6 +1726,96 @@
      "spec": "val knapsackBounded : {\n  values : RealVector.vector,\n  weights : RealVector.vector,\n  upper : int vector,\n  capacity : real,\n  limits : OptLimits.t option\n} -> knapsack_result",
      "doc": "`knapsackBounded spec` solves the exact bounded integer knapsack problem (`0 <= x_i <= upper[i]`).\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
      "page": "sig/OPT_OR.md#val-knapsackbounded"
+    }
+   ]
+  },
+  "OPT_PDLP": {
+   "doc": "Matrix-free first-order Primal-Dual Hybrid Gradient (PDLP) solver for sparse\nlinear programs and diagonal convex quadratic programs.\n\nSolves general two-sided bounded sparse LPs and diagonal convex QPs using\nChambolle-Pock primal-dual iterations over matrix-free CSR/CSC SpMV without\nmatrix factorization. Supports Ruiz L-infinity and Pock-Chambolle diagonal\nrescaling, adaptive and Malitsky-Pock line searches, adaptive and fixed\nrestarts with primal-weight updates, optional Halpern anchoring, all three\nOR-Tools optimality norms, and certified Farkas and recession rays.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/pdlp`\n(`PrimalDualHybridGradient`, `QuadraticProgram`,\n`PrimalDualHybridGradientParams`).\n\n**See also** `OPT_LP`, `OPT_QP`, `OPT_ERROR`, `OPT_LIMITS`, `SPARSE_MAT`\n\n",
+   "page": "sig/OPT_PDLP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Algebraic solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_PDLP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_PDLP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "optimality_norm",
+     "spec": "datatype optimality_norm =\n    L2\n  | LInf\n  | LInfComponentwise",
+     "doc": "Norm used to evaluate primal and dual optimality residuals.\n\n",
+     "page": "sig/OPT_PDLP.md#type-optimality_norm"
+    },
+    {
+     "kind": "datatype",
+     "name": "step_rule",
+     "spec": "datatype step_rule =\n    AdaptiveLinesearch\n  | MalitskyPock\n  | ConstantStep",
+     "doc": "Step-size update strategy for PDHG iterations.\n\n",
+     "page": "sig/OPT_PDLP.md#type-step_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "restart_scheme",
+     "spec": "datatype restart_scheme =\n    AdaptiveRestart\n  | FixedFrequency of int\n  | NoRestart",
+     "doc": "Restart policy governing ergodic-average resets and primal-weight updates.\n\n",
+     "page": "sig/OPT_PDLP.md#type-restart_scheme"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  q : RealVector.vector option,\n  c : RealVector.vector,\n  objOffset : real,\n  a : SparseMat.f64,\n  rowLower : RealVector.vector,\n  rowUpper : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n}",
+     "doc": "Two-sided bounded sparse LP or diagonal convex QP problem specification.\n\nRepresents `sense (0.5 * sum_j q_j x_j^2 + c^T x + objOffset)` subject to\n`rowLower <= A x <= rowUpper` and `colLower <= x <= colUpper`. Supplying\n`q = NONE` specifies a pure linear program; when `q = SOME qVec`, convexity\nrequires `qVec[j] >= 0.0` for `Minimize` and `qVec[j] <= 0.0` for\n`Maximize`.\n\n",
+     "page": "sig/OPT_PDLP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  norm : optimality_norm,\n  epsPrimalAbs : real,\n  epsPrimalRel : real,\n  epsDualAbs : real,\n  epsDualRel : real,\n  epsGapAbs : real,\n  epsGapRel : real,\n  epsPrimalInfeas : real,\n  epsDualInfeas : real,\n  stepRule : step_rule,\n  restartScheme : restart_scheme,\n  ruizIters : int,\n  usePockChambolle : bool,\n  pockChambolleAlpha : real,\n  halpernWeight : real,\n  maxIter : int,\n  maxKktPasses : int,\n  checkInterval : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration parameters for PDLP tolerances, scaling, step rule, restarts, and limits.\n\n",
+     "page": "sig/OPT_PDLP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  dualObjVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  reducedCosts : RealVector.vector,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int,\n  kktPasses : int,\n  restarts : int,\n  infeasibleRay : RealVector.vector option,\n  unboundedRay : RealVector.vector option\n}",
+     "doc": "Primal-dual PDLP solution record with residuals, work counters, and rays.\n\nFor `Minimize`, reduced costs satisfy `q * x + c - A^T y - reducedCosts = 0`\nwith `y[i] >= 0` at active `rowLower` and `y[i] <= 0` at active `rowUpper`.\nFor `Maximize`, `y` and `reducedCosts` are negated so the same stationarity\nrelation holds with positive shadow prices on upper bounds.\n\n",
+     "page": "sig/OPT_PDLP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default PDLP options (`L2`, `1e~6` tolerances, `AdaptiveLinesearch`, `AdaptiveRestart`, 10 Ruiz passes).\n\n",
+     "page": "sig/OPT_PDLP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves sparse LP or diagonal convex QP `prob` from a projected zero start.\n\n**Equivalents** Google OR-Tools `operations_research::pdlp::PrimalDualHybridGradient`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`,\n`NonFiniteInput`, `NonConvexProblem`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PDLP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveFromStart",
+     "spec": "val solveFromStart : options -> {x0 : RealVector.vector, y0 : RealVector.vector} -> problem -> solution",
+     "doc": "`solveFromStart opts {x0, y0} prob` solves `prob` warm-started from projected `(x0, y0)`.\n\nInitial vectors are projected onto primal variable bounds and the dual cone\nbefore rescaling and iteration.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`,\n`NonFiniteInput`, `NonConvexProblem`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PDLP.md#val-solvefromstart"
+    },
+    {
+     "kind": "val",
+     "name": "solveLp",
+     "spec": "val solveLp : options -> OptLp.problem -> solution",
+     "doc": "`solveLp opts prob` solves pure linear program `prob` using PDLP.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`,\n`NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PDLP.md#val-solvelp"
     }
    ]
   },
@@ -1836,6 +2226,124 @@
      "page": "sig/OPT_SOCP.md#val-solveqcqp"
     }
    ]
+  },
+  "PIECEWISE_LINEAR": {
+   "doc": "Immutable exact arbitrary-precision (`IntInf.int`) piecewise-linear functions.\n\nRepresents disjoint closed affine integer segments with point/range\nevaluation, affine shifts/scaling, pointwise addition/subtraction, convexity\nchecks, and automatic collinear segment merging.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/piecewise_linear_function.h`\n(`PiecewiseLinearFunction`, `PiecewiseSegment`).\n\n**See also** `OPT_ERROR`, `OPT_MODEL`, `FD_DOMAIN`\n\n",
+   "page": "sig/PIECEWISE_LINEAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "segment",
+     "spec": "type segment = {\n  startX : IntInf.int,\n  endX : IntInf.int,\n  startY : IntInf.int,\n  slope : IntInf.int\n}",
+     "doc": "Single closed affine segment on `[startX, endX]` with value `startY + slope * (x - startX)`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable canonical piecewise-linear function with sorted merged segments.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty piecewise-linear function defined nowhere.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : segment list -> t",
+     "doc": "`fromSegments segs` validates, sorts, and merges contiguous collinear segments into `t`.\n\n**Raises** `OptError.Error` (`InvalidModel`) if any segment has `startX > endX` or overlapping segments disagree.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoints",
+     "spec": "val fromPoints : (IntInf.int * IntInf.int) list -> t",
+     "doc": "`fromPoints pts` builds a continuous piecewise-linear function from sorted `(x, y)` knots.\n\n**Raises** `OptError.Error` (`InvalidModel`) if `x` values are not strictly increasing or any slope is non-integral.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-frompoints"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : t -> segment list",
+     "doc": "`segments f` returns the canonical sorted merged list of segments of `f`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "inDomain",
+     "spec": "val inDomain : t * IntInf.int -> bool",
+     "doc": "`inDomain (f, x)` returns `true` iff `x` belongs to the domain of `f`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-indomain"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * IntInf.int -> IntInf.int option",
+     "doc": "`eval (f, x)` evaluates `f(x)`, returning `SOME y` if `x` is in domain and `NONE` otherwise.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "rangeBounds",
+     "spec": "val rangeBounds : t * IntInf.int * IntInf.int -> {minY : IntInf.int, maxY : IntInf.int} option",
+     "doc": "`rangeBounds (f, lo, hi)` returns `SOME {minY, maxY}` over `dom(f) intersect [lo, hi]`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-rangebounds"
+    },
+    {
+     "kind": "val",
+     "name": "isConvex",
+     "spec": "val isConvex : t -> bool",
+     "doc": "`isConvex f` returns `true` iff `f` is contiguous with non-decreasing slopes.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-isconvex"
+    },
+    {
+     "kind": "val",
+     "name": "isNonDecreasing",
+     "spec": "val isNonDecreasing : t -> bool",
+     "doc": "`isNonDecreasing f` returns `true` iff `f(x1) <= f(x2)` for all `x1 <= x2` in domain.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-isnondecreasing"
+    },
+    {
+     "kind": "val",
+     "name": "addConstantX",
+     "spec": "val addConstantX : IntInf.int * t -> t",
+     "doc": "`addConstantX (dx, f)` shifts the domain horizontally: `g(x) = f(x - dx)`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-addconstantx"
+    },
+    {
+     "kind": "val",
+     "name": "addConstantY",
+     "spec": "val addConstantY : IntInf.int * t -> t",
+     "doc": "`addConstantY (dy, f)` shifts the range vertically: `g(x) = f(x) + dy`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-addconstanty"
+    },
+    {
+     "kind": "val",
+     "name": "scaleY",
+     "spec": "val scaleY : IntInf.int * t -> t",
+     "doc": "`scaleY (c, f)` scales all segment values and slopes by exact integer `c`.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-scaley"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (f, g)` returns the pointwise sum `f + g` over the intersection of their domains.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (f, g)` returns the pointwise difference `f - g` over the intersection of their domains.\n\n",
+     "page": "sig/PIECEWISE_LINEAR.md#val-sub"
+    }
+   ]
   }
  },
  "structures": {
@@ -1844,6 +2352,7 @@
   "OptDfo": "OPT_DFO",
   "OptError": "OPT_ERROR",
   "OptGlobal": "OPT_GLOBAL",
+  "OptIis": "OPT_IIS",
   "OptLimits": "OPT_LIMITS",
   "OptLp": "OPT_LP",
   "OptMilp": "OPT_MILP",
@@ -1852,10 +2361,12 @@
   "OptNlp": "OPT_NLP",
   "OptNls": "OPT_NLS",
   "OptOr": "OPT_OR",
+  "OptPdlp": "OPT_PDLP",
   "OptPretty": "OPT_PRETTY",
   "OptQp": "OPT_QP",
   "OptRepl": "OPT_REPL",
   "OptSdp": "OPT_SDP",
-  "OptSocp": "OPT_SOCP"
+  "OptSocp": "OPT_SOCP",
+  "PiecewiseLinear": "PIECEWISE_LINEAR"
  }
 }

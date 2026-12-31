@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+SAT_CORE	signature			required	declared	lib/logic/sat/sat_core_sig.sml
+SAT_ERROR	signature			required	declared	lib/logic/sat/sat_error_sig.sml
+SAT_MAX	signature			required	declared	lib/logic/sat/sat_max_sig.sml
+SAT_PB	signature			required	declared	lib/logic/sat/sat_pb_sig.sml
+SAT_PROOF	signature			required	declared	lib/logic/sat/sat_proof_sig.sml
+SatCore	structure	SAT_CORE		required	claimed	lib/logic/sat/sat_core.sml
+SatError	structure	SAT_ERROR		required	claimed	lib/logic/sat/sat_error.sml
+SatMax	structure	SAT_MAX		required	claimed	lib/logic/sat/sat_max.sml
+SatPb	structure	SAT_PB		required	claimed	lib/logic/sat/sat_pb.sml
+SatProof	structure	SAT_PROOF		required	claimed	lib/logic/sat/sat_proof.sml

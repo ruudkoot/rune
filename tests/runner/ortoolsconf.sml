@@ -551,9 +551,17 @@ struct
         runShellCapture (#workDir c, tag ^ "_py", shQuote bin ^ " " ^ shQuote scriptPath ^ " < /dev/null")
       val kvs = parseKvPipe out
       val doneOk = findKv (kvs, "PY_DONE") = SOME "ok"
+      fun lastNonEmpty s =
+        let
+          val ls = List.filter (fn l => trim l <> "") (String.fields (fn ch => ch = #"\n") s)
+        in
+          case List.rev ls of
+            [] => ""
+          | l :: _ => trim l
+        end
     in
       if rc = 0 andalso doneOk then (true, kvs, "Python OK")
-      else (false, kvs, "Python failed (rc=" ^ Int.toString rc ^ "): " ^ firstLine (err ^ "\n" ^ out))
+      else (false, kvs, "Python failed (rc=" ^ Int.toString rc ^ "): " ^ lastNonEmpty (err ^ "\n" ^ out))
     end
 
   fun runOrtoolsPy (c : ctx, tag : string, bodyLines : string list)
@@ -3488,15 +3496,3831 @@ struct
     }
   ]
 
-  (* Pillars P1-P7 register their differential suites incrementally here:
-       p1: Glop primal/sifting/decomp + PDLP + .lp/.sol/Proto
-       p2: CP-SAT core LCG/presolve/LP cuts/symmetries/CpModelProto
-       p3: CP-SAT globals/scheduling/routes/portfolio + BOP + FlatZinc 2.0
-       p4: MathOpt unified OptModel/OptDispatch/IIS/callbacks/MPSolver
-       p5: RoutingModel/VRPTW/PDPTW/GLS/ILS/SAT subsolver
-       p6: Multidim Knapsack, SetCover+CFT, Arc-Flow/2D BinPack, JSSP/RCPSP, QAPLIB
-       p7: Unified OrTools facade & full 31-directory campaign sign-off *)
-  val pillar1To7Suites : suite list = []
+  (* ====================================================================== *)
+  (* Shared Helpers for Pillars P1-P7                                       *)
+  (* ====================================================================== *)
+
+  val posInf : real = Real.posInf
+  val negInf : real = Real.negInf
+
+  fun realApprox (tol : real, a : real, b : real) : bool =
+    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= tol
+
+  fun eqDom (k : int) : FdDomain.t = FdDomain.singleton (ii k)
+  fun leDom (k : int) : FdDomain.t = FdDomain.interval (FdDomain.NegInf, FdDomain.Finite (ii k))
+  fun geDom (k : int) : FdDomain.t = FdDomain.interval (FdDomain.Finite (ii k), FdDomain.PosInf)
+  fun rangeDom (a : int, b : int) : FdDomain.t =
+    FdDomain.interval (FdDomain.Finite (ii a), FdDomain.Finite (ii b))
+
+  fun writePbFile (c : ctx, filename : string, bytes : Word8Vector.vector) : string =
+    let
+      val p = joinPath (#workDir c, filename)
+      val () = FileIo.writeBytes (p, bytes)
+    in
+      p
+    end
+
+  fun realVecNormInf (v : RealVector.vector) : real =
+    let
+      val n = RealVector.length v
+      fun go (i, mx) =
+        if i >= n then mx
+        else go (i + 1, Real.max (mx, Real.abs (RealVector.sub (v, i))))
+    in
+      go (0, 0.0)
+    end
+
+  fun realVecDot (a : RealVector.vector, b : RealVector.vector) : real =
+    let
+      val n = Int.min (RealVector.length a, RealVector.length b)
+      fun go (i, acc) =
+        if i >= n then acc
+        else go (i + 1, acc + RealVector.sub (a, i) * RealVector.sub (b, i))
+    in
+      go (0, 0.0)
+    end
+
+  fun spmvSafe (a : SparseMat.f64, x : RealVector.vector) : RealVector.vector =
+    let val (m, n) = SparseMat.shape a
+    in
+      if m = 0 then RealVector.fromList []
+      else if n = 0 then RealVector.tabulate (m, fn _ => 0.0)
+      else SparseMat.matVecReal (a, x)
+    end
+
+  fun spmvTSafe (a : SparseMat.f64, y : RealVector.vector) : RealVector.vector =
+    let val (m, n) = SparseMat.shape a
+    in
+      if n = 0 then RealVector.fromList []
+      else if m = 0 then RealVector.tabulate (n, fn _ => 0.0)
+      else SparseMat.matVecTReal (a, y)
+    end
+
+  fun optStatusTag (st : OptLp.status) : string =
+    case st of
+      OptLp.Optimal => "OPTIMAL"
+    | OptLp.Infeasible => "INFEASIBLE"
+    | OptLp.Unbounded => "UNBOUNDED"
+    | OptLp.InfeasibleOrUnbounded => "INFEASIBLE_OR_UNBOUNDED"
+    | OptLp.Suboptimal => "SUBOPTIMAL"
+    | OptLp.MaxIter => "MAX_ITER"
+    | OptLp.MaxEvals => "MAX_EVALS"
+    | OptLp.MaxNodes => "MAX_NODES"
+    | OptLp.Stalled => "STALLED"
+
+  fun cpStatusTag (st : CpSolver.status) : string =
+    case st of
+      CpSolver.Optimal => "OPTIMAL"
+    | CpSolver.Feasible => "FEASIBLE"
+    | CpSolver.Infeasible => "INFEASIBLE"
+    | CpSolver.ModelInvalid => "MODEL_INVALID"
+    | CpSolver.Unknown => "UNKNOWN"
+
+  (* Independent Tier 3 KKT & strong duality verifier for OptLp.solution *)
+  fun verifyLpKkt (prob : OptLp.problem, sol : OptLp.solution, tol : real) : bool =
+    if #status sol <> OptLp.Optimal then false
+    else
+      let
+        val (m, n) = SparseMat.shape (#a prob)
+        val x = #x sol
+        val y = #y sol
+        val z = #z sol
+      in
+        RealVector.length x = n andalso RealVector.length y = m andalso RealVector.length z = n
+        andalso
+        let
+          val ax = spmvSafe (#a prob, x)
+          val aty = spmvTSafe (#a prob, y)
+          fun rowViol (i, mx) =
+            if i >= m then mx
+            else
+              let
+                val v = RealVector.sub (ax, i)
+                val lo = RealVector.sub (#rowLower prob, i)
+                val hi = RealVector.sub (#rowUpper prob, i)
+                val v1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
+                val v2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
+              in rowViol (i + 1, Real.max (mx, Real.max (v1, v2))) end
+          fun colViol (j, mx) =
+            if j >= n then mx
+            else
+              let
+                val v = RealVector.sub (x, j)
+                val lo = RealVector.sub (#colLower prob, j)
+                val hi = RealVector.sub (#colUpper prob, j)
+                val v1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
+                val v2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
+              in colViol (j + 1, Real.max (mx, Real.max (v1, v2))) end
+          fun dualStat (j, mx) =
+            if j >= n then mx
+            else
+              let val err = Real.abs (RealVector.sub (aty, j) + RealVector.sub (z, j) - RealVector.sub (#c prob, j))
+              in dualStat (j + 1, Real.max (mx, err)) end
+          val isMax = (#sense prob = OptLp.Maximize)
+          fun dualRowSum (i, acc) =
+            if i >= m then acc
+            else
+              let
+                val yi = RealVector.sub (y, i)
+                val lo = RealVector.sub (#rowLower prob, i)
+                val hi = RealVector.sub (#rowUpper prob, i)
+                val term =
+                  if isMax then
+                    if yi > 1.0e~12 andalso Real.isFinite hi then yi * hi
+                    else if yi < ~1.0e~12 andalso Real.isFinite lo then yi * lo
+                    else 0.0
+                  else
+                    if yi > 1.0e~12 andalso Real.isFinite lo then yi * lo
+                    else if yi < ~1.0e~12 andalso Real.isFinite hi then yi * hi
+                    else 0.0
+              in dualRowSum (i + 1, acc + term) end
+          fun dualColSum (j, acc) =
+            if j >= n then acc
+            else
+              let
+                val zj = RealVector.sub (z, j)
+                val lo = RealVector.sub (#colLower prob, j)
+                val hi = RealVector.sub (#colUpper prob, j)
+                val term =
+                  if isMax then
+                    if zj > 1.0e~12 andalso Real.isFinite hi then zj * hi
+                    else if zj < ~1.0e~12 andalso Real.isFinite lo then zj * lo
+                    else 0.0
+                  else
+                    if zj > 1.0e~12 andalso Real.isFinite lo then zj * lo
+                    else if zj < ~1.0e~12 andalso Real.isFinite hi then zj * hi
+                    else 0.0
+              in dualColSum (j + 1, acc + term) end
+          val pViol = Real.max (rowViol (0, 0.0), colViol (0, 0.0))
+          val dViol = dualStat (0, 0.0)
+          val pObj = realVecDot (#c prob, x) + #objOffset prob
+          val dObj = dualRowSum (0, 0.0) + dualColSum (0, 0.0) + #objOffset prob
+          val scale = 1.0 + Real.abs pObj
+        in
+          pViol <= tol * scale
+          andalso dViol <= tol * (1.0 + realVecNormInf (#c prob))
+          andalso Real.abs (pObj - #objVal sol) <= tol * scale
+          andalso Real.abs (pObj - dObj) <= 10.0 * tol * scale
+        end
+      end
+
+  (* Independent Tier 3 Farkas ray verifier for primal infeasibility *)
+  fun verifyLpFarkas (prob : OptLp.problem, rayOpt : RealVector.vector option) : bool =
+    case rayOpt of
+      NONE => false
+    | SOME y =>
+        let
+          val (m, n) = SparseMat.shape (#a prob)
+          val ny = realVecNormInf y
+        in
+          if RealVector.length y <> m orelse not (Real.isFinite ny) orelse ny <= 1.0e~12 then false
+          else
+            let
+              val aty = spmvTSafe (#a prob, y)
+              val tol = 1.0e~6 * ny
+              val ok = ref true
+              val h = ref 0.0
+              fun rLoop i =
+                if i >= m orelse not (!ok) then ()
+                else
+                  let val yi = RealVector.sub (y, i)
+                  in
+                    if yi > tol then
+                      let val lo = RealVector.sub (#rowLower prob, i)
+                      in if Real.isFinite lo then h := !h + yi * lo else ok := false end
+                    else if yi < ~tol then
+                      let val hi = RealVector.sub (#rowUpper prob, i)
+                      in if Real.isFinite hi then h := !h + yi * hi else ok := false end
+                    else ();
+                    rLoop (i + 1)
+                  end
+              fun cLoop j =
+                if j >= n orelse not (!ok) then ()
+                else
+                  let val vj = RealVector.sub (aty, j)
+                  in
+                    if vj > tol then
+                      let val hi = RealVector.sub (#colUpper prob, j)
+                      in if Real.isFinite hi then h := !h - vj * hi else ok := false end
+                    else if vj < ~tol then
+                      let val lo = RealVector.sub (#colLower prob, j)
+                      in if Real.isFinite lo then h := !h - vj * lo else ok := false end
+                    else ();
+                    cLoop (j + 1)
+                  end
+            in
+              rLoop 0; cLoop 0;
+              !ok andalso !h > 1.0e~6 * ny
+            end
+        end
+
+  (* Independent Tier 3 recession ray verifier for primal unboundedness *)
+  fun verifyLpRecession (prob : OptLp.problem, rayOpt : RealVector.vector option) : bool =
+    case rayOpt of
+      NONE => false
+    | SOME d =>
+        let
+          val (m, n) = SparseMat.shape (#a prob)
+          val nd = realVecNormInf d
+        in
+          if RealVector.length d <> n orelse not (Real.isFinite nd) orelse nd <= 1.0e~12 then false
+          else
+            let
+              val cd = realVecDot (#c prob, d)
+              val improving =
+                case #sense prob of
+                  OptLp.Minimize => cd < ~1.0e~6 * nd
+                | OptLp.Maximize => cd > 1.0e~6 * nd
+              val ad = spmvSafe (#a prob, d)
+              val tol = 1.0e~5 * nd
+              fun chkC j =
+                if j >= n then true
+                else
+                  let
+                    val dj = RealVector.sub (d, j)
+                    val lo = RealVector.sub (#colLower prob, j)
+                    val hi = RealVector.sub (#colUpper prob, j)
+                  in
+                    if dj > tol andalso Real.isFinite hi then false
+                    else if dj < ~tol andalso Real.isFinite lo then false
+                    else chkC (j + 1)
+                  end
+              fun chkR i =
+                if i >= m then true
+                else
+                  let
+                    val adi = RealVector.sub (ad, i)
+                    val lo = RealVector.sub (#rowLower prob, i)
+                    val hi = RealVector.sub (#rowUpper prob, i)
+                  in
+                    if adi > tol andalso Real.isFinite hi then false
+                    else if adi < ~tol andalso Real.isFinite lo then false
+                    else chkR (i + 1)
+                  end
+            in
+              improving andalso chkC 0 andalso chkR 0
+            end
+        end
+
+  (* Independent Tier 3 KKT verifier for PDLP LP / diagonal QP solutions *)
+  fun verifyPdlpKkt (prob : OptPdlp.problem, sol : OptPdlp.solution, tol : real) : bool =
+    if #status sol <> OptLp.Optimal then false
+    else
+      let
+        val (m, n) = SparseMat.shape (#a prob)
+        val x = #x sol
+        val y = #y sol
+        val rc = #reducedCosts sol
+      in
+        RealVector.length x = n andalso RealVector.length y = m andalso RealVector.length rc = n
+        andalso
+        let
+          val ax = spmvSafe (#a prob, x)
+          val aty = spmvTSafe (#a prob, y)
+          fun rowV (i, mx) =
+            if i >= m then mx
+            else
+              let
+                val v = RealVector.sub (ax, i)
+                val lo = RealVector.sub (#rowLower prob, i)
+                val hi = RealVector.sub (#rowUpper prob, i)
+                val v1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
+                val v2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
+              in rowV (i + 1, Real.max (mx, Real.max (v1, v2))) end
+          fun colV (j, mx) =
+            if j >= n then mx
+            else
+              let
+                val v = RealVector.sub (x, j)
+                val lo = RealVector.sub (#colLower prob, j)
+                val hi = RealVector.sub (#colUpper prob, j)
+                val v1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
+                val v2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
+              in colV (j + 1, Real.max (mx, Real.max (v1, v2))) end
+          fun statV (j, mx) =
+            if j >= n then mx
+            else
+              let
+                val qxj =
+                  case #q prob of
+                    NONE => 0.0
+                  | SOME qv => RealVector.sub (qv, j) * RealVector.sub (x, j)
+                val err = Real.abs (qxj + RealVector.sub (#c prob, j)
+                                    - RealVector.sub (aty, j)
+                                    - RealVector.sub (rc, j))
+              in statV (j + 1, Real.max (mx, err)) end
+          val scale = 1.0 + Real.abs (#objVal sol) + realVecNormInf (#c prob)
+        in
+          Real.max (rowV (0, 0.0), colV (0, 0.0)) <= tol * scale
+          andalso statV (0, 0.0) <= tol * scale
+          andalso #dualityGap sol <= tol
+        end
+      end
+
+  fun mkLpOpts (meth : OptLp.method, pre : bool, sc : bool) : OptLp.options = {
+    method = meth,
+    presolve = pre,
+    scale = sc,
+    crossover = true,
+    tolFeas = 1.0e~8,
+    tolOpt = 1.0e~8,
+    tolGap = 1.0e~8,
+    maxIter = 5000,
+    refactorFreq = 40,
+    limits = OptLimits.default
+  }
+
+  fun mkPdlpOpts (maxIt : int) : OptPdlp.options =
+    let val d = OptPdlp.defaultOptions
+    in {
+      norm = #norm d,
+      epsPrimalAbs = 1.0e~6,
+      epsPrimalRel = 1.0e~6,
+      epsDualAbs = 1.0e~6,
+      epsDualRel = 1.0e~6,
+      epsGapAbs = 1.0e~6,
+      epsGapRel = 1.0e~6,
+      epsPrimalInfeas = #epsPrimalInfeas d,
+      epsDualInfeas = #epsDualInfeas d,
+      stepRule = #stepRule d,
+      restartScheme = #restartScheme d,
+      ruizIters = #ruizIters d,
+      usePockChambolle = #usePockChambolle d,
+      pockChambolleAlpha = #pockChambolleAlpha d,
+      halpernWeight = #halpernWeight d,
+      maxIter = maxIt,
+      maxKktPasses = maxIt * 3,
+      checkInterval = #checkInterval d,
+      limits = OptLimits.default
+    } end
+
+  (* Export an OptLp.problem as a Python dictionary literal for SciPy HiGHS checks *)
+  fun lpProblemToPyDict (prob : OptLp.problem) : string =
+    let
+      val (m, n) = SparseMat.shape (#a prob)
+      val csr = SparseMat.toCsr (#a prob)
+      fun fmtBound x =
+        if Real.isFinite x then realAscii x
+        else if x > 0.0 then "None"
+        else "None"
+      fun fmtBoundSigned (isLo, x) =
+        if Real.isFinite x then realAscii x
+        else if isLo then "-float('inf')"
+        else "float('inf')"
+      val cList = "[" ^ String.concatWith "," (List.tabulate (n, fn j => realAscii (RealVector.sub (#c prob, j)))) ^ "]"
+      val rlList = "[" ^ String.concatWith "," (List.tabulate (m, fn i => fmtBoundSigned (true, RealVector.sub (#rowLower prob, i)))) ^ "]"
+      val ruList = "[" ^ String.concatWith "," (List.tabulate (m, fn i => fmtBoundSigned (false, RealVector.sub (#rowUpper prob, i)))) ^ "]"
+      val clList = "[" ^ String.concatWith "," (List.tabulate (n, fn j => fmtBound (RealVector.sub (#colLower prob, j)))) ^ "]"
+      val cuList = "[" ^ String.concatWith "," (List.tabulate (n, fn j => fmtBound (RealVector.sub (#colUpper prob, j)))) ^ "]"
+      val rowStrs =
+        List.tabulate (m, fn i =>
+          let
+            val es = SparseMat.rowEntries (csr, i)
+            val rowArr = Array.array (n, 0.0)
+            val () = List.app (fn (j, v) => Array.update (rowArr, j, v)) es
+          in
+            "[" ^ String.concatWith "," (List.tabulate (n, fn j => realAscii (Array.sub (rowArr, j)))) ^ "]"
+          end)
+      val aStr = "[" ^ String.concatWith "," rowStrs ^ "]"
+      val isMax = if #sense prob = OptLp.Maximize then "True" else "False"
+    in
+      "{'m':" ^ Int.toString m ^ ",'n':" ^ Int.toString n
+      ^ ",'max':" ^ isMax ^ ",'off':" ^ realAscii (#objOffset prob)
+      ^ ",'c':" ^ cList ^ ",'A':" ^ aStr
+      ^ ",'rl':" ^ rlList ^ ",'ru':" ^ ruList
+      ^ ",'cl':" ^ clList ^ ",'cu':" ^ cuList ^ "}"
+    end
+
+  (* ====================================================================== *)
+  (* Suite 7: p1-glop-pdlp (Glop Primal/Dual/Sifting/IPM/WarmStart/Decomp   *)
+  (*          & PDLP LP/Diagonal QP vs OR-Tools GLOP/PDLP & SciPy HiGHS)    *)
+  (* ====================================================================== *)
+
+  fun buildWideSiftingLp () : OptLp.problem =
+    let
+      val m = 10
+      val n = 120
+      val cVec = RealVector.tabulate (n, fn j => ~ (Real.fromInt ((j mod 17) + 1)))
+      val trips =
+        List.concat (List.tabulate (n, fn j =>
+          let
+            val r1 = j mod m
+            val r2 = (j * 3 + 1) mod m
+            val w1 = Real.fromInt ((j mod 5) + 1)
+            val w2 = Real.fromInt ((j mod 4) + 1)
+          in
+            if r1 = r2 then [(r1, j, w1)]
+            else [(r1, j, w1), (r2, j, w2)]
+          end))
+      val aMat = SparseMat.fromTriplets TensorDtype.f64 {rows = m, cols = n, entries = trips}
+    in
+      {
+        sense = OptLp.Minimize,
+        c = cVec,
+        objOffset = 0.0,
+        a = aMat,
+        rowLower = RealVector.tabulate (m, fn _ => negInf),
+        rowUpper = RealVector.tabulate (m, fn i => Real.fromInt (20 + i * 3)),
+        colLower = RealVector.tabulate (n, fn _ => 0.0),
+        colUpper = RealVector.tabulate (n, fn _ => 5.0)
+      }
+    end
+
+  fun suiteP1GlopPdlp (c : ctx) : unit =
+    let
+      type p1_lp_case = {
+        id : string,
+        status : string,
+        optVal : real,
+        model : OptModel.t,
+        prob : OptLp.problem
+      }
+      type p1_qp_case = {
+        id : string,
+        optVal : real,
+        model : OptModel.t,
+        prob : OptPdlp.problem
+      }
+
+      val lpRef : p1_lp_case list ref = ref []
+      val qpRef : p1_qp_case list ref = ref []
+      val pdlpOpts = mkPdlpOpts 25000
+
+      (* Tier 4 + Tier 3: Load & solve all golden LP & diagonal QP fixtures *)
+      val () =
+        case readTsvRows "p1_glop_pdlp.tsv" of
+          NONE => recordCheck (c, "p1-glop-pdlp/golden/load", false, "missing p1_glop_pdlp.tsv")
+        | SOME rows =>
+            List.app (fn cols =>
+              case cols of
+                [id, "lp", _, expSt, expValS, payload, _] =>
+                  let
+                    val lpTxt = replaceCharWithStr (#"|", "\n", payload) ^ "\n"
+                    val m = OptCodec.parseLp OptLimits.default lpTxt
+                    val prob = OrToolsGlop.toOptLpProblem (OrToolsGlop.fromOptModel m)
+                    val expVal = Option.getOpt (ConfHarness.parseReal expValS, 0.0)
+                    val () = lpRef := {id = id, status = expSt, optVal = expVal, model = m, prob = prob} :: !lpRef
+
+                    val sPr = OptLp.solve (mkLpOpts (OptLp.PrimalSimplex, true, true)) prob
+                    val sDu = OptLp.solve (mkLpOpts (OptLp.DualSimplex, true, true)) prob
+                    val sPdlp = OptPdlp.solveLp pdlpOpts prob
+                  in
+                    case expSt of
+                      "OPTIMAL" =>
+                        let
+                          val sIpm = OptLp.solve (mkLpOpts (OptLp.Ipm, true, true)) prob
+                          val kktPr = verifyLpKkt (prob, sPr, 1.0e~6)
+                          val kktDu = verifyLpKkt (prob, sDu, 1.0e~6)
+                          val tolPdlp = 1.0e~2 * (1.0 + Real.abs expVal)
+                          val pdlpOk =
+                            #status sPdlp = OptLp.Optimal
+                            andalso realApprox (tolPdlp, #objVal sPdlp, expVal)
+                            andalso verifyPdlpKkt (OrToolsPdlp.toOptPdlpProblem (OrToolsPdlp.fromOptLpProblem prob), sPdlp, 1.0e~2)
+                          val ok =
+                            kktPr andalso kktDu
+                            andalso #status sIpm = OptLp.Optimal
+                            andalso realApprox (1.0e~5 * (1.0 + Real.abs expVal), #objVal sPr, expVal)
+                            andalso realApprox (1.0e~5 * (1.0 + Real.abs expVal), #objVal sDu, expVal)
+                            andalso realApprox (1.0e~4 * (1.0 + Real.abs expVal), #objVal sIpm, expVal)
+                            andalso pdlpOk
+                        in
+                          recordCheck (c, "p1-glop-pdlp/tier3-4/lp/" ^ id, ok,
+                            "pr=" ^ realAscii (#objVal sPr) ^ " du=" ^ realAscii (#objVal sDu)
+                            ^ " ipm=" ^ realAscii (#objVal sIpm) ^ " pdlp=" ^ realAscii (#objVal sPdlp)
+                            ^ " exp=" ^ realAscii expVal)
+                        end
+                    | "INFEASIBLE" =>
+                        let
+                          val sPrNo = OptLp.solve (mkLpOpts (OptLp.PrimalSimplex, false, false)) prob
+                          val sDuNo = OptLp.solve (mkLpOpts (OptLp.DualSimplex, false, false)) prob
+                          val rayPr = verifyLpFarkas (prob, #infeasibleRay sPrNo)
+                          val rayDu = verifyLpFarkas (prob, #infeasibleRay sDuNo)
+                          val rayPdlp = verifyLpFarkas (prob, #infeasibleRay sPdlp)
+                          val ok =
+                            #status sPr = OptLp.Infeasible andalso #status sDu = OptLp.Infeasible
+                            andalso #status sPdlp = OptLp.Infeasible
+                            andalso (rayPr orelse rayDu) andalso rayPdlp
+                        in
+                          recordCheck (c, "p1-glop-pdlp/tier3-4/infeas-farkas/" ^ id, ok,
+                            "prRay=" ^ Bool.toString rayPr ^ " duRay=" ^ Bool.toString rayDu
+                            ^ " pdlpRay=" ^ Bool.toString rayPdlp)
+                        end
+                    | "UNBOUNDED" =>
+                        let
+                          val sPrNo = OptLp.solve (mkLpOpts (OptLp.PrimalSimplex, false, false)) prob
+                          val rayPr = verifyLpRecession (prob, #unboundedRay sPrNo)
+                          val rayPdlp = verifyLpRecession (prob, #unboundedRay sPdlp)
+                          val ok =
+                            #status sPr = OptLp.Unbounded
+                            andalso (#status sDu = OptLp.Unbounded orelse #status sDu = OptLp.InfeasibleOrUnbounded)
+                            andalso #status sPdlp = OptLp.Unbounded
+                            andalso rayPr andalso rayPdlp
+                        in
+                          recordCheck (c, "p1-glop-pdlp/tier3-4/unbounded-ray/" ^ id, ok,
+                            "prRay=" ^ Bool.toString rayPr ^ " pdlpRay=" ^ Bool.toString rayPdlp)
+                        end
+                    | _ => ()
+                  end
+              | [id, "qp", _, "OPTIMAL", expValS, payload, _] =>
+                  let
+                    val lpTxt = replaceCharWithStr (#"|", "\n", payload) ^ "\n"
+                    val m = OptCodec.parseLp OptLimits.default lpTxt
+                    val qpProb = OrToolsPdlp.toOptPdlpProblem (OrToolsPdlp.fromOptModel m)
+                    val expVal = Option.getOpt (ConfHarness.parseReal expValS, 0.0)
+                    val () = qpRef := {id = id, optVal = expVal, model = m, prob = qpProb} :: !qpRef
+                    val sPdlp = OptPdlp.solve pdlpOpts qpProb
+                    val sQp = OptModel.solve m
+                    val kktOk = verifyPdlpKkt (qpProb, sPdlp, 1.0e~2)
+                    val ok =
+                      #status sPdlp = OptLp.Optimal andalso #status sQp = OptLp.Optimal
+                      andalso realApprox (1.0e~3 * (1.0 + Real.abs expVal), #objVal sPdlp, expVal)
+                      andalso realApprox (1.0e~4 * (1.0 + Real.abs expVal), #objVal sQp, expVal)
+                      andalso kktOk
+                  in
+                    recordCheck (c, "p1-glop-pdlp/tier3-4/diag-qp/" ^ id, ok,
+                      "pdlp=" ^ realAscii (#objVal sPdlp) ^ " qp=" ^ realAscii (#objVal sQp)
+                      ^ " exp=" ^ realAscii expVal)
+                  end
+              | _ => ()) rows
+
+      val lpCases = List.rev (!lpRef)
+      val qpCases = List.rev (!qpRef)
+
+      (* Tier 3: Wide LP Sifting vs DualSimplex & PrimalSimplex *)
+      val wideLp = buildWideSiftingLp ()
+      val sWideSift = OptLp.solve (mkLpOpts (OptLp.Sifting, true, true)) wideLp
+      val sWideDual = OptLp.solve (mkLpOpts (OptLp.DualSimplex, true, true)) wideLp
+      val sWidePrim = OptLp.solve (mkLpOpts (OptLp.PrimalSimplex, true, true)) wideLp
+      val () = recordCheck (c, "p1-glop-pdlp/tier3/sifting-wide-10x120",
+        verifyLpKkt (wideLp, sWideSift, 1.0e~6)
+        andalso #status sWideDual = OptLp.Optimal
+        andalso #status sWidePrim = OptLp.Optimal
+        andalso realApprox (1.0e~5, #objVal sWideSift, #objVal sWideDual)
+        andalso realApprox (1.0e~5, #objVal sWideSift, #objVal sWidePrim),
+        "sift=" ^ realAscii (#objVal sWideSift) ^ " dual=" ^ realAscii (#objVal sWideDual))
+
+      (* Tier 3: Warm-start basis reuse on perturbed RHS *)
+      val () =
+        case List.find (fn r => #id r = "LP_ProdMix") lpCases of
+          NONE => recordCheck (c, "p1-glop-pdlp/tier3/warm-start", false, "LP_ProdMix missing")
+        | SOME {prob, ...} =>
+            let
+              val sBase = OptLp.solve (mkLpOpts (OptLp.DualSimplex, false, false)) prob
+              val probPert : OptLp.problem = {
+                sense = #sense prob,
+                c = #c prob,
+                objOffset = #objOffset prob,
+                a = #a prob,
+                rowLower = #rowLower prob,
+                rowUpper = RealVector.fromList [110.0, 80.0, 40.0],
+                colLower = #colLower prob,
+                colUpper = #colUpper prob
+              }
+              val wb : OptLp.warm_basis = {colStatus = #colStatus sBase, rowStatus = #rowStatus sBase}
+              val sWarm = OptLp.solveWarmStart (mkLpOpts (OptLp.DualSimplex, false, false)) (SOME wb) probPert
+              val sCold = OptLp.solve (mkLpOpts (OptLp.DualSimplex, false, false)) probPert
+            in
+              recordCheck (c, "p1-glop-pdlp/tier3/warm-start",
+                verifyLpKkt (probPert, sWarm, 1.0e~6)
+                andalso realApprox (1.0e~6, #objVal sWarm, #objVal sCold),
+                "warm=" ^ realAscii (#objVal sWarm) ^ " cold=" ^ realAscii (#objVal sCold))
+            end
+
+      (* Tier 3: Block decomposition on LP_BlockDecomp2 *)
+      val () =
+        case List.find (fn r => #id r = "LP_BlockDecomp2") lpCases of
+          NONE => recordCheck (c, "p1-glop-pdlp/tier3/block-decompose", false, "LP_BlockDecomp2 missing")
+        | SOME {prob, optVal, ...} =>
+            let
+              val {blocks} = OptLp.decompose prob
+              val sDec = OptLp.solveDecomposed (mkLpOpts (OptLp.DualSimplex, true, true)) prob
+            in
+              recordCheck (c, "p1-glop-pdlp/tier3/block-decompose",
+                List.length blocks = 2
+                andalso verifyLpKkt (prob, sDec, 1.0e~6)
+                andalso realApprox (1.0e~6, #objVal sDec, optVal),
+                "blocks=" ^ Int.toString (List.length blocks) ^ " obj=" ^ realAscii (#objVal sDec))
+            end
+
+      (* Tier 1: Python OR-Tools GLOP & PDLP via binary MPModelProto wire interchange *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p1-glop-pdlp/tier1-ortools-glop-pdlp", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val wideModel = OrToolsGlop.toOptModel (OrToolsGlop.fromOptLpProblem wideLp)
+            val allProtoCases =
+              List.map (fn r => (#id r, #status r, #optVal r, #model r)) lpCases
+              @ [("LP_WideSift10x120", "OPTIMAL", #objVal sWideSift, wideModel)]
+            val pbFiles =
+              List.map (fn (id, st, ov, m) =>
+                (id, st, ov, writePbFile (c, "p1_" ^ id ^ ".pb", OptProto.encodeMpModel m))) allProtoCases
+            val pyLines = [
+              "from ortools.linear_solver import pywraplp, linear_solver_pb2",
+              "def solve_pb(path, solver_name):",
+              "  with open(path, 'rb') as f: raw = f.read()",
+              "  proto = linear_solver_pb2.MPModelProto()",
+              "  proto.ParseFromString(raw)",
+              "  s = pywraplp.Solver.CreateSolver(solver_name)",
+              "  err = s.LoadModelFromProto(proto)",
+              "  if err: return 'LOAD_ERR|' + str(err)",
+              "  st = s.Solve()",
+              "  if solver_name == 'GLOP' and st == pywraplp.Solver.INFEASIBLE:",
+              "    s2 = pywraplp.Solver.CreateSolver('GLOP')",
+              "    s2.SetSolverSpecificParametersAsString('use_preprocessing: false')",
+              "    s2.LoadModelFromProto(proto)",
+              "    st2 = s2.Solve()",
+              "    if st2 == pywraplp.Solver.UNBOUNDED: st = st2",
+              "  if st == pywraplp.Solver.OPTIMAL: return f'OPTIMAL|{s.Objective().Value():.12g}'",
+              "  if st == pywraplp.Solver.INFEASIBLE: return 'INFEASIBLE|0'",
+              "  if st == pywraplp.Solver.UNBOUNDED: return 'UNBOUNDED|0'",
+              "  return 'OTHER|0'"
+            ] @ List.concat (List.map (fn (id, _, _, path) => [
+              "print('GLOP_" ^ id ^ "|' + solve_pb(" ^ pyQuoteStr path ^ ", 'GLOP'))",
+              "print('PDLP_" ^ id ^ "|' + solve_pb(" ^ pyQuoteStr path ^ ", 'PDLP'))"
+            ]) pbFiles)
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p1_glop_pdlp_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p1-glop-pdlp/tier1-ortools-exec", false, msg)
+            else
+              List.app (fn (id, expSt, expVal, _) =>
+                let
+                  val gRaw = Option.getOpt (findKv (kvs, "GLOP_" ^ id), "MISSING|0")
+                  val pRaw = Option.getOpt (findKv (kvs, "PDLP_" ^ id), "MISSING|0")
+                  fun checkRes (isPdlp, raw) =
+                    case splitOn (#"|", raw) of
+                      [st, valS] =>
+                        if expSt = "OPTIMAL" then
+                          let
+                            val tol = (if isPdlp then 1.0e~2 else 1.0e~5) * (1.0 + Real.abs expVal)
+                          in
+                            st = "OPTIMAL"
+                            andalso (case ConfHarness.parseReal valS of
+                                       SOME v => realApprox (tol, v, expVal)
+                                     | NONE => false)
+                          end
+                        else if expSt = "INFEASIBLE" then st = "INFEASIBLE"
+                        else if isPdlp then (st = "UNBOUNDED" orelse st = "INFEASIBLE" orelse st = "OTHER")
+                        else st = "UNBOUNDED"
+                    | _ => false
+                in
+                  recordCheck (c, "p1-glop-pdlp/tier1-ortools-glop/" ^ id,
+                    checkRes (false, gRaw), "glop=" ^ gRaw ^ " exp=" ^ expSt ^ "|" ^ realAscii expVal);
+                  recordCheck (c, "p1-glop-pdlp/tier1-ortools-pdlp/" ^ id,
+                    checkRes (true, pRaw), "pdlp=" ^ pRaw ^ " exp=" ^ expSt ^ "|" ^ realAscii expVal)
+                end) pbFiles
+          end
+
+      (* Tier 2: SciPy HiGHS independent LP & SLSQP diagonal QP verification *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#pythonSci (#oracles c))) orelse not (#hasScipy (#oracles c)) then
+          recordSkippedOracle (c, "p1-glop-pdlp/tier2-scipy", #note (#pythonSci (#oracles c)))
+        else
+          let
+            val pyLines = [
+              "import math, numpy as np",
+              "from scipy.optimize import linprog, minimize",
+              "def solve_lp_highs(d):",
+              "  sign = -1.0 if d['max'] else 1.0",
+              "  c = [sign * x for x in d['c']]",
+              "  A_ub, b_ub, A_eq, b_eq = [], [], [], []",
+              "  for i in range(d['m']):",
+              "    row, rl, ru = d['A'][i], d['rl'][i], d['ru'][i]",
+              "    if math.isfinite(rl) and math.isfinite(ru) and abs(rl - ru) <= 1e-12:",
+              "      A_eq.append(row); b_eq.append(rl)",
+              "    else:",
+              "      if math.isfinite(ru): A_ub.append(row); b_ub.append(ru)",
+              "      if math.isfinite(rl): A_ub.append([-v for v in row]); b_ub.append(-rl)",
+              "  bnds = [(d['cl'][j], d['cu'][j]) for j in range(d['n'])]",
+              "  r = linprog(c, A_ub=A_ub or None, b_ub=b_ub or None, A_eq=A_eq or None, b_eq=b_eq or None, bounds=bnds, method='highs')",
+              "  if r.status == 0: return f'OPTIMAL|{(sign * r.fun + d[\"off\"]):.12g}'",
+              "  if r.status == 2: return 'INFEASIBLE|0'",
+              "  if r.status == 3: return 'UNBOUNDED|0'",
+              "  return f'OTHER|{r.status}'"
+            ] @ List.map (fn r =>
+              "print('SP_LP_" ^ #id r ^ "|' + solve_lp_highs(" ^ lpProblemToPyDict (#prob r) ^ "))") lpCases
+            @ [
+              "# Diagonal QPs cross-checked with SciPy SLSQP",
+              "r1 = minimize(lambda x: 0.5*(2*x[0]**2 + 4*x[1]**2 + 2*x[2]**2) - 4*x[0] - 6*x[1] - 2*x[2],",
+              "  [1.0, 1.0, 0.5], bounds=[(0, None)]*3,",
+              "  constraints=[{'type':'ineq','fun':lambda x: 3.0 - (x[0]+x[1]+x[2])}, {'type':'ineq','fun':lambda x: x[0]+2*x[1]-2.0}],",
+              "  method='SLSQP', options={'ftol':1e-12})",
+              "print(f'SP_QP_QP_DiagConvex|{r1.fun:.12g}')",
+              "r2 = minimize(lambda x: 0.5*(2*x[0]**2 + 6*x[1]**2) - 5*x[0] - 9*x[1],",
+              "  [1.0, 1.0], bounds=[(0, 2.0), (0, 2.0)],",
+              "  constraints=[{'type':'ineq','fun':lambda x: 3.0 - (x[0]+x[1])}],",
+              "  method='SLSQP', options={'ftol':1e-12})",
+              "print(f'SP_QP_QP_DiagBoxMax|{-r2.fun:.12g}')"
+            ]
+            val (okRun, kvs, msg) = runPythonSci (c, "p1_glop_pdlp_sp", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p1-glop-pdlp/tier2-scipy-exec", false, msg)
+            else
+              (List.app (fn {id, status, optVal, ...} =>
+                 let
+                   val raw = Option.getOpt (findKv (kvs, "SP_LP_" ^ id), "MISSING|0")
+                   val ok =
+                     case splitOn (#"|", raw) of
+                       [st, valS] =>
+                         if status = "OPTIMAL" then
+                           st = "OPTIMAL"
+                           andalso (case ConfHarness.parseReal valS of
+                                      SOME v => realApprox (1.0e~5 * (1.0 + Real.abs optVal), v, optVal)
+                                    | NONE => false)
+                         else st = status
+                     | _ => false
+                 in
+                   recordCheck (c, "p1-glop-pdlp/tier2-scipy/" ^ id, ok,
+                     "scipy=" ^ raw ^ " rune=" ^ status ^ "|" ^ realAscii optVal)
+                 end) lpCases;
+               List.app (fn {id, optVal, ...} =>
+                 let
+                   val raw = Option.getOpt (findKv (kvs, "SP_QP_" ^ id), "")
+                   val ok =
+                     case ConfHarness.parseReal raw of
+                       SOME v => realApprox (1.0e~4, v, optVal)
+                     | NONE => false
+                 in
+                   recordCheck (c, "p1-glop-pdlp/tier2-scipy/" ^ id, ok,
+                     "scipy=" ^ raw ^ " rune=" ^ realAscii optVal)
+                 end) qpCases)
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 8: p1-proto-compat (OptProto MPModelProto/Request/Solution/Params*)
+  (*          wire interop, .lp/.sol codecs, OrToolsGlop & OrToolsPdlp)     *)
+  (* ====================================================================== *)
+
+  fun suiteP1ProtoCompat (c : ctx) : unit =
+    let
+      (* Build canonical LP via OrToolsGlop immutable handle facade *)
+      val g0 = OrToolsGlop.setMaximization true (OrToolsGlop.withName ("prod_compat", OrToolsGlop.empty ()))
+      val (x0, g1) = OrToolsGlop.addVariable {name = "x0", lower = 0.0, upper = posInf} g0
+      val (x1, g2) = OrToolsGlop.addVariable {name = "x1", lower = 0.0, upper = posInf} g1
+      val (r0, g3) = OrToolsGlop.addConstraint {name = "r0", lower = negInf, upper = 100.0} g2
+      val (r1, g4) = OrToolsGlop.addConstraint {name = "r1", lower = negInf, upper = 80.0} g3
+      val (r2, g5) = OrToolsGlop.addConstraint {name = "r2", lower = negInf, upper = 40.0} g4
+      val g6 =
+        OrToolsGlop.setObjectiveOffset 5.0
+        (OrToolsGlop.setObjectiveCoefficient {col = x1, coeff = 2.0}
+        (OrToolsGlop.setObjectiveCoefficient {col = x0, coeff = 3.0}
+        (OrToolsGlop.setCoefficient {row = r2, col = x0, coeff = 1.0}
+        (OrToolsGlop.setCoefficient {row = r1, col = x1, coeff = 1.0}
+        (OrToolsGlop.setCoefficient {row = r1, col = x0, coeff = 1.0}
+        (OrToolsGlop.setCoefficient {row = r0, col = x1, coeff = 1.0}
+        (OrToolsGlop.setCoefficient {row = r0, col = x0, coeff = 2.0} g5)))))))
+      val gSol = OrToolsGlop.solve g6
+      val () = recordCheck (c, "p1-proto-compat/tier3/ortools-glop-facade",
+        #status gSol = OptLp.Optimal andalso realApprox (1.0e~6, #objVal gSol, 185.0)
+        andalso OrToolsGlop.numVariables g6 = 2 andalso OrToolsGlop.numConstraints g6 = 3,
+        "obj=" ^ realAscii (#objVal gSol))
+
+      (* .lp and .sol codec round-trips *)
+      val lpText = OrToolsGlop.toLpString g6
+      val gFromLp = OrToolsGlop.fromLpString OptLimits.default lpText
+      val sFromLp = OrToolsGlop.solve gFromLp
+      val solTxt = OptCodec.formatSol {objVal = SOME (#objVal gSol),
+        values = [("x0", RealVector.sub (#x gSol, 0)), ("x1", RealVector.sub (#x gSol, 1))]}
+      val solParsed = OptCodec.parseSol OptLimits.default solTxt
+      val () = recordCheck (c, "p1-proto-compat/tier3/lp-sol-roundtrip",
+        #status sFromLp = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sFromLp, 185.0)
+        andalso (case #objVal solParsed of SOME v => realApprox (1.0e~6, v, 185.0) | NONE => false)
+        andalso List.length (#values solParsed) = 2,
+        ".lp & .sol round-trip exact")
+
+      (* Build canonical diagonal QP via OrToolsPdlp immutable facade *)
+      val q0 = OrToolsPdlp.withName ("qp_compat", OrToolsPdlp.empty ())
+      val (qx0, q1) = OrToolsPdlp.addVariable {name = "x0", lower = 0.0, upper = posInf} q0
+      val (qx1, q2) = OrToolsPdlp.addVariable {name = "x1", lower = 0.0, upper = posInf} q1
+      val (qx2, q3) = OrToolsPdlp.addVariable {name = "x2", lower = 0.0, upper = posInf} q2
+      val (qr0, q4) = OrToolsPdlp.addConstraint {name = "c0", lower = negInf, upper = 3.0} q3
+      val (qr1, q5) = OrToolsPdlp.addConstraint {name = "c1", lower = 2.0, upper = posInf} q4
+      val q6 =
+        OrToolsPdlp.setObjectiveDiagonalQuad {col = qx2, coeff = 2.0}
+        (OrToolsPdlp.setObjectiveDiagonalQuad {col = qx1, coeff = 4.0}
+        (OrToolsPdlp.setObjectiveDiagonalQuad {col = qx0, coeff = 2.0}
+        (OrToolsPdlp.setObjectiveCoefficient {col = qx2, coeff = ~2.0}
+        (OrToolsPdlp.setObjectiveCoefficient {col = qx1, coeff = ~6.0}
+        (OrToolsPdlp.setObjectiveCoefficient {col = qx0, coeff = ~4.0}
+        (OrToolsPdlp.setCoefficient {row = qr1, col = qx1, coeff = 2.0}
+        (OrToolsPdlp.setCoefficient {row = qr1, col = qx0, coeff = 1.0}
+        (OrToolsPdlp.setCoefficient {row = qr0, col = qx2, coeff = 1.0}
+        (OrToolsPdlp.setCoefficient {row = qr0, col = qx1, coeff = 1.0}
+        (OrToolsPdlp.setCoefficient {row = qr0, col = qx0, coeff = 1.0} q5))))))))))
+      val qSol = OrToolsPdlp.primalDualHybridGradient (mkPdlpOpts 20000) q6
+      val () = recordCheck (c, "p1-proto-compat/tier3/ortools-pdlp-facade",
+        #status qSol = OptLp.Optimal andalso realApprox (1.0e~3, #objVal qSol, ~8.6),
+        "qp obj=" ^ realAscii (#objVal qSol))
+
+      (* OptProto wire round-trips (MPModelProto, MPModelRequest, MPSolutionResponse, Glop/PDLP params) *)
+      val mpLpBytes = OrToolsGlop.toMpModelProto g6
+      val mpQpBytes = OrToolsPdlp.toMpModelProto q6
+      val gFromPb = OrToolsGlop.fromMpModelProto OptLimits.default mpLpBytes
+      val qFromPb = OrToolsPdlp.fromMpModelProto OptLimits.default mpQpBytes
+      val reqBytes = OptProto.encodeMpModelRequest {
+        model = OrToolsGlop.toOptModel g6,
+        solverType = OptProto.SolverPdlp,
+        timeLimitSec = SOME 15.0,
+        enableOutput = false,
+        solverSpecificParams = ""
+      }
+      val reqDec = OptProto.decodeMpModelRequest OptLimits.default reqBytes
+      val solBytes = OrToolsGlop.encodeSolution gSol
+      val solDec = OrToolsGlop.decodeSolution OptLimits.default solBytes
+      val glopParamBytes = OrToolsGlop.encodeParams OptLp.defaultOptions
+      val glopParamDec = OrToolsGlop.decodeParams OptLimits.default glopParamBytes
+      val pdlpParamBytes = OrToolsPdlp.encodeParams OptPdlp.defaultOptions
+      val pdlpParamDec = OrToolsPdlp.decodeParams OptLimits.default pdlpParamBytes
+      val () = recordCheck (c, "p1-proto-compat/tier3/proto-wire-roundtrips",
+        realApprox (1.0e~6, #objVal (OrToolsGlop.solve gFromPb), 185.0)
+        andalso realApprox (1.0e~3, #objVal (OrToolsPdlp.primalDualHybridGradient (mkPdlpOpts 20000) qFromPb), ~8.6)
+        andalso #solverType reqDec = OptProto.SolverPdlp
+        andalso #status solDec = OptLp.Optimal andalso realApprox (1.0e~6, #objVal solDec, 185.0)
+        andalso #maxIter glopParamDec = #maxIter OptLp.defaultOptions
+        andalso #ruizIters pdlpParamDec = #ruizIters OptPdlp.defaultOptions,
+        "MPModelProto/Request/Solution/GlopParams/PdlpParams round-trips exact")
+
+      (* Tier 1: Direct binary Protobuf deserialization in Google OR-Tools Python *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p1-proto-compat/tier1-ortools-pb-wire", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pLp = writePbFile (c, "p1c_lp.pb", mpLpBytes)
+            val pQp = writePbFile (c, "p1c_qp.pb", mpQpBytes)
+            val pReq = writePbFile (c, "p1c_req.pb", reqBytes)
+            val pSol = writePbFile (c, "p1c_sol.pb", solBytes)
+            val pGlop = writePbFile (c, "p1c_glop.pb", glopParamBytes)
+            val pPdlp = writePbFile (c, "p1c_pdlp.pb", pdlpParamBytes)
+            val pyLines = [
+              "from ortools.linear_solver import pywraplp, linear_solver_pb2",
+              "from ortools.glop import parameters_pb2 as glop_pb2",
+              "from ortools.pdlp import solvers_pb2 as pdlp_pb2",
+              "def rd(p):",
+              "  with open(p, 'rb') as f: return f.read()",
+              "m_lp = linear_solver_pb2.MPModelProto(); m_lp.ParseFromString(rd(" ^ pyQuoteStr pLp ^ "))",
+              "s = pywraplp.Solver.CreateSolver('GLOP'); err = s.LoadModelFromProto(m_lp); st = s.Solve()",
+              "print(f'PB_LP|{err}|{st == pywraplp.Solver.OPTIMAL}|{s.Objective().Value():.12g}')",
+              "m_qp = linear_solver_pb2.MPModelProto(); m_qp.ParseFromString(rd(" ^ pyQuoteStr pQp ^ "))",
+              "print(f'PB_QP|{len(m_qp.variable)}|{len(m_qp.constraint)}|{len(m_qp.quadratic_objective.qvar1_index)}')",
+              "req = linear_solver_pb2.MPModelRequest(); req.ParseFromString(rd(" ^ pyQuoteStr pReq ^ "))",
+              "print(f'PB_REQ|{req.solver_type}|{req.solver_time_limit_seconds:.6g}|{len(req.model.variable)}')",
+              "sol = linear_solver_pb2.MPSolutionResponse(); sol.ParseFromString(rd(" ^ pyQuoteStr pSol ^ "))",
+              "print(f'PB_SOL|{sol.status}|{sol.objective_value:.12g}|{len(sol.variable_value)}')",
+              "gp = glop_pb2.GlopParameters(); gp.ParseFromString(rd(" ^ pyQuoteStr pGlop ^ "))",
+              "print('PB_GLOP|ok')",
+              "pp = pdlp_pb2.PrimalDualHybridGradientParams(); pp.ParseFromString(rd(" ^ pyQuoteStr pPdlp ^ "))",
+              "print(f'PB_PDLP|{pp.l_inf_ruiz_iterations}')"
+            ]
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p1_proto_wire_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p1-proto-compat/tier1-ortools-exec", false, msg)
+            else
+              let
+                val lpOk =
+                  case splitOn (#"|", Option.getOpt (findKv (kvs, "PB_LP"), "")) of
+                    ["", "True", valS] =>
+                      (case ConfHarness.parseReal valS of SOME v => realApprox (1.0e~5, v, 185.0) | NONE => false)
+                  | _ => false
+                val reqOk =
+                  case splitOn (#"|", Option.getOpt (findKv (kvs, "PB_REQ"), "")) of
+                    ["8", tlS, "2"] =>
+                      (case ConfHarness.parseReal tlS of SOME v => realApprox (1.0e~6, v, 15.0) | NONE => false)
+                  | _ => false
+                val solOk =
+                  case splitOn (#"|", Option.getOpt (findKv (kvs, "PB_SOL"), "")) of
+                    ["0", valS, "2"] =>
+                      (case ConfHarness.parseReal valS of SOME v => realApprox (1.0e~5, v, 185.0) | NONE => false)
+                  | _ => false
+              in
+                recordCheck (c, "p1-proto-compat/tier1-ortools/mp-model-lp-solve", lpOk,
+                  "got=" ^ Option.getOpt (findKv (kvs, "PB_LP"), "NONE"));
+                recordCheck (c, "p1-proto-compat/tier1-ortools/mp-model-qp-parse",
+                  findKv (kvs, "PB_QP") = SOME "3|2|3",
+                  "got=" ^ Option.getOpt (findKv (kvs, "PB_QP"), "NONE"));
+                recordCheck (c, "p1-proto-compat/tier1-ortools/mp-model-request", reqOk,
+                  "got=" ^ Option.getOpt (findKv (kvs, "PB_REQ"), "NONE"));
+                recordCheck (c, "p1-proto-compat/tier1-ortools/mp-solution-response", solOk,
+                  "got=" ^ Option.getOpt (findKv (kvs, "PB_SOL"), "NONE"));
+                recordCheck (c, "p1-proto-compat/tier1-ortools/glop-pdlp-params",
+                  findKv (kvs, "PB_GLOP") = SOME "ok" andalso findKv (kvs, "PB_PDLP") = SOME "10",
+                  "glop=" ^ Option.getOpt (findKv (kvs, "PB_GLOP"), "NONE")
+                  ^ " pdlp=" ^ Option.getOpt (findKv (kvs, "PB_PDLP"), "NONE"))
+              end
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 9: p2-cpsat-core (CpModel, CpPresolve, CpSolver LCG/LP-Cuts/Sym, *)
+  (*          Direct Binary CpModelProto Wire Cross-Solve vs OR-Tools & Z3) *)
+  (* ====================================================================== *)
+
+  val cpFullOpts : CpSolver.options = {
+    presolve = true,
+    symmetry = true,
+    probing = true,
+    useLp = true,
+    useCuts = true,
+    maxCutRounds = 4,
+    searchBranching = CpSolver.AutomaticSearch,
+    enumerateAllSolutions = false,
+    maxSolutions = NONE,
+    fillTightenedDomains = false,
+    randomSeed = 0w42,
+    limits = CpSatLimits.strict
+  }
+
+  val cpNoPreOpts : CpSolver.options = {
+    presolve = false,
+    symmetry = false,
+    probing = false,
+    useLp = false,
+    useCuts = false,
+    maxCutRounds = 0,
+    searchBranching = CpSolver.AutomaticSearch,
+    enumerateAllSolutions = false,
+    maxSolutions = NONE,
+    fillTightenedDomains = false,
+    randomSeed = 0w42,
+    limits = CpSatLimits.strict
+  }
+
+  fun buildP2Models () : (string * string * real * bool * CpModel.t) list =
+    let
+      (* 1. P2_BoolXorAmoReif: Boolean, XOR, AMO, EO, domain holes, half-reification -> max = 8 *)
+      val m1 =
+        let
+          val m0 = CpModel.withName ("p2_bool_reif", CpModel.empty ())
+          val (b0, mA) = CpModel.addBoolVar "b0" m0
+          val (b1, mB) = CpModel.addBoolVar "b1" mA
+          val (b2, mC) = CpModel.addBoolVar "b2" mB
+          val (b3, mD) = CpModel.addBoolVar "b3" mC
+          val (x, mE) = CpModel.addVar {name = "x", domain = FdDomain.fromList [ii 1, ii 2, ii 5, ii 6]} mD
+          val (_, mF) = CpModel.addBoolXor [b0, b1, b2] mE
+          val (_, mG) = CpModel.addExactlyOne [b0, b1, CpModel.notLit b3] mF
+          val (_, mH) = CpModel.addAtMostOne [b2, b3] mG
+          val (_, mI) = CpModel.addConstraintWith {
+            name = "reif_hi", enforcementLiterals = [b3],
+            kind = CpModel.Linear {vars = Vector.fromList [x], coeffs = Vector.fromList [z1], domain = geDom 5}
+          } mH
+          val (_, mJ) = CpModel.addConstraintWith {
+            name = "reif_lo", enforcementLiterals = [CpModel.notLit b3],
+            kind = CpModel.Linear {vars = Vector.fromList [x], coeffs = Vector.fromList [z1], domain = leDom 2}
+          } mI
+        in CpModel.maximize ([(z1, x), (z2, b3)], 0.0) mJ end
+
+      (* 2. P2_IntProdMin: x * y = 12, x,y in [-6, 6], min x + y -> -8 *)
+      val m2 =
+        let
+          val m0 = CpModel.withName ("p2_int_prod", CpModel.empty ())
+          val (x, mA) = CpModel.addIntVar {name = "x", min = ii ~6, max = ii 6} m0
+          val (y, mB) = CpModel.addIntVar {name = "y", min = ii ~6, max = ii 6} mA
+          val (c12, mC) = CpModel.addConstant (ii 12) mB
+          val (_, mD) = CpModel.addIntProd {
+            target = CpModel.varExpr c12,
+            exprs = Vector.fromList [CpModel.varExpr x, CpModel.varExpr y]
+          } mC
+        in CpModel.minimize ([(z1, x), (z1, y)], 0.0) mD end
+
+      (* 3. P2_IntDivMod: a in [-11,-3], b=3, q=trunc(a/b), r=rem(a,b), r=-2, max q+a -> -6 *)
+      val m3 =
+        let
+          val m0 = CpModel.withName ("p2_int_divmod", CpModel.empty ())
+          val (a, mA) = CpModel.addIntVar {name = "a", min = ii ~11, max = ii ~3} m0
+          val (b, mB) = CpModel.addConstant (ii 3) mA
+          val (q, mC) = CpModel.addIntVar {name = "q", min = ii ~4, max = ii ~1} mB
+          val (r, mD) = CpModel.addIntVar {name = "r", min = ii ~2, max = ii ~2} mC
+          val (_, mE) = CpModel.addIntDiv {
+            target = CpModel.varExpr q,
+            exprs = Vector.fromList [CpModel.varExpr a, CpModel.varExpr b]
+          } mD
+          val (_, mF) = CpModel.addIntMod {
+            target = CpModel.varExpr r,
+            exprs = Vector.fromList [CpModel.varExpr a, CpModel.varExpr b]
+          } mE
+        in CpModel.maximize ([(z1, q), (z1, a)], 0.0) mF end
+
+      (* 4. P2_LinMaxObj: t = max(2x - 1, 10 - x, y + 2), x,y in [0..10], min t + y -> 7 *)
+      val m4 =
+        let
+          val m0 = CpModel.withName ("p2_lin_max", CpModel.empty ())
+          val (x, mA) = CpModel.addIntVar {name = "x", min = z0, max = ii 10} m0
+          val (y, mB) = CpModel.addIntVar {name = "y", min = z0, max = ii 10} mA
+          val (t, mC) = CpModel.addIntVar {name = "t", min = ii ~5, max = ii 25} mB
+          val (_, mD) = CpModel.addLinMax {
+            target = CpModel.varExpr t,
+            exprs = Vector.fromList [
+              CpModel.affineExpr (z2, x, ii ~1),
+              CpModel.affineExpr (ii ~1, x, ii 10),
+              CpModel.affineExpr (z1, y, z2)
+            ]
+          } mC
+        in CpModel.minimize ([(z1, t), (z1, y)], 0.0) mD end
+
+      (* 5. P2_FloatObj: FloatObjective max 1.5 x + 2.25 y - 0.5 s.t. 2x + 3y <= 14 -> 10.0 *)
+      val m5 =
+        let
+          val m0 = CpModel.withName ("p2_float_obj", CpModel.empty ())
+          val (x, mA) = CpModel.addIntVar {name = "x", min = z0, max = ii 6} m0
+          val (y, mB) = CpModel.addIntVar {name = "y", min = z0, max = ii 6} mA
+          val (_, mC) = CpModel.addLinear {vars = [x, y], coeffs = [z2, ii 3], domain = leDom 14} mB
+        in
+          CpModel.setFloatObjective {
+            vars = Vector.fromList [x, y],
+            coeffs = Vector.fromList [1.5, 2.25],
+            offset = ~0.5,
+            maximize = true
+          } mC
+        end
+
+      (* 6. P2_KnapCuts: Integer knapsack exercising LP + MIR/CG/Cover cuts -> max 41 *)
+      val m6 =
+        let
+          val m0 = CpModel.withName ("p2_knap_cuts", CpModel.empty ())
+          val (x0, mA) = CpModel.addBoolVar "x0" m0
+          val (x1, mB) = CpModel.addBoolVar "x1" mA
+          val (x2, mC) = CpModel.addBoolVar "x2" mB
+          val (x3, mD) = CpModel.addBoolVar "x3" mC
+          val (x4, mE) = CpModel.addBoolVar "x4" mD
+          val (_, mF) = CpModel.addLinear {
+            vars = [x0, x1, x2, x3, x4],
+            coeffs = [ii 3, ii 4, ii 6, ii 5, ii 2],
+            domain = leDom 11
+          } mE
+        in CpModel.maximize ([(ii 10, x0), (ii 14, x1), (ii 21, x2), (ii 18, x3), (ii 9, x4)], 0.0) mF end
+
+      (* 7. P2_SymColorUnsat: Boolean one-hot K4 3-coloring with nauty vertex+color symmetry -> INFEASIBLE *)
+      val m7 =
+        let
+          val m0 = CpModel.withName ("p2_sym_k4", CpModel.empty ())
+          fun mkB (i, m) =
+            if i >= 12 then m
+            else let val (_, m') = CpModel.addBoolVar ("k4c_" ^ Int.toString i) m in mkB (i + 1, m') end
+          val m1 = mkB (0, m0)
+          fun cv (v, col) = v * 3 + col
+          val m2 =
+            List.foldl (fn (v, m) =>
+              #2 (CpModel.addExactlyOne [cv (v, 0), cv (v, 1), cv (v, 2)] m)) m1 [0, 1, 2, 3]
+          val edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+        in
+          List.foldl (fn ((u, v), m) =>
+            List.foldl (fn (col, mA) => #2 (CpModel.addAtMostOne [cv (u, col), cv (v, col)] mA)) m [0, 1, 2])
+            m2 edges
+        end
+
+      (* 8. P2_GcdUnsat: 4x + 6y = 5 -> Diophantine GCD INFEASIBLE *)
+      val m8 =
+        let
+          val m0 = CpModel.withName ("p2_gcd_unsat", CpModel.empty ())
+          val (x, mA) = CpModel.addIntVar {name = "x", min = z0, max = ii 10} m0
+          val (y, mB) = CpModel.addIntVar {name = "y", min = z0, max = ii 10} mA
+          val (_, mC) = CpModel.addLinear {vars = [x, y], coeffs = [ii 4, ii 6], domain = eqDom 5} mB
+        in mC end
+    in
+      [
+        ("P2_BoolXorAmoReif", "OPTIMAL", 8.0, false, m1),
+        ("P2_IntProdMin", "OPTIMAL", ~8.0, false, m2),
+        ("P2_IntDivMod", "OPTIMAL", ~6.0, false, m3),
+        ("P2_LinMaxObj", "OPTIMAL", 7.0, false, m4),
+        ("P2_FloatObj", "OPTIMAL", 10.0, true, m5),
+        ("P2_KnapCuts", "OPTIMAL", 41.0, false, m6),
+        ("P2_SymColorUnsat", "INFEASIBLE", 0.0, false, m7),
+        ("P2_GcdUnsat", "INFEASIBLE", 0.0, false, m8)
+      ]
+    end
+
+  fun suiteP2CpsatCore (c : ctx) : unit =
+    let
+      val goldenRows =
+        case readTsvRows "p2_p3_cpsat_bop_fzn.tsv" of
+          NONE => (recordCheck (c, "p2-cpsat-core/golden/load", false, "missing p2_p3_cpsat_bop_fzn.tsv"); [])
+        | SOME rows =>
+            List.mapPartial (fn cols =>
+              case cols of
+                [id, "p2", _, st, optS, _, _, _] => SOME (id, st, Option.getOpt (ConfHarness.parseReal optS, 0.0))
+              | _ => NONE) rows
+
+      val models = buildP2Models ()
+
+      (* Tier 3 + Tier 4: CpModelChecker, Presolve ON vs OFF, Symmetry detection, CpSatProto round-trip *)
+      val () =
+        List.app (fn (id, expSt, expVal, _, m) =>
+          let
+            val goldenMatch =
+              case List.find (fn (gid, _, _) => gid = id) goldenRows of
+                SOME (_, gSt, gVal) => gSt = expSt andalso realApprox (1.0e~6, gVal, expVal)
+              | NONE => false
+            val valOk = CpModelChecker.validateModel m = NONE
+            val rOn = CpSolver.solve cpFullOpts m
+            val rOff = CpSolver.solve cpNoPreOpts m
+            val stOn = cpStatusTag (#status rOn)
+            val stOff = cpStatusTag (#status rOff)
+            val chkOk =
+              if expSt = "OPTIMAL" then
+                stOn = "OPTIMAL" andalso stOff = "OPTIMAL"
+                andalso realApprox (1.0e~6, #objectiveValue rOn, expVal)
+                andalso realApprox (1.0e~6, #objectiveValue rOff, expVal)
+                andalso CpModelChecker.checkSolution (m, #solution rOn) = NONE
+                andalso CpModelChecker.checkSolution (m, #solution rOff) = NONE
+              else
+                stOn = "INFEASIBLE" andalso stOff = "INFEASIBLE"
+
+            (* CpSatProto binary encode/decode round-trip *)
+            val pbBytes = CpSatProto.encodeModel m
+            val mRt = CpSatProto.decodeModel CpSatLimits.strict pbBytes
+            val rRt = CpSolver.solve cpFullOpts mRt
+            val respRt = CpSatProto.decodeResponse CpSatLimits.strict (CpSatProto.encodeResponse rOn)
+            val protoOk =
+              cpStatusTag (#status rRt) = expSt
+              andalso (expSt <> "OPTIMAL" orelse realApprox (1.0e~6, #objectiveValue rRt, expVal))
+              andalso #status respRt = #status rOn
+          in
+            recordCheck (c, "p2-cpsat-core/tier3-4/" ^ id,
+              goldenMatch andalso valOk andalso chkOk andalso protoOk,
+              "on=" ^ stOn ^ "(" ^ realAscii (#objectiveValue rOn) ^ ") off=" ^ stOff
+              ^ " proto=" ^ Bool.toString protoOk)
+          end) models
+
+      (* Nauty symmetry detection check on K4 3-coloring *)
+      val () =
+        case List.find (fn (id, _, _, _, _) => id = "P2_SymColorUnsat") models of
+          NONE => ()
+        | SOME (_, _, _, _, mSym) =>
+            let val sym = CpPresolve.detectSymmetry CpSatLimits.strict mSym
+            in
+              recordCheck (c, "p2-cpsat-core/tier3/nauty-symmetry-k4",
+                Vector.length (#permutations sym) > 0,
+                "generators=" ^ Int.toString (Vector.length (#permutations sym)))
+            end
+
+      (* Tier 1: DIRECT BINARY CpModelProto WIRE INTEROP with Google C++ CP-SAT! *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p2-cpsat-core/tier1-ortools-pb-wire", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pbEntries =
+              List.map (fn (id, expSt, expVal, isFloat, m) =>
+                (id, expSt, expVal, isFloat, writePbFile (c, "p2_" ^ id ^ ".pb", CpSatProto.encodeModel m))) models
+            val pyLines = pyCpCompatLines @ [
+              "from ortools.sat import cp_model_pb2",
+              "from google.protobuf import text_format as _pb_tf",
+              "def solve_cp_pb(path, is_float):",
+              "  with open(path, 'rb') as f: raw = f.read()",
+              "  proto = cp_model_pb2.CpModelProto()",
+              "  proto.ParseFromString(raw)",
+              "  m = cp_model.CpModel()",
+              "  if hasattr(m.proto, 'CopyFrom'): m.proto.CopyFrom(proto)",
+              "  else: m.proto.parse_text_format(_pb_tf.MessageToString(proto))",
+              "  s = cp_model.CpSolver()",
+              "  st = cp_call(s, 'solve', 'Solve', m)",
+              "  if st == cp_model.OPTIMAL:",
+              "    ov = getattr(s, 'objective_value', None)",
+              "    v = float(ov) if (ov is not None and not callable(ov)) else float(s.ObjectiveValue())",
+              "    return f'OPTIMAL|{v:.12g}' if is_float else f'OPTIMAL|{int(round(v))}'",
+              "  if st == cp_model.INFEASIBLE: return 'INFEASIBLE|0'",
+              "  if st == cp_model.MODEL_INVALID: return 'MODEL_INVALID|' + str(s.response_proto.solution_info)",
+              "  return f'OTHER|{st}'"
+            ] @ List.map (fn (id, _, _, isFloat, path) =>
+              "print('P2PB_" ^ id ^ "|' + solve_cp_pb(" ^ pyQuoteStr path ^ ", "
+              ^ (if isFloat then "True" else "False") ^ "))") pbEntries
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p2_cpsat_pb_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p2-cpsat-core/tier1-ortools-exec", false, msg)
+            else
+              List.app (fn (id, expSt, expVal, _, _) =>
+                let
+                  val raw = Option.getOpt (findKv (kvs, "P2PB_" ^ id), "MISSING|0")
+                  val ok =
+                    case splitOn (#"|", raw) of
+                      [st, valS] =>
+                        if expSt = "OPTIMAL" then
+                          st = "OPTIMAL"
+                          andalso (case ConfHarness.parseReal valS of
+                                     SOME v => realApprox (1.0e~6, v, expVal)
+                                   | NONE => false)
+                        else st = expSt
+                    | _ => false
+                in
+                  recordCheck (c, "p2-cpsat-core/tier1-ortools-pb/" ^ id, ok,
+                    "ortools=" ^ raw ^ " rune=" ^ expSt ^ "|" ^ realAscii expVal)
+                end) pbEntries
+          end
+
+      (* Tier 2: Independent Z3 SMT-LIB2 integer/nonlinear/modular cross-checks *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#z3 (#oracles c))) then
+          recordSkippedOracle (c, "p2-cpsat-core/tier2-z3", #note (#z3 (#oracles c)))
+        else
+          let
+            fun chkZ3Opt (lbl, want, lines) =
+              let val (rc, out, err) = runZ3Smt2 (c, "z3p2_" ^ lbl, lines)
+              in
+                recordCheck (c, "p2-cpsat-core/tier2-z3/" ^ lbl,
+                  rc = 0 andalso firstLine out = "sat" andalso parseZ3ObjValue out = SOME (ii want),
+                  "z3=" ^ firstLine (out ^ " " ^ err))
+              end
+            val () = chkZ3Opt ("int-prod-min", ~8, [
+              "(declare-const x Int) (declare-const y Int) (declare-const obj Int)",
+              "(assert (and (<= (- 6) x) (<= x 6) (<= (- 6) y) (<= y 6)))",
+              "(assert (= (* x y) 12)) (assert (= obj (+ x y)))",
+              "(minimize obj) (check-sat) (get-value (obj))"
+            ])
+            val () = chkZ3Opt ("int-div-mod", ~6, [
+              "(declare-const a Int) (declare-const q Int) (declare-const r Int) (declare-const obj Int)",
+              "(assert (and (<= (- 11) a) (<= a (- 3)) (<= (- 4) q) (<= q (- 1)) (= r (- 2))))",
+              "(assert (= a (+ (* 3 q) r))) (assert (= obj (+ q a)))",
+              "(maximize obj) (check-sat) (get-value (obj))"
+            ])
+            val () = chkZ3Opt ("lin-max-obj", 7, [
+              "(declare-const x Int) (declare-const y Int) (declare-const t Int) (declare-const obj Int)",
+              "(assert (and (<= 0 x) (<= x 10) (<= 0 y) (<= y 10)))",
+              "(assert (and (>= t (- (* 2 x) 1)) (>= t (- 10 x)) (>= t (+ y 2))))",
+              "(assert (or (= t (- (* 2 x) 1)) (= t (- 10 x)) (= t (+ y 2))))",
+              "(assert (= obj (+ t y))) (minimize obj) (check-sat) (get-value (obj))"
+            ])
+            val () = chkZ3Opt ("knap-cuts", 41, [
+              "(declare-const x0 Int) (declare-const x1 Int) (declare-const x2 Int) (declare-const x3 Int) (declare-const x4 Int)",
+              "(declare-const obj Int)",
+              "(assert (and (<= 0 x0) (<= x0 1) (<= 0 x1) (<= x1 1) (<= 0 x2) (<= x2 1) (<= 0 x3) (<= x3 1) (<= 0 x4) (<= x4 1)))",
+              "(assert (<= (+ (* 3 x0) (* 4 x1) (* 6 x2) (* 5 x3) (* 2 x4)) 11))",
+              "(assert (= obj (+ (* 10 x0) (* 14 x1) (* 21 x2) (* 18 x3) (* 9 x4))))",
+              "(maximize obj) (check-sat) (get-value (obj))"
+            ])
+            val (rcG, outG, errG) = runZ3Smt2 (c, "z3p2_gcd", [
+              "(declare-const x Int) (declare-const y Int)",
+              "(assert (and (<= 0 x) (<= x 10) (<= 0 y) (<= y 10) (= (+ (* 4 x) (* 6 y)) 5)))",
+              "(check-sat)"
+            ])
+          in
+            recordCheck (c, "p2-cpsat-core/tier2-z3/gcd-unsat",
+              rcG = 0 andalso firstLine outG = "unsat",
+              "z3=" ^ firstLine (outG ^ " " ^ errG))
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 10: p3-cpsat-globals-bop-fzn (Globals, Scheduling, Portfolio,    *)
+  (*           BOP 0-1 MIP, FlatZinc 2.0 vs OR-Tools CP-SAT/BOP, Z3, SciPy) *)
+  (* ====================================================================== *)
+
+  fun buildP3Models () : {
+        directProto : (string * string * real * int * CpModel.t) list,
+        inverseModel : CpModel.t,
+        bopKnap : Bop.problem,
+        bopNeg : Bop.problem,
+        bopUnsat : Bop.problem
+      } =
+    let
+      fun addNVars (0, _, _, _, acc, m) = (Vector.fromList (List.rev acc), m)
+        | addNVars (k, pfx, lo, hi, acc, m) =
+            let val (v, m') = CpModel.addIntVar {name = pfx ^ Int.toString k, min = ii lo, max = ii hi} m
+            in addNVars (k - 1, pfx, lo, hi, v :: acc, m') end
+
+      (* 1. P3_AllDiffSudoku4 *)
+      val mSudoku =
+        let
+          val (cells, m1) = addNVars (16, "s", 1, 4, [], CpModel.withName ("p3_sudoku4", CpModel.empty ()))
+          fun cell (r, col) = Vector.sub (cells, r * 4 + col)
+          fun addAD (vs, m) =
+            #2 (CpModel.addConstraintWith {
+              name = "", enforcementLiterals = [],
+              kind = CpModel.AllDiff (Vector.fromList (List.map CpModel.varExpr vs))
+            } m)
+          val m2 = List.foldl (fn (r, m) => addAD ([cell (r, 0), cell (r, 1), cell (r, 2), cell (r, 3)], m)) m1 [0, 1, 2, 3]
+          val m3 = List.foldl (fn (col, m) => addAD ([cell (0, col), cell (1, col), cell (2, col), cell (3, col)], m)) m2 [0, 1, 2, 3]
+          val m4 = List.foldl (fn ((br, bc), m) =>
+            addAD ([cell (br, bc), cell (br, bc + 1), cell (br + 1, bc), cell (br + 1, bc + 1)], m))
+            m3 [(0, 0), (0, 2), (2, 0), (2, 2)]
+          val clues = [((0, 0), 1), ((0, 3), 4), ((1, 2), 1), ((2, 1), 1), ((3, 0), 4), ((3, 3), 1)]
+        in
+          List.foldl (fn (((r, col), v), m) => CpModel.setVarDomain (cell (r, col), eqDom v) m) m4 clues
+        end
+
+      (* 2. P3_ElementAffine: tgt=13 = [2a+1, 3a, a+10, 4a-2][idx] -> unique idx=2, a=3 *)
+      val mElem =
+        let
+          val m0 = CpModel.withName ("p3_elem", CpModel.empty ())
+          val (idx, m1) = CpModel.addIntVar {name = "idx", min = z0, max = ii 3} m0
+          val (a, m2) = CpModel.addIntVar {name = "a", min = z1, max = ii 5} m1
+          val (tgt, m3) = CpModel.addIntVar {name = "tgt", min = ii 13, max = ii 13} m2
+          val (_, m4) = CpModel.addConstraintWith {
+            name = "elem", enforcementLiterals = [],
+            kind = CpModel.Element {
+              index = CpModel.varExpr idx,
+              target = CpModel.varExpr tgt,
+              exprs = Vector.fromList [
+                CpModel.affineExpr (z2, a, z1),
+                CpModel.termExpr (ii 3, a),
+                CpModel.affineExpr (z1, a, ii 10),
+                CpModel.affineExpr (ii 4, a, ii ~2)
+              ]
+            }
+          } m3
+        in CpModel.minimize ([(z1, idx)], 0.0) m4 end
+
+      (* 3. P3_TablePosNeg: positive + negated table -> max x+y+z = 9 *)
+      val mTable =
+        let
+          val m0 = CpModel.withName ("p3_table", CpModel.empty ())
+          val (x, m1) = CpModel.addIntVar {name = "x", min = z0, max = ii 4} m0
+          val (y, m2) = CpModel.addIntVar {name = "y", min = z0, max = ii 4} m1
+          val (z, m3) = CpModel.addIntVar {name = "z", min = z0, max = ii 4} m2
+          val es = Vector.fromList [CpModel.varExpr x, CpModel.varExpr y, CpModel.varExpr z]
+          val (_, m4) = CpModel.addConstraintWith {
+            name = "pos", enforcementLiterals = [],
+            kind = CpModel.Table {
+              exprs = es,
+              values = Vector.fromList (List.map ii [0,1,4, 1,3,2, 2,3,4, 3,4,3, 4,4,4]),
+              negated = false
+            }
+          } m3
+          val (_, m5) = CpModel.addConstraintWith {
+            name = "neg", enforcementLiterals = [],
+            kind = CpModel.Table {
+              exprs = es,
+              values = Vector.fromList (List.map ii [3,4,3, 4,4,4]),
+              negated = true
+            }
+          } m4
+        in CpModel.maximize ([(z1, x), (z1, y), (z1, z)], 0.0) m5 end
+
+      (* 4. P3_AutomatonShift6: 6 binary days, no 000 -> min shifts = 2 *)
+      val mAuto =
+        let
+          val (ds, m1) = addNVars (6, "d", 0, 1, [], CpModel.withName ("p3_auto6", CpModel.empty ()))
+          val dList = Vector.foldr op:: [] ds
+          val (_, m2) = CpModel.addConstraintWith {
+            name = "dfa_no000", enforcementLiterals = [],
+            kind = CpModel.Automaton {
+              startingState = z0,
+              finalStates = Vector.fromList [z0, z1, z2],
+              transitionTail = Vector.fromList [z0, z0, z1, z1, z2],
+              transitionHead = Vector.fromList [z0, z1, z0, z2, z0],
+              transitionLabel = Vector.fromList [z1, z0, z1, z0, z1],
+              exprs = Vector.map CpModel.varExpr ds
+            }
+          } m1
+        in CpModel.minimize (List.map (fn v => (z1, v)) dList, 0.0) m2 end
+
+      (* 5. P3_InverseChan: 4-var Inverse channeling -> min d3 + 10*v2 = 3 *)
+      val mInv =
+        let
+          val m0 = CpModel.withName ("p3_inv", CpModel.empty ())
+          val (d0, m1) = CpModel.addIntVar {name = "d0", min = z2, max = z2} m0
+          val (d1, m2) = CpModel.addIntVar {name = "d1", min = z0, max = ii 3} m1
+          val (d2, m3) = CpModel.addIntVar {name = "d2", min = z0, max = ii 3} m2
+          val (d3, m4) = CpModel.addIntVar {name = "d3", min = z1, max = ii 3} m3
+          val (v0, m5) = CpModel.addIntVar {name = "v0", min = z0, max = ii 3} m4
+          val (v1, m6) = CpModel.addIntVar {name = "v1", min = z0, max = z2} m5
+          val (v2, m7) = CpModel.addIntVar {name = "v2", min = z0, max = ii 3} m6
+          val (v3, m8) = CpModel.addIntVar {name = "v3", min = z0, max = ii 3} m7
+          val (_, m9) = CpModel.addConstraintWith {
+            name = "inv", enforcementLiterals = [],
+            kind = CpModel.Inverse {
+              direct = Vector.fromList (List.map CpModel.varExpr [d0, d1, d2, d3]),
+              inverse = Vector.fromList (List.map CpModel.varExpr [v0, v1, v2, v3])
+            }
+          } m8
+        in CpModel.minimize ([(z1, d3), (ii 10, v2)], 0.0) m9 end
+
+      (* 6. P3_CircuitAtsp5: 5-node ATSP -> exact opt = 20 *)
+      val mCirc =
+        let
+          val mat = Vector.fromList (List.map Vector.fromList [
+            [ 0,  2, 15, 20, 18],
+            [19,  0,  3, 14, 16],
+            [17, 15,  0,  4, 12],
+            [16, 18, 13,  0,  5],
+            [ 6, 14, 19, 11,  0]
+          ])
+          fun addArcs (u, v, m, ts, hs, ls, obj) =
+            if u >= 5 then (m, List.rev ts, List.rev hs, List.rev ls, obj)
+            else if v >= 5 then addArcs (u + 1, 0, m, ts, hs, ls, obj)
+            else if u = v then addArcs (u, v + 1, m, ts, hs, ls, obj)
+            else
+              let
+                val (av, m') = CpModel.addBoolVar ("c_" ^ Int.toString u ^ "_" ^ Int.toString v) m
+                val w = Vector.sub (Vector.sub (mat, u), v)
+              in addArcs (u, v + 1, m', u :: ts, v :: hs, av :: ls, (ii w, av) :: obj) end
+          val (m1, ts, hs, ls, obj) = addArcs (0, 0, CpModel.withName ("p3_atsp5", CpModel.empty ()), [], [], [], [])
+          val (_, m2) = CpModel.addConstraintWith {
+            name = "atsp", enforcementLiterals = [],
+            kind = CpModel.Circuit {tails = Vector.fromList ts, heads = Vector.fromList hs, literals = Vector.fromList ls}
+          } m1
+        in CpModel.minimize (obj, 0.0) m2 end
+
+      (* 7. P3_RoutesCvrp4: 2-veh 4-cust CVRP -> exact opt = 18 (empty dimensions in Routes proto for v9.15 wire parity) *)
+      val mRoutes =
+        let
+          val mat = Vector.fromList (List.map Vector.fromList [
+            [ 0,  2,  4,  3,  5],
+            [ 2,  0,  2, 10, 10],
+            [ 4,  2,  0, 10, 10],
+            [ 3, 10, 10,  0,  2],
+            [ 5, 10, 10,  2,  0]
+          ])
+          val dems = Vector.fromList [0, 4, 5, 4, 5]
+          val m0 = CpModel.withName ("p3_routes4", CpModel.empty ())
+          val (ld0, m1) = CpModel.addIntVar {name = "ld0", min = z0, max = z0} m0
+          val (ld1, m2) = CpModel.addIntVar {name = "ld1", min = z0, max = ii 10} m1
+          val (ld2, m3) = CpModel.addIntVar {name = "ld2", min = z0, max = ii 10} m2
+          val (ld3, m4) = CpModel.addIntVar {name = "ld3", min = z0, max = ii 10} m3
+          val (ld4, m5) = CpModel.addIntVar {name = "ld4", min = z0, max = ii 10} m4
+          val lds = Vector.fromList [ld0, ld1, ld2, ld3, ld4]
+          fun addArcs (u, v, m, ts, hs, ls, obj) =
+            if u >= 5 then (m, List.rev ts, List.rev hs, List.rev ls, obj)
+            else if v >= 5 then addArcs (u + 1, 0, m, ts, hs, ls, obj)
+            else if u = v then addArcs (u, v + 1, m, ts, hs, ls, obj)
+            else
+              let
+                val (av, mA) = CpModel.addBoolVar ("r_" ^ Int.toString u ^ "_" ^ Int.toString v) m
+                val mB =
+                  if v >= 1 then
+                    #2 (CpModel.addConstraintWith {
+                      name = "", enforcementLiterals = [av],
+                      kind = CpModel.Linear {
+                        vars = Vector.fromList [Vector.sub (lds, v), Vector.sub (lds, u)],
+                        coeffs = Vector.fromList [z1, ii ~1],
+                        domain = geDom (Vector.sub (dems, v))
+                      }
+                    } mA)
+                  else mA
+                val w = Vector.sub (Vector.sub (mat, u), v)
+              in addArcs (u, v + 1, mB, u :: ts, v :: hs, av :: ls, (ii w, av) :: obj) end
+          val (m6, ts, hs, ls, obj) = addArcs (0, 0, m5, [], [], [], [])
+          val (_, m7) = CpModel.addConstraintWith {
+            name = "cvrp", enforcementLiterals = [],
+            kind = CpModel.Routes {
+              tails = Vector.fromList ts, heads = Vector.fromList hs,
+              literals = Vector.fromList ls, dimensions = Vector.fromList []
+            }
+          } m6
+        in CpModel.minimize (obj, 0.0) m7 end
+
+      (* 8. P3_ReservoirInv: 4 distinct-time events [+2,+2,-2,-2] in [0,3] -> min maxT = 3 *)
+      val mRes =
+        let
+          val m0 = CpModel.withName ("p3_res4", CpModel.empty ())
+          val (ts, m1) = addNVars (4, "t", 0, 4, [], m0)
+          val (maxT, m2) = CpModel.addIntVar {name = "maxT", min = z0, max = ii 4} m1
+          val tEs = Vector.map CpModel.varExpr ts
+          val (_, m3) = CpModel.addConstraintWith {
+            name = "ad", enforcementLiterals = [], kind = CpModel.AllDiff tEs
+          } m2
+          val m4 = Vector.foldl (fn (tv, m) =>
+            #2 (CpModel.addLinear {vars = [tv, maxT], coeffs = [z1, ii ~1], domain = leDom 0} m)) m3 ts
+          val (_, m5) = CpModel.addConstraintWith {
+            name = "res", enforcementLiterals = [],
+            kind = CpModel.Reservoir {
+              minLevel = z0, maxLevel = ii 3,
+              timeExprs = tEs,
+              levelChanges = Vector.fromList (List.map (CpModel.constExpr o ii) [2, 2, ~2, ~2]),
+              activeLiterals = Vector.fromList []
+            }
+          } m4
+        in CpModel.minimize ([(z1, maxT)], 0.0) m5 end
+
+      (* 9. P3_NoOverlapJssp3x3: classic OR-Tools 3x3 JSSP -> exact makespan = 11 *)
+      val mJssp =
+        let
+          val jobs = [
+            [(0, 3), (1, 2), (2, 2)],
+            [(0, 2), (2, 1), (1, 4)],
+            [(1, 4), (2, 3)]
+          ]
+          val m0 = CpModel.withName ("p3_jssp3x3", CpModel.empty ())
+          val (mk, m1) = CpModel.addIntVar {name = "mk", min = z0, max = ii 25} m0
+          val machIvs = Array.array (3, [] : CpModel.interval_id list)
+          fun buildJob (ji, ops, m) =
+            let
+              fun step (ti, prevEndOpt, [], curM) =
+                    (case prevEndOpt of
+                       NONE => curM
+                     | SOME pe => #2 (CpModel.addLinear {vars = [pe, mk], coeffs = [z1, ii ~1], domain = leDom 0} curM))
+                | step (ti, prevEndOpt, (mach, dur) :: rest, curM) =
+                    let
+                      val tag = "j" ^ Int.toString ji ^ "_" ^ Int.toString ti
+                      val (sv, mA) = CpModel.addIntVar {name = "s_" ^ tag, min = z0, max = ii (25 - dur)} curM
+                      val (ev, mB) = CpModel.addIntVar {name = "e_" ^ tag, min = ii dur, max = ii 25} mA
+                      val (iv, mC) = CpModel.addInterval {
+                        name = "iv_" ^ tag, enforcementLiterals = [],
+                        start = CpModel.varExpr sv, size = CpModel.constExpr (ii dur), endExpr = CpModel.varExpr ev
+                      } mB
+                      val () = Array.update (machIvs, mach, iv :: Array.sub (machIvs, mach))
+                      val mD =
+                        case prevEndOpt of
+                          NONE => mC
+                        | SOME pe => #2 (CpModel.addLinear {vars = [pe, sv], coeffs = [z1, ii ~1], domain = leDom 0} mC)
+                    in step (ti + 1, SOME ev, rest, mD) end
+            in step (0, NONE, ops, m) end
+          val (_, m2) = List.foldl (fn (ops, (ji, m)) => (ji + 1, buildJob (ji, ops, m))) (0, m1) jobs
+          val m3 = List.foldl (fn (mi, m) =>
+            #2 (CpModel.addConstraintWith {
+              name = "m" ^ Int.toString mi, enforcementLiterals = [],
+              kind = CpModel.NoOverlap (Vector.fromList (List.rev (Array.sub (machIvs, mi))))
+            } m)) m2 [0, 1, 2]
+        in CpModel.minimize ([(z1, mk)], 0.0) m3 end
+
+      (* 10. P3_OptInterval: 4 optional jobs on 1 machine -> max profit = 20 *)
+      val mOptIv =
+        let
+          val specs = [(3, 0, 5, 6), (4, 2, 8, 9), (3, 4, 9, 7), (2, 7, 10, 5)]
+          val m0 = CpModel.withName ("p3_optiv", CpModel.empty ())
+          fun go (_, [], m, ivs, obj) = (m, List.rev ivs, obj)
+            | go (i, (dur, r, d, prof) :: rest, m, ivs, obj) =
+                let
+                  val (sv, mA) = CpModel.addIntVar {name = "os" ^ Int.toString i, min = ii r, max = ii (d - dur)} m
+                  val (ev, mB) = CpModel.addIntVar {name = "oe" ^ Int.toString i, min = ii (r + dur), max = ii d} mA
+                  val (bv, mC) = CpModel.addBoolVar ("ob" ^ Int.toString i) mB
+                  val (iv, mD) = CpModel.addInterval {
+                    name = "oiv" ^ Int.toString i, enforcementLiterals = [bv],
+                    start = CpModel.varExpr sv, size = CpModel.constExpr (ii dur), endExpr = CpModel.varExpr ev
+                  } mC
+                in go (i + 1, rest, mD, iv :: ivs, (ii prof, bv) :: obj) end
+          val (m1, ivs, obj) = go (0, specs, m0, [], [])
+          val (_, m2) = CpModel.addConstraintWith {
+            name = "noov_opt", enforcementLiterals = [],
+            kind = CpModel.NoOverlap (Vector.fromList ivs)
+          } m1
+        in CpModel.maximize (obj, 0.0) m2 end
+
+      (* 11. P3_NoOverlap2DPack: 4 boxes (2,2),(2,1),(1,2),(1,1) in height 3 -> min width = 3 *)
+      val m2D =
+        let
+          val dims = [(2, 2), (2, 1), (1, 2), (1, 1)]
+          val m0 = CpModel.withName ("p3_no2d", CpModel.empty ())
+          val (wV, m1) = CpModel.addIntVar {name = "W", min = z2, max = ii 6} m0
+          fun go (_, [], m, xis, yis) = (m, List.rev xis, List.rev yis)
+            | go (i, (dx, dy) :: rest, m, xis, yis) =
+                let
+                  val (xv, mA) = CpModel.addIntVar {name = "x" ^ Int.toString i, min = z0, max = ii (6 - dx)} m
+                  val (xev, mB) = CpModel.addIntVar {name = "xe" ^ Int.toString i, min = ii dx, max = ii 6} mA
+                  val (yv, mC) = CpModel.addIntVar {name = "y" ^ Int.toString i, min = z0, max = ii (3 - dy)} mB
+                  val (yev, mD) = CpModel.addIntVar {name = "ye" ^ Int.toString i, min = ii dy, max = ii 3} mC
+                  val (xiv, mE) = CpModel.addInterval {
+                    name = "xi" ^ Int.toString i, enforcementLiterals = [],
+                    start = CpModel.varExpr xv, size = CpModel.constExpr (ii dx), endExpr = CpModel.varExpr xev
+                  } mD
+                  val (yiv, mF) = CpModel.addInterval {
+                    name = "yi" ^ Int.toString i, enforcementLiterals = [],
+                    start = CpModel.varExpr yv, size = CpModel.constExpr (ii dy), endExpr = CpModel.varExpr yev
+                  } mE
+                  val (_, mG) = CpModel.addLinear {vars = [xev, wV], coeffs = [z1, ii ~1], domain = leDom 0} mF
+                in go (i + 1, rest, mG, xiv :: xis, yiv :: yis) end
+          val (m2, xis, yis) = go (0, dims, m1, [], [])
+          val (_, m3) = CpModel.addConstraintWith {
+            name = "no2d", enforcementLiterals = [],
+            kind = CpModel.NoOverlap2D {xIntervals = Vector.fromList xis, yIntervals = Vector.fromList yis}
+          } m2
+        in CpModel.minimize ([(z1, wV)], 0.0) m3 end
+
+      (* 12. P3_CumulativeRcpsp: 4 tasks d=[2,3,2,4], h=[2,2,3,1], cap=4 -> min makespan = 6 *)
+      val mCumul =
+        let
+          val tasks = [(2, 2), (3, 2), (2, 3), (4, 1)]
+          val m0 = CpModel.withName ("p3_cumul4", CpModel.empty ())
+          val (mk, m1) = CpModel.addIntVar {name = "mk", min = z0, max = ii 12} m0
+          fun go (_, [], m, ivs, dems) = (m, List.rev ivs, List.rev dems)
+            | go (i, (d, h) :: rest, m, ivs, dems) =
+                let
+                  val (sv, mA) = CpModel.addIntVar {name = "cs" ^ Int.toString i, min = z0, max = ii (12 - d)} m
+                  val (ev, mB) = CpModel.addIntVar {name = "ce" ^ Int.toString i, min = ii d, max = ii 12} mA
+                  val (iv, mC) = CpModel.addInterval {
+                    name = "civ" ^ Int.toString i, enforcementLiterals = [],
+                    start = CpModel.varExpr sv, size = CpModel.constExpr (ii d), endExpr = CpModel.varExpr ev
+                  } mB
+                  val (_, mD) = CpModel.addLinear {vars = [ev, mk], coeffs = [z1, ii ~1], domain = leDom 0} mC
+                in go (i + 1, rest, mD, iv :: ivs, CpModel.constExpr (ii h) :: dems) end
+          val (m2, ivs, dems) = go (0, tasks, m1, [], [])
+          val (_, m3) = CpModel.addConstraintWith {
+            name = "cumul", enforcementLiterals = [],
+            kind = CpModel.Cumulative {
+              capacity = CpModel.constExpr (ii 4),
+              intervals = Vector.fromList ivs,
+              demands = Vector.fromList dems
+            }
+          } m2
+        in CpModel.minimize ([(z1, mk)], 0.0) m3 end
+
+      (* 13. P3_EnumCount: 3 binary vars minus 3 forbidden tuples -> 5 solutions *)
+      val mEnum =
+        let
+          val m0 = CpModel.withName ("p3_enum5", CpModel.empty ())
+          val (b0, m1) = CpModel.addBoolVar "b0" m0
+          val (b1, m2) = CpModel.addBoolVar "b1" m1
+          val (b2, m3) = CpModel.addBoolVar "b2" m2
+          val (_, m4) = CpModel.addConstraintWith {
+            name = "forb", enforcementLiterals = [],
+            kind = CpModel.Table {
+              exprs = Vector.fromList [CpModel.varExpr b0, CpModel.varExpr b1, CpModel.varExpr b2],
+              values = Vector.fromList (List.map ii [0,0,0, 1,1,1, 0,1,0]),
+              negated = true
+            }
+          } m3
+        in m4 end
+
+      (* 14. P3_AssumpCore: 4 assumptions where {a0, a1, a2} cause UNSAT *)
+      val mAssump =
+        let
+          val m0 = CpModel.withName ("p3_assump", CpModel.empty ())
+          val (a0, m1) = CpModel.addBoolVar "a0" m0
+          val (a1, m2) = CpModel.addBoolVar "a1" m1
+          val (a2, m3) = CpModel.addBoolVar "a2" m2
+          val (a3, m4) = CpModel.addBoolVar "a3" m3
+          val (x, m5) = CpModel.addIntVar {name = "x", min = z0, max = ii 3} m4
+          val (y, m6) = CpModel.addIntVar {name = "y", min = z0, max = ii 3} m5
+          val (_, m7) = CpModel.addConstraintWith {
+            name = "c0", enforcementLiterals = [a0],
+            kind = CpModel.Linear {vars = Vector.fromList [x], coeffs = Vector.fromList [z1], domain = geDom 2}
+          } m6
+          val (_, m8) = CpModel.addConstraintWith {
+            name = "c1", enforcementLiterals = [a1],
+            kind = CpModel.Linear {vars = Vector.fromList [y], coeffs = Vector.fromList [z1], domain = geDom 2}
+          } m7
+          val (_, m9) = CpModel.addConstraintWith {
+            name = "c2", enforcementLiterals = [a2],
+            kind = CpModel.Linear {vars = Vector.fromList [x, y], coeffs = Vector.fromList [z1, z1], domain = leDom 2}
+          } m8
+        in CpModel.setAssumptions [a0, a1, a2, a3] m9 end
+
+      (* BOP 0-1 MIP instances *)
+      val bopKnap : Bop.problem = {
+        name = "bop_knap6",
+        numVars = 6,
+        varNames = Vector.fromList ["x0", "x1", "x2", "x3", "x4", "x5"],
+        constraints = [{
+          name = "cap",
+          literals = Vector.fromList (List.tabulate (6, Bop.posLit)),
+          coefficients = Vector.fromList (List.map ii [11, 15, 20, 35, 10, 33]),
+          lowerBound = NONE,
+          upperBound = SOME (ii 47)
+        }],
+        objective = SOME {
+          literals = Vector.fromList (List.tabulate (6, Bop.posLit)),
+          coefficients = Vector.fromList (List.map ii [~10, ~13, ~18, ~31, ~7, ~15]),
+          offset = 0.0,
+          scalingFactor = ~1.0
+        },
+        assignment = NONE,
+        originalNumVars = SOME 6
+      }
+
+      val bopNeg : Bop.problem = {
+        name = "bop_neg_lits",
+        numVars = 3,
+        varNames = Vector.fromList ["a", "b", "c"],
+        constraints = [
+          {name = "eq2",
+           literals = Vector.fromList [Bop.negLit 0, Bop.posLit 1, Bop.negLit 2],
+           coefficients = Vector.fromList [z1, z1, z1],
+           lowerBound = SOME z2, upperBound = SOME z2},
+          {name = "ge1",
+           literals = Vector.fromList [Bop.posLit 0, Bop.posLit 2],
+           coefficients = Vector.fromList [z1, z1],
+           lowerBound = SOME z1, upperBound = NONE}
+        ],
+        objective = SOME {
+          literals = Vector.fromList [Bop.posLit 0, Bop.negLit 1, Bop.posLit 2],
+          coefficients = Vector.fromList [ii 3, z2, ii 5],
+          offset = 1.0,
+          scalingFactor = 2.0
+        },
+        assignment = NONE,
+        originalNumVars = NONE
+      }
+
+      val bopUnsat : Bop.problem = {
+        name = "bop_unsat",
+        numVars = 2,
+        varNames = Vector.fromList ["u", "v"],
+        constraints = [
+          {name = "ge2", literals = Vector.fromList [Bop.posLit 0, Bop.posLit 1],
+           coefficients = Vector.fromList [z1, z1], lowerBound = SOME z2, upperBound = NONE},
+          {name = "le1", literals = Vector.fromList [Bop.posLit 0, Bop.posLit 1],
+           coefficients = Vector.fromList [z1, z1], lowerBound = NONE, upperBound = SOME z1}
+        ],
+        objective = NONE,
+        assignment = NONE,
+        originalNumVars = NONE
+      }
+    in
+      {
+        directProto = [
+          ("P3_AllDiffSudoku4", "OPTIMAL", 0.0, 0, mSudoku),
+          ("P3_ElementAffine", "OPTIMAL", 2.0, 0, mElem),
+          ("P3_TablePosNeg", "OPTIMAL", 9.0, 0, mTable),
+          ("P3_AutomatonShift6", "OPTIMAL", 2.0, 0, mAuto),
+          ("P3_CircuitAtsp5", "OPTIMAL", 20.0, 0, mCirc),
+          ("P3_RoutesCvrp4", "OPTIMAL", 18.0, 0, mRoutes),
+          ("P3_ReservoirInv", "OPTIMAL", 3.0, 0, mRes),
+          ("P3_NoOverlapJssp3x3", "OPTIMAL", 11.0, 0, mJssp),
+          ("P3_OptInterval", "OPTIMAL", 20.0, 0, mOptIv),
+          ("P3_NoOverlap2DPack", "OPTIMAL", 3.0, 0, m2D),
+          ("P3_CumulativeRcpsp", "OPTIMAL", 6.0, 0, mCumul),
+          ("P3_EnumCount", "OPTIMAL", 0.0, 5, mEnum),
+          ("P3_AssumpCore", "INFEASIBLE", 0.0, 0, mAssump)
+        ],
+        inverseModel = mInv,
+        bopKnap = bopKnap,
+        bopNeg = bopNeg,
+        bopUnsat = bopUnsat
+      }
+    end
+
+  fun suiteP3CpsatGlobalsBopFzn (c : ctx) : unit =
+    let
+      val {directProto, inverseModel, bopKnap, bopNeg, bopUnsat} = buildP3Models ()
+      val p3Rows =
+        case readTsvRows "p2_p3_cpsat_bop_fzn.tsv" of
+          NONE => (recordCheck (c, "p3-cpsat-globals-bop-fzn/golden/load", false, "missing p2_p3_cpsat_bop_fzn.tsv"); [])
+        | SOME rows => List.filter (fn cols => case cols of (_ :: "p3" :: _) => true | _ => false) rows
+
+      (* 1. Tier 3 + Tier 4: CP-SAT Globals, Scheduling, Enumeration, Assumptions, Portfolio *)
+      val () =
+        List.app (fn (id, expSt, expVal, expCnt, m) =>
+          let
+            val valOk = CpModelChecker.validateModel m = NONE
+          in
+            if expCnt > 0 then
+              let
+                val cnt = ref 0
+                val allValid = ref true
+                val r = CpSolver.enumerateAllSolutions cpNoPreOpts (fn sol =>
+                  (cnt := !cnt + 1;
+                   if CpModelChecker.checkSolution (m, sol) <> NONE then allValid := false else ();
+                   CpSolver.Continue)) m
+              in
+                recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/enum/" ^ id,
+                  valOk andalso #status r = CpSolver.Optimal andalso !cnt = expCnt andalso !allValid,
+                  "count=" ^ Int.toString (!cnt) ^ " exp=" ^ Int.toString expCnt)
+              end
+            else if id = "P3_AssumpCore" then
+              let
+                val r = CpSolver.solve cpFullOpts m
+                val core = #sufficientAssumptions r
+                val coreList = Vector.foldr op:: [] core
+                val coreCheckM = CpModel.setAssumptions coreList m
+                val coreUnsat = #status (CpSolver.solve cpFullOpts coreCheckM) = CpSolver.Infeasible
+              in
+                recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/assump/" ^ id,
+                  valOk andalso #status r = CpSolver.Infeasible
+                  andalso Vector.length core > 0 andalso Vector.length core <= 4 andalso coreUnsat,
+                  "coreLen=" ^ Int.toString (Vector.length core))
+              end
+            else
+              let
+                val r = CpSolver.solve cpFullOpts m
+                val ok =
+                  valOk andalso cpStatusTag (#status r) = expSt
+                  andalso (expSt <> "OPTIMAL"
+                           orelse (realApprox (1.0e~6, #objectiveValue r, expVal)
+                                   andalso CpModelChecker.checkSolution (m, #solution r) = NONE))
+              in
+                recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/global/" ^ id, ok,
+                  "st=" ^ cpStatusTag (#status r) ^ " obj=" ^ realAscii (#objectiveValue r)
+                  ^ " exp=" ^ realAscii expVal)
+              end
+          end) directProto
+
+      (* Inverse model Tier 3 + CpSatProto round-trip *)
+      val () =
+        let
+          val rInv = CpSolver.solve cpFullOpts inverseModel
+          val mInvRt = CpSatProto.decodeModel CpSatLimits.strict (CpSatProto.encodeModel inverseModel)
+          val rInvRt = CpSolver.solve cpFullOpts mInvRt
+        in
+          recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/global/P3_InverseChan",
+            #status rInv = CpSolver.Optimal andalso realApprox (1.0e~6, #objectiveValue rInv, 3.0)
+            andalso CpModelChecker.checkSolution (inverseModel, #solution rInv) = NONE
+            andalso #status rInvRt = CpSolver.Optimal andalso realApprox (1.0e~6, #objectiveValue rInvRt, 3.0),
+            "inv obj=" ^ realAscii (#objectiveValue rInv))
+        end
+
+      (* Deterministic PortfolioSearch repeatability on JSSP 3x3 *)
+      val () =
+        case List.find (fn (id, _, _, _, _) => id = "P3_NoOverlapJssp3x3") directProto of
+          NONE => ()
+        | SOME (_, _, _, _, mJssp) =>
+            let
+              val pOpts : CpSolver.options = {
+                presolve = true, symmetry = true, probing = true, useLp = true, useCuts = true,
+                maxCutRounds = 4, searchBranching = CpSolver.PortfolioSearch,
+                enumerateAllSolutions = false, maxSolutions = NONE, fillTightenedDomains = false,
+                randomSeed = 0w999, limits = CpSatLimits.strict
+              }
+              val p1 = CpSolver.solvePortfolio pOpts CpSolver.defaultPortfolioOptions mJssp
+              val p2 = CpSolver.solvePortfolio pOpts CpSolver.defaultPortfolioOptions mJssp
+            in
+              recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3/portfolio-deterministic",
+                #status p1 = CpSolver.Optimal andalso #status p2 = CpSolver.Optimal
+                andalso realApprox (1.0e~6, #objectiveValue p1, 11.0)
+                andalso #solution p1 = #solution p2
+                andalso CpModelChecker.checkSolution (mJssp, #solution p1) = NONE,
+                "JSSP3x3 portfolio deterministic makespan=11")
+            end
+
+      (* 2. Tier 3 + Tier 4: BOP 0-1 MIP + BooleanProblem Proto round-trip *)
+      val bopOpts : Bop.options = {
+        maxConflicts = 2000, maxIterations = 500, useSat = true, useLp = true,
+        useLocalSearch = true, useLns = true, useComplete = true,
+        randomSeed = 0w42, limits = CpSatLimits.strict
+      }
+      val () =
+        let
+          val sK = Bop.solve bopOpts bopKnap
+          val sN = Bop.solve bopOpts bopNeg
+          val sU = Bop.solve bopOpts bopUnsat
+          val decK = CpSatProto.decodeBooleanProblem CpSatLimits.strict (CpSatProto.encodeBooleanProblem bopKnap)
+          val sDecK = Bop.solve bopOpts decK
+        in
+          recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/bop/P3_BopKnap6",
+            #status sK = Bop.Optimal andalso realApprox (1.0e~6, #objectiveValue sK, 41.0)
+            andalso Bop.checkSolution (bopKnap, #assignment sK) = NONE
+            andalso #status sDecK = Bop.Optimal andalso realApprox (1.0e~6, #objectiveValue sDecK, 41.0),
+            "obj=" ^ realAscii (#objectiveValue sK));
+          recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/bop/P3_BopNegLits",
+            #status sN = Bop.Optimal andalso realApprox (1.0e~6, #objectiveValue sN, 8.0)
+            andalso Bop.checkSolution (bopNeg, #assignment sN) = NONE,
+            "obj=" ^ realAscii (#objectiveValue sN));
+          recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/bop/P3_BopUnsat",
+            #status sU = Bop.Infeasible, "INFEASIBLE")
+        end
+
+      (* 3. Tier 3 + Tier 4: FlatZinc 2.0 & OR-Tools mznlib Golden Suite *)
+      val () =
+        List.app (fn cols =>
+          case cols of
+            [id, "p3", "flatzinc", expSt, expValS, _, payload, _] =>
+              let
+                val fznTxt = replaceCharWithStr (#"|", "\n", payload) ^ "\n"
+                val fMdl = FlatZinc.parse CpSatLimits.strict fznTxt
+                val fSol = FlatZinc.solve cpFullOpts fMdl
+                val expVal = Option.getOpt (ConfHarness.parseReal expValS, 0.0)
+                val fmt = FlatZinc.formatSolution (fMdl, fSol)
+                val ok =
+                  if expSt = "INFEASIBLE" then
+                    #status fSol = CpSolver.Infeasible andalso hasSubstr (fmt, "=====UNSATISFIABLE=====")
+                  else
+                    #status fSol = CpSolver.Optimal
+                    andalso FlatZinc.checkSolution (fMdl, #values fSol) = NONE
+                    andalso hasSubstr (fmt, "----------")
+                    andalso (case #objectiveValue fSol of
+                               NONE => true
+                             | SOME ov => realApprox (1.0e~6, ov, expVal))
+              in
+                recordCheck (c, "p3-cpsat-globals-bop-fzn/tier3-4/flatzinc/" ^ id, ok,
+                  "st=" ^ cpStatusTag (#status fSol))
+              end
+          | _ => ()) p3Rows
+
+      (* 4. Tier 3: Compat parity (OrToolsCpModel, OrToolsCpSolver, OrToolsCpProto, OrToolsBop, OrToolsFlatZinc) *)
+      val () =
+        let
+          val cm0 = OrToolsCpModel.withName ("compat_cp", OrToolsCpModel.newModel ())
+          val (cx, cm1) = OrToolsCpModel.newIntVar {name = "x", lb = z1, ub = ii 4} cm0
+          val (cy, cm2) = OrToolsCpModel.newIntVar {name = "y", lb = z1, ub = ii 4} cm1
+          val (_, cm3) = OrToolsCpModel.addAllDifferent [OrToolsCpModel.varExpr cx, OrToolsCpModel.varExpr cy] cm2
+          val cm4 = OrToolsCpModel.minimize (OrToolsCpModel.linearExpr ([(z1, cx), (z2, cy)], z0)) cm3
+          val cResp = OrToolsCpSolver.solveDefault cm4
+          val cmRt = OrToolsCpProto.decodeModel CpSatLimits.strict (OrToolsCpProto.encodeModel cm4)
+          val cRespRt = OrToolsCpSolver.solveDefault cmRt
+          val cpCompatOk =
+            #status cResp = CpSolver.Optimal
+            andalso realApprox (1.0e~6, OrToolsCpSolver.objectiveValue cResp, 4.0)
+            andalso OrToolsCpSolver.value (cResp, cx) = z2 andalso OrToolsCpSolver.value (cResp, cy) = z1
+            andalso realApprox (1.0e~6, OrToolsCpSolver.objectiveValue cRespRt, 4.0)
+
+          val b0 = OrToolsBop.newBuilder "compat_bop"
+          val (bv0, b1) = OrToolsBop.addVariable "x0" b0
+          val (bv1, b2) = OrToolsBop.addVariable "x1" b1
+          val b3 = OrToolsBop.addConstraint {
+            name = "ge1", literals = [OrToolsBop.posLit bv0, OrToolsBop.posLit bv1],
+            coefficients = [z1, z1], lowerBound = SOME z1, upperBound = NONE
+          } b2
+          val b4 = OrToolsBop.setObjective {
+            literals = [OrToolsBop.posLit bv0, OrToolsBop.posLit bv1],
+            coefficients = [ii 3, ii 5], offset = 0.0, scalingFactor = 1.0
+          } b3
+          val bProb = OrToolsBop.build b4
+          val bSol = OrToolsBop.solveDefault bProb
+          val bopCompatOk =
+            #status bSol = Bop.Optimal andalso realApprox (1.0e~6, #objectiveValue bSol, 3.0)
+            andalso OrToolsBop.checkSolution (bProb, #assignment bSol) = NONE
+
+          val fzSol = OrToolsFlatZinc.solveString cpFullOpts "var 1..5: x :: output_var; constraint int_ge(x, 3); solve minimize x;"
+          val fzCompatOk =
+            #status fzSol = CpSolver.Optimal
+            andalso (case #objectiveValue fzSol of SOME v => realApprox (1.0e~6, v, 3.0) | NONE => false)
+        in
+          recordCheck (c, "p3-cpsat-globals-bop-fzn/compat/sat-bop-flatzinc",
+            cpCompatOk andalso bopCompatOk andalso fzCompatOk,
+            "cp=" ^ Bool.toString cpCompatOk ^ " bop=" ^ Bool.toString bopCompatOk
+            ^ " fzn=" ^ Bool.toString fzCompatOk)
+        end
+
+      (* 5. Tier 1: Direct Binary CpModelProto Cross-Solve + Inverse + BOP in OR-Tools Python *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p3-cpsat-globals-bop-fzn/tier1-ortools", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pbEntries =
+              List.map (fn (id, expSt, expVal, expCnt, m) =>
+                (id, expSt, expVal, expCnt, writePbFile (c, "p3_" ^ id ^ ".pb", CpSatProto.encodeModel m))) directProto
+            val pyLines = pyCpCompatLines @ [
+              "from ortools.sat import cp_model_pb2",
+              "from google.protobuf import text_format as _pb_tf",
+              "from ortools.linear_solver import pywraplp",
+              "def solve_p3_pb(path, mode):",
+              "  with open(path, 'rb') as f: raw = f.read()",
+              "  proto = cp_model_pb2.CpModelProto()",
+              "  proto.ParseFromString(raw)",
+              "  m = cp_model.CpModel()",
+              "  if hasattr(m.proto, 'CopyFrom'): m.proto.CopyFrom(proto)",
+              "  else: m.proto.parse_text_format(_pb_tf.MessageToString(proto))",
+              "  s = cp_model.CpSolver()",
+              "  if mode == 'enum':",
+              "    s.parameters.enumerate_all_solutions = True",
+              "    cb = SolCounter()",
+              "    st = cp_call(s, 'solve', 'Solve', m, cb)",
+              "    return f'OPTIMAL|{cb.count}' if st == cp_model.OPTIMAL else f'OTHER|{st}'",
+              "  st = cp_call(s, 'solve', 'Solve', m)",
+              "  if mode == 'assump':",
+              "    if st != cp_model.INFEASIBLE: return f'OTHER|{st}'",
+              "    core = list(s.sufficient_assumptions_for_infeasibility()) if callable(getattr(s, 'sufficient_assumptions_for_infeasibility', None)) else list(s.response_proto.sufficient_assumptions_for_infeasibility)",
+              "    return f'INFEASIBLE|{len(core)}'",
+              "  if st == cp_model.OPTIMAL: return f'OPTIMAL|{cp_obj_val(s)}'",
+              "  if st == cp_model.INFEASIBLE: return 'INFEASIBLE|0'",
+              "  if st == cp_model.MODEL_INVALID: return 'MODEL_INVALID|' + str(s.response_proto.solution_info)",
+              "  return f'OTHER|{st}'"
+            ] @ List.map (fn (id, _, _, expCnt, path) =>
+              let
+                val mode = if expCnt > 0 then "enum" else if id = "P3_AssumpCore" then "assump" else "opt"
+              in
+                "print('P3PB_" ^ id ^ "|' + solve_p3_pb(" ^ pyQuoteStr path ^ ", " ^ pyQuoteStr mode ^ "))"
+              end) pbEntries
+            @ [
+              "# Inverse cross-check via cp_model.AddInverse",
+              "mi = cp_model.CpModel()",
+              "d = [cp_call(mi, 'new_int_var', 'NewIntVar', 2, 2, 'd0'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 0, 3, 'd1'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 0, 3, 'd2'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 1, 3, 'd3')]",
+              "v = [cp_call(mi, 'new_int_var', 'NewIntVar', 0, 3, 'v0'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 0, 2, 'v1'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 0, 3, 'v2'),",
+              "     cp_call(mi, 'new_int_var', 'NewIntVar', 0, 3, 'v3')]",
+              "cp_call(mi, 'add_inverse', 'AddInverse', d, v)",
+              "cp_call(mi, 'minimize', 'Minimize', d[3] + 10 * v[2])",
+              "si = cp_model.CpSolver(); sti = cp_call(si, 'solve', 'Solve', mi)",
+              "print('P3_INV|' + ('OPTIMAL|' + str(cp_obj_val(si)) if sti == cp_model.OPTIMAL else 'OTHER|0'))",
+              "# BOP 0-1 MIP cross-check via pywraplp BOP",
+              "sb = pywraplp.Solver.CreateSolver('BOP')",
+              "bx = [sb.BoolVar(f'x{i}') for i in range(6)]",
+              "sb.Add(11*bx[0] + 15*bx[1] + 20*bx[2] + 35*bx[3] + 10*bx[4] + 33*bx[5] <= 47)",
+              "sb.Maximize(10*bx[0] + 13*bx[1] + 18*bx[2] + 31*bx[3] + 7*bx[4] + 15*bx[5])",
+              "stb = sb.Solve()",
+              "print(f'P3_BOP_K6|{stb == pywraplp.Solver.OPTIMAL}|{int(round(sb.Objective().Value()))}')",
+              "sb2 = pywraplp.Solver.CreateSolver('BOP')",
+              "ba, bb, bc = sb2.BoolVar('a'), sb2.BoolVar('b'), sb2.BoolVar('c')",
+              "sb2.Add((1 - ba) + bb + (1 - bc) == 2); sb2.Add(ba + bc >= 1)",
+              "sb2.Minimize(2 * (3*ba + 2*(1 - bb) + 5*bc + 1))",
+              "stb2 = sb2.Solve()",
+              "print(f'P3_BOP_NEG|{stb2 == pywraplp.Solver.OPTIMAL}|{int(round(sb2.Objective().Value()))}')",
+              "sb3 = pywraplp.Solver.CreateSolver('BOP')",
+              "bu, bv = sb3.BoolVar('u'), sb3.BoolVar('v')",
+              "sb3.Add(bu + bv >= 2); sb3.Add(bu + bv <= 1)",
+              "stb3 = sb3.Solve()",
+              "print(f'P3_BOP_UNSAT|{stb3 == pywraplp.Solver.INFEASIBLE}')"
+            ]
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p3_cpsat_bop_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p3-cpsat-globals-bop-fzn/tier1-ortools-exec", false, msg)
+            else
+              (List.app (fn (id, expSt, expVal, expCnt, _) =>
+                 let
+                   val raw = Option.getOpt (findKv (kvs, "P3PB_" ^ id), "MISSING|0")
+                   val ok =
+                     case splitOn (#"|", raw) of
+                       [st, valS] =>
+                         if expCnt > 0 then st = "OPTIMAL" andalso parseIntOpt valS = SOME expCnt
+                         else if id = "P3_AssumpCore" then
+                           st = "INFEASIBLE" andalso Option.getOpt (parseIntOpt valS, 0) > 0
+                         else if expSt = "OPTIMAL" then
+                           st = "OPTIMAL"
+                           andalso (case ConfHarness.parseReal valS of
+                                      SOME v => realApprox (1.0e~6, v, expVal)
+                                    | NONE => false)
+                         else st = expSt
+                     | _ => false
+                 in
+                   recordCheck (c, "p3-cpsat-globals-bop-fzn/tier1-ortools-pb/" ^ id, ok,
+                     "ortools=" ^ raw ^ " exp=" ^ expSt ^ "|"
+                     ^ (if expCnt > 0 then Int.toString expCnt else realAscii expVal))
+                 end) pbEntries;
+               recordCheck (c, "p3-cpsat-globals-bop-fzn/tier1-ortools/P3_InverseChan",
+                 findKv (kvs, "P3_INV") = SOME "OPTIMAL|3",
+                 "ortools=" ^ Option.getOpt (findKv (kvs, "P3_INV"), "NONE"));
+               recordCheck (c, "p3-cpsat-globals-bop-fzn/tier1-ortools/P3_Bop",
+                 findKv (kvs, "P3_BOP_K6") = SOME "True|41"
+                 andalso findKv (kvs, "P3_BOP_NEG") = SOME "True|8"
+                 andalso findKv (kvs, "P3_BOP_UNSAT") = SOME "True",
+                 "k6=" ^ Option.getOpt (findKv (kvs, "P3_BOP_K6"), "NONE")
+                 ^ " neg=" ^ Option.getOpt (findKv (kvs, "P3_BOP_NEG"), "NONE")))
+          end
+
+      (* 6. Tier 2: SciPy HiGHS on BOP & Z3 on JSSP 3x3 *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#pythonSci (#oracles c))) orelse not (#hasScipy (#oracles c)) then
+          recordSkippedOracle (c, "p3-cpsat-globals-bop-fzn/tier2-scipy", #note (#pythonSci (#oracles c)))
+        else
+          let
+            val pyLines = [
+              "import numpy as np",
+              "from scipy.optimize import milp, LinearConstraint, Bounds",
+              "r1 = milp(c=np.array([-10,-13,-18,-31,-7,-15], dtype=float), integrality=np.ones(6),",
+              "  bounds=Bounds(0, 1), constraints=LinearConstraint(np.array([[11,15,20,35,10,33]], dtype=float), -np.inf, 47.0))",
+              "print(f'SP_BOP1|{r1.status}|{int(round(-r1.fun))}')",
+              "r2 = milp(c=np.array([6,-4,10], dtype=float), integrality=np.ones(3),",
+              "  bounds=Bounds(0, 1), constraints=[LinearConstraint(np.array([[-1,1,-1]], dtype=float), 0.0, 0.0),",
+              "    LinearConstraint(np.array([[1,0,1]], dtype=float), 1.0, np.inf)])",
+              "print(f'SP_BOP2|{r2.status}|{int(round(r2.fun + 6.0))}')",
+              "r3 = milp(c=np.zeros(2), integrality=np.ones(2), bounds=Bounds(0, 1),",
+              "  constraints=[LinearConstraint(np.array([[1,1]], dtype=float), 2.0, np.inf),",
+              "    LinearConstraint(np.array([[1,1]], dtype=float), -np.inf, 1.0)])",
+              "print(f'SP_BOP3|{r3.status == 2}')"
+            ]
+            val (okRun, kvs, msg) = runPythonSci (c, "p3_bop_sp", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p3-cpsat-globals-bop-fzn/tier2-scipy-exec", false, msg)
+            else
+              recordCheck (c, "p3-cpsat-globals-bop-fzn/tier2-scipy/bop-all3",
+                findKv (kvs, "SP_BOP1") = SOME "0|41"
+                andalso findKv (kvs, "SP_BOP2") = SOME "0|8"
+                andalso findKv (kvs, "SP_BOP3") = SOME "True",
+                "b1=" ^ Option.getOpt (findKv (kvs, "SP_BOP1"), "NONE")
+                ^ " b2=" ^ Option.getOpt (findKv (kvs, "SP_BOP2"), "NONE"))
+          end
+
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#z3 (#oracles c))) then
+          recordSkippedOracle (c, "p3-cpsat-globals-bop-fzn/tier2-z3", #note (#z3 (#oracles c)))
+        else
+          let
+            (* Z3 SMT-LIB2 check for 3x3 JSSP exact makespan = 11 *)
+            val jsspSmt = [
+              "(declare-const s00 Int) (declare-const s01 Int) (declare-const s02 Int)",
+              "(declare-const s10 Int) (declare-const s11 Int) (declare-const s12 Int)",
+              "(declare-const s20 Int) (declare-const s21 Int) (declare-const obj Int)",
+              "(assert (and (<= 0 s00) (<= (+ s00 3) s01) (<= (+ s01 2) s02) (<= (+ s02 2) obj)))",
+              "(assert (and (<= 0 s10) (<= (+ s10 2) s11) (<= (+ s11 1) s12) (<= (+ s12 4) obj)))",
+              "(assert (and (<= 0 s20) (<= (+ s20 4) s21) (<= (+ s21 3) obj)))",
+              "(define-fun disj ((a Int) (da Int) (b Int) (db Int)) Bool (or (<= (+ a da) b) (<= (+ b db) a)))",
+              "(assert (disj s00 3 s10 2))",
+              "(assert (and (disj s01 2 s12 4) (disj s01 2 s20 4) (disj s12 4 s20 4)))",
+              "(assert (and (disj s02 2 s11 1) (disj s02 2 s21 3) (disj s11 1 s21 3)))",
+              "(minimize obj) (check-sat) (get-value (obj))"
+            ]
+            val (rcJ, outJ, errJ) = runZ3Smt2 (c, "z3p3_jssp3x3", jsspSmt)
+          in
+            recordCheck (c, "p3-cpsat-globals-bop-fzn/tier2-z3/jssp3x3",
+              rcJ = 0 andalso firstLine outJ = "sat" andalso parseZ3ObjValue outJ = SOME (ii 11),
+              "z3=" ^ firstLine (outJ ^ " " ^ errJ))
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 11: p4-mathopt-dispatch (OptModel, OptDispatch, OptIis,          *)
+  (*           Callbacks, Sessions, ModelProto vs OR-Tools MathOpt/SciPy/Z3)*)
+  (* ====================================================================== *)
+
+  fun suiteP4MathoptDispatch (c : ctx) : unit =
+    let
+      val goldenRows =
+        case readTsvRows "p4_mathopt_dispatch.tsv" of
+          NONE => (recordCheck (c, "p4-mathopt-dispatch/golden/load", false, "missing p4_mathopt_dispatch.tsv"); [])
+        | SOME rows =>
+            List.mapPartial (fn cols =>
+              case cols of
+                [id, _, st, optS, _, _] => SOME (id, st, Option.getOpt (ConfHarness.parseReal optS, 0.0))
+              | _ => NONE) rows
+
+      fun hasGolden (id, st, v) =
+        case List.find (fn (gid, _, _) => gid = id) goldenRows of
+          SOME (_, gSt, gV) => gSt = st andalso realApprox (1.0e~6, gV, v)
+        | NONE => false
+
+      fun dOpts (b : OptDispatch.backend) : OptDispatch.options = {
+        backend = b,
+        limits = OptLimits.default,
+        cpLimits = CpSatLimits.strict,
+        maxTimeSteps = 10000,
+        maxConflicts = 50000,
+        scaleFactor = 1000,
+        enableNetworkDetection = true,
+        callback = NONE
+      }
+
+      (* 1. MO_TransshipNet: 4-node 5-arc transshipment LP -> 50.0 across Glop/Pdlp/Ipm/MCF/Auto *)
+      val mTrans =
+        OptModel.addLinCon {name = "n3", coeffs = [(3, ~1.0), (4, ~1.0)], lower = ~10.0, upper = ~10.0}
+        (OptModel.addLinCon {name = "n2", coeffs = [(1, ~1.0), (2, ~1.0), (4, 1.0)], lower = 0.0, upper = 0.0}
+        (OptModel.addLinCon {name = "n1", coeffs = [(0, ~1.0), (2, 1.0), (3, 1.0)], lower = 0.0, upper = 0.0}
+        (OptModel.addLinCon {name = "n0", coeffs = [(0, 1.0), (1, 1.0)], lower = 10.0, upper = 10.0}
+        (OptModel.setLinObjSparse {coeffs = [(0, 2.0), (1, 5.0), (2, 1.0), (3, 6.0), (4, 1.0)], offset = 0.0}
+        (OptModel.setBounds {idx = 3, lower = 0.0, upper = 8.0}
+        (OptModel.setBounds {idx = 2, lower = 0.0, upper = 5.0}
+        (OptModel.addVars {count = 5, names = SOME ["x01", "x02", "x12", "x13", "x23"],
+                           lower = 0.0, upper = 10.0, kind = OptMilp.Continuous}
+          (OptModel.withName ("transship", OptModel.empty ())))))))))
+      val () =
+        let
+          val sG = OptDispatch.solve (dOpts OptDispatch.BackendGlop) mTrans
+          val sP = OptDispatch.solve (dOpts OptDispatch.BackendPdlp) mTrans
+          val sI = OptDispatch.solve (dOpts OptDispatch.BackendIpm) mTrans
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMinCostFlow) mTrans
+          val sA = OptDispatch.solve OptDispatch.defaultOptions mTrans
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_TransshipNet",
+            hasGolden ("MO_TransshipNet", "OPTIMAL", 50.0)
+            andalso OptDispatch.isNetworkFlowLp mTrans
+            andalso OptDispatch.selectBackend mTrans = OptDispatch.BackendMinCostFlow
+            andalso #status sG = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sG, 50.0)
+            andalso #status sP = OptLp.Optimal andalso realApprox (1.0e~2, #objVal sP, 50.0)
+            andalso #status sI = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sI, 50.0)
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~7, #objVal sM, 50.0)
+            andalso #status sA = OptLp.Optimal andalso realApprox (1.0e~7, #objVal sA, 50.0),
+            "Glop=" ^ realAscii (#objVal sG) ^ " Pdlp=" ^ realAscii (#objVal sP)
+            ^ " Ipm=" ^ realAscii (#objVal sI) ^ " MCF=" ^ realAscii (#objVal sM))
+        end
+
+      (* 2. MO_Assign3x3Net: 3x3 bipartite assignment LP -> 5.0 across Glop/Pdlp/Ipm/MCF *)
+      val mAssign =
+        OptModel.addLinCon {name = "t2", coeffs = [(2, 1.0), (5, 1.0), (8, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.addLinCon {name = "t1", coeffs = [(1, 1.0), (4, 1.0), (7, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.addLinCon {name = "t0", coeffs = [(0, 1.0), (3, 1.0), (6, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.addLinCon {name = "w2", coeffs = [(6, 1.0), (7, 1.0), (8, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.addLinCon {name = "w1", coeffs = [(3, 1.0), (4, 1.0), (5, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.addLinCon {name = "w0", coeffs = [(0, 1.0), (1, 1.0), (2, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.setLinObjSparse {
+           coeffs = [(0, 4.0), (1, 1.0), (2, 3.0), (3, 2.0), (4, 0.0), (5, 5.0), (6, 3.0), (7, 2.0), (8, 2.0)],
+           offset = 0.0
+         }
+        (OptModel.addVars {count = 9, names = NONE, lower = 0.0, upper = 1.0, kind = OptMilp.Continuous}
+          (OptModel.withName ("assign3x3", OptModel.empty ())))))))))
+      val () =
+        let
+          val sG = OptDispatch.solve (dOpts OptDispatch.BackendGlop) mAssign
+          val sP = OptDispatch.solve (dOpts OptDispatch.BackendPdlp) mAssign
+          val sI = OptDispatch.solve (dOpts OptDispatch.BackendIpm) mAssign
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMinCostFlow) mAssign
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_Assign3x3Net",
+            hasGolden ("MO_Assign3x3Net", "OPTIMAL", 5.0)
+            andalso OptDispatch.isNetworkFlowLp mAssign
+            andalso #status sG = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sG, 5.0)
+            andalso #status sP = OptLp.Optimal andalso realApprox (1.0e~2, #objVal sP, 5.0)
+            andalso #status sI = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sI, 5.0)
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~7, #objVal sM, 5.0),
+            "Glop==Pdlp==Ipm==MCF at 5.0")
+        end
+
+      (* 3. MO_Knap01: 0-1 MIP -> 41.0 across Milp/CpSat/Bop/Auto *)
+      val mKnap =
+        OptModel.addLinCon {
+          name = "cap", coeffs = [(0, 3.0), (1, 4.0), (2, 6.0), (3, 5.0), (4, 2.0)],
+          lower = negInf, upper = 11.0
+        }
+        (OptModel.setLinObjSparse {
+          coeffs = [(0, 10.0), (1, 14.0), (2, 21.0), (3, 18.0), (4, 9.0)], offset = 0.0
+        }
+        (OptModel.setSense (OptLp.Maximize,
+          OptModel.addVars {count = 5, names = NONE, lower = 0.0, upper = 1.0, kind = OptMilp.Binary}
+            (OptModel.withName ("knap01", OptModel.empty ())))))
+      val () =
+        let
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMilp) mKnap
+          val sC = OptDispatch.solve (dOpts OptDispatch.BackendCpSat) mKnap
+          val sB = OptDispatch.solve (dOpts OptDispatch.BackendBop) mKnap
+          val sA = OptDispatch.solve OptDispatch.defaultOptions mKnap
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_Knap01",
+            hasGolden ("MO_Knap01", "OPTIMAL", 41.0)
+            andalso OptDispatch.selectBackend mKnap = OptDispatch.BackendBop
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sM, 41.0)
+            andalso #status sC = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sC, 41.0)
+            andalso #status sB = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sB, 41.0)
+            andalso #status sA = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sA, 41.0),
+            "Milp==CpSat==Bop==Auto at 41.0")
+        end
+
+      (* 4. MO_Indicator: indicator constraints (activateOnZero false & true) -> 16.0 Milp==CpSat *)
+      val mInd =
+        OptModel.addIndicatorCon {
+          name = "z0_x_le_1", indicatorVar = 0, activateOnZero = true,
+          coeffs = [(1, 1.0)], lower = negInf, upper = 1.0
+        }
+        (OptModel.addIndicatorCon {
+          name = "z1_x_ge_5", indicatorVar = 0, activateOnZero = false,
+          coeffs = [(1, 1.0)], lower = 5.0, upper = posInf
+        }
+        (OptModel.addLinCon {name = "dem", coeffs = [(1, 1.0), (2, 1.0)], lower = 6.0, upper = posInf}
+        (OptModel.setLinObjSparse {coeffs = [(0, 4.0), (1, 2.0), (2, 5.0)], offset = 0.0}
+        (OptModel.addVars {count = 2, names = SOME ["x", "y"], lower = 0.0, upper = 10.0, kind = OptMilp.Integer}
+        (OptModel.addVars {count = 1, names = SOME ["z"], lower = 0.0, upper = 1.0, kind = OptMilp.Binary}
+          (OptModel.withName ("ind_model", OptModel.empty ())))))))
+      val () =
+        let
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMilp) mInd
+          val sC = OptDispatch.solve (dOpts OptDispatch.BackendCpSat) mInd
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_Indicator",
+            hasGolden ("MO_Indicator", "OPTIMAL", 16.0)
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sM, 16.0)
+            andalso #status sC = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sC, 16.0),
+            "Milp=" ^ realAscii (#objVal sM) ^ " CpSat=" ^ realAscii (#objVal sC))
+        end
+
+      (* 5. MO_Sos1: integer SOS1 -> 25.0 Milp==CpSat *)
+      val mSos1 =
+        OptModel.addSos1Con {
+          name = "s1", vars = Vector.fromList [0, 1, 2], weights = Vector.fromList [1.0, 2.0, 3.0]
+        }
+        (OptModel.addLinCon {name = "sum", coeffs = [(0, 1.0), (1, 1.0), (2, 1.0)], lower = negInf, upper = 8.0}
+        (OptModel.setLinObjSparse {coeffs = [(0, 3.0), (1, 5.0), (2, 4.0)], offset = 0.0}
+        (OptModel.setSense (OptLp.Maximize,
+          OptModel.addVars {count = 3, names = SOME ["x0", "x1", "x2"], lower = 0.0, upper = 5.0, kind = OptMilp.Integer}
+            (OptModel.withName ("sos1_model", OptModel.empty ()))))))
+      val () =
+        let
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMilp) mSos1
+          val sC = OptDispatch.solve (dOpts OptDispatch.BackendCpSat) mSos1
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_Sos1",
+            hasGolden ("MO_Sos1", "OPTIMAL", 25.0)
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sM, 25.0)
+            andalso #status sC = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sC, 25.0),
+            "Milp=" ^ realAscii (#objVal sM) ^ " CpSat=" ^ realAscii (#objVal sC))
+        end
+
+      (* 6. MO_Sos2NonConvex: non-convex PWL at x = 1.5 -> 6.0 (convex hull would give 3.25) *)
+      val mSos2 =
+        OptModel.addSos2Con {
+          name = "pwl_sos2",
+          vars = Vector.fromList [0, 1, 2, 3, 4],
+          weights = Vector.fromList [0.0, 1.0, 2.0, 3.0, 4.0]
+        }
+        (OptModel.addLinCon {name = "x_def",
+          coeffs = [(1, 1.0), (2, 2.0), (3, 3.0), (4, 4.0), (5, ~1.0)], lower = 0.0, upper = 0.0}
+        (OptModel.addLinCon {name = "conv",
+          coeffs = [(0, 1.0), (1, 1.0), (2, 1.0), (3, 1.0), (4, 1.0)], lower = 1.0, upper = 1.0}
+        (OptModel.setLinObj {coeffs = RealVector.fromList [10.0, 4.0, 8.0, 1.0, 6.0, 0.0], offset = 0.0}
+        (OptModel.addVars {count = 1, names = SOME ["x"], lower = 1.5, upper = 1.5, kind = OptMilp.Continuous}
+        (OptModel.addVars {count = 5, names = SOME ["l0", "l1", "l2", "l3", "l4"],
+                           lower = 0.0, upper = 1.0, kind = OptMilp.Continuous}
+          (OptModel.withName ("sos2_pwl", OptModel.empty ())))))))
+      val () =
+        let val s2 = OptModel.solve mSos2
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_Sos2NonConvex",
+            hasGolden ("MO_Sos2NonConvex", "OPTIMAL", 6.0)
+            andalso #status s2 = OptLp.Optimal andalso realApprox (1.0e~5, #objVal s2, 6.0)
+            andalso realApprox (1.0e~5, RealVector.sub (#x s2, 1), 0.5)
+            andalso realApprox (1.0e~5, RealVector.sub (#x s2, 2), 0.5),
+            "obj=" ^ realAscii (#objVal s2))
+        end
+
+      (* 7. MO_MultiObjLex: primary max x+y (10.0), aux1 max y -> x=0, y=10 *)
+      val mMulti =
+        OptModel.addAuxObjective {
+          name = "min_x", priority = 2, sense = OptLp.Minimize,
+          coeffs = [(0, 1.0)], offset = 0.5, absTol = 0.0, relTol = 0.0
+        }
+        (OptModel.addAuxObjective {
+          name = "prefer_y", priority = 1, sense = OptLp.Maximize,
+          coeffs = [(1, 1.0)], offset = 1.0, absTol = 0.0, relTol = 0.0
+        }
+        (OptModel.addLinCon {name = "sum", coeffs = [(0, 1.0), (1, 1.0)], lower = negInf, upper = 10.0}
+        (OptModel.setLinObjSparse {coeffs = [(0, 1.0), (1, 1.0)], offset = 0.0}
+        (OptModel.setSense (OptLp.Maximize,
+          OptModel.addVars {count = 2, names = SOME ["x", "y"], lower = 0.0, upper = 10.0, kind = OptMilp.Integer}
+            (OptModel.withName ("multi_obj", OptModel.empty ())))))))
+      val () =
+        let
+          val sM = OptDispatch.solve (dOpts OptDispatch.BackendMilp) mMulti
+          val sC = OptDispatch.solve (dOpts OptDispatch.BackendCpSat) mMulti
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_MultiObjLex",
+            hasGolden ("MO_MultiObjLex", "OPTIMAL", 10.0)
+            andalso #status sM = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sM, 10.0)
+            andalso realApprox (1.0e~5, RealVector.sub (#x sM, 0), 0.0)
+            andalso realApprox (1.0e~5, RealVector.sub (#x sM, 1), 10.0)
+            andalso #status sC = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sC, 10.0)
+            andalso realApprox (1.0e~5, RealVector.sub (#x sC, 1), 10.0),
+            "Milp & CpSat tie-break to x=0, y=10")
+        end
+
+      (* 8. MO_IncrEdit: Immutable incremental session (185.0 -> 205.0) *)
+      val mBaseProd =
+        OptModel.addLinCon {name = "r2", coeffs = [(0, 1.0)], lower = negInf, upper = 40.0}
+        (OptModel.addLinCon {name = "r1", coeffs = [(0, 1.0), (1, 1.0)], lower = negInf, upper = 80.0}
+        (OptModel.addLinCon {name = "r0", coeffs = [(0, 2.0), (1, 1.0)], lower = negInf, upper = 100.0}
+        (OptModel.setLinObj {coeffs = RealVector.fromList [3.0, 2.0], offset = 5.0}
+        (OptModel.setSense (OptLp.Maximize,
+          OptModel.addVars {count = 2, names = SOME ["x0", "x1"], lower = 0.0, upper = posInf, kind = OptMilp.Continuous}
+            (OptModel.withName ("prod_incr", OptModel.empty ())))))))
+      val incrEdits = [
+        OptModel.UpdateLinConBounds {conIdx = 1, lower = negInf, upper = 60.0},
+        OptModel.UpdateLinObjCoeff {idx = 0, coeff = 4.0}
+      ]
+      val () =
+        let
+          val sess0 = OptDispatch.newSession (dOpts OptDispatch.BackendGlop) mBaseProd
+          val (sol0, sess1) = OptDispatch.solveSession sess0
+          val (solUpd, _) = OptDispatch.updateAndSolve (incrEdits, sess1)
+          val (solOrigAgain, _) = OptDispatch.solveSession sess0
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_IncrEdit",
+            hasGolden ("MO_IncrEdit", "OPTIMAL", 205.0)
+            andalso #status sol0 = OptLp.Optimal andalso realApprox (1.0e~6, #objVal sol0, 185.0)
+            andalso #status solUpd = OptLp.Optimal andalso realApprox (1.0e~6, #objVal solUpd, 205.0)
+            andalso #status solOrigAgain = OptLp.Optimal andalso realApprox (1.0e~6, #objVal solOrigAgain, 185.0),
+            "base=" ^ realAscii (#objVal sol0) ^ " updated=" ^ realAscii (#objVal solUpd))
+        end
+
+      (* 9. MO_IisLp & 10. MO_IisIntCpSat: Verified minimal IIS *)
+      val mIisLp =
+        OptModel.addLinCon {name = "red2", coeffs = [(1, 1.0)], lower = negInf, upper = 100.0}
+        (OptModel.addLinCon {name = "hi", coeffs = [(0, 1.0), (1, 1.0)], lower = negInf, upper = 2.0}
+        (OptModel.addLinCon {name = "lo", coeffs = [(0, 1.0), (1, 1.0)], lower = 5.0, upper = posInf}
+        (OptModel.addLinCon {name = "red1", coeffs = [(0, 1.0)], lower = negInf, upper = 50.0}
+        (OptModel.addVars {count = 2, names = SOME ["x", "y"], lower = 0.0, upper = 10.0, kind = OptMilp.Continuous}
+          (OptModel.withName ("iis_lp", OptModel.empty ()))))))
+      val iisLp = OptIis.compute OptIis.defaultOptions mIisLp
+      val () = recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_IisLp",
+        hasGolden ("MO_IisLp", "INFEASIBLE", 0.0)
+        andalso #isInfeasible iisLp andalso #isMinimal iisLp
+        andalso OptIis.verifyIis (mIisLp, iisLp)
+        andalso List.length (#linCons iisLp) = 2,
+        "linCons=" ^ Int.toString (List.length (#linCons iisLp)) ^ " minimal=true")
+
+      val mIisInt =
+        OptModel.addLinCon {name = "c_lo", coeffs = [(0, 1.0), (1, 1.0)], lower = 2.0, upper = posInf}
+        (OptModel.addLinCon {name = "c_hi", coeffs = [(0, 1.0), (1, 1.0)], lower = negInf, upper = 1.0}
+        (OptModel.addLinCon {name = "c_red", coeffs = [(0, 1.0)], lower = 0.0, upper = 1.0}
+        (OptModel.addVars {count = 2, names = SOME ["a", "b"], lower = 0.0, upper = 1.0, kind = OptMilp.Binary}
+          (OptModel.withName ("iis_int", OptModel.empty ())))))
+      val iisInt = OptDispatch.computeIis (dOpts OptDispatch.BackendCpSat) mIisInt
+      val () = recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_IisIntCpSat",
+        hasGolden ("MO_IisIntCpSat", "INFEASIBLE", 0.0)
+        andalso #isInfeasible iisInt andalso OptIis.verifyIis (mIisInt, iisInt),
+        "CP-SAT IIS verified minimal=" ^ Bool.toString (#isMinimal iisInt))
+
+      (* 11. MO_LazyTspCb: 4-node directed TSP with lazy subtour elimination callback -> 24.0 *)
+      val () =
+        let
+          (* Directed arcs (u,v) for u<>v in 0..3 indexed 0..11 *)
+          val arcs = [
+            (0,1,2.0),(0,2,15.0),(0,3,15.0),
+            (1,0,2.0),(1,2,10.0),(1,3,15.0),
+            (2,0,15.0),(2,1,15.0),(2,3,2.0),
+            (3,0,10.0),(3,1,15.0),(3,2,2.0)
+          ]
+          val nA = List.length arcs
+          val objVec = RealVector.fromList (List.map #3 arcs)
+          val m0 =
+            OptModel.setLinObj {coeffs = objVec, offset = 0.0}
+            (OptModel.addVars {count = nA, names = NONE, lower = 0.0, upper = 1.0, kind = OptMilp.Binary}
+              (OptModel.withName ("lazy_tsp4", OptModel.empty ())))
+          fun addDeg (u, m) =
+            let
+              val outCs = List.mapPartial (fn (i, (a, _, _)) => if a = u then SOME (i, 1.0) else NONE)
+                            (List.tabulate (nA, fn i => (i, List.nth (arcs, i))))
+              val inCs = List.mapPartial (fn (i, (_, b, _)) => if b = u then SOME (i, 1.0) else NONE)
+                           (List.tabulate (nA, fn i => (i, List.nth (arcs, i))))
+              val m1 = OptModel.addLinCon {name = "out" ^ Int.toString u, coeffs = outCs, lower = 1.0, upper = 1.0} m
+            in OptModel.addLinCon {name = "in" ^ Int.toString u, coeffs = inCs, lower = 1.0, upper = 1.0} m1 end
+          val mTsp = List.foldl addDeg m0 [0, 1, 2, 3]
+          val cutsAdded = ref 0
+          fun lazyCb (OptMilp.MipSolution {x, ...}) =
+                let
+                  val succ = Array.array (4, ~1)
+                  val () = List.app (fn (i, (a, b, _)) =>
+                    if RealVector.sub (x, i) > 0.5 then Array.update (succ, a, b) else ())
+                    (List.tabulate (nA, fn i => (i, List.nth (arcs, i))))
+                  fun traceCycle (cur, visited) =
+                    if List.exists (fn v => v = cur) visited then List.rev visited
+                    else traceCycle (Array.sub (succ, cur), cur :: visited)
+                  val cyc = traceCycle (0, [])
+                in
+                  if List.length cyc = 4 then OptMilp.Continue
+                  else
+                    let
+                      val cutCs =
+                        List.mapPartial (fn (i, (a, b, _)) =>
+                          if List.exists (fn v => v = a) cyc andalso List.exists (fn v => v = b) cyc
+                          then SOME (i, 1.0) else NONE)
+                          (List.tabulate (nA, fn i => (i, List.nth (arcs, i))))
+                      val () = cutsAdded := !cutsAdded + 1
+                    in
+                      OptMilp.AddLazyConstraints [{
+                        name = "subtour_" ^ Int.toString (!cutsAdded),
+                        coeffs = cutCs, lower = negInf, upper = Real.fromInt (List.length cyc - 1)
+                      }]
+                    end
+                end
+            | lazyCb _ = OptMilp.Continue
+          val sTsp = OptModel.solveWithCallback lazyCb mTsp
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3-4/MO_LazyTspCb",
+            hasGolden ("MO_LazyTspCb", "OPTIMAL", 24.0)
+            andalso #status sTsp = OptLp.Optimal andalso realApprox (1.0e~5, #objVal sTsp, 24.0)
+            andalso !cutsAdded >= 1,
+            "obj=" ^ realAscii (#objVal sTsp) ^ " lazyCuts=" ^ Int.toString (!cutsAdded))
+        end
+
+      (* Tier 3: OptProto MathOpt round-trips & OrToolsMathOpt / OrToolsLinearSolver compat parity *)
+      val sTransSol = OptDispatch.solve (dOpts OptDispatch.BackendGlop) mTrans
+      val moModelBytes = OptProto.encodeMathOptModel mTrans
+      val moUpdBytes = OptProto.encodeMathOptUpdate (mBaseProd, incrEdits)
+      val moResBytes = OptProto.encodeMathOptResult (OptProto.mathOptResultFromSolution sTransSol)
+      val moIisBytes = OptProto.encodeMathOptIis iisLp
+      val () =
+        let
+          val mTransRt = OptProto.decodeMathOptModel OptLimits.default moModelBytes
+          val editsRt = OptProto.decodeMathOptUpdate OptLimits.default mBaseProd moUpdBytes
+          val resRt = OptProto.decodeMathOptResult OptLimits.default moResBytes
+          val iisRt = OptProto.decodeMathOptIis OptLimits.default moIisBytes
+          val protoOk =
+            realApprox (1.0e~6, #objVal (OptModel.solve mTransRt), 50.0)
+            andalso List.length editsRt = 2
+            andalso #status resRt = OptLp.Optimal
+            andalso #isInfeasible iisRt andalso #isMinimal iisRt
+
+          (* OrToolsMathOpt compat facade *)
+          val mo0 = OrToolsMathOpt.withName ("mo_compat", OrToolsMathOpt.empty ())
+          val (mv0, mo1) = OrToolsMathOpt.addContinuousVariable {name = "x0", lower = 0.0, upper = posInf} mo0
+          val (mv1, mo2) = OrToolsMathOpt.addContinuousVariable {name = "x1", lower = 0.0, upper = posInf} mo1
+          val (_, mo3) = OrToolsMathOpt.addLinearConstraint {name = "r0", coeffs = [(mv0, 2.0), (mv1, 1.0)], lower = negInf, upper = 100.0} mo2
+          val (_, mo4) = OrToolsMathOpt.addLinearConstraint {name = "r1", coeffs = [(mv0, 1.0), (mv1, 1.0)], lower = negInf, upper = 80.0} mo3
+          val (_, mo5) = OrToolsMathOpt.addLinearConstraint {name = "r2", coeffs = [(mv0, 1.0)], lower = negInf, upper = 40.0} mo4
+          val mo6 = OrToolsMathOpt.maximize {coeffs = [(mv0, 3.0), (mv1, 2.0)], offset = 5.0} mo5
+          val moSol = OrToolsMathOpt.solve OrToolsMathOpt.Glop OrToolsMathOpt.defaultSolveParams mo6
+          val moSess = OrToolsMathOpt.newIncrementalSolver OrToolsMathOpt.Glop OrToolsMathOpt.defaultSolveParams mo6
+          val (moUpdSol, _) = OrToolsMathOpt.updateAndSolve (incrEdits, moSess)
+          val moCompatOk =
+            #status moSol = OptLp.Optimal andalso realApprox (1.0e~6, #objVal moSol, 185.0)
+            andalso #status moUpdSol = OptLp.Optimal andalso realApprox (1.0e~6, #objVal moUpdSol, 205.0)
+
+          (* OrToolsLinearSolver compat facade *)
+          val ls0 = OrToolsLinearSolver.setMaximization (OrToolsLinearSolver.createSolver OrToolsLinearSolver.Glop)
+          val (lv0, ls1) = OrToolsLinearSolver.makeNumVar {name = "x0", lower = 0.0, upper = posInf} ls0
+          val (lv1, ls2) = OrToolsLinearSolver.makeNumVar {name = "x1", lower = 0.0, upper = posInf} ls1
+          val (lc0, ls3) = OrToolsLinearSolver.addConstraint {name = "r0", lower = negInf, upper = 100.0} ls2
+          val (lc1, ls4) = OrToolsLinearSolver.addConstraint {name = "r1", lower = negInf, upper = 80.0} ls3
+          val (lc2, ls5) = OrToolsLinearSolver.addConstraint {name = "r2", lower = negInf, upper = 40.0} ls4
+          val ls6 =
+            OrToolsLinearSolver.setObjectiveOffset 5.0
+            (OrToolsLinearSolver.setObjectiveCoefficient {var = lv1, coeff = 2.0}
+            (OrToolsLinearSolver.setObjectiveCoefficient {var = lv0, coeff = 3.0}
+            (OrToolsLinearSolver.setCoefficient {con = lc2, var = lv0, coeff = 1.0}
+            (OrToolsLinearSolver.setCoefficient {con = lc1, var = lv1, coeff = 1.0}
+            (OrToolsLinearSolver.setCoefficient {con = lc1, var = lv0, coeff = 1.0}
+            (OrToolsLinearSolver.setCoefficient {con = lc0, var = lv1, coeff = 1.0}
+            (OrToolsLinearSolver.setCoefficient {con = lc0, var = lv0, coeff = 2.0} ls5)))))))
+          val lsSol = OrToolsLinearSolver.solve ls6
+          val lsRt = OrToolsLinearSolver.loadModelFromProto OptLimits.default (OrToolsLinearSolver.exportModelToProto ls6) ls0
+          val lsCompatOk =
+            #status lsSol = OptLp.Optimal andalso realApprox (1.0e~6, OrToolsLinearSolver.objectiveValue lsSol, 185.0)
+            andalso realApprox (1.0e~6, OrToolsLinearSolver.variableValue (lsSol, lv0), 20.0)
+            andalso realApprox (1.0e~6, OrToolsLinearSolver.objectiveValue (OrToolsLinearSolver.solve lsRt), 185.0)
+        in
+          recordCheck (c, "p4-mathopt-dispatch/tier3/proto-and-compat",
+            protoOk andalso moCompatOk andalso lsCompatOk,
+            "proto=" ^ Bool.toString protoOk ^ " mathopt=" ^ Bool.toString moCompatOk
+            ^ " linsolver=" ^ Bool.toString lsCompatOk)
+        end
+
+      (* Tier 1: OR-Tools Python MathOpt ModelProto binary wire parse + solve + pywraplp cross-check *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p4-mathopt-dispatch/tier1-ortools-mathopt", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pTrans = writePbFile (c, "p4_trans.pb", OptProto.encodeMathOptModel mTrans)
+            val pAssign = writePbFile (c, "p4_assign.pb", OptProto.encodeMathOptModel mAssign)
+            val pKnap = writePbFile (c, "p4_knap.pb", OptProto.encodeMathOptModel mKnap)
+            val pInd = writePbFile (c, "p4_ind.pb", OptProto.encodeMathOptModel mInd)
+            val pSos1 = writePbFile (c, "p4_sos1.pb", OptProto.encodeMathOptModel mSos1)
+            val pMulti = writePbFile (c, "p4_multi.pb", OptProto.encodeMathOptModel mMulti)
+            val pIisLp = writePbFile (c, "p4_iislp.pb", OptProto.encodeMathOptModel mIisLp)
+            val pRes = writePbFile (c, "p4_res.pb", moResBytes)
+            val pIisRes = writePbFile (c, "p4_iisres.pb", moIisBytes)
+            val pyLines = [
+              "from ortools.math_opt import model_pb2, result_pb2, infeasible_subsystem_pb2, parameters_pb2, model_parameters_pb2, callback_pb2",
+              "from ortools.math_opt.core.python import solver as core_solver",
+              "def rd(p):",
+              "  with open(p, 'rb') as f: return f.read()",
+              "def parse_and_solve(path, solver_type):",
+              "  proto = model_pb2.ModelProto(); proto.ParseFromString(rd(path))",
+              "  res = core_solver.solve(proto, solver_type, parameters_pb2.SolverInitializerProto(), parameters_pb2.SolveParametersProto(), model_parameters_pb2.ModelSolveParametersProto(), None, callback_pb2.CallbackRegistrationProto(), None, None)",
+              "  tr = res.termination.reason",
+              "  if tr == result_pb2.TERMINATION_REASON_OPTIMAL:",
+              "    ov = res.solutions[0].primal_solution.objective_value",
+              "    return f'OPTIMAL|{ov:.12g}|{len(proto.variables.ids)}|{len(proto.linear_constraints.ids)}'",
+              "  if tr == result_pb2.TERMINATION_REASON_INFEASIBLE:",
+              "    return f'INFEASIBLE|0|{len(proto.variables.ids)}|{len(proto.linear_constraints.ids)}'",
+              "  return f'OTHER|{tr}|{len(proto.variables.ids)}|{len(proto.linear_constraints.ids)}'",
+              "print('MO_TRANS|' + parse_and_solve(" ^ pyQuoteStr pTrans ^ ", parameters_pb2.SOLVER_TYPE_GLOP))",
+              "print('MO_ASSIGN|' + parse_and_solve(" ^ pyQuoteStr pAssign ^ ", parameters_pb2.SOLVER_TYPE_GLOP))",
+              "print('MO_KNAP|' + parse_and_solve(" ^ pyQuoteStr pKnap ^ ", parameters_pb2.SOLVER_TYPE_CP_SAT))",
+              "print('MO_IND|' + parse_and_solve(" ^ pyQuoteStr pInd ^ ", parameters_pb2.SOLVER_TYPE_GSCIP))",
+              "print('MO_SOS1|' + parse_and_solve(" ^ pyQuoteStr pSos1 ^ ", parameters_pb2.SOLVER_TYPE_GSCIP))",
+              "print('MO_IISLP|' + parse_and_solve(" ^ pyQuoteStr pIisLp ^ ", parameters_pb2.SOLVER_TYPE_GLOP))",
+              "pm = model_pb2.ModelProto(); pm.ParseFromString(rd(" ^ pyQuoteStr pMulti ^ "))",
+              "print(f'MO_MULTI_PROTO|{len(pm.variables.ids)}|{len(pm.auxiliary_objectives)}')",
+              "pr = result_pb2.SolveResultProto(); pr.ParseFromString(rd(" ^ pyQuoteStr pRes ^ "))",
+              "print(f'MO_RES_PROTO|{len(pr.solutions)}|{pr.solutions[0].primal_solution.objective_value:.12g}')",
+              "pi = infeasible_subsystem_pb2.ComputeInfeasibleSubsystemResultProto(); pi.ParseFromString(rd(" ^ pyQuoteStr pIisRes ^ "))",
+              "print(f'MO_IIS_PROTO|{pi.is_minimal}|{len(pi.infeasible_subsystem.linear_constraints)}')"
+            ]
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p4_mathopt_ort", pyLines)
+            fun chkMo (lbl, key, expSt, expObj, expN, expM) =
+              let
+                val raw = Option.getOpt (findKv (kvs, key), "MISSING")
+                val ok =
+                  case splitOn (#"|", raw) of
+                    [st, objS, nS, mS] =>
+                      st = expSt
+                      andalso nS = Int.toString expN
+                      andalso mS = Int.toString expM
+                      andalso (expSt <> "OPTIMAL"
+                               orelse (case ConfHarness.parseReal objS of
+                                         SOME v => realApprox (1.0e~4 * (1.0 + Real.abs expObj), v, expObj)
+                                       | NONE => false))
+                  | _ => false
+              in
+                recordCheck (c, "p4-mathopt-dispatch/tier1-ortools/" ^ lbl, ok,
+                  "ortools=" ^ raw ^ " exp=" ^ expSt ^ "|" ^ realAscii expObj
+                  ^ "|" ^ Int.toString expN ^ "|" ^ Int.toString expM)
+              end
+          in
+            if not okRun then
+              recordCheck (c, "p4-mathopt-dispatch/tier1-ortools-exec", false, msg)
+            else
+              let
+                val resProtoOk =
+                  case splitOn (#"|", Option.getOpt (findKv (kvs, "MO_RES_PROTO"), "")) of
+                    ["1", objS] =>
+                      (case ConfHarness.parseReal objS of SOME v => realApprox (1.0e~5, v, 50.0) | NONE => false)
+                  | _ => false
+              in
+                chkMo ("MO_TransshipNet", "MO_TRANS", "OPTIMAL", 50.0, 5, 4);
+                chkMo ("MO_Assign3x3Net", "MO_ASSIGN", "OPTIMAL", 5.0, 9, 6);
+                chkMo ("MO_Knap01", "MO_KNAP", "OPTIMAL", 41.0, 5, 1);
+                chkMo ("MO_Indicator", "MO_IND", "OPTIMAL", 16.0, 3, 1);
+                chkMo ("MO_Sos1", "MO_SOS1", "OPTIMAL", 25.0, 3, 1);
+                chkMo ("MO_IisLp", "MO_IISLP", "INFEASIBLE", 0.0, 2, 4);
+                recordCheck (c, "p4-mathopt-dispatch/tier1-ortools/proto-multi-res-iis",
+                  findKv (kvs, "MO_MULTI_PROTO") = SOME "2|2"
+                  andalso resProtoOk
+                  andalso findKv (kvs, "MO_IIS_PROTO") = SOME "True|2",
+                  "multi=" ^ Option.getOpt (findKv (kvs, "MO_MULTI_PROTO"), "NONE")
+                  ^ " res=" ^ Option.getOpt (findKv (kvs, "MO_RES_PROTO"), "NONE")
+                  ^ " iis=" ^ Option.getOpt (findKv (kvs, "MO_IIS_PROTO"), "NONE"))
+              end
+          end
+
+      (* Tier 2: SciPy HiGHS & Z3 cross-checks for MathOpt MILP, Indicator, SOS1, MultiObj *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#pythonSci (#oracles c))) orelse not (#hasScipy (#oracles c)) then
+          recordSkippedOracle (c, "p4-mathopt-dispatch/tier2-scipy", #note (#pythonSci (#oracles c)))
+        else
+          let
+            val pyLines = [
+              "import numpy as np",
+              "from scipy.optimize import linprog, milp, LinearConstraint, Bounds",
+              "r_tr = linprog([2,5,1,6,1], A_eq=[[1,1,0,0,0],[-1,0,1,1,0],[0,-1,-1,0,1],[0,0,0,-1,-1]],",
+              "  b_eq=[10,0,0,-10], bounds=[(0,10),(0,10),(0,5),(0,8),(0,10)], method='highs')",
+              "print(f'SP_TRANS|{r_tr.fun:.12g}')",
+              "r_kn = milp(c=np.array([-10,-14,-21,-18,-9], dtype=float), integrality=np.ones(5),",
+              "  bounds=Bounds(0, 1), constraints=LinearConstraint(np.array([[3,4,6,5,2]], dtype=float), -np.inf, 11.0))",
+              "print(f'SP_KNAP|{int(round(-r_kn.fun))}')",
+              "r_up = linprog([-4,-2], A_ub=[[2,1],[1,1],[1,0]], b_ub=[100,60,40], bounds=[(0,None)]*2, method='highs')",
+              "print(f'SP_INCR|{(-r_up.fun + 5.0):.12g}')"
+            ]
+            val (okRun, kvs, msg) = runPythonSci (c, "p4_mathopt_sp", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p4-mathopt-dispatch/tier2-scipy-exec", false, msg)
+            else
+              let
+                fun chkSpReal (key, want) =
+                  case Option.mapPartial ConfHarness.parseReal (findKv (kvs, key)) of
+                    SOME v => realApprox (1.0e~5, v, want)
+                  | NONE => false
+              in
+                recordCheck (c, "p4-mathopt-dispatch/tier2-scipy/trans-knap-incr",
+                  chkSpReal ("SP_TRANS", 50.0)
+                  andalso findKv (kvs, "SP_KNAP") = SOME "41"
+                  andalso chkSpReal ("SP_INCR", 205.0),
+                  "trans=" ^ Option.getOpt (findKv (kvs, "SP_TRANS"), "NONE")
+                  ^ " knap=" ^ Option.getOpt (findKv (kvs, "SP_KNAP"), "NONE")
+                  ^ " incr=" ^ Option.getOpt (findKv (kvs, "SP_INCR"), "NONE"))
+              end
+          end
+
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#z3 (#oracles c))) then
+          recordSkippedOracle (c, "p4-mathopt-dispatch/tier2-z3", #note (#z3 (#oracles c)))
+        else
+          let
+            val (rcI, outI, _) = runZ3Smt2 (c, "z3p4_ind", [
+              "(declare-const z Int) (declare-const x Int) (declare-const y Int) (declare-const obj Int)",
+              "(assert (and (<= 0 z) (<= z 1) (<= 0 x) (<= x 10) (<= 0 y) (<= y 10)))",
+              "(assert (>= (+ x y) 6)) (assert (=> (= z 1) (>= x 5))) (assert (=> (= z 0) (<= x 1)))",
+              "(assert (= obj (+ (* 4 z) (* 2 x) (* 5 y)))) (minimize obj) (check-sat) (get-value (obj))"
+            ])
+            val (rcS, outS, _) = runZ3Smt2 (c, "z3p4_sos1", [
+              "(declare-const x0 Int) (declare-const x1 Int) (declare-const x2 Int) (declare-const obj Int)",
+              "(assert (and (<= 0 x0) (<= x0 5) (<= 0 x1) (<= x1 5) (<= 0 x2) (<= x2 5)))",
+              "(assert (<= (+ x0 x1 x2) 8))",
+              "(assert (<= (+ (ite (> x0 0) 1 0) (ite (> x1 0) 1 0) (ite (> x2 0) 1 0)) 1))",
+              "(assert (= obj (+ (* 3 x0) (* 5 x1) (* 4 x2)))) (maximize obj) (check-sat) (get-value (obj))"
+            ])
+            val (rcM, outM, _) = runZ3Smt2 (c, "z3p4_multi", [
+              "(declare-const x Int) (declare-const y Int) (declare-const obj Int)",
+              "(assert (and (<= 0 x) (<= x 10) (<= 0 y) (<= y 10) (<= (+ x y) 10)))",
+              "(assert (= (+ x y) 10)) (assert (= obj y)) (maximize obj) (check-sat) (get-value (obj))"
+            ])
+          in
+            recordCheck (c, "p4-mathopt-dispatch/tier2-z3/ind-sos1-multi",
+              rcI = 0 andalso parseZ3ObjValue outI = SOME (ii 16)
+              andalso rcS = 0 andalso parseZ3ObjValue outS = SOME (ii 25)
+              andalso rcM = 0 andalso parseZ3ObjValue outM = SOME (ii 10),
+              "Z3 exact parity on indicator(16), SOS1(25), multi-obj(10)")
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 12: p5-routing (RoutingModel/Solver/Checker/Sat/Codec/Proto &    *)
+  (*           OrToolsRouting vs OR-Tools pywrapcp.RoutingModel & NetworkX) *)
+  (* ====================================================================== *)
+
+  fun suiteP5Routing (c : ctx) : unit =
+    let
+      fun isRoutingOkSt (st : RoutingSolver.status) : bool =
+        st = RoutingSolver.Optimal orelse st = RoutingSolver.Success
+        orelse st = RoutingSolver.PartialLocalOptNotReached
+
+      fun checkRoutingVerified (m : RoutingModel.t, sol : RoutingSolver.solution) : bool =
+        let
+          val rep1 = RoutingChecker.verifyWithSchedules (m, #routes sol, #schedules sol)
+          val rep2 = RoutingChecker.verify (m, #routes sol)
+        in
+          isRoutingOkSt (#status sol)
+          andalso #feasible rep1 andalso #feasible rep2
+          andalso (case #costs rep1 of SOME cb => #totalCost cb = #totalCost sol | NONE => false)
+        end
+
+      fun mkDistModel (nv : int, depot : int, mat : int list list) : RoutingIndex.t * RoutingModel.t =
+        let
+          val n = List.length mat
+          val vm = Vector.fromList (List.map (fn row => Vector.fromList (List.map ii row)) mat)
+          val idx = RoutingIndex.create {numNodes = n, numVehicles = nv, depot = depot}
+          fun arc (a, b) = Vector.sub (Vector.sub (vm, RoutingIndex.indexToNode (idx, a)),
+                                       RoutingIndex.indexToNode (idx, b))
+          val m = RoutingModel.setArcCostEvaluatorOfAllVehicles arc (RoutingModel.empty idx)
+        in (idx, m) end
+
+      (* Tier 4 + Tier 3: All golden benchmark fixtures in p5_routing.tsv *)
+      val () =
+        case readTsvRows "p5_routing.tsv" of
+          NONE => recordCheck (c, "p5-routing/golden/load", false, "missing p5_routing.tsv")
+        | SOME rows =>
+            List.app (fn cols =>
+              case cols of
+                [id, kind, _, optS, maxHeurS, payload, _] =>
+                  let
+                    val txt = replaceCharWithStr (#"|", "\n", payload) ^ "\n"
+                    val optCost = parseIntInfOrZero optS
+                    val maxHeur = parseIntInfOrZero maxHeurS
+                    val m =
+                      case kind of
+                        "tsplib" => RoutingCodec.parseTsplib RoutingLimits.default txt
+                      | "cvrplib" => RoutingCodec.parseCvrplib RoutingLimits.default NONE txt
+                      | "solomon" => RoutingCodec.parseSolomon RoutingLimits.default txt
+                      | "lilim" => RoutingCodec.parseLiLim RoutingLimits.default txt
+                      | "tsptw" => RoutingCodec.parseTsptw RoutingLimits.default txt
+                      | "carp" => RoutingCodec.parseCarp RoutingLimits.default txt
+                      | _ => RoutingCodec.parseTsplib RoutingLimits.default txt
+                    val solH = RoutingSolver.solve RoutingSolver.defaultParameters m
+                    val hOk =
+                      checkRoutingVerified (m, solH)
+                      andalso IntInf.>= (#totalCost solH, optCost)
+                      andalso IntInf.<= (#totalCost solH, maxHeur)
+                    (* Run exact CP-SAT subsolver on compact benchmark classes *)
+                    val satOk =
+                      if kind = "tsplib" orelse kind = "cvrplib" orelse kind = "tsptw" orelse kind = "carp" then
+                        let val solE = RoutingSat.solveExact RoutingSat.defaultOptions m
+                        in
+                          #status solE = RoutingSolver.Optimal
+                          andalso #totalCost solE = optCost
+                          andalso checkRoutingVerified (m, solE)
+                        end
+                      else true
+                    val rtOk =
+                      let
+                        val fmt = RoutingCodec.formatSolution (m, solH)
+                        val parsed = RoutingCodec.parseSolution RoutingLimits.default (RoutingModel.index m) fmt
+                      in
+                        #feasible (RoutingChecker.verify (m, #routes parsed))
+                        andalso #reportedCost parsed = SOME (#totalCost solH)
+                      end
+                  in
+                    recordCheck (c, "p5-routing/tier3-4/" ^ id, hOk andalso satOk andalso rtOk,
+                      "heur=" ^ intInfAscii (#totalCost solH) ^ " opt=" ^ intInfAscii optCost
+                      ^ " satOk=" ^ Bool.toString satOk)
+                  end
+              | _ => ()) rows
+
+      (* Build canonical 5-model differential suite for Tier 3 + Tier 1 OR-Tools pywrapcp *)
+      (* M1: 5-node metric TSP (exact opt = 23) *)
+      val tspMat5 = [
+        [0, 5, 7, 5, 4],
+        [5, 0, 5, 7, 4],
+        [7, 5, 0, 5, 4],
+        [5, 7, 5, 0, 4],
+        [4, 4, 4, 4, 0]
+      ]
+      val (_, mTsp5) = mkDistModel (1, 0, tspMat5)
+
+      (* M2: 5-node 2-veh CVRP cap=10, fixed costs [10, 15] -> exact opt = 43 *)
+      val cvrpMat5 = [
+        [ 0,  2,  4,  3,  5],
+        [ 2,  0,  2, 10, 10],
+        [ 4,  2,  0, 10, 10],
+        [ 3, 10, 10,  0,  2],
+        [ 5, 10, 10,  2,  0]
+      ]
+      val (idxCvrp, mCvrp0) = mkDistModel (2, 0, cvrpMat5)
+      val cvrpDems = Vector.fromList [z0, ii 4, ii 5, ii 4, ii 5]
+      val mCvrp5 =
+        RoutingModel.addDimension {
+          name = "Capacity",
+          transit = fn (a, _) => Vector.sub (cvrpDems, RoutingIndex.indexToNode (idxCvrp, a)),
+          slackMax = z0, capacity = ii 10, fixStartCumulToZero = true
+        }
+        (RoutingModel.setVehicleFixedCost (1, ii 15)
+        (RoutingModel.setVehicleFixedCost (0, ii 10) mCvrp0))
+
+      (* M3: 4-node 1-veh VRPTW -> unique optimal route 0->1->2->3->0, cost = 22 *)
+      val vrptwMat4 = [
+        [ 0,  5, 12,  8],
+        [ 5,  0,  4,  9],
+        [12,  4,  0,  5],
+        [ 8,  9,  5,  0]
+      ]
+      val (idxTw, mTw0) = mkDistModel (1, 0, vrptwMat4)
+      val twI1 = valOf (RoutingIndex.nodeToIndex (idxTw, 1))
+      val twI2 = valOf (RoutingIndex.nodeToIndex (idxTw, 2))
+      val twI3 = valOf (RoutingIndex.nodeToIndex (idxTw, 3))
+      val mVrptw4 =
+        RoutingModel.setCumulRange ("Time", twI3, ii 13, ii 22)
+        (RoutingModel.setCumulRange ("Time", twI2, ii 8, ii 15)
+        (RoutingModel.setCumulRange ("Time", twI1, ii 4, ii 8)
+        (RoutingModel.addDimension {
+          name = "Time",
+          transit = fn (a, b) => RoutingModel.arcCost (mTw0, 0, a, b),
+          slackMax = ii 100, capacity = ii 100, fixStartCumulToZero = true
+        } mTw0)))
+
+      (* M4: 5-node 2-veh PDPTW pairs (1->2, 3->4), cap=7 -> exact opt = 23 *)
+      val pdpMat5 = [
+        [0, 4, 8, 5, 9],
+        [4, 0, 5, 3, 7],
+        [8, 5, 0, 6, 4],
+        [5, 3, 6, 0, 4],
+        [9, 7, 4, 4, 0]
+      ]
+      val (idxPd, mPd0) = mkDistModel (2, 0, pdpMat5)
+      val pdP1 = valOf (RoutingIndex.nodeToIndex (idxPd, 1))
+      val pdD1 = valOf (RoutingIndex.nodeToIndex (idxPd, 2))
+      val pdP2 = valOf (RoutingIndex.nodeToIndex (idxPd, 3))
+      val pdD2 = valOf (RoutingIndex.nodeToIndex (idxPd, 4))
+      val pdDems = Vector.fromList [z0, ii 3, ii ~3, ii 4, ii ~4]
+      val mPdp5 =
+        RoutingModel.addPickupAndDelivery {pickup = pdP2, delivery = pdD2, policy = RoutingModel.PdNoOrder}
+        (RoutingModel.addPickupAndDelivery {pickup = pdP1, delivery = pdD1, policy = RoutingModel.PdNoOrder}
+        (RoutingModel.addDimension {
+          name = "Capacity",
+          transit = fn (a, _) => Vector.sub (pdDems, RoutingIndex.indexToNode (idxPd, a)),
+          slackMax = z0, capacity = ii 7, fixStartCumulToZero = true
+        } mPd0))
+
+      (* M5: 4-node 1-veh disjunction drop penalty 5 vs detour 100 -> exact opt = 17 *)
+      val disjMat4 = [
+        [  0,   3,   4, 100],
+        [  3,   0,   5, 100],
+        [  4,   5,   0, 100],
+        [100, 100, 100,   0]
+      ]
+      val (idxDj, mDj0) = mkDistModel (1, 0, disjMat4)
+      val djI3 = valOf (RoutingIndex.nodeToIndex (idxDj, 3))
+      val mDisj4 =
+        RoutingModel.addDisjunction {indices = [djI3], penalty = SOME (ii 5), maxCardinality = 1} mDj0
+
+      (* Tier 3 exact verification via RoutingSat & RoutingSolver on all 5 canonical models *)
+      val () =
+        List.app (fn (lbl, m, wantOpt) =>
+          let
+            val sE = RoutingSat.solveExact RoutingSat.defaultOptions m
+            val sH = RoutingSolver.solve RoutingSolver.defaultParameters m
+          in
+            recordCheck (c, "p5-routing/tier3/exact-and-heur/" ^ lbl,
+              #status sE = RoutingSolver.Optimal andalso #totalCost sE = ii wantOpt
+              andalso checkRoutingVerified (m, sE)
+              andalso checkRoutingVerified (m, sH)
+              andalso IntInf.>= (#totalCost sH, ii wantOpt),
+              "sat=" ^ intInfAscii (#totalCost sE) ^ " heur=" ^ intInfAscii (#totalCost sH)
+              ^ " exp=" ^ Int.toString wantOpt)
+          end) [
+            ("TSP5", mTsp5, 23),
+            ("CVRP5_Fixed", mCvrp5, 43),
+            ("VRPTW4", mVrptw4, 22),
+            ("PDPTW5", mPdp5, 23),
+            ("DISJ4_Drop5", mDisj4, 17)
+          ]
+
+      (* Tier 3: Multi-depot + Driver Breaks + LIFO/FIFO P&D checker + RoutingProto + OrToolsRouting *)
+      val () =
+        let
+          (* Driver break check *)
+          val brk : RoutingModel.break_interval = {
+            name = "lunch", startMin = ii 6, startMax = ii 12, duration = ii 2, isOptional = false
+          }
+          val mBrk = RoutingModel.setBreaksOfVehicle ("Time", 0, [brk]) mVrptw4
+          val sBrk = RoutingSolver.solve RoutingSolver.defaultParameters mBrk
+          val brkOk = checkRoutingVerified (mBrk, sBrk)
+
+          (* LIFO vs FIFO checker check *)
+          val mLifo = RoutingModel.setPickupAndDeliveryPolicyOfAllVehicles RoutingModel.PdLifo mPdp5
+          val mFifo = RoutingModel.setPickupAndDeliveryPolicyOfAllVehicles RoutingModel.PdFifo mPdp5
+          val lifoFifoOk =
+            #feasible (RoutingChecker.verify (mLifo, Vector.fromList [[pdP1, pdP2, pdD2, pdD1], []]))
+            andalso not (#feasible (RoutingChecker.verify (mLifo, Vector.fromList [[pdP1, pdP2, pdD1, pdD2], []])))
+            andalso #feasible (RoutingChecker.verify (mFifo, Vector.fromList [[pdP1, pdP2, pdD1, pdD2], []]))
+            andalso not (#feasible (RoutingChecker.verify (mFifo, Vector.fromList [[pdP1, pdP2, pdD2, pdD1], []])))
+
+          (* Multi-depot CVRP check *)
+          val idxMd = RoutingIndex.createWithDepots {
+            numNodes = 4, numVehicles = 2,
+            starts = Vector.fromList [0, 1], ends = Vector.fromList [0, 1]
+          }
+          val mdMat = Vector.fromList (List.map (fn r => Vector.fromList (List.map ii r)) [
+            [0, 10, 2, 9], [10, 0, 9, 2], [2, 9, 0, 8], [9, 2, 8, 0]
+          ])
+          val mMd =
+            RoutingModel.setArcCostEvaluatorOfAllVehicles
+              (fn (a, b) => Vector.sub (Vector.sub (mdMat, RoutingIndex.indexToNode (idxMd, a)),
+                                        RoutingIndex.indexToNode (idxMd, b)))
+              (RoutingModel.empty idxMd)
+          val sMd = RoutingSat.solveExact RoutingSat.defaultOptions mMd
+          val mdOk = #status sMd = RoutingSolver.Optimal andalso #totalCost sMd = ii 8 andalso checkRoutingVerified (mMd, sMd)
+
+          (* RoutingProto round-trip *)
+          val pBytes = RoutingProto.encodeSearchParameters RoutingSolver.defaultParameters
+          val pDec = RoutingProto.decodeSearchParameters RoutingLimits.default pBytes
+          val protoOk =
+            #firstSolution pDec = #firstSolution RoutingSolver.defaultParameters
+            andalso #metaheuristic pDec = #metaheuristic RoutingSolver.defaultParameters
+
+          (* OrToolsRouting compat facade *)
+          val mgr = OrToolsRouting.createIndexManager {numNodes = 4, numVehicles = 1, depot = 0}
+          val rm0 = OrToolsRouting.createModel mgr
+          val dmVec = Vector.fromList (List.map (fn r => Vector.fromList (List.map ii r)) disjMat4)
+          val (cbId, rm1) = OrToolsRouting.registerTransitCallback
+            (fn (a, b) => Vector.sub (Vector.sub (dmVec, OrToolsRouting.indexToNode (mgr, a)),
+                                      OrToolsRouting.indexToNode (mgr, b))) rm0
+          val rm2 = OrToolsRouting.setArcCostEvaluatorOfAllVehicles cbId rm1
+          val rm3 = OrToolsRouting.addDisjunction {
+            indices = [valOf (OrToolsRouting.nodeToIndex (mgr, 3))], penalty = SOME (ii 5), maxCardinality = 1
+          } rm2
+          val asn = OrToolsRouting.solveWithParameters (OrToolsRouting.defaultRoutingSearchParameters ()) rm3
+          val compatOk =
+            isRoutingOkSt (OrToolsRouting.status asn)
+            andalso OrToolsRouting.objectiveValue asn = ii 17
+            andalso List.length (OrToolsRouting.unperformed asn) = 1
+        in
+          recordCheck (c, "p5-routing/tier3/breaks-lifo-multidepot-proto-compat",
+            brkOk andalso lifoFifoOk andalso mdOk andalso protoOk andalso compatOk,
+            "brk=" ^ Bool.toString brkOk ^ " lifo=" ^ Bool.toString lifoFifoOk
+            ^ " md=" ^ Bool.toString mdOk ^ " proto=" ^ Bool.toString protoOk
+            ^ " compat=" ^ Bool.toString compatOk)
+        end
+
+      (* Tier 1: Live Google OR-Tools pywrapcp.RoutingModel + RoutingSearchParameters proto *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p5-routing/tier1-ortools-pywrapcp", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pParamPath = writePbFile (c, "p5_params.pb",
+              RoutingProto.encodeSearchParameters RoutingSolver.defaultParameters)
+            val pyLines = [
+              "from ortools.constraint_solver import pywrapcp, routing_enums_pb2, routing_parameters_pb2",
+              "def mk_params(strat=routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC):",
+              "  p = pywrapcp.DefaultRoutingSearchParameters()",
+              "  p.first_solution_strategy = strat",
+              "  p.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH",
+              "  p.time_limit.seconds = 0",
+              "  p.time_limit.nanos = 150000000",
+              "  return p",
+              "# 1. TSP5",
+              "m1 = [[0,5,7,5,4],[5,0,5,7,4],[7,5,0,5,4],[5,7,5,0,4],[4,4,4,4,0]]",
+              "mgr = pywrapcp.RoutingIndexManager(5, 1, 0); rt = pywrapcp.RoutingModel(mgr)",
+              "cb = rt.RegisterTransitCallback(lambda a, b: m1[mgr.IndexToNode(a)][mgr.IndexToNode(b)])",
+              "rt.SetArcCostEvaluatorOfAllVehicles(cb)",
+              "s1 = rt.SolveWithParameters(mk_params())",
+              "print('ORT_RT_TSP5|' + str(s1.ObjectiveValue() if s1 else -1))",
+              "# 2. CVRP5 with fixed costs [10, 15]",
+              "m2 = [[0,2,4,3,5],[2,0,2,10,10],[4,2,0,10,10],[3,10,10,0,2],[5,10,10,2,0]]",
+              "d2 = [0, 4, 5, 4, 5]",
+              "mgr = pywrapcp.RoutingIndexManager(5, 2, 0); rt = pywrapcp.RoutingModel(mgr)",
+              "cb = rt.RegisterTransitCallback(lambda a, b: m2[mgr.IndexToNode(a)][mgr.IndexToNode(b)])",
+              "rt.SetArcCostEvaluatorOfAllVehicles(cb)",
+              "rt.SetFixedCostOfVehicle(10, 0); rt.SetFixedCostOfVehicle(15, 1)",
+              "dcb = rt.RegisterUnaryTransitCallback(lambda a: d2[mgr.IndexToNode(a)])",
+              "rt.AddDimension(dcb, 0, 10, True, 'Capacity')",
+              "s2 = rt.SolveWithParameters(mk_params())",
+              "print('ORT_RT_CVRP5|' + str(s2.ObjectiveValue() if s2 else -1))",
+              "# 3. VRPTW4",
+              "m3 = [[0,5,12,8],[5,0,4,9],[12,4,0,5],[8,9,5,0]]",
+              "tw3 = [(0,100),(4,8),(8,15),(13,22)]",
+              "mgr = pywrapcp.RoutingIndexManager(4, 1, 0); rt = pywrapcp.RoutingModel(mgr)",
+              "cb = rt.RegisterTransitCallback(lambda a, b: m3[mgr.IndexToNode(a)][mgr.IndexToNode(b)])",
+              "rt.SetArcCostEvaluatorOfAllVehicles(cb)",
+              "rt.AddDimension(cb, 100, 100, True, 'Time')",
+              "td = rt.GetDimensionOrDie('Time')",
+              "for nd, (lo, hi) in enumerate(tw3):",
+              "  if nd > 0: td.CumulVar(mgr.NodeToIndex(nd)).SetRange(lo, hi)",
+              "s3 = rt.SolveWithParameters(mk_params())",
+              "print('ORT_RT_VRPTW4|' + str(s3.ObjectiveValue() if s3 else -1))",
+              "# 4. PDPTW5",
+              "m4 = [[0,4,8,5,9],[4,0,5,3,7],[8,5,0,6,4],[5,3,6,0,4],[9,7,4,4,0]]",
+              "d4 = [0, 3, -3, 4, -4]",
+              "mgr = pywrapcp.RoutingIndexManager(5, 2, 0); rt = pywrapcp.RoutingModel(mgr)",
+              "cb = rt.RegisterTransitCallback(lambda a, b: m4[mgr.IndexToNode(a)][mgr.IndexToNode(b)])",
+              "rt.SetArcCostEvaluatorOfAllVehicles(cb)",
+              "rt.AddDimension(cb, 0, 1000, True, 'Dist')",
+              "dd = rt.GetDimensionOrDie('Dist')",
+              "dcb = rt.RegisterUnaryTransitCallback(lambda a: d4[mgr.IndexToNode(a)])",
+              "rt.AddDimension(dcb, 0, 7, True, 'Cap')",
+              "for p_nd, d_nd in [(1, 2), (3, 4)]:",
+              "  pi, di = mgr.NodeToIndex(p_nd), mgr.NodeToIndex(d_nd)",
+              "  rt.AddPickupAndDelivery(pi, di)",
+              "  rt.solver().Add(rt.VehicleVar(pi) == rt.VehicleVar(di))",
+              "  rt.solver().Add(dd.CumulVar(pi) <= dd.CumulVar(di))",
+              "s4 = rt.SolveWithParameters(mk_params(routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION))",
+              "print('ORT_RT_PDPTW5|' + str(s4.ObjectiveValue() if s4 else -1))",
+              "# 5. Disjunction drop penalty 5",
+              "m5 = [[0,3,4,100],[3,0,5,100],[4,5,0,100],[100,100,100,0]]",
+              "mgr = pywrapcp.RoutingIndexManager(4, 1, 0); rt = pywrapcp.RoutingModel(mgr)",
+              "cb = rt.RegisterTransitCallback(lambda a, b: m5[mgr.IndexToNode(a)][mgr.IndexToNode(b)])",
+              "rt.SetArcCostEvaluatorOfAllVehicles(cb)",
+              "rt.AddDisjunction([mgr.NodeToIndex(3)], 5)",
+              "s5 = rt.SolveWithParameters(mk_params())",
+              "print('ORT_RT_DISJ4|' + str(s5.ObjectiveValue() if s5 else -1))",
+              "# 6. RoutingSearchParameters binary proto wire parse",
+              "with open(" ^ pyQuoteStr pParamPath ^ ", 'rb') as f: raw_p = f.read()",
+              "rsp = routing_parameters_pb2.RoutingSearchParameters(); rsp.ParseFromString(raw_p)",
+              "print('ORT_RT_PROTO|ok')"
+            ]
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p5_routing_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p5-routing/tier1-ortools-exec", false, msg)
+            else
+              (List.app (fn (lbl, key, want) =>
+                 recordCheck (c, "p5-routing/tier1-ortools/" ^ lbl,
+                   findKv (kvs, key) = SOME want,
+                   "ortools=" ^ Option.getOpt (findKv (kvs, key), "NONE") ^ " rune=" ^ want)) [
+                 ("TSP5", "ORT_RT_TSP5", "23"),
+                 ("CVRP5_Fixed", "ORT_RT_CVRP5", "43"),
+                 ("VRPTW4", "ORT_RT_VRPTW4", "22"),
+                 ("PDPTW5", "ORT_RT_PDPTW5", "23"),
+                 ("DISJ4_Drop5", "ORT_RT_DISJ4", "17"),
+                 ("SearchParamsProto", "ORT_RT_PROTO", "ok")
+               ])
+          end
+
+      (* Tier 2: NetworkX metric TSP & shortest-path verification *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#pythonSci (#oracles c))) then
+          recordSkippedOracle (c, "p5-routing/tier2-nx", #note (#pythonSci (#oracles c)))
+        else
+          let
+            val pyLines = [
+              "import itertools, networkx as nx",
+              "def exact_tsp_nx(mat):",
+              "  n = len(mat); G = nx.Graph()",
+              "  for i in range(n):",
+              "    for j in range(i+1, n): G.add_edge(i, j, weight=mat[i][j])",
+              "  best = min(sum(G[a][b]['weight'] for a, b in zip((0,)+p, p+(0,))) for p in itertools.permutations(range(1, n)))",
+              "  ap = nx.approximation.traveling_salesman_problem(G, cycle=True)",
+              "  ap_c = sum(G[ap[k]][ap[k+1]]['weight'] for k in range(len(ap)-1))",
+              "  return best, ap_c",
+              "b4, a4 = exact_tsp_nx([[0,3,5,4],[3,0,4,5],[5,4,0,3],[4,5,3,0]])",
+              "b5, a5 = exact_tsp_nx([[0,5,7,5,4],[5,0,5,7,4],[7,5,0,5,4],[5,7,5,0,4],[4,4,4,4,0]])",
+              "print(f'NX_TSP4|{b4}|{a4 >= b4}')",
+              "print(f'NX_TSP5|{b5}|{a5 >= b5}')"
+            ]
+            val (okRun, kvs, msg) = runPythonSci (c, "p5_routing_nx", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p5-routing/tier2-nx-exec", false, msg)
+            else
+              recordCheck (c, "p5-routing/tier2-nx/tsp4-tsp5",
+                findKv (kvs, "NX_TSP4") = SOME "14|True"
+                andalso findKv (kvs, "NX_TSP5") = SOME "23|True",
+                "tsp4=" ^ Option.getOpt (findKv (kvs, "NX_TSP4"), "NONE")
+                ^ " tsp5=" ^ Option.getOpt (findKv (kvs, "NX_TSP5"), "NONE"))
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 13: p6-combopt (Knapsack 6-Algos, SetCover+CFT, Arc-Flow/2D-BP,  *)
+  (*           JSSP/FJSSP/RCPSP/Course, QAP vs OR-Tools, SciPy, and Z3)     *)
+  (* ====================================================================== *)
+
+  fun suiteP6Combopt (c : ctx) : unit =
+    let
+      val rows =
+        case readTsvRows "p6_combopt.tsv" of
+          NONE => (recordCheck (c, "p6-combopt/golden/load", false, "missing p6_combopt.tsv"); [])
+        | SOME rs => rs
+
+      fun findRow (id : string) : string list option =
+        List.find (fn cols => case cols of (k :: _) => k = id | [] => false) rows
+
+      (* 1. Knapsack 1D (all 6 OR-Tools algorithms + Milp + Auto) & 2D *)
+      val knap1d : Knapsack.problem = {
+        profits = Vector.fromList (List.map ii [360, 83, 59, 130, 431, 67, 230, 52, 93, 125, 670, 892]),
+        weights = Vector.fromList [Vector.fromList (List.map ii [7, 0, 30, 22, 80, 94, 11, 81, 70, 64, 59, 18])],
+        capacities = Vector.fromList [ii 250]
+      }
+      val knap2d : Knapsack.problem = {
+        profits = Vector.fromList (List.map ii [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        weights = Vector.fromList [
+          Vector.fromList (List.map ii [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+          Vector.fromList (List.map ii [1, 1, 1, 1, 1, 1, 1, 1, 1])
+        ],
+        capacities = Vector.fromList [ii 34, ii 4]
+      }
+      val () =
+        let
+          val algs1d = [
+            Knapsack.BruteForce, Knapsack.BranchAndBound64, Knapsack.DynamicProgramming,
+            Knapsack.DivideAndConquer, Knapsack.MultiDimBranchAndBound, Knapsack.CpSat,
+            Knapsack.Milp, Knapsack.Auto
+          ]
+          val all1dOk = List.all (fn a =>
+            let
+              val s = Knapsack.solve {algorithm = a, useReduction = true, maxNodes = 200000, limits = CombOptLimits.default} knap1d
+              val rep = Knapsack.checkSolution (knap1d, #selected s)
+            in #status s = Knapsack.Optimal andalso #profit s = ii 2855 andalso #feasible rep andalso #profit rep = ii 2855 end) algs1d
+          val algs2d = [Knapsack.MultiDimBranchAndBound, Knapsack.CpSat, Knapsack.Milp, Knapsack.Auto]
+          val all2dOk = List.all (fn a =>
+            let
+              val s = Knapsack.solve {algorithm = a, useReduction = true, maxNodes = 50000, limits = CombOptLimits.default} knap2d
+              val rep = Knapsack.checkSolution (knap2d, #selected s)
+            in #status s = Knapsack.Optimal andalso #profit s = ii 30 andalso #feasible rep andalso #profit rep = ii 30 end) algs2d
+          val gOk = Option.isSome (findRow "CO_Knap1D_12") andalso Option.isSome (findRow "CO_Knap2D_9")
+        in
+          recordCheck (c, "p6-combopt/tier3-4/knapsack-all6-1d-and-2d",
+            gOk andalso all1dOk andalso all2dOk,
+            "1D(all 8)=2855 2D(all 4)=30")
+        end
+
+      (* 2. SetCover (Beasley OR-Library 6x7): Greedy/GLS/Tabu/CFT/ExactMilp/ExactCpSat *)
+      val scModel =
+        case findRow "CO_SetCover_Beasley6x7" of
+          SOME [_, _, _, _, payload, _] =>
+            CombOptCodec.parseSetCoverOrlib CombOptLimits.default (replaceCharWithStr (#"|", "\n", payload) ^ "\n")
+        | _ => SetCover.empty ()
+      val () =
+        let
+          fun runSc k =
+            SetCover.solve {
+              solver = k, maxIterations = 250, glsLambda = 0.25, tabuTenure = 5,
+              pruneAfter = true, cft = SetCover.defaultCftOptions, limits = CombOptLimits.default
+            } scModel
+          val sMip = runSc SetCover.ExactMilp
+          val sCp = runSc SetCover.ExactCpSat
+          val sCft = runSc SetCover.Cft
+          val heurs = [SetCover.Greedy, SetCover.LazyElementDegree, SetCover.GuidedLocalSearch,
+                       SetCover.GuidedTabuSearch, SetCover.Cft]
+          val heursOk = List.all (fn k =>
+            let
+              val s = runSc k
+              val rep = SetCover.checkSolution (scModel, #selected s)
+            in #feasible rep andalso realApprox (1.0e~6, #cost s, #cost rep) andalso #cost s + 1.0e~6 >= 8.0 end) heurs
+          val scRt = CombOptProto.decodeSetCoverProto CombOptLimits.default (CombOptProto.encodeSetCoverProto scModel)
+        in
+          recordCheck (c, "p6-combopt/tier3-4/CO_SetCover_Beasley6x7",
+            #status sMip = SetCover.Optimal andalso realApprox (1.0e~6, #cost sMip, 8.0)
+            andalso #status sCp = SetCover.Optimal andalso realApprox (1.0e~6, #cost sCp, 8.0)
+            andalso #lowerBound sCft <= 8.0 + 1.0e~6 andalso #cost sCft + 1.0e~6 >= #lowerBound sCft
+            andalso heursOk
+            andalso SetCover.numElements scRt = 6 andalso SetCover.numSubsets scRt = 7,
+            "opt=8.0 cftLB=" ^ realAscii (#lowerBound sCft) ^ " cftCost=" ^ realAscii (#cost sCft))
+        end
+
+      (* 3. BinPack: Brandao-Pedroso Arc-Flow VBP (1D & 2D optional) + 2D Orthogonal Packing *)
+      val vbp1d =
+        case findRow "CO_Vbp1D" of
+          SOME [_, _, _, _, payload, _] =>
+            CombOptCodec.parseVbp CombOptLimits.default (replaceCharWithStr (#"|", "\n", payload) ^ "\n")
+        | _ => {name = "empty", resourceCapacity = Vector.fromList [ii 1], resourceNames = Vector.fromList [],
+                items = Vector.fromList [], maxBins = 0, costPerBin = NONE}
+      val vbp2dOpt : BinPack.vbp_problem = {
+        name = "vbp2d_opt",
+        resourceCapacity = Vector.fromList [ii 10, ii 10],
+        resourceNames = Vector.fromList ["cpu", "ram"],
+        items = Vector.fromList [
+          {name = "cpu_heavy", resourceUsage = Vector.fromList [ii 7, ii 2], numCopies = 2,
+           numOptionalCopies = 0, maxCopiesPerBin = 1, penaltyPerMissingCopy = 0.0},
+          {name = "ram_heavy", resourceUsage = Vector.fromList [ii 2, ii 7], numCopies = 2,
+           numOptionalCopies = 1, maxCopiesPerBin = 1, penaltyPerMissingCopy = 0.5}
+        ],
+        maxBins = 0,
+        costPerBin = SOME 1.0
+      }
+      val pack2dProb : BinPack.pack2d_problem = {
+        name = "tile6x6", binWidth = ii 6, binHeight = ii 6,
+        items = Vector.fromList [
+          {shapes = Vector.fromList [{width = ii 4, height = ii 4}], value = z1, demand = 1},
+          {shapes = Vector.fromList [{width = ii 6, height = ii 2}, {width = ii 2, height = ii 6}], value = z1, demand = 1},
+          {shapes = Vector.fromList [{width = ii 4, height = ii 2}], value = z1, demand = 1}
+        ],
+        maxBins = SOME 2
+      }
+      val () =
+        let
+          val s1Cp = BinPack.solveVbp {backend = BinPack.VbpCpSat, limits = CombOptLimits.default} vbp1d
+          val s1Mip = BinPack.solveVbp {backend = BinPack.VbpMilp, limits = CombOptLimits.default} vbp1d
+          val s2d = BinPack.solveVbp BinPack.defaultVbpOptions vbp2dOpt
+          val sp2d = BinPack.solve2d BinPack.defaultPack2dOptions pack2dProb
+          val vbpRt = CombOptProto.decodeVbpProblem CombOptLimits.default (CombOptProto.encodeVbpProblem vbp2dOpt)
+          val p2dRt = CombOptProto.decodePack2dProblem CombOptLimits.default (CombOptProto.encodePack2dProblem pack2dProb)
+        in
+          recordCheck (c, "p6-combopt/tier3-4/binpack-vbp-and-2d",
+            #status s1Cp = BinPack.Optimal andalso #numBinsUsed s1Cp = 3
+            andalso #feasible (BinPack.checkVbpSolution (vbp1d, #bins s1Cp))
+            andalso #status s1Mip = BinPack.Optimal andalso #numBinsUsed s1Mip = 3
+            andalso #status s2d = BinPack.Optimal andalso #numBinsUsed s2d = 2
+            andalso realApprox (1.0e~6, #objectiveValue s2d, 2.5)
+            andalso #feasible (BinPack.checkVbpSolution (vbp2dOpt, #bins s2d))
+            andalso #status sp2d = BinPack.Optimal andalso #numBinsUsed sp2d = 1
+            andalso #feasible (BinPack.check2dSolution (pack2dProb, #placements sp2d))
+            andalso Vector.length (#items vbpRt) = 2 andalso #binWidth p2dRt = ii 6,
+            "vbp1d=3 vbp2d=2.5 pack2d=1")
+        end
+
+      (* 4. Schedule: JSSP 3x3, FJSSP, PSPLIB multi-mode RCPSP, Course Scheduling *)
+      val jssp3x3 =
+        case findRow "CO_Jssp3x3" of
+          SOME [_, _, _, _, payload, _] =>
+            CombOptCodec.parseJssp CombOptLimits.default (replaceCharWithStr (#"|", "\n", payload) ^ "\n")
+        | _ => CombOptCodec.parseJssp CombOptLimits.default "instance empty\n1 1\n0 1\n"
+      val rcpspMm4 =
+        case findRow "CO_RcpspPsplibMm4" of
+          SOME [_, _, _, _, payload, _] =>
+            CombOptCodec.parseRcpspPsplib CombOptLimits.default (replaceCharWithStr (#"|", "\n", payload) ^ "\n")
+        | _ => CombOptCodec.parseRcpspPatterson CombOptLimits.default "2 1\n1\n0 0 1 2\n0 0 0\n"
+      val () =
+        let
+          val sJ = Schedule.solveJobShop Schedule.defaultOptions jssp3x3
+          val rJ = Schedule.checkJobShopSolution (jssp3x3, sJ)
+          val fProb = CombOptCodec.parseFjssp CombOptLimits.default "2 2\n2 2 1 3 2 2 1 2 3\n2 1 1 2 2 1 2 2 4\n"
+          val sF = Schedule.solveJobShop Schedule.defaultOptions fProb
+          val rF = Schedule.checkJobShopSolution (fProb, sF)
+          val sR = Schedule.solveRcpsp Schedule.defaultOptions rcpspMm4
+          val rR = Schedule.checkRcpspSolution (rcpspMm4, sR)
+          val courseProb : Schedule.course_problem = {
+            displayName = "mini_school", daysCount = 3, dailyTimeSlotCount = 2,
+            courses = Vector.fromList [
+              {displayName = "Math", meetingsCount = 2, maxCapacity = 2, minCapacity = 1,
+               consecutiveSlotsCount = 1, teacherIndices = Vector.fromList [0],
+               teacherSectionCounts = Vector.fromList [1], roomIndices = Vector.fromList [0, 1]},
+              {displayName = "Physics", meetingsCount = 1, maxCapacity = 2, minCapacity = 1,
+               consecutiveSlotsCount = 2, teacherIndices = Vector.fromList [1],
+               teacherSectionCounts = Vector.fromList [1], roomIndices = Vector.fromList [0]}
+            ],
+            teachers = Vector.fromList [
+              {displayName = "T_Math", restrictedTimeSlots = Vector.fromList [1]},
+              {displayName = "T_Phys", restrictedTimeSlots = Vector.fromList [0]}
+            ],
+            students = Vector.fromList [
+              {displayName = "Alice", courseIndices = Vector.fromList [0, 1]},
+              {displayName = "Bob", courseIndices = Vector.fromList [0]}
+            ],
+            rooms = Vector.fromList [{displayName = "Lab", capacity = 2}, {displayName = "Small", capacity = 1}]
+          }
+          val sC = Schedule.solveCourse Schedule.defaultOptions courseProb
+          val rC = Schedule.checkCourseSolution (courseProb, sC)
+          val jRt = CombOptProto.decodeJsspProblem CombOptLimits.default (CombOptProto.encodeJsspProblem jssp3x3)
+          val rcRt = CombOptProto.decodeRcpspProblem CombOptLimits.default (CombOptProto.encodeRcpspProblem rcpspMm4)
+          val cRt = CombOptProto.decodeCourseModel CombOptLimits.default (CombOptProto.encodeCourseModel courseProb)
+        in
+          recordCheck (c, "p6-combopt/tier3-4/schedule-jssp-fjssp-rcpsp-course",
+            #status sJ = Schedule.Optimal andalso #makespan sJ = ii 11 andalso #feasible rJ
+            andalso #status sF = Schedule.Optimal andalso #feasible rF
+            andalso #status sR = Schedule.Optimal andalso #makespan sR = ii 4 andalso #feasible rR
+            andalso (#status sC = Schedule.Optimal orelse #status sC = Schedule.Feasible) andalso #feasible rC
+            andalso Vector.length (#jobs jRt) = 3 andalso Vector.length (#tasks rcRt) = 4
+            andalso #daysCount cRt = 3,
+            "jssp=11 fjssp=" ^ intInfAscii (#makespan sF) ^ " rcpsp=4 course=ok")
+        end
+
+      (* 5. QAP: ExactCpSat == ExactMilp == RobustTabu == 36 *)
+      val qap4 =
+        case findRow "CO_Qap4" of
+          SOME [_, _, _, _, payload, _] =>
+            CombOptCodec.parseQap CombOptLimits.default (replaceCharWithStr (#"|", "\n", payload) ^ "\n")
+        | _ => CombOptCodec.parseQap CombOptLimits.default "2\n0 1\n1 0\n0 1\n1 0\n"
+      val () =
+        let
+          val sCp = Qap.solve {
+            algorithm = Qap.ExactCpSat, maxIterations = 20000, tabuMinTenure = 0,
+            tabuMaxTenure = 0, numRestarts = 1, limits = CombOptLimits.default
+          } qap4
+          val sMip = Qap.solve {
+            algorithm = Qap.ExactMilp, maxIterations = 20000, tabuMinTenure = 0,
+            tabuMaxTenure = 0, numRestarts = 1, limits = CombOptLimits.default
+          } qap4
+          val (sTabu, _) = Qap.solveWithRng {
+            algorithm = Qap.RobustTabu, maxIterations = 300, tabuMinTenure = 0,
+            tabuMaxTenure = 0, numRestarts = 3, limits = CombOptLimits.default
+          } (Random.fromSeed 0w42) qap4
+        in
+          recordCheck (c, "p6-combopt/tier3-4/CO_Qap4",
+            #status sCp = Qap.Optimal andalso #cost sCp = ii 36
+            andalso #status sMip = Qap.Optimal andalso #cost sMip = ii 36
+            andalso #cost sTabu = ii 36
+            andalso #feasible (Qap.checkSolution (qap4, #permutation sCp))
+            andalso #feasible (Qap.checkSolution (qap4, #permutation sTabu)),
+            "cp=36 mip=36 tabu=" ^ intInfAscii (#cost sTabu))
+        end
+
+      (* 6. Tier 3: All 5 Pillar 6 Compat Facades parity *)
+      val () =
+        let
+          val ks = OrToolsKnapsack.init {
+            profits = #profits knap1d, weights = #weights knap1d, capacities = #capacities knap1d
+          } (OrToolsKnapsack.create (OrToolsKnapsack.KNAPSACK_DYNAMIC_PROGRAMMING_SOLVER, "ks_compat"))
+          val kRes = OrToolsKnapsack.solve ks
+          val kOk = OrToolsKnapsack.isSolutionOptimal kRes andalso OrToolsKnapsack.objectiveValue kRes = ii 2855
+
+          val scSolC = OrToolsSetCover.solveMip scModel
+          val scOk = #status scSolC = SetCover.Optimal andalso realApprox (1.0e~6, #cost scSolC, 8.0)
+                     andalso #feasible (OrToolsSetCover.checkSolution (scModel, scSolC))
+
+          val pkSolC = OrToolsPacking.solveVectorBinPackingWithArcFlow vbp1d
+          val pk2dC = OrToolsPacking.solvePack2d pack2dProb
+          val pkOk = #status pkSolC = BinPack.Optimal andalso #numBinsUsed pkSolC = 3
+                     andalso #feasible (OrToolsPacking.checkVbpSolution (vbp1d, pkSolC))
+                     andalso #status pk2dC = BinPack.Optimal andalso #numBinsUsed pk2dC = 1
+                     andalso #feasible (OrToolsPacking.checkPack2dSolution (pack2dProb, pk2dC))
+
+          val jSolC = OrToolsScheduling.solveJobShop jssp3x3
+          val rSolC = OrToolsScheduling.solveRcpsp rcpspMm4
+          val schOk = #status jSolC = Schedule.Optimal andalso #makespan jSolC = ii 11
+                      andalso #feasible (OrToolsScheduling.checkJobShopSolution (jssp3x3, jSolC))
+                      andalso #status rSolC = Schedule.Optimal andalso #makespan rSolC = ii 4
+                      andalso #feasible (OrToolsScheduling.checkRcpspSolution (rcpspMm4, rSolC))
+
+          val qSolC = OrToolsQap.solveExact qap4
+          val qOk = #status qSolC = Qap.Optimal andalso #cost qSolC = ii 36
+                    andalso #feasible (OrToolsQap.checkSolution (qap4, qSolC))
+        in
+          recordCheck (c, "p6-combopt/compat/all5-facades",
+            kOk andalso scOk andalso pkOk andalso schOk andalso qOk,
+            "ks=" ^ Bool.toString kOk ^ " sc=" ^ Bool.toString scOk
+            ^ " pk=" ^ Bool.toString pkOk ^ " sch=" ^ Bool.toString schOk ^ " qap=" ^ Bool.toString qOk)
+        end
+
+      (* 7. Tier 1: OR-Tools Python KnapsackSolver (all 6 solvers), CP-SAT (SetCover/VBP/2D/JSSP/RCPSP/QAP) & set_cover *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#ortoolsPy (#oracles c))) then
+          recordSkippedOracle (c, "p6-combopt/tier1-ortools", #note (#ortoolsPy (#oracles c)))
+        else
+          let
+            val pyLines = pyCpCompatLines @ [
+              "from ortools.algorithms.python import knapsack_solver as ks",
+              "from ortools.set_cover.python import set_cover as ort_sc",
+              "print('ORT_SC_MOD|' + ('ok' if ort_sc is not None else 'no'))",
+              "# 1. All 6 OR-Tools KnapsackSolver types on 1D (2855) + 2D (30)",
+              "p1 = [360,83,59,130,431,67,230,52,93,125,670,892]",
+              "w1 = [[7,0,30,22,80,94,11,81,70,64,59,18]]",
+              "c1 = [250]",
+              "k1_solvers = [",
+              "  ks.SolverType.KNAPSACK_BRUTE_FORCE_SOLVER,",
+              "  ks.SolverType.KNAPSACK_64ITEMS_SOLVER,",
+              "  ks.SolverType.KNAPSACK_DYNAMIC_PROGRAMMING_SOLVER,",
+              "  ks.SolverType.KNAPSACK_DIVIDE_AND_CONQUER_SOLVER,",
+              "  ks.SolverType.KNAPSACK_MULTIDIMENSION_BRANCH_AND_BOUND_SOLVER,",
+              "  ks.SolverType.KNAPSACK_MULTIDIMENSION_CP_SAT_SOLVER,",
+              "]",
+              "k1_vals = []",
+              "for st in k1_solvers:",
+              "  slv = ks.KnapsackSolver(st, 'k1'); slv.init(p1, w1, c1); k1_vals.append(int(slv.solve()))",
+              "print('ORT_K1D|' + ','.join(str(v) for v in k1_vals))",
+              "p2 = [1,2,3,4,5,6,7,8,9]; w2 = [[1,2,3,4,5,6,7,8,9],[1]*9]; c2 = [34, 4]",
+              "k2_vals = []",
+              "for st in [ks.SolverType.KNAPSACK_MULTIDIMENSION_BRANCH_AND_BOUND_SOLVER, ks.SolverType.KNAPSACK_MULTIDIMENSION_CP_SAT_SOLVER]:",
+              "  slv = ks.KnapsackSolver(st, 'k2'); slv.init(p2, w2, c2); k2_vals.append(int(slv.solve()))",
+              "print('ORT_K2D|' + ','.join(str(v) for v in k2_vals))",
+              "# 2. SetCover exact via CP-SAT",
+              "m = cp_model.CpModel()",
+              "sc_costs = [4,5,3,3,2,4,6]",
+              "sc_rows = [[0,2,6],[0,3,6],[0,1,4],[1,2,5],[1,3,5],[4,5,6]]",
+              "sx = [cp_call(m, 'new_bool_var', 'NewBoolVar', f's{i}') for i in range(7)]",
+              "for row in sc_rows: cp_call(m, 'add', 'Add', sum(sx[j] for j in row) >= 1)",
+              "cp_call(m, 'minimize', 'Minimize', sum(sc_costs[j]*sx[j] for j in range(7)))",
+              "s = cp_model.CpSolver(); cp_call(s, 'solve', 'Solve', m)",
+              "print('ORT_SC|' + str(cp_obj_val(s)))",
+              "# 3. VBP 1D (3 bins) & 2D optional (cost 25 in 10x scale = 2.5)",
+              "m = cp_model.CpModel()",
+              "ws = [6,6,4,4,5,5]",
+              "y = [cp_call(m, 'new_bool_var', 'NewBoolVar', f'b{b}') for b in range(6)]",
+              "x = [[cp_call(m, 'new_bool_var', 'NewBoolVar', f'x{i}_{b}') for b in range(6)] for i in range(6)]",
+              "for i in range(6): cp_call(m, 'add', 'Add', sum(x[i]) == 1)",
+              "for b in range(6): cp_call(m, 'add', 'Add', sum(ws[i]*x[i][b] for i in range(6)) <= 10 * y[b])",
+              "cp_call(m, 'minimize', 'Minimize', sum(y))",
+              "s = cp_model.CpSolver(); cp_call(s, 'solve', 'Solve', m)",
+              "print('ORT_VBP1D|' + str(cp_obj_val(s)))",
+              "# 4. 2D Pack tile6x6 (1 bin via rotation & NoOverlap2D)",
+              "m = cp_model.CpModel()",
+              "rot = cp_call(m, 'new_bool_var', 'NewBoolVar', 'rot')",
+              "w1v = cp_call(m, 'new_int_var', 'NewIntVar', 2, 6, 'w1'); h1v = cp_call(m, 'new_int_var', 'NewIntVar', 2, 6, 'h1')",
+              "cp_call(m, 'add', 'Add', w1v == 6 - 4 * rot); cp_call(m, 'add', 'Add', h1v == 2 + 4 * rot)",
+              "xs = [cp_call(m, 'new_int_var', 'NewIntVar', 0, 6, f'x{i}') for i in range(3)]",
+              "ys = [cp_call(m, 'new_int_var', 'NewIntVar', 0, 6, f'y{i}') for i in range(3)]",
+              "xe = [cp_call(m, 'new_int_var', 'NewIntVar', 0, 6, f'xe{i}') for i in range(3)]",
+              "ye = [cp_call(m, 'new_int_var', 'NewIntVar', 0, 6, f'ye{i}') for i in range(3)]",
+              "xis = [cp_call(m, 'new_interval_var', 'NewIntervalVar', xs[0], 4, xe[0], 'xi0'),",
+              "       cp_call(m, 'new_interval_var', 'NewIntervalVar', xs[1], w1v, xe[1], 'xi1'),",
+              "       cp_call(m, 'new_interval_var', 'NewIntervalVar', xs[2], 4, xe[2], 'xi2')]",
+              "yis = [cp_call(m, 'new_interval_var', 'NewIntervalVar', ys[0], 4, ye[0], 'yi0'),",
+              "       cp_call(m, 'new_interval_var', 'NewIntervalVar', ys[1], h1v, ye[1], 'yi1'),",
+              "       cp_call(m, 'new_interval_var', 'NewIntervalVar', ys[2], 2, ye[2], 'yi2')]",
+              "cp_call(m, 'add_no_overlap_2d', 'AddNoOverlap2D', xis, yis)",
+              "s = cp_model.CpSolver(); st2d = cp_call(s, 'solve', 'Solve', m)",
+              "print('ORT_PACK2D|' + ('1' if st2d in (cp_model.OPTIMAL, cp_model.FEASIBLE) else '0'))",
+              "# 5. Multi-mode RCPSP (makespan = 4)",
+              "m = cp_model.CpModel()",
+              "mk = cp_call(m, 'new_int_var', 'NewIntVar', 0, 20, 'mk')",
+              "ivs, r_dems, n_terms = [], [], []",
+              "for j in range(2):",
+              "  sv = cp_call(m, 'new_int_var', 'NewIntVar', 0, 20, f'rs{j}')",
+              "  m0 = cp_call(m, 'new_bool_var', 'NewBoolVar', f'm{j}_0')",
+              "  m1 = cp_call(m, 'new_bool_var', 'NewBoolVar', f'm{j}_1')",
+              "  cp_call(m, 'add_exactly_one', 'AddExactlyOne', [m0, m1])",
+              "  ev0 = cp_call(m, 'new_int_var', 'NewIntVar', 0, 20, f're{j}_0')",
+              "  ev1 = cp_call(m, 'new_int_var', 'NewIntVar', 0, 20, f're{j}_1')",
+              "  ivs.append(cp_call(m, 'new_optional_interval_var', 'NewOptionalIntervalVar', sv, 2, ev0, m0, f'iv{j}_0'))",
+              "  ivs.append(cp_call(m, 'new_optional_interval_var', 'NewOptionalIntervalVar', sv, 4, ev1, m1, f'iv{j}_1'))",
+              "  r_dems.extend([3, 2]); n_terms.extend([4 * m0, 1 * m1])",
+              "  cp_call(m, 'add', 'Add', ev0 <= mk).only_enforce_if(m0)",
+              "  cp_call(m, 'add', 'Add', ev1 <= mk).only_enforce_if(m1)",
+              "cp_call(m, 'add_cumulative', 'AddCumulative', ivs, r_dems, 4)",
+              "cp_call(m, 'add', 'Add', sum(n_terms) <= 5)",
+              "cp_call(m, 'minimize', 'Minimize', mk)",
+              "s = cp_model.CpSolver(); cp_call(s, 'solve', 'Solve', m)",
+              "print('ORT_RCPSP4|' + str(cp_obj_val(s)))",
+              "# 6. QAP4 exact (36)",
+              "F = [[0,5,2,0],[5,0,3,1],[2,3,0,4],[0,1,4,0]]",
+              "D = [[0,1,2,3],[1,0,1,2],[2,1,0,1],[3,2,1,0]]",
+              "m = cp_model.CpModel()",
+              "p = [[cp_call(m, 'new_bool_var', 'NewBoolVar', f'p{i}_{k}') for k in range(4)] for i in range(4)]",
+              "for i in range(4): cp_call(m, 'add', 'Add', sum(p[i]) == 1)",
+              "for k in range(4): cp_call(m, 'add', 'Add', sum(p[i][k] for i in range(4)) == 1)",
+              "terms = []",
+              "for i in range(4):",
+              "  for j in range(4):",
+              "    if F[i][j] == 0: continue",
+              "    for k in range(4):",
+              "      for l in range(4):",
+              "        if D[k][l] == 0: continue",
+              "        z = cp_call(m, 'new_bool_var', 'NewBoolVar', f'z_{i}_{j}_{k}_{l}')",
+              "        cp_call(m, 'add_bool_and', 'AddBoolAnd', [p[i][k], p[j][l]]).only_enforce_if(z)",
+              "        cp_call(m, 'add', 'Add', z >= p[i][k] + p[j][l] - 1)",
+              "        terms.append(F[i][j] * D[k][l] * z)",
+              "cp_call(m, 'minimize', 'Minimize', sum(terms))",
+              "s = cp_model.CpSolver(); cp_call(s, 'solve', 'Solve', m)",
+              "print('ORT_QAP4|' + str(cp_obj_val(s)))"
+            ]
+            val (okRun, kvs, msg) = runOrtoolsPy (c, "p6_combopt_ort", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p6-combopt/tier1-ortools-exec", false, msg)
+            else
+              (recordCheck (c, "p6-combopt/tier1-ortools/knapsack-all6",
+                 findKv (kvs, "ORT_K1D") = SOME "2855,2855,2855,2855,2855,2855"
+                 andalso findKv (kvs, "ORT_K2D") = SOME "30,30",
+                 "k1d=" ^ Option.getOpt (findKv (kvs, "ORT_K1D"), "NONE")
+                 ^ " k2d=" ^ Option.getOpt (findKv (kvs, "ORT_K2D"), "NONE"));
+               recordCheck (c, "p6-combopt/tier1-ortools/setcover-vbp-2d-rcpsp-qap",
+                 findKv (kvs, "ORT_SC_MOD") = SOME "ok"
+                 andalso findKv (kvs, "ORT_SC") = SOME "8"
+                 andalso findKv (kvs, "ORT_VBP1D") = SOME "3"
+                 andalso findKv (kvs, "ORT_PACK2D") = SOME "1"
+                 andalso findKv (kvs, "ORT_RCPSP4") = SOME "4"
+                 andalso findKv (kvs, "ORT_QAP4") = SOME "36",
+                 "sc=" ^ Option.getOpt (findKv (kvs, "ORT_SC"), "NONE")
+                 ^ " vbp=" ^ Option.getOpt (findKv (kvs, "ORT_VBP1D"), "NONE")
+                 ^ " rcpsp=" ^ Option.getOpt (findKv (kvs, "ORT_RCPSP4"), "NONE")
+                 ^ " qap=" ^ Option.getOpt (findKv (kvs, "ORT_QAP4"), "NONE")))
+          end
+
+      (* 8. Tier 2: SciPy HiGHS & Z3 independent exact verification *)
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#pythonSci (#oracles c))) orelse not (#hasScipy (#oracles c)) then
+          recordSkippedOracle (c, "p6-combopt/tier2-scipy", #note (#pythonSci (#oracles c)))
+        else
+          let
+            val pyLines = [
+              "import numpy as np",
+              "from scipy.optimize import milp, LinearConstraint, Bounds",
+              "r1 = milp(c=-np.array([360,83,59,130,431,67,230,52,93,125,670,892], dtype=float),",
+              "  integrality=np.ones(12), bounds=Bounds(0, 1),",
+              "  constraints=LinearConstraint(np.array([[7,0,30,22,80,94,11,81,70,64,59,18]], dtype=float), -np.inf, 250.0))",
+              "print(f'SP_K1D|{int(round(-r1.fun))}')",
+              "r2 = milp(c=-np.arange(1, 10, dtype=float), integrality=np.ones(9), bounds=Bounds(0, 1),",
+              "  constraints=LinearConstraint(np.array([list(range(1, 10)), [1]*9], dtype=float), -np.inf, np.array([34.0, 4.0])))",
+              "print(f'SP_K2D|{int(round(-r2.fun))}')",
+              "A_sc = np.array([[1,0,1,0,0,0,1],[1,0,0,1,0,0,1],[1,1,0,0,1,0,0],[0,1,1,0,0,1,0],[0,1,0,1,0,1,0],[0,0,0,0,1,1,1]], dtype=float)",
+              "r3 = milp(c=np.array([4,5,3,3,2,4,6], dtype=float), integrality=np.ones(7), bounds=Bounds(0, 1),",
+              "  constraints=LinearConstraint(A_sc, 1.0, np.inf))",
+              "print(f'SP_SC|{int(round(r3.fun))}')"
+            ]
+            val (okRun, kvs, msg) = runPythonSci (c, "p6_combopt_sp", pyLines)
+          in
+            if not okRun then
+              recordCheck (c, "p6-combopt/tier2-scipy-exec", false, msg)
+            else
+              recordCheck (c, "p6-combopt/tier2-scipy/knap-and-setcover",
+                findKv (kvs, "SP_K1D") = SOME "2855"
+                andalso findKv (kvs, "SP_K2D") = SOME "30"
+                andalso findKv (kvs, "SP_SC") = SOME "8",
+                "k1d=" ^ Option.getOpt (findKv (kvs, "SP_K1D"), "NONE")
+                ^ " k2d=" ^ Option.getOpt (findKv (kvs, "SP_K2D"), "NONE")
+                ^ " sc=" ^ Option.getOpt (findKv (kvs, "SP_SC"), "NONE"))
+          end
+
+      val () =
+        if not (#oracleEnabled c) then ()
+        else if not (#available (#z3 (#oracles c))) then
+          recordSkippedOracle (c, "p6-combopt/tier2-z3", #note (#z3 (#oracles c)))
+        else
+          let
+            (* Z3 SMT-LIB2 exact QAP4 verification = 36 *)
+            val qapSmt = [
+              "(declare-const p0 Int) (declare-const p1 Int) (declare-const p2 Int) (declare-const p3 Int)",
+              "(declare-const obj Int)",
+              "(assert (and (<= 0 p0) (<= p0 3) (<= 0 p1) (<= p1 3) (<= 0 p2) (<= p2 3) (<= 0 p3) (<= p3 3)))",
+              "(assert (distinct p0 p1 p2 p3))",
+              "(define-fun d ((a Int) (b Int)) Int (ite (>= (- a b) 0) (- a b) (- b a)))",
+              "(assert (= obj (+ (* 10 (d p0 p1)) (* 4 (d p0 p2)) (* 6 (d p1 p2)) (* 2 (d p1 p3)) (* 8 (d p2 p3)))))",
+              "(minimize obj) (check-sat) (get-value (obj))"
+            ]
+            val (rcQ, outQ, errQ) = runZ3Smt2 (c, "z3p6_qap4", qapSmt)
+          in
+            recordCheck (c, "p6-combopt/tier2-z3/qap4",
+              rcQ = 0 andalso firstLine outQ = "sat" andalso parseZ3ObjValue outQ = SOME (ii 36),
+              "z3=" ^ firstLine (outQ ^ " " ^ errQ))
+          end
+    in
+      ()
+    end
+
+  (* ====================================================================== *)
+  (* Suite 14: p7-ledger-compat (Full 31-Directory OR-Tools v10.0 Campaign  *)
+  (*           Completeness Audit, Per-Vendor Isolation & All 7 Slices)     *)
+  (* ====================================================================== *)
+
+  fun suiteP7LedgerCompat (c : ctx) : unit =
+    let
+      (* 1. Full 31-directory OR-Tools v10.0 completeness ledger *)
+      val nTotal = List.length ortoolsV10Ledger
+      val nInScope = List.length (List.filter (fn e => #status e = InScopeMath) ortoolsV10Ledger)
+      val nMapped = List.length (List.filter (fn e => #status e = MappedExisting) ortoolsV10Ledger)
+      val nExcl = List.length (List.filter (fn e => #status e = ExcludedPlatform) ortoolsV10Ledger)
+      val () = recordCheck (c, "p7-ledger-compat/ledger/31-dirs-16-1-14",
+        nTotal = 31 andalso nInScope = 16 andalso nMapped = 1 andalso nExcl = 14,
+        "total=31 (16 InScopeMath + 1 MappedExisting + 14 ExcludedPlatform)")
+
+      (* 2. Every Layer 1 library referenced by the 17 active directories exists on disk *)
+      val allL1Libs = uniqueStrings (List.concat (List.map #l1Libs ortoolsV10Ledger))
+      val () = List.app (fn lb =>
+        recordCheck (c, "p7-ledger-compat/l1-lib/" ^ lb,
+          isReadable (Sh.fromRoot (lb ^ "/library.build")),
+          lb ^ "/library.build")) allL1Libs
+
+      (* 3. All 7 lib/compat/ortools/* slice libraries exist and uphold strict per-vendor isolation *)
+      val compatSlices = [
+        "lib/compat/ortools/base",
+        "lib/compat/ortools/lp",
+        "lib/compat/ortools/sat",
+        "lib/compat/ortools/flatzinc",
+        "lib/compat/ortools/mathopt",
+        "lib/compat/ortools/routing",
+        "lib/compat/ortools/combopt"
+      ]
+      val () = List.app (fn relDir =>
+        let
+          val absDir = Sh.fromRoot relDir
+          val hasBuild = isReadable (joinPath (absDir, "library.build"))
+          val isolOk =
+            if not (Sh.isDir absDir) then false
+            else
+              let
+                val files = Sh.entries absDir
+                fun scan [] = true
+                  | scan (f :: fs) =
+                      let val full = joinPath (absDir, f)
+                      in
+                        if (f <> "library.build" andalso not (String.isSuffix ".sml" f)) orelse Sh.isDir full then
+                          scan fs
+                        else
+                          let val txt = stripSmlComments (readTextFile full)
+                          in
+                            not (hasSubstr (txt, "compat/pari")
+                                 orelse hasSubstr (txt, "compat/magma")
+                                 orelse hasSubstr (txt, "compat/nag"))
+                            andalso scan fs
+                          end
+                      end
+              in scan files end
+        in
+          recordCheck (c, "p7-ledger-compat/slice-isolation/" ^ relDir,
+            hasBuild andalso isolOk,
+            "build=" ^ Bool.toString hasBuild ^ " isolated=" ^ Bool.toString isolOk)
+        end) compatSlices
+
+      (* Verify Layer 1 math libraries never depend on compat/ortools *)
+      val l1MathBuilds = [
+        "lib/math/opt/library.build",
+        "lib/math/opt/io/library.build",
+        "lib/math/cpsat/library.build",
+        "lib/math/cpsat/io/library.build",
+        "lib/math/routing/library.build",
+        "lib/math/routing/io/library.build",
+        "lib/math/combopt/library.build",
+        "lib/math/combopt/io/library.build"
+      ]
+      val () = recordCheck (c, "p7-ledger-compat/l1-zero-compat-deps",
+        List.all (fn bf =>
+          let val p = Sh.fromRoot bf
+          in isReadable p andalso not (hasSubstr (stripSmlComments (readTextFile p), "compat/ortools")) end)
+          l1MathBuilds,
+        "all 8 new Layer 1 library.build files strictly compat-free")
+
+      (* 4. All 8 committed golden TSV benchmark suites exist and parse non-empty *)
+      val goldenFiles = [
+        "p0_sat_pb_maxsat.tsv",
+        "p0_graph_flows_matching.tsv",
+        "p0_fd_cp.tsv",
+        "p1_glop_pdlp.tsv",
+        "p2_p3_cpsat_bop_fzn.tsv",
+        "p4_mathopt_dispatch.tsv",
+        "p5_routing.tsv",
+        "p6_combopt.tsv"
+      ]
+      val () = recordCheck (c, "p7-ledger-compat/golden/all-8-tsv-files",
+        List.all (fn gf =>
+          case readTsvRows gf of
+            SOME rs => not (List.null rs)
+          | NONE => false) goldenFiles,
+        "8 golden TSV benchmark tables present & non-empty")
+
+      (* 5. Live end-to-end smoke checks across ALL 7 compat/ortools/* slice libraries *)
+      (* Slice 1: compat/ortools/base (OrToolsGraph, OrToolsUtil, OrToolsCp) *)
+      val () =
+        let
+          val (_, mf1) = OrToolsGraph.addArcWithCapacity (0, 1, ii 7) (OrToolsGraph.emptyMaxFlow ())
+          val mfRes = OrToolsGraph.solveMaxFlow (0, 1) mf1
+          val domOk = OrToolsUtil.domainFlattenedIntervals (OrToolsUtil.domainFromFlatIntervals [z1, ii 3]) = SOME [z1, ii 3]
+          val (cv, cm0) = OrToolsCp.intVar (z1, ii 4) (OrToolsCp.empty ())
+          val cpRes = OrToolsCp.solve (OrToolsCp.minimize cv cm0)
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice1-base",
+            #status mfRes = OrToolsGraph.MaxFlowOptimal andalso #optimalFlow mfRes = ii 7
+            andalso domOk
+            andalso #status cpRes = OrToolsCp.Optimal andalso #objectiveValue cpRes = SOME z1,
+            "OrToolsGraph + OrToolsUtil + OrToolsCp")
+        end
+
+      (* Slice 2: compat/ortools/lp (OrToolsGlop, OrToolsPdlp) *)
+      val () =
+        let
+          val (vx, g1) = OrToolsGlop.addVariable {name = "x", lower = 0.0, upper = 5.0} (OrToolsGlop.setMaximization true (OrToolsGlop.empty ()))
+          val g2 = OrToolsGlop.setObjectiveCoefficient {col = vx, coeff = 3.0} g1
+          val gSol = OrToolsGlop.solve g2
+          val (px, p1) = OrToolsPdlp.addVariable {name = "x", lower = 0.0, upper = 5.0} (OrToolsPdlp.empty ())
+          val p2 = OrToolsPdlp.setObjectiveDiagonalQuad {col = px, coeff = 2.0}
+                     (OrToolsPdlp.setObjectiveCoefficient {col = px, coeff = ~4.0} p1)
+          val pSol = OrToolsPdlp.solve p2
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice2-lp",
+            #status gSol = OptLp.Optimal andalso realApprox (1.0e~6, #objVal gSol, 15.0)
+            andalso #status pSol = OptLp.Optimal andalso realApprox (1.0e~2, #objVal pSol, ~4.0),
+            "OrToolsGlop + OrToolsPdlp")
+        end
+
+      (* Slice 3: compat/ortools/sat (OrToolsCpModel, OrToolsCpSolver, OrToolsCpProto, OrToolsBop) *)
+      val () =
+        let
+          val (x, m1) = OrToolsCpModel.newIntVar {name = "x", lb = z2, ub = ii 5} (OrToolsCpModel.newModel ())
+          val m2 = OrToolsCpModel.minimize (OrToolsCpModel.varExpr x) m1
+          val r = OrToolsCpSolver.solveDefault m2
+          val mRt = OrToolsCpProto.decodeModel CpSatLimits.strict (OrToolsCpProto.encodeModel m2)
+          val rRt = OrToolsCpSolver.solveDefault mRt
+          val (bv, b1) = OrToolsBop.addVariable "b" (OrToolsBop.newBuilder "smoke")
+          val b2 = OrToolsBop.setObjective {literals = [OrToolsBop.posLit bv], coefficients = [ii ~5], offset = 0.0, scalingFactor = ~1.0} b1
+          val bSol = OrToolsBop.solveDefault (OrToolsBop.build b2)
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice3-sat",
+            #status r = CpSolver.Optimal andalso OrToolsCpSolver.value (r, x) = z2
+            andalso #status rRt = CpSolver.Optimal andalso OrToolsCpSolver.value (rRt, x) = z2
+            andalso #status bSol = Bop.Optimal andalso realApprox (1.0e~6, #objectiveValue bSol, 5.0),
+            "OrToolsCpModel + OrToolsCpSolver + OrToolsCpProto + OrToolsBop")
+        end
+
+      (* Slice 4: compat/ortools/flatzinc (OrToolsFlatZinc) *)
+      val () =
+        let
+          val fSol = OrToolsFlatZinc.solveString cpFullOpts "var 1..4: x :: output_var; constraint int_ge(x, 3); solve minimize x;"
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice4-flatzinc",
+            #status fSol = CpSolver.Optimal
+            andalso (case #objectiveValue fSol of SOME v => realApprox (1.0e~6, v, 3.0) | NONE => false),
+            "OrToolsFlatZinc")
+        end
+
+      (* Slice 5: compat/ortools/mathopt (OrToolsMathOpt, OrToolsLinearSolver) *)
+      val () =
+        let
+          val (mv, m1) = OrToolsMathOpt.addContinuousVariable {name = "x", lower = 1.0, upper = 4.0} (OrToolsMathOpt.empty ())
+          val m2 = OrToolsMathOpt.minimize {coeffs = [(mv, 2.0)], offset = 0.0} m1
+          val mSol = OrToolsMathOpt.solve OrToolsMathOpt.Glop OrToolsMathOpt.defaultSolveParams m2
+          val (lv, s1) = OrToolsLinearSolver.makeNumVar {name = "x", lower = 1.0, upper = 4.0}
+                           (OrToolsLinearSolver.createSolver OrToolsLinearSolver.Glop)
+          val s2 = OrToolsLinearSolver.setObjectiveCoefficient {var = lv, coeff = 2.0} s1
+          val lSol = OrToolsLinearSolver.solve s2
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice5-mathopt",
+            #status mSol = OptLp.Optimal andalso realApprox (1.0e~6, #objVal mSol, 2.0)
+            andalso #status lSol = OptLp.Optimal andalso realApprox (1.0e~6, OrToolsLinearSolver.objectiveValue lSol, 2.0),
+            "OrToolsMathOpt + OrToolsLinearSolver")
+        end
+
+      (* Slice 6: compat/ortools/routing (OrToolsRouting) *)
+      val () =
+        let
+          val mgr = OrToolsRouting.createIndexManager {numNodes = 3, numVehicles = 1, depot = 0}
+          val rm0 = OrToolsRouting.createModel mgr
+          val (cb, rm1) = OrToolsRouting.registerTransitCallback
+            (fn (a, b) => if OrToolsRouting.indexToNode (mgr, a) = OrToolsRouting.indexToNode (mgr, b) then z0 else ii 3) rm0
+          val rm2 = OrToolsRouting.setArcCostEvaluatorOfAllVehicles cb rm1
+          val asn = OrToolsRouting.solveWithParameters (OrToolsRouting.defaultRoutingSearchParameters ()) rm2
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice6-routing",
+            OrToolsRouting.objectiveValue asn = ii 9,
+            "OrToolsRouting 3-node triangle=9")
+        end
+
+      (* Slice 7: compat/ortools/combopt (Knapsack, SetCover, Packing, Scheduling, Qap) *)
+      val () =
+        let
+          val ks = OrToolsKnapsack.init {
+            profits = Vector.fromList [ii 4, ii 7], weights = Vector.fromList [Vector.fromList [ii 2, ii 3]],
+            capacities = Vector.fromList [ii 3]
+          } (OrToolsKnapsack.create (OrToolsKnapsack.KNAPSACK_BRUTE_FORCE_SOLVER, "k"))
+          val kRes = OrToolsKnapsack.solve ks
+          val scM = OrToolsSetCover.parseOrlibScp "2 2\n3 5\n1 1\n1 2\n"
+          val scRes = OrToolsSetCover.solveMip scM
+          val pkRes = OrToolsPacking.solveVectorBinPackingWithArcFlow (OrToolsPacking.parseVbp "1\n10\n2\n6 1\n4 1\n")
+          val jRes = OrToolsScheduling.solveJobShop (OrToolsScheduling.parseJssp "instance s\n1 1\n0 3\n")
+          val qRes = OrToolsQap.solveExact (OrToolsQap.parseQap "2\n0 1\n1 0\n0 2\n2 0\n")
+        in
+          recordCheck (c, "p7-ledger-compat/smoke/slice7-combopt",
+            OrToolsKnapsack.objectiveValue kRes = ii 7
+            andalso realApprox (1.0e~6, #cost scRes, 8.0)
+            andalso #numBinsUsed pkRes = 1
+            andalso #makespan jRes = ii 3
+            andalso #cost qRes = ii 4,
+            "OrToolsKnapsack + SetCover + Packing + Scheduling + Qap")
+        end
+    in
+      ()
+    end
+
+  (* Complete Pillar 1-7 differential conformance suite registry *)
+  val pillar1To7Suites : suite list = [
+    {
+      pillar = "p1",
+      name = "p1-glop-pdlp",
+      tiers = "T1:OR-Tools(GLOP/PDLP), T2:SciPy(HiGHS/SLSQP), T3:KKT/Duality/Rays, T4:p1_glop_pdlp.tsv",
+      description = "OptLp (Primal/Dual/Sifting/IPM/WarmStart/Decompose) & OptPdlp (LP & diagonal QP, Farkas/recession rays) vs OR-Tools GLOP/PDLP & SciPy HiGHS",
+      run = suiteP1GlopPdlp
+    },
+    {
+      pillar = "p1",
+      name = "p1-proto-compat",
+      tiers = "T1:OR-Tools(MPModelProto/Params), T3:.lp/.sol/Proto/Compat",
+      description = "OptProto binary MPModelProto/Request/Solution/GlopParams/PdlpParams wire interop, .lp/.sol codecs, OrToolsGlop & OrToolsPdlp",
+      run = suiteP1ProtoCompat
+    },
+    {
+      pillar = "p2",
+      name = "p2-cpsat-core",
+      tiers = "T1:OR-Tools(CpModelProto wire), T2:Z3, T3:Checker/Presolve/Symmetry, T4:p2_p3_cpsat_bop_fzn.tsv",
+      description = "CpModel/CpPresolve/CpSolver (Bool/XOR/Holes/Reif/IntProd/IntDiv/IntMod/LinMax/FloatObj/Cuts/Nauty) direct binary CpModelProto cross-solve vs OR-Tools & Z3",
+      run = suiteP2CpsatCore
+    },
+    {
+      pillar = "p3",
+      name = "p3-cpsat-globals-bop-fzn",
+      tiers = "T1:OR-Tools(CpModelProto/BOP), T2:Z3+SciPy, T3:Checkers/Portfolio/Compat, T4:p2_p3_cpsat_bop_fzn.tsv",
+      description = "CP-SAT globals (AllDiff/Element/Table/Automaton/Inverse/Circuit/Routes/Reservoir/NoOverlap/2D/Cumulative/Assump/Enum), Portfolio, BOP & FlatZinc 2.0",
+      run = suiteP3CpsatGlobalsBopFzn
+    },
+    {
+      pillar = "p4",
+      name = "p4-mathopt-dispatch",
+      tiers = "T1:OR-Tools(MathOpt/ModelProto), T2:SciPy+Z3, T3:CrossBackend/IIS/Session/Compat, T4:p4_mathopt_dispatch.tsv",
+      description = "OptModel/OptDispatch/OptIis (NetworkLP, 0-1 MIP, Indicators, SOS1/2, MultiObj, Incremental Session, Lazy Callbacks, IIS) & MathOpt ModelProto wire interop",
+      run = suiteP4MathoptDispatch
+    },
+    {
+      pillar = "p5",
+      name = "p5-routing",
+      tiers = "T1:OR-Tools(pywrapcp.RoutingModel), T2:NetworkX, T3:RoutingChecker/Sat/Proto/Compat, T4:p5_routing.tsv",
+      description = "RoutingModel/Solver/Checker/Sat/Codec/Proto (TSP, CVRP, Multi-Depot, VRPTW, PDPTW, Breaks, Disjunctions, TSPLIB/CVRPLIB/Solomon/Li-Lim/TSPTW/CARP)",
+      run = suiteP5Routing
+    },
+    {
+      pillar = "p6",
+      name = "p6-combopt",
+      tiers = "T1:OR-Tools(Knapsack/CP-SAT/SetCover), T2:SciPy+Z3, T3:Checkers/Proto/Compat, T4:p6_combopt.tsv",
+      description = "Knapsack (all 6 algos + 2D), SetCover+CFT, Arc-Flow VBP & 2D-BP, JSSP/FJSSP/RCPSP/Course, QAP Exact vs Tabu & CombOptProto/Compat parity",
+      run = suiteP6Combopt
+    },
+    {
+      pillar = "p7",
+      name = "p7-ledger-compat",
+      tiers = "T3:Self/CompatSmoke, T4:31-Dir-Ledger+All-Golden",
+      description = "Full 31-directory OR-Tools v10.0 completeness ledger, strict per-vendor isolation across all 7 compat slices & end-to-end live slice smoke checks",
+      run = suiteP7LedgerCompat
+    }
+  ]
 
   val suites : suite list = pillar0Suites @ pillar1To7Suites
 

@@ -1251,10 +1251,11 @@ struct
                              fun backA (dLo, dHi, tLo, tHi, flip) =
                                let
                                  (* For d > 0:
-                                    if t >= 0 then a in [t*d, (t+1)*d - 1]
-                                    if t <= 0 then a in [(t-1)*d + 1, t*d] *)
+                                    if t > 0  then a in [t*d, (t+1)*d - 1]
+                                    if t = 0  then a in [-(d-1), d-1]
+                                    if t < 0  then a in [(t-1)*d + 1, t*d] *)
                                  fun minFor (tv, dv) =
-                                   if IntInf.>= (tv, zero) then IntInf.* (tv, dv)
+                                   if IntInf.> (tv, zero) then IntInf.* (tv, dv)
                                    else IntInf.+ (IntInf.* (IntInf.- (tv, one), dv), one)
                                  fun maxFor (tv, dv) =
                                    if IntInf.>= (tv, zero) then IntInf.- (IntInf.* (IntInf.+ (tv, one), dv), one)

@@ -1,6 +1,6 @@
 id	kind	page	anchor	source_hash	path	content_hash	bytes
-PLOT_CALENDAR-val-candlestick2d	draw-svg	sig/PLOT_CALENDAR.md	val-candlestick2d	2b139ac24b8e8eb8585a1a0d722198f6	fig/PLOT_CALENDAR-val-candlestick2d.svg	567a004a3b46fed85f40321dd4895864	22574
-PLOT_CALENDAR-val-instantseries2d	draw-svg	sig/PLOT_CALENDAR.md	val-instantseries2d	616f892a36a353952318eab5eb8d62f5	fig/PLOT_CALENDAR-val-instantseries2d.svg	27b29540bbb731d62b5df5ff4b159cc8	21996
-PLOT_CALENDAR-val-ohlcbars2d	draw-svg	sig/PLOT_CALENDAR.md	val-ohlcbars2d	6dd1d59b3f17dfe65b80b9550e37abea	fig/PLOT_CALENDAR-val-ohlcbars2d.svg	538ea55343798f50071ab9ec1c3572bc	18217
-PLOT_CALENDAR-val-stephold2d	draw-svg	sig/PLOT_CALENDAR.md	val-stephold2d	268185b4bcf54e745dc01f8874046da9	fig/PLOT_CALENDAR-val-stephold2d.svg	29a9e3950cff0305024fdc039deb0e32	33097
-PLOT_CALENDAR-val-timeseries2d	draw-svg	sig/PLOT_CALENDAR.md	val-timeseries2d	4607667d0ce01c143cafefecc01c0c4f	fig/PLOT_CALENDAR-val-timeseries2d.svg	79ce745d3c4d1f884f1f19980da3f467	21656
+PLOT_CALENDAR-val-candlestick2d	draw-svg	sig/PLOT_CALENDAR.md	val-candlestick2d	1fdc5e06d145f6872291550c0678e7b6	fig/PLOT_CALENDAR-val-candlestick2d.svg	567a004a3b46fed85f40321dd4895864	22574
+PLOT_CALENDAR-val-instantseries2d	draw-svg	sig/PLOT_CALENDAR.md	val-instantseries2d	1ef0747b5d8565ae77990f8636195bbd	fig/PLOT_CALENDAR-val-instantseries2d.svg	27b29540bbb731d62b5df5ff4b159cc8	21996
+PLOT_CALENDAR-val-ohlcbars2d	draw-svg	sig/PLOT_CALENDAR.md	val-ohlcbars2d	5ce50354eca84dd45abf10344cabd573	fig/PLOT_CALENDAR-val-ohlcbars2d.svg	538ea55343798f50071ab9ec1c3572bc	18217
+PLOT_CALENDAR-val-stephold2d	draw-svg	sig/PLOT_CALENDAR.md	val-stephold2d	440070a57380d6b47434b186f68023e1	fig/PLOT_CALENDAR-val-stephold2d.svg	29a9e3950cff0305024fdc039deb0e32	33097
+PLOT_CALENDAR-val-timeseries2d	draw-svg	sig/PLOT_CALENDAR.md	val-timeseries2d	70f7c8ec3bac5e12458adea9e8a1353a	fig/PLOT_CALENDAR-val-timeseries2d.svg	79ce745d3c4d1f884f1f19980da3f467	21656

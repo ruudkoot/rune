@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+COMBOPT_IO	signature			required	declared	lib/math/combopt/io/combopt_io_sig.sml
+COMBOPT_PROTO	signature			required	declared	lib/math/combopt/io/combopt_proto_sig.sml
+CombOptIo	structure	COMBOPT_IO		required	claimed	lib/math/combopt/io/combopt_io.sml
+CombOptProto	structure	COMBOPT_PROTO		required	claimed	lib/math/combopt/io/combopt_proto.sml

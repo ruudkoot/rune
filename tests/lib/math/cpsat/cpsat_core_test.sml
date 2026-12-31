@@ -267,6 +267,18 @@ struct
         #status rd = S.Optimal andalso Vector.sub (#solution rd, da) = ii ~9
         andalso C.checkSolution (d4, #solution rd) = NONE)
 
+      (* IntDiv quotient=0 edge case: trunc(a / 3) = 0 with a in [-5, -1] => min a = -2 *)
+      val dz0 = M.empty ()
+      val (dza, dz1) = M.addIntVar {name = "a", min = ii ~5, max = ii ~1} dz0
+      val (dzq, dz2) = M.addIntVar {name = "q", min = ii 0, max = ii 0} dz1
+      val (_, dz3) = M.addIntDiv {target = M.varExpr dzq,
+                                  exprs = Vector.fromList [M.varExpr dza, M.constExpr (ii 3)]} dz2
+      val dz4 = M.minimize ([(z1, dza)], 0.0) dz3
+      val rdz = S.solve noPresolveOpts dz4
+      val () = check ("int_div trunc quotient=0 negative numerator min a = -2",
+        #status rdz = S.Optimal andalso Vector.sub (#solution rdz, dza) = ii ~2
+        andalso C.checkSolution (dz4, #solution rdz) = NONE)
+
       (* IntMod truncated semantics: r = rem(a, 5) = -2, a in [-14, 14], minimize a => a = -12 *)
       val m0 = M.empty ()
       val (ma, m1) = M.addIntVar {name = "a", min = ii ~14, max = ii 14} m0

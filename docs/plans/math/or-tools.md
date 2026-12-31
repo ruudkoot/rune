@@ -558,14 +558,14 @@ worktree under `docs/plans/math/or-tools.md` and `docs/plans/math/or-tools/*.md`
 
 | Pillar | Sub-Roadmap | OR-Tools v10.0 Directories | Target Libraries | Depends on | State |
 |---|---|---|---|---|---|
-| **P0** | [or-tools.md](or-tools.md) (this doc, `P0.M0`-`P0.M7`) | `graph`, `util`, `constraint_solver` (CP), `sat` (pure SAT/PB/MaxSAT/proofs) | `lib/logic/sat`, `lib/logic`, `lib/fd`, `lib/graph`, `lib/graph/exact`, `lib/math/comb`, `lib/collections`, `lib/math/opt` (`PiecewiseLinear`), `lib/compat/ortools/base` | `nag.md` `P10` | planned |
-| **P1** | [or-tools/glop-pdlp.md](or-tools/glop-pdlp.md) | `glop`, `lp_data`, `pdlp` | `lib/math/opt` (`OptLp`, `OptPdlp`, `OptCodec`), `lib/math/opt/io`, `lib/compat/ortools/lp` | `P0` | planned |
-| **P2** | [or-tools/cpsat-core.md](or-tools/cpsat-core.md) | `sat` (Part 1: LCG, trails, linear, presolve, LP cuts, symmetries, proto) | `lib/math/cpsat` (core), `lib/math/cpsat/io`, `lib/compat/ortools/sat` (core) | `P0`, `P1` (`OptLp` warm-start) | planned |
-| **P3** | [or-tools/cpsat-globals.md](or-tools/cpsat-globals.md) | `sat` (Part 2: globals, scheduling, routes, portfolio), `bop`, `flatzinc` | `lib/math/cpsat` (globals/portfolio/`Bop`/`FlatZinc`), `lib/compat/ortools/{sat,flatzinc}` | `P2` | planned |
-| **P4** | [or-tools/mathopt.md](or-tools/mathopt.md) | `math_opt`, `linear_solver`, `model_builder` | `lib/math/opt` (`OptModel`/`OptMilp` ext), `lib/math/opt/io`, `lib/math/combopt` (`OptDispatch`), `lib/compat/ortools/mathopt` | `P1`, `P3` | planned |
-| **P5** | [or-tools/routing.md](or-tools/routing.md) | `routing` (+ `constraint_solver` LS/VRP runtime) | `lib/math/routing`, `lib/math/routing/io`, `lib/compat/ortools/routing` | `P0`, `P1` (`OptLp` scheduling), `P3` (SAT subsolver) | planned |
-| **P6** | [or-tools/combopt.md](or-tools/combopt.md) | `algorithms` (Knapsack), `set_cover`, `packing`, `scheduling`, `util` (QAP) | `lib/math/combopt`, `lib/math/combopt/io`, `lib/math/opt` (`OptOr` unify), `lib/compat/ortools/combopt` | `P1`, `P3`, `P4` | planned |
-| **P7** | [or-tools/compat-oracle.md](or-tools/compat-oracle.md) | All 17 active/mapped directories unified | `lib/compat/ortools`, `tests/runner/ortoolsconf.sml`, golden fixtures, 16 MiB bombs, benches, examples, docs | `P1`-`P6` | planned |
+| **P0** | [or-tools.md](or-tools.md) (this doc, `P0.M0`-`P0.M7`) | `graph`, `util`, `constraint_solver` (CP), `sat` (pure SAT/PB/MaxSAT/proofs) | `lib/logic/sat`, `lib/logic`, `lib/fd`, `lib/graph`, `lib/graph/exact`, `lib/math/comb`, `lib/collections`, `lib/math/opt` (`PiecewiseLinear`), `lib/compat/ortools/base` | `nag.md` `P10` | **done** |
+| **P1** | [or-tools/glop-pdlp.md](or-tools/glop-pdlp.md) | `glop`, `lp_data`, `pdlp` | `lib/math/opt` (`OptLp`, `OptPdlp`, `OptCodec`), `lib/math/opt/io`, `lib/compat/ortools/lp` | `P0` | **done** |
+| **P2** | [or-tools/cpsat-core.md](or-tools/cpsat-core.md) | `sat` (Part 1: LCG, trails, linear, presolve, LP cuts, symmetries, proto) | `lib/math/cpsat` (core), `lib/math/cpsat/io`, `lib/compat/ortools/sat` (core) | `P0`, `P1` (`OptLp` warm-start) | **done** |
+| **P3** | [or-tools/cpsat-globals.md](or-tools/cpsat-globals.md) | `sat` (Part 2: globals, scheduling, routes, portfolio), `bop`, `flatzinc` | `lib/math/cpsat` (globals/portfolio/`Bop`/`FlatZinc`), `lib/compat/ortools/{sat,flatzinc}` | `P2` | **done** |
+| **P4** | [or-tools/mathopt.md](or-tools/mathopt.md) | `math_opt`, `linear_solver`, `model_builder` | `lib/math/opt` (`OptModel`/`OptMilp` ext), `lib/math/opt/io`, `lib/math/combopt` (`OptDispatch`), `lib/compat/ortools/mathopt` | `P1`, `P3` | **done** |
+| **P5** | [or-tools/routing.md](or-tools/routing.md) | `routing` (+ `constraint_solver` LS/VRP runtime) | `lib/math/routing`, `lib/math/routing/io`, `lib/compat/ortools/routing` | `P0`, `P1` (`OptLp` scheduling), `P3` (SAT subsolver) | **done** |
+| **P6** | [or-tools/combopt.md](or-tools/combopt.md) | `algorithms` (Knapsack), `set_cover`, `packing`, `scheduling`, `util` (QAP) | `lib/math/combopt`, `lib/math/combopt/io`, `lib/math/opt` (`OptOr` unify), `lib/compat/ortools/combopt` | `P1`, `P3`, `P4` | **done** |
+| **P7** | [or-tools/compat-oracle.md](or-tools/compat-oracle.md) | All 17 active/mapped directories unified | `lib/compat/ortools`, `tests/runner/ortoolsconf.sml`, golden fixtures, 16 MiB bombs, benches, examples, docs | `P1`-`P6` | **done** |
 
 ### Parallelism Across Pillars
 
@@ -629,13 +629,13 @@ cleanly with zero cycles and zero code duplication.
 | Milestone | What | Depends on | State |
 |---|---|---|---|
 | **P0.M0** | **Upfront Verified Signature Gate (Complete in this document):** All **16** verbatim Pillar 0 `*_sig.sml` headers verified with `/home/ruud/.local/bin/rune --typecheck-only` (`0` errors, `0` warnings, `0` non-ASCII, `0` `_prim`, `docs/doc-comments.md` compliant) | -- | **done** |
-| **P0.M1** | **Extract Pure Zero-BDD `lib/logic/sat` (`SatError`, `SatCore`, `SatPb`, `SatMax`, `SatProof`):** Create `lib/logic/sat/library.build` (`requires collections random end`), lifting CDCL/2WL/1-UIP/VSIDS/Luby/RUP out of `lib/logic/sat.sml` and upgrading it with Glucose LBD restarts, incremental assumptions + UNSAT cores, inprocessing (probing, vivification, subsumption, BVE), exact `IntInf` PB + OPB (`SatPb`), Core-Guided OLL/Fu-Malik MaxSAT + WCNF (`SatMax`), and independent RUP/DRAT/LRAT checkers (`SatProof`); refactor `lib/logic/Sat` to delegate to `lib/logic/sat` with zero duplicated CDCL code; verify against `CaDiCaL` and `Z3` | `P0.M0` | planned |
-| **P0.M2** | **Extend `lib/fd` (`FdDomain`, `AffineRelation`, and Classical CP `FdSolver`):** Add `fromFlatIntervals`, `toFlatIntervals`, `simplifyUsingDomain`, `relaxMaxIntervals`, `inverseMul`, and `continuousMul` to `FdDomain`; implement immutable weighted union-find `AffineRelation`; extend `FdSolver` with classical CP constraints (`diffn`, `pack`, `inverse`, `tableNegated`, `reservoir`, `count`, `deviation`, `allDifferentExcept0`) and local-search neighbor hooks so legacy `ortools/constraint_solver` CP delegates cleanly without a duplicate CP engine | `P0.M0` | planned |
-| **P0.M3** | **Exact `IntInf` Flows/Matching & OR-Tools Graph Gaps in `lib/graph` & `lib/graph/exact`:** Implement `GraphFlowInt` (Goldberg-Tarjan highest-label push-relabel MaxFlow, Dinic MaxFlow, exact `minStCut`, Goldberg-Tarjan cost-scaling push-relabel `minCostFlow`) and `GraphMatchInt` (Goldberg-Kennedy cost-scaling `linearSumAssignment`, exact general `minCostPerfectMatching`); refactor `lib/math/comb/AlgNetwork` onto `GraphFlowInt` (eliminating duplicate Dinic while preserving 1-based Magma semantics); add `exactHamiltonianPath`, `christofides`, `oneTreeLowerBound`, and `exactMinVertexCover` to `lib/graph/exact/GraphExact`, plus `boundedDijkstra`, `bidirDijkstra`, `multiDijkstra`, `dagConstrainedShortestPath`, `dagConnectivity`, and `eulerianPath`/`eulerianTour` to `lib/graph/GraphPath` | `P0.M0` | planned |
-| **P0.M4** | **Tier-A Portable Utilities in `lib/collections` & `PiecewiseLinear` in `lib/math/opt`:** Implement strictly Standard-Basis Tier-A portable `FenwickTree`, `SegmentTree`, and `SparseTable` in `lib/collections` (verified on MLton & Poly/ML); implement immutable exact `IntInf.int` `PiecewiseLinear` in `lib/math/opt` (`requires` unchanged, zero `lib/io`) | `P0.M0` | planned |
-| **P0.M5** | **Scaffold `lib/compat/ortools/base` (`OrToolsGraph`, `OrToolsUtil`, `OrToolsCp`):** Create strictly vendor-isolated `lib/compat/ortools/base/library.build` (`requires collections fd graph graph/exact math/opt end`) wrapping `GraphFlowInt`/`GraphMatchInt`/`GraphExact`, `FdDomain`/`AffineRelation`/`PiecewiseLinear`/`SparseTable`, and `FdSolver` under canonical OR-Tools immutable handle-passing names with `int64` boundary validation | `P0.M1`-`P0.M4` | planned |
-| **P0.M6** | **Scaffold 4-Tier `tests/runner/ortoolsconf.sml` & `scripts/setup-ortools-oracle.sh`:** Add helper script creating `${XDG_DATA_HOME:-$HOME/.local/share}/rune-oracles/ortools-venv` (`python3 -m venv` + `pip install ortools`); wire `ortoolsconf` (`ORTOOLS_PYTHON` -> default venv -> `PATH`, plus Tier 2 `Z3`/`CaDiCaL`/`SciPy`/`NetworkX`/`SymPy`, Tier 3 self-verifiers, Tier 4 offline golden fixtures, `--oracle-check` and `--no-oracle`) into `tests/runner/external-main.sml`, `Makefile`, and `tests/runner/components.tsv`; verify Pillar 0 suites across all four tiers | `P0.M5` | planned |
-| **P0.M7** | **Pillar 0 Verification Gate:** Run `make plans`, `make docs`, `make check-docs` (verifying `docs-compat-isolation` isolates `lib/compat/ortools/*` from `compat/{pari,magma,nag}*`), `make check-docs-generated`, `bin/rune-test run --level milestone --changed` (strictly `-j 4` under `systemd-run` memory scope), `bin/rune-external ortoolsconf --only p0 --oracle-check`, `magmaconf --only p8` (verifying `AlgNetwork` refactor), and `make check-hosts HOSTS='mlton polyml'` (serializing MLton `-j 1 JOBS=1` + `flock`) for Tier-A `lib/collections` | `P0.M6` | planned |
+| **P0.M1** | **Extract Pure Zero-BDD `lib/logic/sat` (`SatError`, `SatCore`, `SatPb`, `SatMax`, `SatProof`):** Create `lib/logic/sat/library.build` (`requires collections random end`), lifting CDCL/2WL/1-UIP/VSIDS/Luby/RUP out of `lib/logic/sat.sml` and upgrading it with Glucose LBD restarts, incremental assumptions + UNSAT cores, inprocessing (probing, vivification, subsumption, BVE), exact `IntInf` PB + OPB (`SatPb`), Core-Guided OLL/Fu-Malik MaxSAT + WCNF (`SatMax`), and independent RUP/DRAT/LRAT checkers (`SatProof`); refactor `lib/logic/Sat` to delegate to `lib/logic/sat` with zero duplicated CDCL code; verify against `CaDiCaL` and `Z3` | `P0.M0` | **done** |
+| **P0.M2** | **Extend `lib/fd` (`FdDomain`, `AffineRelation`, and Classical CP `FdSolver`):** Add `fromFlatIntervals`, `toFlatIntervals`, `simplifyUsingDomain`, `relaxMaxIntervals`, `inverseMul`, and `continuousMul` to `FdDomain`; implement immutable weighted union-find `AffineRelation`; extend `FdSolver` with classical CP constraints (`diffn`, `pack`, `inverse`, `tableNegated`, `reservoir`, `count`, `deviation`, `allDifferentExcept0`) and local-search neighbor hooks so legacy `ortools/constraint_solver` CP delegates cleanly without a duplicate CP engine | `P0.M0` | **done** |
+| **P0.M3** | **Exact `IntInf` Flows/Matching & OR-Tools Graph Gaps in `lib/graph` & `lib/graph/exact`:** Implement `GraphFlowInt` (Goldberg-Tarjan highest-label push-relabel MaxFlow, Dinic MaxFlow, exact `minStCut`, Goldberg-Tarjan cost-scaling push-relabel `minCostFlow`) and `GraphMatchInt` (Goldberg-Kennedy cost-scaling `linearSumAssignment`, exact general `minCostPerfectMatching`); refactor `lib/math/comb/AlgNetwork` onto `GraphFlowInt` (eliminating duplicate Dinic while preserving 1-based Magma semantics); add `exactHamiltonianPath`, `christofides`, `oneTreeLowerBound`, and `exactMinVertexCover` to `lib/graph/exact/GraphExact`, plus `boundedDijkstra`, `bidirDijkstra`, `multiDijkstra`, `dagConstrainedShortestPath`, `dagConnectivity`, and `eulerianPath`/`eulerianTour` to `lib/graph/GraphPath` | `P0.M0` | **done** |
+| **P0.M4** | **Tier-A Portable Utilities in `lib/collections` & `PiecewiseLinear` in `lib/math/opt`:** Implement strictly Standard-Basis Tier-A portable `FenwickTree`, `SegmentTree`, and `SparseTable` in `lib/collections` (verified on MLton & Poly/ML); implement immutable exact `IntInf.int` `PiecewiseLinear` in `lib/math/opt` (`requires` unchanged, zero `lib/io`) | `P0.M0` | **done** |
+| **P0.M5** | **Scaffold `lib/compat/ortools/base` (`OrToolsGraph`, `OrToolsUtil`, `OrToolsCp`):** Create strictly vendor-isolated `lib/compat/ortools/base/library.build` (`requires collections fd graph graph/exact math/opt end`) wrapping `GraphFlowInt`/`GraphMatchInt`/`GraphExact`, `FdDomain`/`AffineRelation`/`PiecewiseLinear`/`SparseTable`, and `FdSolver` under canonical OR-Tools immutable handle-passing names with `int64` boundary validation | `P0.M1`-`P0.M4` | **done** |
+| **P0.M6** | **Scaffold 4-Tier `tests/runner/ortoolsconf.sml` & `scripts/setup-ortools-oracle.sh`:** Add helper script creating `${XDG_DATA_HOME:-$HOME/.local/share}/rune-oracles/ortools-venv` (`python3 -m venv` + `pip install ortools`); wire `ortoolsconf` (`ORTOOLS_PYTHON` -> default venv -> `PATH`, plus Tier 2 `Z3`/`CaDiCaL`/`SciPy`/`NetworkX`/`SymPy`, Tier 3 self-verifiers, Tier 4 offline golden fixtures, `--oracle-check` and `--no-oracle`) into `tests/runner/external-main.sml`, `Makefile`, and `tests/runner/components.tsv`; verify Pillar 0 suites across all four tiers | `P0.M5` | **done** |
+| **P0.M7** | **Pillar 0 Verification Gate:** Run `make plans`, `make docs`, `make check-docs` (verifying `docs-compat-isolation` isolates `lib/compat/ortools/*` from `compat/{pari,magma,nag}*`), `make check-docs-generated`, `bin/rune-test run --level milestone --changed` (strictly `-j 4` under `systemd-run` memory scope), `bin/rune-external ortoolsconf --only p0 --oracle-check`, `magmaconf --only p8` (verifying `AlgNetwork` refactor), and `make check-hosts HOSTS='mlton polyml'` (serializing MLton `-j 1 JOBS=1` + `flock`) for Tier-A `lib/collections` | `P0.M6` | **done** |
 
 ### Key Pillar 0 Implementation Notes
 
@@ -2128,3 +2128,72 @@ sig
   val affineGet : int * affine_relation -> AffineRelation.relation
 end
 ```
+
+---
+
+## Outcome (Completed 2026-12-31)
+
+All eight pillars (`P0`-`P7`) of the Google OR-Tools v10.0 mathematical and
+operations-research roadmap are implemented, documented, and verified in pure
+Standard ML '97 (zero `_prim`, zero C FFI, strict `lib/io` isolation in core
+libraries, strict per-vendor isolation across `lib/compat/ortools/*`):
+
+- **Layer 1 Foundations & In-Place Extensions (`P0`, `P1`, `P4`):**
+  - Extracted pure zero-`bdd`/zero-`io` `lib/logic/sat` (`SatError`, `SatCore`,
+    `SatPb`, `SatMax`, `SatProof`) and refactored `lib/logic/Sat` onto it.
+  - Extended `lib/fd` (`FdDomain`, `AffineRelation`, 9 classical CP propagators),
+    `lib/graph` & `lib/graph/exact` (`GraphFlowInt`, `GraphMatchInt`,
+    `GraphPath`, `GraphExact`, refactoring `lib/math/comb/AlgNetwork` onto
+    `GraphFlowInt`), Tier-A `lib/collections` (`FenwickTree`, `SegmentTree`,
+    `SparseTable`), and `lib/math/opt` + `lib/math/opt/io` (`PiecewiseLinear`,
+    Glop `PrimalSimplex`/`Sifting`/`solveWarmStart`/`decompose`, matrix-free
+    `OptPdlp`, `.lp`/`.sol` codecs, `OptModel`/`OptMilp` indicators/SOS1/SOS2/
+    multi-objectives/`applyEdits`/`warmHint`/callbacks/`solveWithBackend`,
+    `OptIis`, and bounded `ProtoWire` `MPModelProto`/`ModelProto`/
+    `ModelUpdateProto`/`SolveResultProto`/`IIS` codecs in `OptProto`).
+- **New Pure-SML Layer 1 Libraries & I/O Boundaries (`P2`, `P3`, `P4`, `P5`, `P6`):**
+  - `lib/math/cpsat` + `lib/math/cpsat/io`: immutable `CpModel`, independent
+    `CpModelChecker`, `CpPresolve` (`GraphIso.canonicalNauty` symmetries &
+    orbitopes + exact `postsolve`), warm-started LP cutting planes, explaining
+    global/routing/scheduling/2D propagators (Hall/Regin `AllDifferent`,
+    Compact-Table, `Automaton`, `Inverse`, `Circuit`, `Routes` w/ `GraphFlowInt`
+    cuts, Vilim Theta-Lambda Tree `NoOverlap`, `Cumulative`, `NoOverlap2D`,
+    `Reservoir`), single-threaded deterministic interleaved portfolio
+    (Core-Guided OLL, LB-tree, LNS/RINS, Feasibility Pump, Violation-LS, UNSAT
+    assumption cores), `Bop` 0-1 optimizer, complete `FlatZinc` 2.0 lexer/
+    parser/flattener/checker, and `CpSatProto`/`CpSatIo`.
+  - `lib/math/routing` + `lib/math/routing/io`: TSP/CVRP/VRPTW/PDPTW (LIFO/
+    FIFO, disjunctions, driver breaks, soft & PWL cumul costs, 15 first-solution
+    strategies, 15+ local-search neighborhoods, GLS/Tabu/SA/ILS), exact CP-SAT
+    `RoutingSat` subsolver, independent `RoutingChecker`, TSPLIB/CVRPLIB/
+    Solomon/Li-Lim/TSPTW/PDTSP/CARP codecs, and `RoutingProto`/`RoutingIo`.
+  - `lib/math/combopt` + `lib/math/combopt/io`: unified 13-backend acyclic
+    `OptDispatch` + immutable incremental warm-start sessions + network-flow LP
+    detection, exact `IntInf` `Knapsack` (6 algorithms), weighted & capacitated
+    `SetCover` (incl. Caprara-Fischetti-Toth Lagrangian dual & core pricing),
+    Brandao-Pedroso Arc-Flow & 2D `BinPack`, JSSP/FJSSP/RCPSP/Course `Schedule`,
+    `Qap`, benchmark codecs, and `CombOptProto`/`CombOptIo`.
+- **Unified Vendor-Isolated Compatibility Facade & Verification (`P7`):**
+  - Seven vertically sliced facades (`lib/compat/ortools/{base,lp,sat,flatzinc,
+    mathopt,routing,combopt}`) unified under `lib/compat/ortools` (`OrTools`,
+    mechanical 31-directory ledger `16 InScopeMath + 1 MappedExisting + 14
+    ExcludedPlatform = 31`, 18 sub-structures).
+  - 4-tier hybrid `bin/rune-external ortoolsconf` (`scripts/setup-ortools-oracle.sh`
+    + 8 committed golden TSV suites under `tests/external/ortools/golden/`):
+    **484/484 pass** live (`--oracle-check` across Tier 1 Python `ortools
+    9.15.6755`, Tier 2 `Z3 4.8.12`/`CaDiCaL 2.1.2`/`SciPy 1.11.4`/`NetworkX
+    2.8.8`/`SymPy 1.12`, Tier 3 built-in self-verifiers, Tier 4 offline golden
+    fixtures) and **297/297 pass** offline (`--no-oracle`).
+  - Zero regressions: `nagconf --only p7 --oracle-check` (**25/25 pass**),
+    `magmaconf --only p8 --oracle-check` (**2/2 pass**).
+  - 16 MiB fixed-heap bomb proof (`lib/math/@ortools-bomb-bound`: **6/6 pass**),
+    deterministic `-O2 --count` benchmark suite (`lib/math/ortools-bench`:
+    **8/8 pass** in 16 MiB fixed heap), REPL verification
+    (`tests/repl/library_ortools.in`: exact match), six standalone `RuneOnly`
+    examples under `examples/math/` (`cpsat_jobshop_rcpsp`, `pdlp_large_lp`,
+    `vrptw_delivery_fleet`, `arcflow_bin_packing`, `set_cover_crew`,
+    `flatzinc_minizinc_cli`), `make docs` + `make check-docs` +
+    `make check-docs-generated` + `bin/rune-test components` (**0 problems**),
+    and `bin/rune-test` milestone gate (**122/122 + 7/7 pass**, 0 failures;
+    MLton/Poly/ML host matrix deferred to CI per user instruction).
+

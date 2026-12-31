@@ -1916,6 +1916,103 @@
     }
    ]
   },
+  "GRAPH_FLOW_INT": {
+   "doc": "Exact arbitrary-precision (`IntInf.int`) 0-based directed network flows.\n\nImplements Goldberg-Tarjan highest-label push-relabel and Dinic max-flow,\nexact minimum s-t cuts, and cost-scaling push-relabel min-cost flow without\nbinary64 rounding loss.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/max_flow.h`\n(`SimpleMaxFlow`), `ortools/graph/min_cost_flow.h` (`SimpleMinCostFlow`,\n`GenericMinCostFlow`); Magma V2.30 `Network` (`AlgNetwork`).\n\n**See also** `GRAPH_CSR`, `GRAPH_FLOW`, `GRAPH_ERROR`, `GRAPH_LIMITS`\n\n",
+   "page": "sig/GRAPH_FLOW_INT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_id",
+     "spec": "type node_id = GraphCsr.node_id",
+     "doc": "Dense 0-based vertex identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-node_id"
+    },
+    {
+     "kind": "type",
+     "name": "edge_id",
+     "spec": "type edge_id = GraphCsr.edge_id",
+     "doc": "Dense 0-based edge identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-edge_id"
+    },
+    {
+     "kind": "type",
+     "name": "flow_arc",
+     "spec": "type flow_arc = {\n  src : node_id,\n  dst : node_id,\n  capacity : IntInf.int\n}",
+     "doc": "Directed network arc with exact non-negative `IntInf.int` capacity.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-flow_arc"
+    },
+    {
+     "kind": "type",
+     "name": "mcf_arc",
+     "spec": "type mcf_arc = {\n  src : node_id,\n  dst : node_id,\n  capacity : IntInf.int,\n  unitCost : IntInf.int\n}",
+     "doc": "Directed min-cost flow arc with exact capacity and signed unit cost.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-mcf_arc"
+    },
+    {
+     "kind": "type",
+     "name": "max_flow_result",
+     "spec": "type max_flow_result = {\n  source : node_id,\n  sink : node_id,\n  maxFlow : IntInf.int,\n  arcFlows : IntInf.int vector\n}",
+     "doc": "Exact maximum s-t flow result and primal arc flows.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-max_flow_result"
+    },
+    {
+     "kind": "type",
+     "name": "st_cut_result",
+     "spec": "type st_cut_result = {\n  source : node_id,\n  sink : node_id,\n  cutCapacity : IntInf.int,\n  sourceSide : node_id list,\n  sinkSide : node_id list,\n  cutArcs : edge_id list\n}",
+     "doc": "Exact minimum s-t cut partition and crossing arcs.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-st_cut_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "mcf_status",
+     "spec": "datatype mcf_status =\n    Optimal\n  | Infeasible\n  | Unbalanced\n  | BadCostRange",
+     "doc": "Termination status of exact integer minimum-cost flow.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-mcf_status"
+    },
+    {
+     "kind": "type",
+     "name": "mcf_result",
+     "spec": "type mcf_result = {\n  status : mcf_status,\n  totalCost : IntInf.int,\n  arcFlows : IntInf.int vector,\n  potentials : IntInf.int vector\n}",
+     "doc": "Exact primal flow and integer dual potentials satisfying complementary slackness.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#type-mcf_result"
+    },
+    {
+     "kind": "val",
+     "name": "maxFlowPushRelabel",
+     "spec": "val maxFlowPushRelabel : GraphLimits.limits -> {\n  nodeCount : int,\n  arcs : flow_arc vector,\n  source : node_id,\n  sink : node_id\n} -> max_flow_result",
+     "doc": "`maxFlowPushRelabel lim spec` computes exact maximum s-t flow via push-relabel.\n\n**Equivalents** OR-Tools `SimpleMaxFlow::Solve` / `GenericMaxFlow`.\n\n**Raises** `GraphError.GraphError` on invalid vertices, equal source/sink, negative capacities, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#val-maxflowpushrelabel"
+    },
+    {
+     "kind": "val",
+     "name": "maxFlowDinic",
+     "spec": "val maxFlowDinic : GraphLimits.limits -> {\n  nodeCount : int,\n  arcs : flow_arc vector,\n  source : node_id,\n  sink : node_id\n} -> max_flow_result",
+     "doc": "`maxFlowDinic lim spec` computes exact maximum s-t flow via Dinic's algorithm.\n\n**Raises** `GraphError.GraphError` on invalid vertices, equal source/sink, negative capacities, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#val-maxflowdinic"
+    },
+    {
+     "kind": "val",
+     "name": "minStCut",
+     "spec": "val minStCut : GraphLimits.limits -> {\n  nodeCount : int,\n  arcs : flow_arc vector,\n  source : node_id,\n  sink : node_id\n} -> st_cut_result",
+     "doc": "`minStCut lim spec` computes an exact minimum-capacity s-t cut separating `source` and `sink`.\n\n**Equivalents** OR-Tools `SimpleMaxFlow::GetSourceSideMinCut` / `GetSinkSideMinCut`.\n\n**Raises** `GraphError.GraphError` on invalid vertices, equal source/sink, negative capacities, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#val-minstcut"
+    },
+    {
+     "kind": "val",
+     "name": "minCostFlow",
+     "spec": "val minCostFlow : GraphLimits.limits -> {\n  nodeCount : int,\n  arcs : mcf_arc vector,\n  supply : IntInf.int vector,\n  allowMaxFlow : bool\n} -> mcf_result",
+     "doc": "`minCostFlow lim spec` solves exact integer min-cost flow via cost-scaling push-relabel.\n\nRequires `sum supply = 0` when `allowMaxFlow = false`, or routes maximum\npossible flow at minimum cost when `allowMaxFlow = true`.\n\n**Equivalents** OR-Tools `SimpleMinCostFlow::Solve` / `SolveMaxFlowWithMinCost`.\n\n**Raises** `GraphError.GraphError` on invalid indices, mismatched vector lengths, negative capacities, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#val-mincostflow"
+    },
+    {
+     "kind": "val",
+     "name": "isFeasibleFlow",
+     "spec": "val isFeasibleFlow : {\n  nodeCount : int,\n  arcs : flow_arc vector,\n  source : node_id,\n  sink : node_id,\n  arcFlows : IntInf.int vector\n} -> bool",
+     "doc": "`isFeasibleFlow spec` verifies exact capacity bounds and flow conservation at all non-terminal nodes.\n\n**Raises** `GraphError.GraphError` on invalid indices or length mismatches.\n\n",
+     "page": "sig/GRAPH_FLOW_INT.md#val-isfeasibleflow"
+    }
+   ]
+  },
   "GRAPH_GEN": {
    "doc": "Classic, tree/DAG/planar, and huge-network random graph generators\nproducing compact `GraphCsr.t` topologies via deterministic `Random.gen`.\n\n",
    "page": "sig/GRAPH_GEN.md",
@@ -2736,6 +2833,61 @@
     }
    ]
   },
+  "GRAPH_MATCH_INT": {
+   "doc": "Exact arbitrary-precision (`IntInf.int`) assignment and perfect matching.\n\nImplements Goldberg-Kennedy cost-scaling push-relabel linear sum assignment\nand general-graph minimum-cost perfect matching.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/assignment.h`\n(`SimpleLinearSumAssignment`), `ortools/graph/linear_assignment.h`,\n`ortools/graph/perfect_matching.h` (`MinCostPerfectMatching`).\n\n**See also** `GRAPH_CSR`, `GRAPH_MATCH`, `GRAPH_ERROR`, `GRAPH_LIMITS`\n\n",
+   "page": "sig/GRAPH_MATCH_INT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "assign_arc",
+     "spec": "type assign_arc = {\n  left : int,\n  right : int,\n  cost : IntInf.int\n}",
+     "doc": "Sparse directed bipartite assignment arc `(leftNode, rightNode, cost)`.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#type-assign_arc"
+    },
+    {
+     "kind": "datatype",
+     "name": "assign_status",
+     "spec": "datatype assign_status =\n    Optimal\n  | Infeasible",
+     "doc": "Termination status of exact linear sum assignment.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#type-assign_status"
+    },
+    {
+     "kind": "type",
+     "name": "assign_result",
+     "spec": "type assign_result = {\n  status : assign_status,\n  totalCost : IntInf.int,\n  rightOfLeft : int option vector,\n  matchedArcs : int list,\n  leftDuals : IntInf.int vector,\n  rightDuals : IntInf.int vector\n}",
+     "doc": "Exact bipartite linear sum assignment result with dual price potentials.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#type-assign_result"
+    },
+    {
+     "kind": "type",
+     "name": "pm_edge",
+     "spec": "type pm_edge = {\n  u : int,\n  v : int,\n  cost : IntInf.int\n}",
+     "doc": "Undirected weighted edge for general minimum-cost perfect matching.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#type-pm_edge"
+    },
+    {
+     "kind": "type",
+     "name": "pm_result",
+     "spec": "type pm_result = {\n  status : assign_status,\n  totalCost : IntInf.int,\n  mate : int option vector,\n  matchedEdges : int list\n}",
+     "doc": "General minimum-cost perfect matching result.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#type-pm_result"
+    },
+    {
+     "kind": "val",
+     "name": "linearSumAssignment",
+     "spec": "val linearSumAssignment : GraphLimits.limits -> {\n  nodeCount : int,\n  arcs : assign_arc vector\n} -> assign_result",
+     "doc": "`linearSumAssignment lim spec` solves sparse exact bipartite assignment via cost-scaling.\n\n**Equivalents** OR-Tools `SimpleLinearSumAssignment::Solve` / `LinearSumAssignment`.\n\n**Raises** `GraphError.GraphError` on invalid node counts, out-of-range endpoints, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#val-linearsumassignment"
+    },
+    {
+     "kind": "val",
+     "name": "minCostPerfectMatching",
+     "spec": "val minCostPerfectMatching : GraphLimits.limits -> {\n  nodeCount : int,\n  edges : pm_edge vector\n} -> pm_result",
+     "doc": "`minCostPerfectMatching lim spec` finds an exact minimum-cost perfect matching on a general graph.\n\n**Equivalents** OR-Tools `MinCostPerfectMatching::Solve` (Blossom V-class exact solver).\n\n**Raises** `GraphError.GraphError` on negative node count, self-loops, out-of-range endpoints, or exceeded `lim`.\n\n",
+     "page": "sig/GRAPH_MATCH_INT.md#val-mincostperfectmatching"
+    }
+   ]
+  },
   "GRAPH_PATH": {
    "doc": "Shortest paths, all-pairs paths, k-shortest paths, iFub diameter, minimum\nspanning trees, arborescences, and 2-approximate Steiner trees.\n\n",
    "page": "sig/GRAPH_PATH.md",
@@ -2977,6 +3129,55 @@
      "spec": "val steinerTree2Approx : GraphCsr.view * node_id list -> steiner_result option",
      "doc": "`steinerTree2Approx (vw, terminals)` computes a Kou-Markowsky-Berman 2-approximate Steiner tree.\n\nReturns `NONE` if `terminals` do not lie in a single connected component.\n\n**Raises** `GraphError.GraphError` on invalid terminal vertices or negative/non-finite weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (1, 3)]} in case steinerTree2Approx (GraphCsr.fullView g, [0, 2, 3]) of SOME s => Real.== (#totalWeight s, 3.0) | NONE => false end`\n\n",
      "page": "sig/GRAPH_PATH.md#val-steinertree2approx"
+    },
+    {
+     "kind": "val",
+     "name": "boundedDijkstra",
+     "spec": "val boundedDijkstra : GraphCsr.view * node_id * real -> sssp_result",
+     "doc": "`boundedDijkstra (vw, src, limit)` computes shortest paths from `src`, stopping beyond distance `limit`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (`BoundedDijkstraWrapper`).\n\n**Raises** `GraphError.GraphError` on invalid `src`, negative/NaN `limit`, or negative/non-finite edge weights.\n\n",
+     "page": "sig/GRAPH_PATH.md#val-boundeddijkstra"
+    },
+    {
+     "kind": "val",
+     "name": "bidirDijkstra",
+     "spec": "val bidirDijkstra : GraphCsr.view * node_id * node_id -> path option",
+     "doc": "`bidirDijkstra (vw, src, dst)` finds a shortest path from `src` to `dst` using bidirectional Dijkstra.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/bidirectional_dijkstra.h` (`BidirectionalDijkstra`).\n\n**Raises** `GraphError.GraphError` on invalid endpoints or negative/non-finite edge weights.\n\n",
+     "page": "sig/GRAPH_PATH.md#val-bidirdijkstra"
+    },
+    {
+     "kind": "val",
+     "name": "multiDijkstra",
+     "spec": "val multiDijkstra : GraphCsr.view * (node_id * real) list -> sssp_result",
+     "doc": "`multiDijkstra (vw, sources)` computes shortest paths from multiple weighted `(node, initDist)` sources.\n\nThe `#source` field records the first source with minimum initial distance (or `~1` if `sources` is empty).\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (multi-source Dijkstra).\n\n**Raises** `GraphError.GraphError` on invalid source nodes, non-finite initial distances, or negative/non-finite edge weights.\n\n",
+     "page": "sig/GRAPH_PATH.md#val-multidijkstra"
+    },
+    {
+     "kind": "val",
+     "name": "dagConstrainedShortestPath",
+     "spec": "val dagConstrainedShortestPath : {\n  graph : GraphCsr.view,\n  source : node_id,\n  sink : node_id,\n  resourceCost : real vector,\n  maxResource : real\n} -> path option",
+     "doc": "`dagConstrainedShortestPath spec` finds a minimum-cost DAG path whose resource sum stays within `maxResource`.\n\nUses topological dynamic programming with Pareto-frontier dominance pruning.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/dag_constrained_shortest_path.h` (`ConstrainedShortestPathsOnDagWrapper`).\n\n**Raises** `GraphError.GraphError` on invalid nodes, length mismatches, non-finite weights/resources, undirected edges, or cycles (`NotDag`).\n\n",
+     "page": "sig/GRAPH_PATH.md#val-dagconstrainedshortestpath"
+    },
+    {
+     "kind": "val",
+     "name": "dagConnectivity",
+     "spec": "val dagConnectivity : GraphCsr.view -> {\n  reachable : node_id * node_id -> bool,\n  reachableCount : node_id -> int\n}",
+     "doc": "`dagConnectivity vw` precomputes O(1) transitive reachability queries on a DAG via bitset propagation.\n\nEvery visible vertex is reachable from itself (`reachable (u, u) = true`); filtered-out vertices reach nothing.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/dag_connectivity.h` (`ComputeReachability`).\n\n**Raises** `GraphError.GraphError` if `vw` contains undirected edges (`InvalidArgument`) or a cycle (`NotDag`).\n\n",
+     "page": "sig/GRAPH_PATH.md#val-dagconnectivity"
+    },
+    {
+     "kind": "val",
+     "name": "eulerianPath",
+     "spec": "val eulerianPath : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option",
+     "doc": "`eulerianPath vw` finds an Eulerian path or tour traversing every visible edge once via Hierholzer's algorithm.\n\nSupports both directed and undirected views; delegates to `GraphTraverse.eulerianTrail`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianPath`).\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if visible directed and undirected edges are mixed.\n\n",
+     "page": "sig/GRAPH_PATH.md#val-eulerianpath"
+    },
+    {
+     "kind": "val",
+     "name": "eulerianTour",
+     "spec": "val eulerianTour : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option",
+     "doc": "`eulerianTour vw` finds a closed Eulerian tour traversing every visible edge once via Hierholzer's algorithm.\n\nSupports both directed and undirected views; delegates to `GraphTraverse.eulerianCircuit`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianTour`).\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if visible directed and undirected edges are mixed.\n\n",
+     "page": "sig/GRAPH_PATH.md#val-euleriantour"
     }
    ]
   },
@@ -3589,12 +3790,14 @@
   "GraphEmbed": "GRAPH_EMBED",
   "GraphError": "GRAPH_ERROR",
   "GraphFlow": "GRAPH_FLOW",
+  "GraphFlowInt": "GRAPH_FLOW_INT",
   "GraphGen": "GRAPH_GEN",
   "GraphHierarchy": "GRAPH_HIERARCHY",
   "GraphHyper": "GRAPH_HYPER",
   "GraphIso": "GRAPH_ISO",
   "GraphLimits": "GRAPH_LIMITS",
   "GraphMatch": "GRAPH_MATCH",
+  "GraphMatchInt": "GRAPH_MATCH_INT",
   "GraphPath": "GRAPH_PATH",
   "GraphPlanar": "GRAPH_PLANAR",
   "GraphRepl": "GRAPH_REPL",

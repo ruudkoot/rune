@@ -1,0 +1,699 @@
+{
+ "signatures": {
+  "ORTOOLS_KNAPSACK": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `KnapsackSolver` facade.\n\nProvides pure immutable handle-passing adapters mirroring OR-Tools\n`KnapsackSolver` (`SolverType`, `Init`, `Solve`, `BestSolutionContains`,\n`IsSolutionOptimal`), delegating all solving to `Knapsack`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/algorithms/knapsack_solver.h`\n(`KnapsackSolver`).\n\n**See also** `KNAPSACK`, `COMBOPT_LIMITS`, `COMBOPT_ERROR`\n\n",
+   "page": "sig/ORTOOLS_KNAPSACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "solver_type",
+     "spec": "datatype solver_type =\n    KNAPSACK_BRUTE_FORCE_SOLVER\n  | KNAPSACK_64ITEMS_SOLVER\n  | KNAPSACK_DYNAMIC_PROGRAMMING_SOLVER\n  | KNAPSACK_DIVIDE_AND_CONQUER_SOLVER\n  | KNAPSACK_MULTIDIMENSION_BRANCH_AND_BOUND_SOLVER\n  | KNAPSACK_MULTIDIMENSION_CP_SAT_SOLVER\n  | KNAPSACK_MULTIDIMENSION_MILP_SOLVER",
+     "doc": "Solver type enum mirroring OR-Tools `KnapsackSolver::SolverType`.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#type-solver_type"
+    },
+    {
+     "kind": "type",
+     "name": "solver",
+     "spec": "type solver",
+     "doc": "Pure immutable knapsack solver handle (zero mutable state).\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#type-solver"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result",
+     "doc": "Pure immutable solved knapsack result handle.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : solver_type * string -> solver",
+     "doc": "`create (solverType, name)` creates a fresh immutable `KnapsackSolver` handle.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : CombOptLimits.t * solver -> solver",
+     "doc": "`withLimits (lim, s)` returns a copy of `s` enforcing resource limits `lim`.\n\n**Raises** `CombOptError.Error` with `LimitExceeded` if `lim` is invalid.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "setUseReduction",
+     "spec": "val setUseReduction : bool * solver -> solver",
+     "doc": "`setUseReduction (enabled, s)` enables or disables trivial capacity/item reduction on `s`.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-setusereduction"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {\n  profits : IntInf.int vector,\n  weights : IntInf.int vector vector,\n  capacities : IntInf.int vector\n} -> solver -> solver",
+     "doc": "`init {profits, weights, capacities} s` attaches a multi-dimensional knapsack problem to `s`.\n\n**Raises** `CombOptError.Error` on invalid dimensions, negative entries, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "getName",
+     "spec": "val getName : solver -> string",
+     "doc": "`getName s` returns the user-provided name of solver `s`.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-getname"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : solver -> result",
+     "doc": "`solve s` solves the initialized problem in `s` via `Knapsack.solve`, returning a `result`.\n\n**Raises** `CombOptError.Error` if `s` is uninitialized, unsupported for `solverType`, or exceeds limits.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : result -> IntInf.int",
+     "doc": "`objectiveValue res` returns the exact total profit of `res`.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "bestSolutionContains",
+     "spec": "val bestSolutionContains : result * int -> bool",
+     "doc": "`bestSolutionContains (res, itemId)` returns `true` iff item `itemId` is packed in `res`.\n\n**Raises** `CombOptError.Error` with `InvalidIndex` if `itemId` is out of range.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-bestsolutioncontains"
+    },
+    {
+     "kind": "val",
+     "name": "isSolutionOptimal",
+     "spec": "val isSolutionOptimal : result -> bool",
+     "doc": "`isSolutionOptimal res` returns `true` iff `res` was proven optimal.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-issolutionoptimal"
+    },
+    {
+     "kind": "val",
+     "name": "underlyingSolution",
+     "spec": "val underlyingSolution : result -> Knapsack.solution",
+     "doc": "`underlyingSolution res` extracts the underlying Layer 1 `Knapsack.solution`.\n\n",
+     "page": "sig/ORTOOLS_KNAPSACK.md#val-underlyingsolution"
+    }
+   ]
+  },
+  "ORTOOLS_PACKING": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `packing` facade.\n\nProvides pure immutable handle-passing adapters mirroring OR-Tools\n`BuildArcFlowGraph`, `SolveVectorBinPackingWithArcFlow`,\n`MultipleDimensionsBinPackingProblem`, and their Protobuf codecs,\ndelegating 100% to `BinPack`, `CombOptCodec`, and `CombOptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/packing` (`ArcFlowBuilder`,\n`SolveVectorBinPackingWithArcFlow`, `BinPacking2dParser`).\n\n**See also** `BIN_PACK`, `COMBOPT_CODEC`, `COMBOPT_PROTO`\n\n",
+   "page": "sig/ORTOOLS_PACKING.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype BinPack.status",
+     "doc": "Termination status replicated from `BinPack.status`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_problem",
+     "spec": "type vbp_problem = BinPack.vbp_problem",
+     "doc": "Vector bin packing problem aliasing `BinPack.vbp_problem`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-vbp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_item",
+     "spec": "type vbp_item = BinPack.vbp_item",
+     "doc": "Vector bin packing item aliasing `BinPack.vbp_item`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-vbp_item"
+    },
+    {
+     "kind": "type",
+     "name": "arc_flow_graph",
+     "spec": "type arc_flow_graph = BinPack.arc_flow_graph",
+     "doc": "Compressed Brandao-Pedroso Arc-Flow DAG aliasing `BinPack.arc_flow_graph`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-arc_flow_graph"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_solution",
+     "spec": "type vbp_solution = BinPack.vbp_solution",
+     "doc": "Vector bin packing solution aliasing `BinPack.vbp_solution`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-vbp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_problem",
+     "spec": "type pack2d_problem = BinPack.pack2d_problem",
+     "doc": "2D orthogonal bin packing problem aliasing `BinPack.pack2d_problem`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-pack2d_problem"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_solution",
+     "spec": "type pack2d_solution = BinPack.pack2d_solution",
+     "doc": "2D orthogonal bin packing solution aliasing `BinPack.pack2d_solution`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#type-pack2d_solution"
+    },
+    {
+     "kind": "val",
+     "name": "createVbpProblem",
+     "spec": "val createVbpProblem : {\n  name : string,\n  resourceCapacity : IntInf.int vector,\n  maxBins : int,\n  costPerBin : real option\n} -> vbp_problem",
+     "doc": "`createVbpProblem {name, resourceCapacity, maxBins, costPerBin}` creates an empty VBP problem.\n\n**Raises** `CombOptError.Error` on non-positive capacities or negative limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-createvbpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "addVbpItem",
+     "spec": "val addVbpItem : vbp_item -> vbp_problem -> vbp_problem",
+     "doc": "`addVbpItem item prob` returns a copy of `prob` with `item` appended.\n\n**Raises** `CombOptError.Error` on invalid item dimensions or negative counts.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-addvbpitem"
+    },
+    {
+     "kind": "val",
+     "name": "buildArcFlowGraph",
+     "spec": "val buildArcFlowGraph : vbp_problem -> arc_flow_graph",
+     "doc": "`buildArcFlowGraph prob` constructs the compressed Arc-Flow DAG under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded `maxArcFlowStates`.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-buildarcflowgraph"
+    },
+    {
+     "kind": "val",
+     "name": "solveVectorBinPackingWithArcFlow",
+     "spec": "val solveVectorBinPackingWithArcFlow : vbp_problem -> vbp_solution",
+     "doc": "`solveVectorBinPackingWithArcFlow prob` solves VBP `prob` via Brandao-Pedroso Arc-Flow.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-solvevectorbinpackingwitharcflow"
+    },
+    {
+     "kind": "val",
+     "name": "solveVectorBinPackingWithBackend",
+     "spec": "val solveVectorBinPackingWithBackend : BinPack.vbp_backend -> vbp_problem -> vbp_solution",
+     "doc": "`solveVectorBinPackingWithBackend backend prob` solves VBP `prob` using explicit `backend`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded resource limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-solvevectorbinpackingwithbackend"
+    },
+    {
+     "kind": "val",
+     "name": "checkVbpSolution",
+     "spec": "val checkVbpSolution : vbp_problem * vbp_solution -> BinPack.vbp_check_report",
+     "doc": "`checkVbpSolution (prob, sol)` independently verifies VBP capacities, copies, and objective.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-checkvbpsolution"
+    },
+    {
+     "kind": "val",
+     "name": "parseVbp",
+     "spec": "val parseVbp : string -> vbp_problem",
+     "doc": "`parseVbp text` parses a VBP text benchmark under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on malformed input or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-parsevbp"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVbpProblemProto",
+     "spec": "val encodeVbpProblemProto : vbp_problem -> Word8Vector.vector",
+     "doc": "`encodeVbpProblemProto prob` encodes `prob` as VectorBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-encodevbpproblemproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVbpProblemProto",
+     "spec": "val decodeVbpProblemProto : Word8Vector.vector -> vbp_problem",
+     "doc": "`decodeVbpProblemProto bytes` decodes VectorBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-decodevbpproblemproto"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVbpSolutionProto",
+     "spec": "val encodeVbpSolutionProto : vbp_solution -> Word8Vector.vector",
+     "doc": "`encodeVbpSolutionProto sol` encodes `sol` as VectorBinPackingSolution wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-encodevbpsolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVbpSolutionProto",
+     "spec": "val decodeVbpSolutionProto : Word8Vector.vector -> vbp_solution",
+     "doc": "`decodeVbpSolutionProto bytes` decodes VectorBinPackingSolution wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-decodevbpsolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "solvePack2d",
+     "spec": "val solvePack2d : pack2d_problem -> pack2d_solution",
+     "doc": "`solvePack2d prob` solves 2D orthogonal bin packing `prob` over CP-SAT `NoOverlap2D`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-solvepack2d"
+    },
+    {
+     "kind": "val",
+     "name": "checkPack2dSolution",
+     "spec": "val checkPack2dSolution : pack2d_problem * pack2d_solution -> BinPack.pack2d_check_report",
+     "doc": "`checkPack2dSolution (prob, sol)` independently verifies 2D bounds, shapes, demands, and non-overlap.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-checkpack2dsolution"
+    },
+    {
+     "kind": "val",
+     "name": "parsePack2d",
+     "spec": "val parsePack2d : int * string -> pack2d_problem",
+     "doc": "`parsePack2d (instance, text)` parses 1-based UNIBO 2D-BP instance `instance` from `text`.\n\n**Raises** `CombOptError.Error` on malformed input or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-parsepack2d"
+    },
+    {
+     "kind": "val",
+     "name": "encodePack2dProblemProto",
+     "spec": "val encodePack2dProblemProto : pack2d_problem -> Word8Vector.vector",
+     "doc": "`encodePack2dProblemProto prob` encodes `prob` as MultipleDimensionsBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-encodepack2dproblemproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodePack2dProblemProto",
+     "spec": "val decodePack2dProblemProto : Word8Vector.vector -> pack2d_problem",
+     "doc": "`decodePack2dProblemProto bytes` decodes MultipleDimensionsBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PACKING.md#val-decodepack2dproblemproto"
+    }
+   ]
+  },
+  "ORTOOLS_QAP": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 QAPLIB and QAP facade.\n\nProvides pure immutable adapters mirroring OR-Tools `ReadQapProblemOrDie`\npaired with exact CP-SAT/MILP and Robust Tabu Search solvers, delegating\n100% to `Qap`, `CombOptCodec`, and `CombOptIo`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/qap_reader.h` (`QapProblem`).\n\n**See also** `QAP`, `COMBOPT_CODEC`, `COMBOPT_IO`\n\n",
+   "page": "sig/ORTOOLS_QAP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype Qap.status",
+     "doc": "Termination status replicated from `Qap.status`.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "qap_problem",
+     "spec": "type qap_problem = Qap.problem",
+     "doc": "QAPLIB problem aliasing `Qap.problem`.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#type-qap_problem"
+    },
+    {
+     "kind": "type",
+     "name": "qap_solution",
+     "spec": "type qap_solution = Qap.solution",
+     "doc": "QAP solution aliasing `Qap.solution`.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#type-qap_solution"
+    },
+    {
+     "kind": "val",
+     "name": "parseQap",
+     "spec": "val parseQap : string -> qap_problem",
+     "doc": "`parseQap text` parses QAPLIB text format under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on malformed text or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-parseqap"
+    },
+    {
+     "kind": "val",
+     "name": "readQapFile",
+     "spec": "val readQapFile : string -> qap_problem",
+     "doc": "`readQapFile path` reads a plain or `.gz` QAPLIB file under `CombOptLimits.default`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on malformed text or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-readqapfile"
+    },
+    {
+     "kind": "val",
+     "name": "solveExact",
+     "spec": "val solveExact : qap_problem -> qap_solution",
+     "doc": "`solveExact prob` solves QAP `prob` to exact optimality via `Qap.ExactCpSat`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded exact order limits.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-solveexact"
+    },
+    {
+     "kind": "val",
+     "name": "solveExactMilp",
+     "spec": "val solveExactMilp : qap_problem -> qap_solution",
+     "doc": "`solveExactMilp prob` solves QAP `prob` to exact optimality via `Qap.ExactMilp`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded exact order limits.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-solveexactmilp"
+    },
+    {
+     "kind": "val",
+     "name": "solveTabu",
+     "spec": "val solveTabu : int -> qap_problem -> qap_solution",
+     "doc": "`solveTabu maxIters prob` runs deterministic Robust Tabu Search for up to `maxIters` iterations.\n\n**Raises** `CombOptError.Error` on invalid options or models.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-solvetabu"
+    },
+    {
+     "kind": "val",
+     "name": "solveTabuWithRng",
+     "spec": "val solveTabuWithRng : int -> Random.gen -> qap_problem -> qap_solution * Random.gen",
+     "doc": "`solveTabuWithRng maxIters rng prob` runs Robust Tabu Search using explicit `rng`.\n\n**Raises** `CombOptError.Error` on invalid options or models.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-solvetabuwithrng"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : qap_problem * int vector -> IntInf.int",
+     "doc": "`evaluate (prob, perm)` computes the exact quadratic objective of `perm` on `prob`.\n\n**Raises** `CombOptError.Error` with `InvalidIndex` if `perm` is not a valid bijection.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : qap_problem * qap_solution -> Qap.check_report",
+     "doc": "`checkSolution (prob, sol)` independently verifies permutation validity and exact cost.\n\n",
+     "page": "sig/ORTOOLS_QAP.md#val-checksolution"
+    }
+   ]
+  },
+  "ORTOOLS_SCHEDULING": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `scheduling` facade.\n\nProvides pure immutable adapters mirroring OR-Tools JSSP/FJSSP, RCPSP\n(PSPLIB, Patterson, ProGenMax), and Course Scheduling parsers, Protobuf\ncodecs, and CP-SAT solvers, delegating 100% to `Schedule`, `CombOptCodec`,\nand `CombOptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/scheduling` (`JsspParser`,\n`RcpspParser`, `CourseSchedulingModel`).\n\n**See also** `SCHEDULE`, `COMBOPT_CODEC`, `COMBOPT_PROTO`\n\n",
+   "page": "sig/ORTOOLS_SCHEDULING.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype Schedule.status",
+     "doc": "Termination status replicated from `Schedule.status`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_problem",
+     "spec": "type jssp_problem = Schedule.jssp_problem",
+     "doc": "Job-shop problem aliasing `Schedule.jssp_problem`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-jssp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_solution",
+     "spec": "type jssp_solution = Schedule.jssp_solution",
+     "doc": "Job-shop solution aliasing `Schedule.jssp_solution`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-jssp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_problem",
+     "spec": "type rcpsp_problem = Schedule.rcpsp_problem",
+     "doc": "RCPSP problem aliasing `Schedule.rcpsp_problem`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-rcpsp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_solution",
+     "spec": "type rcpsp_solution = Schedule.rcpsp_solution",
+     "doc": "RCPSP solution aliasing `Schedule.rcpsp_solution`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-rcpsp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "course_problem",
+     "spec": "type course_problem = Schedule.course_problem",
+     "doc": "Course scheduling model aliasing `Schedule.course_problem`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-course_problem"
+    },
+    {
+     "kind": "type",
+     "name": "course_solution",
+     "spec": "type course_solution = Schedule.course_solution",
+     "doc": "Course scheduling result aliasing `Schedule.course_solution`.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#type-course_solution"
+    },
+    {
+     "kind": "val",
+     "name": "parseJssp",
+     "spec": "val parseJssp : string -> jssp_problem",
+     "doc": "`parseJssp text` parses an OR-Library, Taillard, SDST, or JET JSSP string.\n\n**Raises** `CombOptError.Error` on malformed text or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-parsejssp"
+    },
+    {
+     "kind": "val",
+     "name": "parseFjssp",
+     "spec": "val parseFjssp : string -> jssp_problem",
+     "doc": "`parseFjssp text` parses a Brandimarte Flexible Job-Shop string.\n\n**Raises** `CombOptError.Error` on malformed text or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-parsefjssp"
+    },
+    {
+     "kind": "val",
+     "name": "solveJobShop",
+     "spec": "val solveJobShop : jssp_problem -> jssp_solution",
+     "doc": "`solveJobShop prob` solves JSSP or FJSSP `prob` via `Schedule.solveJobShop`.\n\n**Raises** `CombOptError.Error` on invalid models, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-solvejobshop"
+    },
+    {
+     "kind": "val",
+     "name": "checkJobShopSolution",
+     "spec": "val checkJobShopSolution : jssp_problem * jssp_solution -> Schedule.check_report",
+     "doc": "`checkJobShopSolution (prob, sol)` independently verifies a JSSP/FJSSP solution.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-checkjobshopsolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodeJsspProto",
+     "spec": "val encodeJsspProto : jssp_problem -> Word8Vector.vector",
+     "doc": "`encodeJsspProto prob` encodes `prob` as JsspInputProblem binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-encodejsspproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJsspProto",
+     "spec": "val decodeJsspProto : Word8Vector.vector -> jssp_problem",
+     "doc": "`decodeJsspProto bytes` decodes JsspInputProblem binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-decodejsspproto"
+    },
+    {
+     "kind": "val",
+     "name": "parsePsplib",
+     "spec": "val parsePsplib : string -> rcpsp_problem",
+     "doc": "`parsePsplib text` parses a PSPLIB RCPSP string.\n\n**Raises** `CombOptError.Error` on malformed text, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-parsepsplib"
+    },
+    {
+     "kind": "val",
+     "name": "parsePatterson",
+     "spec": "val parsePatterson : string -> rcpsp_problem",
+     "doc": "`parsePatterson text` parses a Patterson RCPSP string.\n\n**Raises** `CombOptError.Error` on malformed text, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-parsepatterson"
+    },
+    {
+     "kind": "val",
+     "name": "parseProgenMax",
+     "spec": "val parseProgenMax : string -> rcpsp_problem",
+     "doc": "`parseProgenMax text` parses a ProGen/max RCPSP/max string.\n\n**Raises** `CombOptError.Error` on malformed text, positive-delay cycles, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-parseprogenmax"
+    },
+    {
+     "kind": "val",
+     "name": "solveRcpsp",
+     "spec": "val solveRcpsp : rcpsp_problem -> rcpsp_solution",
+     "doc": "`solveRcpsp prob` solves RCPSP `prob` via `Schedule.solveRcpsp`.\n\n**Raises** `CombOptError.Error` on invalid models, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-solvercpsp"
+    },
+    {
+     "kind": "val",
+     "name": "checkRcpspSolution",
+     "spec": "val checkRcpspSolution : rcpsp_problem * rcpsp_solution -> Schedule.check_report",
+     "doc": "`checkRcpspSolution (prob, sol)` independently verifies an RCPSP solution.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-checkrcpspsolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRcpspProto",
+     "spec": "val encodeRcpspProto : rcpsp_problem -> Word8Vector.vector",
+     "doc": "`encodeRcpspProto prob` encodes `prob` as RcpspProblem binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-encodercpspproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRcpspProto",
+     "spec": "val decodeRcpspProto : Word8Vector.vector -> rcpsp_problem",
+     "doc": "`decodeRcpspProto bytes` decodes RcpspProblem binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-decodercpspproto"
+    },
+    {
+     "kind": "val",
+     "name": "solveCourse",
+     "spec": "val solveCourse : course_problem -> course_solution",
+     "doc": "`solveCourse prob` solves course scheduling model `prob` via `Schedule.solveCourse`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-solvecourse"
+    },
+    {
+     "kind": "val",
+     "name": "checkCourseSolution",
+     "spec": "val checkCourseSolution : course_problem * course_solution -> Schedule.check_report",
+     "doc": "`checkCourseSolution (prob, sol)` independently verifies a course schedule.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-checkcoursesolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCourseProto",
+     "spec": "val encodeCourseProto : course_problem -> Word8Vector.vector",
+     "doc": "`encodeCourseProto prob` encodes `prob` as CourseSchedulingModel binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-encodecourseproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCourseProto",
+     "spec": "val decodeCourseProto : Word8Vector.vector -> course_problem",
+     "doc": "`decodeCourseProto bytes` decodes CourseSchedulingModel binary bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SCHEDULING.md#val-decodecourseproto"
+    }
+   ]
+  },
+  "ORTOOLS_SET_COVER": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 `SetCover` facade.\n\nProvides pure immutable adapters mirroring OR-Tools `SetCoverModel`,\n`CapacityModel`, constructive/local-search heuristics, CFT, exact MIP/CP-SAT\nsolvers, and Protobuf serialization, delegating 100% to `SetCover` and\n`CombOptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/set_cover` (`SetCoverModel`,\n`CapacityModel`, `SetCoverHeuristics`, `SetCoverCft`, `SetCoverMip`).\n\n**See also** `SET_COVER`, `COMBOPT_CODEC`, `COMBOPT_PROTO`\n\n",
+   "page": "sig/ORTOOLS_SET_COVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = SetCover.model",
+     "doc": "Pure immutable set cover model handle aliasing `SetCover.model`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "capacity_constraint",
+     "spec": "type capacity_constraint = SetCover.capacity_constraint",
+     "doc": "Capacity constraint aliasing `SetCover.capacity_constraint`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#type-capacity_constraint"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = SetCover.solution",
+     "doc": "Solution record aliasing `SetCover.solution`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#type-solution"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype SetCover.status",
+     "doc": "Termination status replicated from `SetCover.status`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#type-status"
+    },
+    {
+     "kind": "val",
+     "name": "createModel",
+     "spec": "val createModel : string -> model",
+     "doc": "`createModel name` constructs a fresh empty `SetCoverModel` named `name`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-createmodel"
+    },
+    {
+     "kind": "val",
+     "name": "addSubset",
+     "spec": "val addSubset : {cost : real, elements : int list} -> model -> int * model",
+     "doc": "`addSubset {cost, elements} m` appends a weighted subset to `m`, returning `(subsetIdx, m')`.\n\n**Raises** `CombOptError.Error` on invalid cost, negative elements, or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-addsubset"
+    },
+    {
+     "kind": "val",
+     "name": "addCapacityConstraint",
+     "spec": "val addCapacityConstraint : capacity_constraint -> model -> model",
+     "doc": "`addCapacityConstraint cap m` attaches capacity constraint `cap` to `m`.\n\n**Raises** `CombOptError.Error` on invalid bounds or out-of-range subset/element indices.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-addcapacityconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "parseOrlibScp",
+     "spec": "val parseOrlibScp : string -> model",
+     "doc": "`parseOrlibScp text` parses Beasley OR-Library set cover text under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on malformed input or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-parseorlibscp"
+    },
+    {
+     "kind": "val",
+     "name": "parseOrlibRail",
+     "spec": "val parseOrlibRail : string -> model",
+     "doc": "`parseOrlibRail text` parses Italian Railway set cover text under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on malformed input or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-parseorlibrail"
+    },
+    {
+     "kind": "val",
+     "name": "solveGreedy",
+     "spec": "val solveGreedy : model -> solution",
+     "doc": "`solveGreedy m` runs Chvatal greedy set cover with redundant-subset pruning.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvegreedy"
+    },
+    {
+     "kind": "val",
+     "name": "solveLazyElementDegree",
+     "spec": "val solveLazyElementDegree : model -> solution",
+     "doc": "`solveLazyElementDegree m` runs lazy priority-queue greedy set cover.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvelazyelementdegree"
+    },
+    {
+     "kind": "val",
+     "name": "solveElementDegreeScaledGreedy",
+     "spec": "val solveElementDegreeScaledGreedy : model -> solution",
+     "doc": "`solveElementDegreeScaledGreedy m` runs inverse-element-degree scaled greedy set cover.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solveelementdegreescaledgreedy"
+    },
+    {
+     "kind": "val",
+     "name": "solveSteepestSearch",
+     "spec": "val solveSteepestSearch : model -> solution",
+     "doc": "`solveSteepestSearch m` runs steepest-descent local search on `m`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvesteepestsearch"
+    },
+    {
+     "kind": "val",
+     "name": "solveGuidedLocalSearch",
+     "spec": "val solveGuidedLocalSearch : int -> model -> solution",
+     "doc": "`solveGuidedLocalSearch maxIters m` runs Guided Local Search for up to `maxIters` steps.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solveguidedlocalsearch"
+    },
+    {
+     "kind": "val",
+     "name": "solveGuidedTabuSearch",
+     "spec": "val solveGuidedTabuSearch : int -> model -> solution",
+     "doc": "`solveGuidedTabuSearch maxIters m` runs Guided Tabu Search for up to `maxIters` steps.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solveguidedtabusearch"
+    },
+    {
+     "kind": "val",
+     "name": "solveCft",
+     "spec": "val solveCft : model -> solution",
+     "doc": "`solveCft m` runs Caprara-Fischetti-Toth Lagrangian dual and core pricing heuristic.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvecft"
+    },
+    {
+     "kind": "val",
+     "name": "solveMip",
+     "spec": "val solveMip : model -> solution",
+     "doc": "`solveMip m` solves `m` to exact optimality via `OptMilp`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvemip"
+    },
+    {
+     "kind": "val",
+     "name": "solveCpSat",
+     "spec": "val solveCpSat : model -> solution",
+     "doc": "`solveCpSat m` solves `m` to exact optimality via `CpSolver`.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-solvecpsat"
+    },
+    {
+     "kind": "val",
+     "name": "encodeModelProto",
+     "spec": "val encodeModelProto : model -> Word8Vector.vector",
+     "doc": "`encodeModelProto m` encodes `m` as SetCoverProto binary wire bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-encodemodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeModelProto",
+     "spec": "val decodeModelProto : Word8Vector.vector -> model",
+     "doc": "`decodeModelProto bytes` decodes SetCoverProto binary bytes under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-decodemodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSolutionProto",
+     "spec": "val encodeSolutionProto : string * solution -> Word8Vector.vector",
+     "doc": "`encodeSolutionProto (problemName, sol)` encodes `sol` as SetCoverSolutionResponse bytes.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-encodesolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSolutionProto",
+     "spec": "val decodeSolutionProto : Word8Vector.vector -> solution",
+     "doc": "`decodeSolutionProto bytes` decodes SetCoverSolutionResponse bytes under `CombOptLimits.default`.\n\n**Raises** `CombOptError.Error` on codec or limit failures.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-decodesolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : model * solution -> SetCover.check_report",
+     "doc": "`checkSolution (m, sol)` independently verifies element coverage, capacities, and cost.\n\n",
+     "page": "sig/ORTOOLS_SET_COVER.md#val-checksolution"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsKnapsack": "ORTOOLS_KNAPSACK",
+  "OrToolsPacking": "ORTOOLS_PACKING",
+  "OrToolsQap": "ORTOOLS_QAP",
+  "OrToolsScheduling": "ORTOOLS_SCHEDULING",
+  "OrToolsSetCover": "ORTOOLS_SET_COVER"
+ }
+}

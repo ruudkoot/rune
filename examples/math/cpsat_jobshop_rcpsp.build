@@ -1,0 +1,2 @@
+libraries fd math/cpsat math/cpsat/io math/combopt math/combopt/io json end
+files cpsat_jobshop_rcpsp.sml end

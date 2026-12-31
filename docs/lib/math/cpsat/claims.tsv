@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+BOP	signature			required	declared	lib/math/cpsat/bop_sig.sml
+CPSAT_ERROR	signature			required	declared	lib/math/cpsat/cp_sat_error_sig.sml
+CPSAT_LIMITS	signature			required	declared	lib/math/cpsat/cp_sat_limits_sig.sml
+CPSAT_PRETTY	signature			required	declared	lib/math/cpsat/cp_sat_pretty_sig.sml
+CPSAT_REPL	signature			required	declared	lib/math/cpsat/cp_sat_repl_sig.sml
+CP_MODEL	signature			required	declared	lib/math/cpsat/cp_model_sig.sml
+CP_MODEL_CHECKER	signature			required	declared	lib/math/cpsat/cp_model_checker_sig.sml
+CP_PRESOLVE	signature			required	declared	lib/math/cpsat/cp_presolve_sig.sml
+CP_SOLVER	signature			required	declared	lib/math/cpsat/cp_solver_sig.sml
+FLATZINC	signature			required	declared	lib/math/cpsat/flatzinc_sig.sml
+Bop	structure	BOP		required	claimed	lib/math/cpsat/bop.sml
+CpModel	structure	CP_MODEL		required	claimed	lib/math/cpsat/cp_model.sml
+CpModelChecker	structure	CP_MODEL_CHECKER		required	claimed	lib/math/cpsat/cp_model_checker.sml
+CpPresolve	structure	CP_PRESOLVE		required	claimed	lib/math/cpsat/cp_presolve.sml
+CpSatError	structure	CPSAT_ERROR		required	claimed	lib/math/cpsat/cp_sat_error.sml
+CpSatLimits	structure	CPSAT_LIMITS		required	claimed	lib/math/cpsat/cp_sat_limits.sml
+CpSatPretty	structure	CPSAT_PRETTY		required	claimed	lib/math/cpsat/cp_sat_pretty.sml
+CpSatRepl	structure	CPSAT_REPL		required	claimed	lib/math/cpsat/cp_sat_repl.sml
+CpSolver	structure	CP_SOLVER		required	claimed	lib/math/cpsat/cp_solver.sml
+FlatZinc	structure	FLATZINC		required	claimed	lib/math/cpsat/flatzinc.sml

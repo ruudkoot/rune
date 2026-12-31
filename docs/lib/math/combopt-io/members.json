@@ -1,0 +1,370 @@
+{
+ "signatures": {
+  "COMBOPT_IO": {
+   "doc": "Bounded plain and Gzip file readers and atomic writers for combinatorial OR.\n\nDelegates text parsing to `CombOptCodec` and binary wire serialization to\n`CombOptProto`, strictly enforcing `#maxBytes` on both compressed and\ndecompressed streams.\n\n**Equivalents** `RoutingIo`; `OptIo`; Google OR-Tools file loaders for\nSet Cover, Packing, Scheduling, and QAPLIB.\n\n**See also** `COMBOPT_CODEC`, `COMBOPT_PROTO`, `COMBOPT_LIMITS`, `COMBOPT_ERROR`\n\n",
+   "page": "sig/COMBOPT_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readSetCoverOrlib",
+     "spec": "val readSetCoverOrlib : CombOptLimits.t -> string -> SetCover.model",
+     "doc": "`readSetCoverOrlib lim path` reads a plain or `.gz` Beasley OR-Library set cover file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit, codec, or model validation failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readsetcoverorlib"
+    },
+    {
+     "kind": "val",
+     "name": "writeSetCoverOrlib",
+     "spec": "val writeSetCoverOrlib : {compress : bool} -> string * SetCover.model -> unit",
+     "doc": "`writeSetCoverOrlib {compress} (path, m)` atomically writes `m` in Beasley OR-Library format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writesetcoverorlib"
+    },
+    {
+     "kind": "val",
+     "name": "readSetCoverRail",
+     "spec": "val readSetCoverRail : CombOptLimits.t -> string -> SetCover.model",
+     "doc": "`readSetCoverRail lim path` reads a plain or `.gz` Italian Railway set cover file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit, codec, or model validation failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readsetcoverrail"
+    },
+    {
+     "kind": "val",
+     "name": "writeSetCoverRail",
+     "spec": "val writeSetCoverRail : {compress : bool} -> string * SetCover.model -> unit",
+     "doc": "`writeSetCoverRail {compress} (path, m)` atomically writes `m` in Rail format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writesetcoverrail"
+    },
+    {
+     "kind": "val",
+     "name": "readSetCoverProto",
+     "spec": "val readSetCoverProto : CombOptLimits.t -> string -> SetCover.model",
+     "doc": "`readSetCoverProto lim path` reads a plain or `.gz` SetCoverProto binary file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readsetcoverproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeSetCoverProto",
+     "spec": "val writeSetCoverProto : {compress : bool} -> string * SetCover.model -> unit",
+     "doc": "`writeSetCoverProto {compress} (path, m)` atomically writes `m` as SetCoverProto binary bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writesetcoverproto"
+    },
+    {
+     "kind": "val",
+     "name": "readSetCoverSolutionProto",
+     "spec": "val readSetCoverSolutionProto : CombOptLimits.t -> string -> SetCover.solution",
+     "doc": "`readSetCoverSolutionProto lim path` reads a plain or `.gz` SetCoverSolutionResponse binary file.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readsetcoversolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeSetCoverSolutionProto",
+     "spec": "val writeSetCoverSolutionProto : {compress : bool} -> string * string * SetCover.solution -> unit",
+     "doc": "`writeSetCoverSolutionProto {compress} (path, name, sol)` atomically writes a SetCoverSolutionResponse file.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writesetcoversolutionproto"
+    },
+    {
+     "kind": "val",
+     "name": "readVbp",
+     "spec": "val readVbp : CombOptLimits.t -> string -> BinPack.vbp_problem",
+     "doc": "`readVbp lim path` reads a plain or `.gz` VBP benchmark file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readvbp"
+    },
+    {
+     "kind": "val",
+     "name": "writeVbp",
+     "spec": "val writeVbp : {compress : bool} -> string * BinPack.vbp_problem -> unit",
+     "doc": "`writeVbp {compress} (path, prob)` atomically writes `prob` in canonical VBP text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writevbp"
+    },
+    {
+     "kind": "val",
+     "name": "readVbpProto",
+     "spec": "val readVbpProto : CombOptLimits.t -> string -> BinPack.vbp_problem",
+     "doc": "`readVbpProto lim path` reads a plain or `.gz` VectorBinPackingProblem binary file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readvbpproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeVbpProto",
+     "spec": "val writeVbpProto : {compress : bool} -> string * BinPack.vbp_problem -> unit",
+     "doc": "`writeVbpProto {compress} (path, prob)` atomically writes `prob` as VectorBinPackingProblem binary bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writevbpproto"
+    },
+    {
+     "kind": "val",
+     "name": "readPack2d",
+     "spec": "val readPack2d : CombOptLimits.t -> int -> string -> BinPack.pack2d_problem",
+     "doc": "`readPack2d lim instance path` reads 1-based `instance` from a plain or `.gz` UNIBO 2D-BP file.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readpack2d"
+    },
+    {
+     "kind": "val",
+     "name": "writePack2d",
+     "spec": "val writePack2d : {compress : bool} -> string * BinPack.pack2d_problem -> unit",
+     "doc": "`writePack2d {compress} (path, prob)` atomically writes `prob` in UNIBO 2D-BP text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writepack2d"
+    },
+    {
+     "kind": "val",
+     "name": "readPack2dProto",
+     "spec": "val readPack2dProto : CombOptLimits.t -> string -> BinPack.pack2d_problem",
+     "doc": "`readPack2dProto lim path` reads a plain or `.gz` MultipleDimensionsBinPackingProblem binary file.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readpack2dproto"
+    },
+    {
+     "kind": "val",
+     "name": "writePack2dProto",
+     "spec": "val writePack2dProto : {compress : bool} -> string * BinPack.pack2d_problem -> unit",
+     "doc": "`writePack2dProto {compress} (path, prob)` atomically writes `prob` as binary Protobuf bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writepack2dproto"
+    },
+    {
+     "kind": "val",
+     "name": "readJssp",
+     "spec": "val readJssp : CombOptLimits.t -> string -> Schedule.jssp_problem",
+     "doc": "`readJssp lim path` reads a plain or `.gz` OR-Library, Taillard, SDST, or JET JSSP file.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readjssp"
+    },
+    {
+     "kind": "val",
+     "name": "writeJssp",
+     "spec": "val writeJssp : {compress : bool} -> string * Schedule.jssp_problem -> unit",
+     "doc": "`writeJssp {compress} (path, prob)` atomically writes `prob` in OR-Library JSSP text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writejssp"
+    },
+    {
+     "kind": "val",
+     "name": "readFjssp",
+     "spec": "val readFjssp : CombOptLimits.t -> string -> Schedule.jssp_problem",
+     "doc": "`readFjssp lim path` reads a plain or `.gz` Brandimarte FJSSP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readfjssp"
+    },
+    {
+     "kind": "val",
+     "name": "writeFjssp",
+     "spec": "val writeFjssp : {compress : bool} -> string * Schedule.jssp_problem -> unit",
+     "doc": "`writeFjssp {compress} (path, prob)` atomically writes `prob` in Brandimarte FJSSP text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writefjssp"
+    },
+    {
+     "kind": "val",
+     "name": "readJsspProto",
+     "spec": "val readJsspProto : CombOptLimits.t -> string -> Schedule.jssp_problem",
+     "doc": "`readJsspProto lim path` reads a plain or `.gz` JsspInputProblem binary file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readjsspproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeJsspProto",
+     "spec": "val writeJsspProto : {compress : bool} -> string * Schedule.jssp_problem -> unit",
+     "doc": "`writeJsspProto {compress} (path, prob)` atomically writes `prob` as JsspInputProblem binary bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writejsspproto"
+    },
+    {
+     "kind": "val",
+     "name": "readRcpspPsplib",
+     "spec": "val readRcpspPsplib : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`readRcpspPsplib lim path` reads a plain or `.gz` PSPLIB RCPSP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit, cycle, or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readrcpsppsplib"
+    },
+    {
+     "kind": "val",
+     "name": "readRcpspPatterson",
+     "spec": "val readRcpspPatterson : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`readRcpspPatterson lim path` reads a plain or `.gz` Patterson RCPSP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit, cycle, or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readrcpsppatterson"
+    },
+    {
+     "kind": "val",
+     "name": "readRcpspProgenMax",
+     "spec": "val readRcpspProgenMax : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`readRcpspProgenMax lim path` reads a plain or `.gz` ProGen/max RCPSP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit, cycle, or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readrcpspprogenmax"
+    },
+    {
+     "kind": "val",
+     "name": "writeRcpspPatterson",
+     "spec": "val writeRcpspPatterson : {compress : bool} -> string * Schedule.rcpsp_problem -> unit",
+     "doc": "`writeRcpspPatterson {compress} (path, prob)` atomically writes `prob` in Patterson text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writercpsppatterson"
+    },
+    {
+     "kind": "val",
+     "name": "readRcpspProto",
+     "spec": "val readRcpspProto : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`readRcpspProto lim path` reads a plain or `.gz` RcpspProblem binary file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readrcpspproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeRcpspProto",
+     "spec": "val writeRcpspProto : {compress : bool} -> string * Schedule.rcpsp_problem -> unit",
+     "doc": "`writeRcpspProto {compress} (path, prob)` atomically writes `prob` as RcpspProblem binary bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writercpspproto"
+    },
+    {
+     "kind": "val",
+     "name": "readCourseProto",
+     "spec": "val readCourseProto : CombOptLimits.t -> string -> Schedule.course_problem",
+     "doc": "`readCourseProto lim path` reads a plain or `.gz` CourseSchedulingModel binary file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or protobuf decode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readcourseproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeCourseProto",
+     "spec": "val writeCourseProto : {compress : bool} -> string * Schedule.course_problem -> unit",
+     "doc": "`writeCourseProto {compress} (path, prob)` atomically writes `prob` as CourseSchedulingModel binary bytes.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CombOptError.Error` on protobuf encode failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writecourseproto"
+    },
+    {
+     "kind": "val",
+     "name": "readQap",
+     "spec": "val readQap : CombOptLimits.t -> string -> Qap.problem",
+     "doc": "`readQap lim path` reads a plain or `.gz` QAPLIB file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CombOptError.Error` on limit or codec failures.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-readqap"
+    },
+    {
+     "kind": "val",
+     "name": "writeQap",
+     "spec": "val writeQap : {compress : bool} -> string * Qap.problem -> unit",
+     "doc": "`writeQap {compress} (path, prob)` atomically writes `prob` in QAPLIB text format.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/COMBOPT_IO.md#val-writeqap"
+    }
+   ]
+  },
+  "COMBOPT_PROTO": {
+   "doc": "Bounded Protobuf v3 wire encoders and decoders for combinatorial OR schemas.\n\nMatches Google OR-Tools v10.0 field numbers for SetCoverProto,\nCapacityConstraintProto, SetCoverSolutionResponse, VectorBinPackingProblem,\nVectorBinPackingSolution, MultipleDimensionsBinPackingProblem,\nJsspInputProblem, RcpspProblem, and CourseSchedulingModel over `ProtoWire`.\n\n**Equivalents** Google OR-Tools v10.0 `SetCoverProto`, `CapacityConstraintProto`,\n`VectorBinPackingProblem`, `MultipleDimensionsBinPackingProblem`,\n`JsspInputProblem`, `RcpspProblem`, and `CourseSchedulingModel`.\n\n**See also** `SET_COVER`, `BIN_PACK`, `SCHEDULE`, `COMBOPT_IO`, `PROTO_WIRE`\n\n",
+   "page": "sig/COMBOPT_PROTO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "encodeSetCoverProto",
+     "spec": "val encodeSetCoverProto : SetCover.model -> Word8Vector.vector",
+     "doc": "`encodeSetCoverProto m` encodes `SetCover.model` `m` as OR-Tools SetCoverProto wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodesetcoverproto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSetCoverProto",
+     "spec": "val decodeSetCoverProto : CombOptLimits.t -> Word8Vector.vector -> SetCover.model",
+     "doc": "`decodeSetCoverProto lim bytes` decodes OR-Tools SetCoverProto wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodesetcoverproto"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCapacityConstraint",
+     "spec": "val encodeCapacityConstraint : SetCover.capacity_constraint -> Word8Vector.vector",
+     "doc": "`encodeCapacityConstraint cap` encodes `cap` as OR-Tools CapacityConstraintProto wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodecapacityconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCapacityConstraint",
+     "spec": "val decodeCapacityConstraint : CombOptLimits.t -> Word8Vector.vector -> SetCover.capacity_constraint",
+     "doc": "`decodeCapacityConstraint lim bytes` decodes OR-Tools CapacityConstraintProto wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodecapacityconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSetCoverSolution",
+     "spec": "val encodeSetCoverSolution : string * SetCover.solution -> Word8Vector.vector",
+     "doc": "`encodeSetCoverSolution (problemName, sol)` encodes `sol` as SetCoverSolutionResponse wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodesetcoversolution"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSetCoverSolution",
+     "spec": "val decodeSetCoverSolution : CombOptLimits.t -> Word8Vector.vector -> SetCover.solution",
+     "doc": "`decodeSetCoverSolution lim bytes` decodes SetCoverSolutionResponse wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodesetcoversolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVbpProblem",
+     "spec": "val encodeVbpProblem : BinPack.vbp_problem -> Word8Vector.vector",
+     "doc": "`encodeVbpProblem prob` encodes `prob` as VectorBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodevbpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVbpProblem",
+     "spec": "val decodeVbpProblem : CombOptLimits.t -> Word8Vector.vector -> BinPack.vbp_problem",
+     "doc": "`decodeVbpProblem lim bytes` decodes VectorBinPackingProblem wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodevbpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVbpSolution",
+     "spec": "val encodeVbpSolution : BinPack.vbp_solution -> Word8Vector.vector",
+     "doc": "`encodeVbpSolution sol` encodes `sol` as VectorBinPackingSolution wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodevbpsolution"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVbpSolution",
+     "spec": "val decodeVbpSolution : CombOptLimits.t -> Word8Vector.vector -> BinPack.vbp_solution",
+     "doc": "`decodeVbpSolution lim bytes` decodes VectorBinPackingSolution wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodevbpsolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodePack2dProblem",
+     "spec": "val encodePack2dProblem : BinPack.pack2d_problem -> Word8Vector.vector",
+     "doc": "`encodePack2dProblem prob` encodes `prob` as MultipleDimensionsBinPackingProblem wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodepack2dproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodePack2dProblem",
+     "spec": "val decodePack2dProblem : CombOptLimits.t -> Word8Vector.vector -> BinPack.pack2d_problem",
+     "doc": "`decodePack2dProblem lim bytes` decodes MultipleDimensionsBinPackingProblem wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodepack2dproblem"
+    },
+    {
+     "kind": "val",
+     "name": "encodeJsspProblem",
+     "spec": "val encodeJsspProblem : Schedule.jssp_problem -> Word8Vector.vector",
+     "doc": "`encodeJsspProblem prob` encodes `prob` as JsspInputProblem wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodejsspproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJsspProblem",
+     "spec": "val decodeJsspProblem : CombOptLimits.t -> Word8Vector.vector -> Schedule.jssp_problem",
+     "doc": "`decodeJsspProblem lim bytes` decodes JsspInputProblem wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, `CyclicGraph`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodejsspproblem"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRcpspProblem",
+     "spec": "val encodeRcpspProblem : Schedule.rcpsp_problem -> Word8Vector.vector",
+     "doc": "`encodeRcpspProblem prob` encodes `prob` as RcpspProblem wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodercpspproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRcpspProblem",
+     "spec": "val decodeRcpspProblem : CombOptLimits.t -> Word8Vector.vector -> Schedule.rcpsp_problem",
+     "doc": "`decodeRcpspProblem lim bytes` decodes RcpspProblem wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, `CyclicGraph`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodercpspproblem"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCourseModel",
+     "spec": "val encodeCourseModel : Schedule.course_problem -> Word8Vector.vector",
+     "doc": "`encodeCourseModel prob` encodes `prob` as CourseSchedulingModel wire bytes.\n\n**Raises** `CombOptError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-encodecoursemodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCourseModel",
+     "spec": "val decodeCourseModel : CombOptLimits.t -> Word8Vector.vector -> Schedule.course_problem",
+     "doc": "`decodeCourseModel lim bytes` decodes CourseSchedulingModel wire bytes bounded by `lim`.\n\n**Raises** `CombOptError.Error` with `CodecError`, `InvalidModel`, or `LimitExceeded`.\n\n",
+     "page": "sig/COMBOPT_PROTO.md#val-decodecoursemodel"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "CombOptIo": "COMBOPT_IO",
+  "CombOptProto": "COMBOPT_PROTO"
+ }
+}

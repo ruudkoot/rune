@@ -23,12 +23,14 @@ the signature names and no others.
 | [`GraphEmbed`](str/GraphEmbed.md) | :> | [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) |  |  | [lib/graph/graph\_embed.sml](../../../lib/graph/graph_embed.sml) |
 | [`GraphError`](str/GraphError.md) | :> | [`GRAPH_ERROR`](sig/GRAPH_ERROR.md) |  |  | [lib/graph/graph\_error.sml](../../../lib/graph/graph_error.sml) |
 | [`GraphFlow`](str/GraphFlow.md) | :> | [`GRAPH_FLOW`](sig/GRAPH_FLOW.md) |  |  | [lib/graph/graph\_flow.sml](../../../lib/graph/graph_flow.sml) |
+| [`GraphFlowInt`](str/GraphFlowInt.md) | :> | [`GRAPH_FLOW_INT`](sig/GRAPH_FLOW_INT.md) |  |  | [lib/graph/graph\_flow\_int.sml](../../../lib/graph/graph_flow_int.sml) |
 | [`GraphGen`](str/GraphGen.md) | :> | [`GRAPH_GEN`](sig/GRAPH_GEN.md) |  |  | [lib/graph/graph\_gen.sml](../../../lib/graph/graph_gen.sml) |
 | [`GraphHierarchy`](str/GraphHierarchy.md) | :> | [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) |  |  | [lib/graph/graph\_hierarchy.sml](../../../lib/graph/graph_hierarchy.sml) |
 | [`GraphHyper`](str/GraphHyper.md) | :> | [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) |  |  | [lib/graph/graph\_hyper.sml](../../../lib/graph/graph_hyper.sml) |
 | [`GraphIso`](str/GraphIso.md) | :> | [`GRAPH_ISO`](sig/GRAPH_ISO.md) |  |  | [lib/graph/graph\_iso.sml](../../../lib/graph/graph_iso.sml) |
 | [`GraphLimits`](str/GraphLimits.md) | :> | [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) |  |  | [lib/graph/graph\_limits.sml](../../../lib/graph/graph_limits.sml) |
 | [`GraphMatch`](str/GraphMatch.md) | :> | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) |  |  | [lib/graph/graph\_match.sml](../../../lib/graph/graph_match.sml) |
+| [`GraphMatchInt`](str/GraphMatchInt.md) | :> | [`GRAPH_MATCH_INT`](sig/GRAPH_MATCH_INT.md) |  |  | [lib/graph/graph\_match\_int.sml](../../../lib/graph/graph_match_int.sml) |
 | [`GraphPath`](str/GraphPath.md) | :> | [`GRAPH_PATH`](sig/GRAPH_PATH.md) |  |  | [lib/graph/graph\_path.sml](../../../lib/graph/graph_path.sml) |
 | [`GraphPlanar`](str/GraphPlanar.md) | :> | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) |  |  | [lib/graph/graph\_planar.sml](../../../lib/graph/graph_planar.sml) |
 | [`GraphRepl`](str/GraphRepl.md) | :> | [`GRAPH_REPL`](sig/GRAPH_REPL.md) |  |  | [lib/graph/graph\_repl.sml](../../../lib/graph/graph_repl.sml) |
