@@ -756,6 +756,9 @@ struct
           success (execute c (which ^ "-parallel") "" ["/usr/bin/env", "RUNE_PARALLEL_MIN=" ^ huge, #compiler c, "--units", "-j", "2", "--no-cache",
                                                       "a.sml", "-o", "a.rbc"])
         end
+    | "no-temporary-file" =>
+        refused (execute c which "" ["/usr/bin/env", "TMPDIR=" ^ #directory c ^ "/none", #compiler c, "a.sml", "-o", "temporary.rbc"])
+                "rune: the system refuses what the compile needs of it"
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1137,7 +1140,7 @@ struct
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
-                    "dynamic-whole", "marks-left-out", "numbers-refused",
+                    "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

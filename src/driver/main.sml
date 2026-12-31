@@ -2026,4 +2026,6 @@ struct
          | Steps.Refused msg => (eprintln ("rune: " ^ msg); OS.Process.failure)
          | Error.Bug msg => (eprintln ("rune: " ^ msg); OS.Process.failure)
          | IO.Io {name, ...} => (eprintln ("rune: I/O error on " ^ name); OS.Process.failure)
+         (* what no file is the matter of: no temporary file to be had *)
+         | OS.SysErr (why, _) => (eprintln ("rune: the system refuses what the compile needs of it: " ^ why); OS.Process.failure)
 end
