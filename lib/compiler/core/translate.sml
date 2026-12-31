@@ -440,7 +440,24 @@ struct
       [] => k ()
     | d :: rest =>
         (Types.startWorkOn ("type translation", spanOfDec d);
-         transTopDec (d, fn () => Rest (transTopDecs (rest, k))))
+         withConstants (d, fn () => Rest (transTopDecs (rest, k))))
+
+  (* The code of a declaration of the top level or of a structure at it,
+     with the wide constants it makes set first (MatchComp.hoisted): those
+     made before its continuation is asked for, and those after. What it
+     declares inside, a structure's declarations, has set its own, each
+     after those before it, which make the constants (_overload ... via). *)
+  and withConstants (d : dec, k : unit -> lexp) : lexp =
+    let
+      val outer = !MatchComp.hoisted
+      val () = MatchComp.hoisted := []
+      val first = ref []
+      val code = transTopDec (d, fn () => (first := !MatchComp.hoisted; MatchComp.hoisted := []; k ()))
+      val made = !MatchComp.hoisted @ !first
+    in
+      MatchComp.hoisted := outer;
+      List.foldl (fn ((g, e), acc) => Seq (SetGlobal (g, e), acc)) code made
+    end
 
   and transTopDec (d : dec, k : unit -> lexp) : lexp =
     case d of
@@ -944,27 +961,9 @@ struct
         else LetRec (List.map (fn (pi, e) => (stampOf (pi, e), fnType e, e)) bs, k ())
     end
 
-  (* The program's top-level declarations, as transTopDecs makes them, each
-     with the wide constants it makes set first (MatchComp.hoisted): those
-     made before its continuation is asked for, and those after *)
-  fun transTopLevel (decs : dec list) : lexp =
-    case decs of
-      [] => Unit
-    | d :: rest =>
-        let
-          val () = Types.startWorkOn ("type translation", spanOfDec d)
-          val () = MatchComp.hoisted := []
-          val first = ref []
-          val code = transTopDec (d, fn () => (first := !MatchComp.hoisted; MatchComp.hoisted := [];
-                                                 Rest (transTopLevel rest)))
-          val made = !MatchComp.hoisted @ !first
-        in
-          MatchComp.hoisted := [];
-          List.foldl (fn ((g, e), acc) => Seq (SetGlobal (g, e), acc)) code made
-        end
-
+  (* the program's top-level declarations *)
   fun transProgram (decs : dec list) : lexp =
     (funNames := IntMap.empty; structPath := []; schemes := StampTable.table 4096; MatchComp.hoisted := [];
-     let val e = transTopLevel decs handle x => (Types.stopWork (); raise x)
+     let val e = transTopDecs (decs, fn () => Unit) handle x => (Types.stopWork (); raise x)
      in Types.stopWork (); e end)
 end
