@@ -113,6 +113,12 @@ type syserror = OS.syserror
 
 The type of a condition the system reports: the [`syserror`](#val-syserror) of [`OS`](../sig/OS.md).
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
+
 ### <a name="val-toword"></a>`toWord`
 
 ```sml
@@ -203,6 +209,12 @@ val syserror : string -> syserror option
 or not. (for every `e : RuneError.syserror`)
 
 **Example** `syserror "noent" = SOME noent`
+
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
 
 <details><summary>Tests (6)</summary>
 

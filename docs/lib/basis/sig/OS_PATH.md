@@ -661,6 +661,12 @@ back canonical (for every `p : string`, `q : string`)
 | <a name="fld-mkrelative.path"></a>`path` | `string` |  |
 | <a name="fld-mkrelative.relativeto"></a>`relativeTo` | `string` |  |
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
+
+</details>
+
 <details><summary>Tests (14)</summary>
 
 For `OS.Path`, in [tests/basis/os.path.sml](../../../../tests/basis/os.path.sml): `row-*` &middot; `relative-unchanged` &middot; `equal` &middot; `equal-to-canonical` &middot; `below` &middot; `above` &middot; `an-empty-arc-first` &middot; `relativeTo-relative-Path` (raises) &middot; `relativeTo-empty-Path` (raises) &middot; `keeps-canonical-random` &middot; `is-relative-random`

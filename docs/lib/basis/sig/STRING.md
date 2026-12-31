@@ -216,6 +216,12 @@ val extract : string * int * int option -> string
 
 **Example** `extract ("hello", 2, NONE) = "llo"`
 
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; extract (s, i, NONE) raises Overflow instead of Subscript for the smallest int (\|s\| - i overflows)
+
+</details>
+
 <details><summary>Tests (31)</summary>
 
 For `String`, in [tests/basis/string.sml](../../../../tests/basis/string.sml): `NONE-whole` &middot; `NONE-tail` &middot; `NONE-last` &middot; `NONE-at-size` &middot; `NONE-empty-string` &middot; `NONE-Subscript-beyond-size` (raises Subscript) &middot; `NONE-Subscript-minInt` (raises Subscript) &middot; `NONE-Subscript-negative` (raises Subscript) &middot; `NONE-Subscript-empty-string` (raises Subscript) &middot; `NONE-Subscript-maxInt` (raises Subscript) &middot; `SOME-middle` &middot; `SOME-whole` &middot; `SOME-to-the-end` &middot; `SOME-zero` &middot; `SOME-zero-at-size` &middot; `SOME-empty-string` &middot; `SOME-Subscript-too-long` (raises Subscript) &middot; `SOME-Subscript-end-beyond-size` (raises Subscript) &middot; `SOME-Subscript-start-beyond-size` (raises Subscript) &middot; `SOME-Subscript-negative-start` (raises Subscript) &middot; `SOME-Subscript-negative-start-zero` (raises Subscript) &middot; `SOME-Subscript-negative-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-both` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-start` (raises Subscript) &middot; `SOME-law-*` &middot; `NONE-law-*`

@@ -872,6 +872,13 @@ the descriptor starts in blocking mode.
 | <a name="fld-mkbinreader.name"></a>`name` | `string` |  |
 | <a name="fld-mkbinreader.initblkmode"></a>`initBlkMode` | `bool` |  |
 
+<details><summary>Other implementations (2)</summary>
+
+- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+- **Poly/ML** &mdash; another reading of the specification: getPos asks the closed descriptor for its position; the test takes the last one
+
+</details>
+
 <details><summary>Tests (6)</summary>
 
 For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `readVec` &middot; `name` &middot; `stream` &middot; `from-a-pipe` &middot; `closed` &middot; `getPos-after-close`
@@ -895,6 +902,12 @@ val mkTextReader : {
 | <a name="fld-mktextreader.fd"></a>`fd` | `file_desc` |  |
 | <a name="fld-mktextreader.name"></a>`name` | `string` |  |
 | <a name="fld-mktextreader.initblkmode"></a>`initBlkMode` | `bool` |  |
+
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+
+</details>
 
 <details><summary>Tests (5)</summary>
 
@@ -927,6 +940,12 @@ val mkBinWriter : {
 | <a name="fld-mkbinwriter.initblkmode"></a>`initBlkMode` | `bool` |  |
 | <a name="fld-mkbinwriter.chunksize"></a>`chunkSize` | `int` |  |
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+
+</details>
+
 <details><summary>Tests (6)</summary>
 
 For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `writeVec` &middot; `name-and-chunkSize` &middot; `stream` &middot; `append-mode` &middot; `into-a-pipe` &middot; `closed`
@@ -954,6 +973,12 @@ val mkTextWriter : {
 | <a name="fld-mktextwriter.appendmode"></a>`appendMode` | `bool` |  |
 | <a name="fld-mktextwriter.initblkmode"></a>`initBlkMode` | `bool` |  |
 | <a name="fld-mktextwriter.chunksize"></a>`chunkSize` | `int` |  |
+
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+
+</details>
 
 <details><summary>Tests (5)</summary>
 

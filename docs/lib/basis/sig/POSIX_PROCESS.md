@@ -105,6 +105,12 @@ val wordToPid : SysWord.word -> pid
 
 `wordToPid w` is the process whose number is `w`.
 
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; wordToPid raises Overflow for the word that pidToWord makes of a negative number
+
+</details>
+
 <details><summary>Tests (2)</summary>
 
 For `Posix.Process`, in [tests/basis/posix\_process.sml](../../../../tests/basis/posix_process.sml): `of-a-negative-number` &middot; `no-validation`
@@ -479,6 +485,12 @@ it, whether that runs then or waits.
 > before `t` has passed, and a time that is not zero cancels nothing.
 
 **Example** `alarm Time.zeroTime = Time.zeroTime` when no alarm was set
+
+<details><summary>Other implementations (1)</summary>
+
+- **MLton** &mdash; alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
+
+</details>
 
 <details><summary>Tests (4)</summary>
 

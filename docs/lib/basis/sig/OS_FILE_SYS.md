@@ -337,6 +337,12 @@ val modTime : string -> Time.time
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970: Poly/ML has no times below zero there
+
+</details>
+
 <details><summary>Tests (6)</summary>
 
 For `OS.FileSys`, in [tests/basis/os.filesys.sml](../../../../tests/basis/os.filesys.sml): `*` &middot; `new-file-is-now` &middot; `writing-updates` &middot; `other-file-unchanged` &middot; `missing-SysErr` (raises) &middot; `empty-SysErr` (raises)

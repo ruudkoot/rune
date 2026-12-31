@@ -106,8 +106,9 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 > that it can catch, the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)), is
 > raised here. So the result is always zero.
 
-<details><summary>Other implementations (7)</summary>
+<details><summary>Other implementations (9)</summary>
 
+- **MLton** &mdash; alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
 - **MLKit** &mdash; exece (and so Unix.executeInEnv) with the environment \[\] passes on the environment of the process: the runtime installs the list only when it is not empty
 - **Poly/ML 5.9.2** &mdash; a forked child that calls Posix.Process.exit (or OS.Process.exit) never ends
 - **MLton** &mdash; fromStatus OS.Process.failure is W\_SIGNALED, not W\_EXITSTATUS of a non-zero value (docs/bugreport/mlton/OS.Process.status/two-representations)
@@ -115,6 +116,7 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 - **SML/NJ** &mdash; OS.Process.system returns failure (W\_EXITSTATUS 1) for a command that a signal ended
 - **MLKit** &mdash; the status of a process that did not succeed is W\_EXITSTATUS 0w255 whatever its exit status or signal: OS.Process.system and Unix.reap reduce every failure to OS.Process.failure (an int, \~1), which fromStatus maps to W\_EXITSTATUS 0wxFF
 - **Poly/ML** &mdash; a forked child that pauses is not ended by the signal (alrm, usr1) that ends the same pause in the main process
+- **Poly/ML** &mdash; wordToPid raises Overflow for the word that pidToWord makes of a negative number
 
 </details>
 

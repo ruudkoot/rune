@@ -110,9 +110,10 @@ val fromWord : SysWord.word -> signal
 
 **Example** `fromWord 0w15 = term`
 
-<details><summary>Other implementations (1)</summary>
+<details><summary>Other implementations (2)</summary>
 
 - **Poly/ML** &mdash; fromWord keeps every bit of its argument, also those not in all, so that toWord o fromWord is not fn w =\> SysWord.andb (w, toWord all) and fromWord makes flags outside all
+- **Poly/ML** &mdash; fromWord raises Overflow for the word that SysWord.fromInt makes of a negative number
 
 </details>
 

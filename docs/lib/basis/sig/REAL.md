@@ -1335,13 +1335,14 @@ A magnitude beyond [`maxFinite`](#val-maxfinite) gives an infinity of the sign o
 > reals goes to the one whose last digit is even, and the digits that are
 > dropped decide the rest.
 
-<details><summary>Other implementations (5)</summary>
+<details><summary>Other implementations (6)</summary>
 
 - **SML/NJ (32-bit)** &mdash; Real.fromLargeInt (2^100 + 2^47 + 1) rounds down to 2^100: it adds the top three 30-bit digits in floating point, rounding twice, and drops the rest (docs/bugreport/smlnj/Real.fromLargeInt)
 - **MLKit** &mdash; fromLargeInt adds up the reals of 30-bit parts, rounding at each step: 2^100 + 2^47 + 1 becomes 2^100, not 2^100 + 2^48
 - **SML/NJ** &mdash; fromLargeInt rounds the magnitude in the current rounding mode and negates it: under TO\_NEGINF \~(2^53 + 1) is \~2^53, not \~(2^53 + 2) ("the current rounding mode is used to determine the resulting value") (docs/bugreport/smlnj/Real.fromLargeInt)
 - **MLKit** &mdash; fromLargeInt rounds the magnitude in the current rounding mode and negates it: under TO\_NEGINF \~(2^53 + 1) is \~2^53, not \~(2^53 + 2) ("the current rounding mode is used to determine the resulting value")
 - **Poly/ML 5.9.2** &mdash; fromLargeInt rounds to binary64 and then to binary32: 2^60 + 2^36 + 1 becomes 2^60, not 2^60 + 2^37
+- **Poly/ML** &mdash; a negative number beyond the largest real is rounded as its absolute value is, so towards the wrong infinity in the modes TO\_POSINF and TO\_NEGINF
 
 </details>
 
@@ -1437,7 +1438,7 @@ digits beyond the four become zeros where the fixed form is the shorter.
 
 **Example** `fmt StringCvt.EXACT 0.1 = "0.1"`, which is `fmt StringCvt.EXACT 0.1 = IEEEReal.toString (toDecimal 0.1)`.
 
-<details><summary>Other implementations (10)</summary>
+<details><summary>Other implementations (11)</summary>
 
 - **MLton** &mdash; another reading of the specification: SCI, FIX and GEN print \~0.0 without its sign; the test takes the reading of SML/NJ and Poly/ML, "\~0.0"
 - **Poly/ML** &mdash; GEN prints integral values with ".0" ("1.0")
@@ -1449,6 +1450,7 @@ digits beyond the four become zeros where the fixed form is the shorter.
 - **Poly/ML 5.9.2** &mdash; fmt StringCvt.EXACT of a zero is "0.0E1", not "0.0"
 - **MLKit** &mdash; fmt (GEN \_) is C's %g with ".0" added to an integral result: integral values print with ".0" ("1.0", "\~0.0"), and 9.6 at one digit is "1E1", not "10"
 - **MLKit** &mdash; fmt (GEN \_) is C's %g: it chooses the notation by the exponent, not the shorter one ("0.001", "10000000000.0", "1.235E5"), and adds ".0" to an integral value
+- **MLton** &mdash; another reading of the specification: the digits of a negative number are rounded as those of its absolute value; the test takes the rounding mode to be of the number with its sign (Real.fmt/in-the-rounding-mode)
 
 </details>
 
@@ -1633,10 +1635,11 @@ large gives an infinity and one too small a zero.
 
 **Example** `isSome (fromDecimal {class = IEEEReal.NORMAL, sign = false, digits = [10], exp = 0}) = false`
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **MLKit** &mdash; fromDecimal of class NAN gives a NaN of the opposite sign: it negates posInf - posInf, whose sign bit the processor sets
 - **MLKit** &mdash; fromDecimal converts the magnitude in the current rounding mode and negates it, where the specification asks for TO\_NEAREST: under TO\_NEGINF {sign = true, digits = \[1\], exp = 0} is \~0.09999999999999999, not \~0.1
+- **MLton** &mdash; fromDecimal raises Overflow for the smallest int as the exponent
 
 </details>
 

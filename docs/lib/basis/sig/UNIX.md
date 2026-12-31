@@ -208,6 +208,12 @@ val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream
 
 `textInstreamOf pr` is the text stream that what `pr` writes is read from.
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; another reading of the specification: textInstreamOf of a process that was reaped raises an exception; the test takes the stream that reap closed, which is at its end
+
+</details>
+
 <details><summary>Tests (2)</summary>
 
 For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `lines` &middot; `of-a-reaped-process`
@@ -221,6 +227,12 @@ val binInstreamOf : (BinIO.instream, 'a) proc -> BinIO.instream
 ```
 
 `binInstreamOf pr` is the binary stream that what `pr` writes is read from.
+
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; the second stream of a process does not have what the first read ahead
+
+</details>
 
 <details><summary>Tests (2)</summary>
 
@@ -287,10 +299,11 @@ val reap : ('a, 'b) proc -> OS.Process.status
 
 **Example** `fromStatus (reap (execute ("/bin/sh", ["-c", "exit 4"]))) = W_EXITSTATUS 0w4`
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **MLton** &mdash; Unix.fromStatus misreads the statuses that reap returns (exit 3 is W\_SIGNALED; a process that term ended is W\_SIGNALED of signal 1) (docs/bugreport/mlton/OS.Process.status/two-representations)
 - **MLKit** &mdash; the status of a process that did not succeed is W\_EXITSTATUS 0w255 whatever its exit status or signal: reap reduces every failure to OS.Process.failure (an int, \~1), which fromStatus maps to W\_EXITSTATUS 0wxFF
+- **Poly/ML** &mdash; the stream to a process that was reaped takes more output
 
 </details>
 
