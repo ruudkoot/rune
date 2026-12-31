@@ -142,6 +142,13 @@ owner left them to CI, whose nightly has them (2026-12-31). Master's numerical l
 campaign, change nothing of the runtime nor of the compiler; the 1,398 tests of the libraries that they change and of
 those that use them, of the REPL's libraries, the runner and the documentation passed, all of them, on deab6151ea.
 
+**The pull request's checks** failed at every push from 26 to 31 December, and nobody read them until the last was
+pushed. No failure of this branch was a wrong result of a program, and none could be seen on the machine the roadmap was
+written on, which has 16 processors: a test and a measurement that took a machine for larger than it is, the suites of
+the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
+and programs that did not end on two processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
+`shards-uneven`). The checks run in twelve shards since, and the nightly's group `lang` in five.
+
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
@@ -19988,7 +19995,10 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
 - **What a fiber costs is not counted.** `Runtime.profile` counts what all of them did meanwhile.
 - **`make check` takes more than its budget of 13,000 s of CPU.** The six full checks of this roadmap's later batches took
   17,500 to 30,100 s, the last of them 22,794 s in 40 minutes `[counted, other work beside them]`; on a still machine
-  none was measured. The owner has it balanced again in a roadmap after this one. Of the level campaign's 197,989 s at
+  none was measured. The owner has it balanced again in a roadmap after this one. A part of the difference has a name:
+  the level has 184 tests of the suites `fibers` and `concurrency`, which `tests/runner/levels.tsv` takes for the mean of
+  the small tests, some 140 s together, and by CI's own record they take 8,519 s in that file's units `[counted]`. The
+  file says so where the costs of the suites' other tests stand. Of the level campaign's 197,989 s at
   the close the suite `concurrency` took 53,140, and 38,019 of those are the mutants of the runtime `[counted]`.
 - **No CI job has GenMC or herd7.** The nightly installs Spin and TLC. The test of the C queues' protocols
   (`concurrency/queues/genmc`), the mutants that only GenMC sees and the litmus tests are skipped there, and run where
@@ -20756,6 +20766,38 @@ VM without the edit beside them, which was right every time `[counted]`. 30 were
 times, `left-root` 8, `kept-bytes` and `kept-bytes-called` 9: they have 6 tries now. `file-gives` was not caught at all,
 and in the campaign by luck: it takes a pipe that is full while its reader needs the scheduler's lock, and the reader of
 `tests/fibers/aside.sml` mostly was in time. It waits until the pipe is full now, and the mutant hung in 8 of 8 runs.
+
+**`asked-again`: `--gc-stress` starves the workers of a machine with fewer processors than they are** (found 2026-12-31
+in the pull request's checks, which have two; ours, since M16). With a collection before every allocation a worker that
+goes on after a stop asks for the next some allocations later. The others were not yet given a processor since, are
+stopped again, and come no further: `fibers/pins`, `fibers/cutfiles` and `fibers/handed` "do not end" there. Without the
+option nothing asks so often. **Mended**: under `--gc-stress` alone a worker that let the others go gives its processor
+away once (`world_go`, `runtime/world.c`).
+
+**`alarm-first`: a test set an alarm of a second before it made what it was to write** (found with the one above; the
+test's fault). Where the second passed first, as it may on a slow machine, the fiber was interrupted with nothing
+written, and the reader of `tests/fibers/pins.sml` waited for ever. On one processor 4 of 35 runs hung so `[counted]`.
+**Mended**: the text is made before. With both mends 148 runs of `pins` and `cutfiles` on 2 workers and 148 on 4,
+two programs to a processor in most, all ended, the slowest in 5.1 s `[counted]`.
+
+**`gate-processors`: the standing gate asked for processors that the machine has not** (found 2026-12-31 in the pull
+request's checks; M1's fault). It pinned what it measures to the processors 2 to 12, and `taskset` refuses one that is
+not there: `measurement/standing-gate`, `measurement/operations`. **Mended**: it takes those of them that the process
+may run on, and any other where none is.
+
+**`shards-uneven`: suites whose CPU nothing recorded** (found 2026-12-31 in the pull request's checks). A shard is cut by
+the CPU that `tests/runner/levels.tsv` predicts, and a suite without a line is taken for the mean of all. `concurrency`
+and `fibers` had none, nor had `cl`, `hs-standing`, `aot-aarch64`, `exe-aarch64`, `lsp-oracle` and `vm-state`: three of
+eight shards were stopped after 120 minutes. **Mended**: 563 tests have a line of their own and 13 suites one for the
+rest, from CI's own record of the run before, and the checks are cut in twelve. `make check` is not touched by it: its
+selection is the same, test for test.
+
+**`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
+checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
+build files that no module of theirs uses. `low-level/hygiene-area-colocation`: the five new libraries under `lib/math`
+said another area than the others there. `low-level/hygiene-word31`: a hash of `lib/geom2d/geom2d_fem_mesh.sml`
+multiplied in the default word, whose width differs between machines. **Mended** in a commit of its own. The hash takes
+32-bit words, and since its tables' sizes are powers of two, every place in them is the one it was.
 
 ## Appendix: prototypes
 
