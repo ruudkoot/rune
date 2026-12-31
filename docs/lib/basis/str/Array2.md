@@ -7,7 +7,7 @@
 | Signature | [`ARRAY2`](../sig/ARRAY2.md) |
 | Status | optional |
 | Members | 20 |
-| Tests | 249 checks |
+| Tests | 251 checks |
 | Source | [lib/basis/array2.sml](../../../../lib/basis/array2.sml) |
 
 ## Synopsis

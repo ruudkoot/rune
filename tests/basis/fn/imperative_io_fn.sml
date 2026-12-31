@@ -132,6 +132,80 @@ struct
                               val a = inputAll i val b = inputAll i val c = inputAll i
                           in [a, b, c] end)
 
+  (* ==== the stream that input1 leaves ==== *)
+  (* An imperative stream is a functional one, which each operation replaces by
+     what follows: after k calls of input1, at any place of a piece, between
+     two pieces and at an end-of-stream, an operation gives what the functional
+     stream gives there, and leaves what that leaves. leaves (f, g) lists the k
+     where it does not; g gives the stream that follows as well. *)
+  local
+    val pieces = ["abc", "d\n", "", "", "ef", "g"]
+    fun show NONE = "end" | show (SOME c) = str c
+    fun next (f : S.instream) : string * S.instream =
+      case sInput1 f of SOME (c, f') => (str c, f') | NONE => ("end", #2 (S.inputN (f, 1)))
+    fun take (_, 0) = () | take (i, k) = (ignore (I.input1 i); take (i, k - 1))
+    fun drop (f, 0) = f | drop (f, k) = drop (#2 (next f), k - 1)
+    fun rest (f : S.instream) : string =
+      let val (a, f) = next f val (b, f) = next f in String.concat [a, "/", b, "/", sInputAll f] end
+  in
+    fun leaves (f : I.instream -> string, g : S.instream -> string * S.instream) : int list =
+      let
+        fun at k =
+          let
+            val i = imperative pieces
+            val () = take (i, k)
+            val got = f i handle IO.Io _ => "Io"
+            val a = show (input1 i) val b = show (input1 i)
+            val got = String.concat [got, "/", a, "/", b, "/", inputAll i]
+            val there = drop (#1 (functional pieces), k)
+            val (want, s) = g there handle IO.Io _ => ("Io", there)
+          in got = want ^ "/" ^ rest s end
+      in List.filter (not o at) (List.tabulate (12, fn k => k)) end
+  end
+  val eqIL = T.eq (T.list T.int)
+  fun stays f s = (f s, s)
+  fun moves f s = let val (v, s) = f s in (toString v, s) end
+  val () = eqIL (lab "input1/then-getInstream", [], fn () => leaves (sInputAll o I.getInstream, stays sInputAll))
+  val () = eqIL (lab "input1/then-getInstream-twice", [],
+                 fn () => leaves (fn i => let val a = I.getInstream i val c = Option.isSome (I.input1 i) val b = I.getInstream i
+                                          in String.concat [sInputAll a, Bool.toString c, sInputAll b, sInputAll a] end,
+                                  fn s => let val c = Option.isSome (S.input1 s)
+                                              val s' = case S.input1 s of SOME (_, s') => s' | NONE => #2 (S.inputN (s, 1))
+                                          in (String.concat [sInputAll s, Bool.toString c, sInputAll s', sInputAll s], s') end))
+  val () = eqIL (lab "input1/then-setInstream-back", [],
+                 fn () => leaves (fn i => let val s = I.getInstream i in ignore (I.input1 i); ignore (I.input1 i); I.setInstream (i, s); "" end, stays (fn _ => "")))
+  val () = eqIL (lab "input1/then-endOfStream", [],
+                 fn () => leaves (Bool.toString o I.endOfStream, stays (Bool.toString o S.endOfStream)))
+  val () = eqIL (lab "input1/then-canInput", [],
+                 fn () => leaves (T.option T.int o (fn i => I.canInput (i, 2)), stays (T.option T.int o (fn s => S.canInput (s, 2)))))
+  val () = eqIL (lab "input1/then-lookahead", [],
+                 fn () => leaves (T.option T.char o lookahead, stays (T.option T.char o Option.map #1 o sInput1)))
+  val () = eqIL (lab "input1/then-input", [], fn () => leaves (input, moves S.input))
+  val () = eqIL (lab "input1/then-inputN", [], fn () => leaves (fn i => inputN (i, 2), moves (fn s => S.inputN (s, 2))))
+  val () = eqIL (lab "input1/then-inputN-of-0", [], fn () => leaves (fn i => inputN (i, 0), moves (fn s => S.inputN (s, 0))))
+  val () = eqIL (lab "input1/then-inputAll", [], fn () => leaves (inputAll, moves S.inputAll))
+  (* the stream is at its end then *)
+  val () = eqIL (lab "input1/then-closeIn", [],
+                 fn () => leaves (fn i => (I.closeIn i; ""), fn _ => ("", #1 (functional []))))
+  val () = eqCOL (lab "input1/passes-two-ends-of-stream", [SOME #"a", NONE, NONE, SOME #"b", NONE, NONE],
+                  fn () => let val i = imperative ["a", "", "", "b"] in List.tabulate (6, fn _ => input1 i) end)
+  (* a reader that fails between two pieces loses nothing: the next call reads
+     what this one would have *)
+  val () = eqSL (lab "input1/reader-that-raises", ["a", "b", "Broken", "Broken", "c", "d"],
+                 fn () => let
+                            val broken = ref false
+                            val (rd, _) = R.scripted {name = "broken", chunkSize = 1000, pieces = ["ab", "cd"], broken = broken,
+                                                      blocked = ref false, nonBlocking = false}
+                            val i = I.mkInstream (S.mkInstream (rd, empty))
+                            fun one () = (case input1 i of NONE => "end" | SOME c => str c)
+                                         handle IO.Io {cause = R.Broken, ...} => "Broken"
+                            val a = one () val b = one ()
+                            val () = broken := true
+                            val c = one () val d = one ()
+                            val () = broken := false
+                            val e = one ()
+                          in [a, b, c, d, e, one ()] end)
+
   (* ==== closeIn ==== *)
   (* "Two imperative streams may share an underlying functional stream or
      reader. Closing one of them effectively closes the underlying

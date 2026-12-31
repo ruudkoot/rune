@@ -71,7 +71,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "slips", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows", "readers"] @ ordered
   val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does
      not send: there the helper is left in the call. leftlocks shows what that
@@ -359,7 +359,7 @@ struct
          ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
          ("caught", 0, "begins\nlost 7\n", []),
          ("cut", 1, "begins\n", ["uncaught exception Lost", "wait", "<fiber start>"]),
-         ("interrupt", 128 + 2, "", []),
+         ("interrupt", 128 + 2, "begins\n", []),
          ("first", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("spawned", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("ended", 2, "begins\nover\n", ["deadlock: no fiber can run", "wait"])]

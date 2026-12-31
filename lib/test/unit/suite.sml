@@ -1,6 +1,9 @@
 (* Running a suite: the options, the order, the events and the report. *)
 structure Suite :> SUITE_RUN =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   type summary = {tests : int, passed : int, failed : int, skipped : int}
 
   type options = {list : bool, listMeta : bool, filter : TestFilter.filter, only : StringSet.set option,

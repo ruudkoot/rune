@@ -9,6 +9,9 @@
    `SupportAbi`. *)
 structure RprologDriver =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   structure O = RprologOptions
   structure I = RprologIface
   structure U = RprologUnits

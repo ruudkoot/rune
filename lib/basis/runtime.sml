@@ -159,8 +159,6 @@ struct
 
     val sourceMarker = "\001RuneSource:"
     fun linkedUnits () = List.filter (fn name => not (String.isPrefix sourceMarker name)) (linkedUnits' ())
-    (* Internal provenance for the compiler adapter, separate from public
-       unit names. An older/raw-linked program may carry no such record. *)
     fun linkedUnitSources () =
       List.mapPartial (fn name =>
         if not (String.isPrefix sourceMarker name) then NONE else

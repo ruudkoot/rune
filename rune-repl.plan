@@ -609,23 +609,23 @@ program
     unit src/repl/common/repl_front_sig.sml src/repl/common/repl_front_sig.sml ascii
     unit src/repl/common/repl_front.sml src/repl/common/repl_front.sml ascii
   end
-  unit src/repl/show.sml src/repl/show.sml ascii
-  unit src/repl/session.sml src/repl/session.sml ascii
-  unit src/repl/scan.sml src/repl/scan.sml ascii
-  unit src/repl/highlight.sml src/repl/highlight.sml ascii
-  unit src/repl/complete.sml src/repl/complete.sml ascii
-  unit src/repl/front.sml src/repl/front.sml ascii
-  unit src/repl/doc.sml src/repl/doc.sml ascii
-  unit src/repl/search.sml src/repl/search.sml ascii
-  unit src/repl/repl.sml src/repl/repl.sml ascii
-  unit src/repl/debug.sml src/repl/debug.sml ascii
-  unit src/repl/commands.sml src/repl/commands.sml ascii
-  unit src/repl/engine.sml src/repl/engine.sml ascii
-  unit src/repl/protocol.sml src/repl/protocol.sml ascii
+  unit src/repl/show.sml src/repl/show.sml ascii allowPrim
+  unit src/repl/session.sml src/repl/session.sml ascii allowPrim
+  unit src/repl/scan.sml src/repl/scan.sml ascii allowPrim
+  unit src/repl/highlight.sml src/repl/highlight.sml ascii allowPrim
+  unit src/repl/complete.sml src/repl/complete.sml ascii allowPrim
+  unit src/repl/front.sml src/repl/front.sml ascii allowPrim
+  unit src/repl/doc.sml src/repl/doc.sml ascii allowPrim
+  unit src/repl/search.sml src/repl/search.sml ascii allowPrim
+  unit src/repl/repl.sml src/repl/repl.sml ascii allowPrim
+  unit src/repl/debug.sml src/repl/debug.sml ascii allowPrim
+  unit src/repl/commands.sml src/repl/commands.sml ascii allowPrim
+  unit src/repl/engine.sml src/repl/engine.sml ascii allowPrim
+  unit src/repl/protocol.sml src/repl/protocol.sml ascii allowPrim
   unit src/main/repl-main.sml src/main/repl-main.sml ascii
 end
 provenance
-  input rune-repl.build ffc3ec4e91406d0d5799340fed9de927dc4c5c89cd97c88c574444d0379d1bee
+  input rune-repl.build eaac854c1627b674742bf2ce5d430cbfcd4f7d442fe9828299d02ade53aef88f
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0

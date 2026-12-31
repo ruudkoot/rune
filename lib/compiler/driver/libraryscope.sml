@@ -150,6 +150,12 @@ struct
                    [("structure", "s "), ("type", "t "), ("signature", "sig "), ("functor", "fun ")]
     in StringMap.unionWith #2 (prior, renamed (StringMap.filteri (fn (key, _) => exported key) current)) end
 
+  (* The structures and functors of the Basis Library, b, that no program
+     names (Elaborate.kept) *)
+  fun keep ({env, funs, ...} : basis) : unit =
+    let fun own (name, _) = BasisManifest.ownName name
+    in Elaborate.kept := {strs = StringMap.filteri own (Env.strs env), funs = StringMap.filteri own funs} end
+
   (* ---- the walk ---- *)
 
   (* What a file is compiled in, which a boundary changes: the environment and
@@ -214,7 +220,7 @@ struct
           val c = (start, get w, List.concat (List.map #provides entries))
         in view := SOME c; set (w, add (chain, c, NONE, [])); result end
       else if dir = #basis scopes then
-        let val result = compile () in base := SOME (get w); result end
+        let val result = compile () val b = get w in base := SOME b; keep (#basis b); result end
       else if List.exists (fn {dir = d, ...} => d = dir) (!finished) then
         (* The rest of a virtual library, after the library that implements
            it (BasisManifest.arrange; D22): in the scope its first files

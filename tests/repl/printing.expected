@@ -30,8 +30,8 @@ datatype t = B
 - val v = #[0.000] : Time.time vector
 - - val it = [1, 2, 3, ...] : int list
 - - val it = "abcd"... : string
-- - val it = [[1], [2], [...], ...] : int list list
-- - val x = U : u
+- - - val it = [[1], [2], [...], ...] : int list list
+- - - val x = U : u
 - - structure T :
   sig
     datatype w = W of int

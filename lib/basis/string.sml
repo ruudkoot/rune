@@ -62,23 +62,28 @@ struct
     let val np = size p and ns = size s
     in Int.<= (np, ns) andalso extractN (s, Int.- (ns, np), np) = p end
 
-  (* whether p is what s has from i on, which is as long at least. A
-     difference near the start is found where the two lie; what is alike for
-     longer is compared by C, in pieces, each as long as all before it, since
-     a copy of the whole could be far more than has to be looked at. *)
-  fun matches (p, s, i) =
-    let
-      val n = size p
-      fun go k =
-        Int.>= (k, n)
-        orelse
-        (sub (s, Int.+ (i, k)) = sub (p, k)
-         andalso
-         (if Int.< (k, 8) then go (Int.+ (k, 1))
-          else
-            let val m = Int.min (Int.- (n, k), Int.max (k, 256))
-            in extractN (s, Int.+ (i, k), m) = extractN (p, k, m) andalso go (Int.+ (k, m)) end))
-    in go 0 end
+  (* matches (p, s) i: whether p is what s has from i on, which is as long at
+     least. A difference near the start is found where the two lie; what is
+     alike for longer is compared by C, in pieces, each as long as all before
+     it, since a copy of the whole could be far more than has to be looked at.
+     The place is an argument of its own, so that a search makes no tuple for
+     each that it looks at, at -O0 either. *)
+  fun matches (p, s) =
+    let val n = size p
+    in
+      fn i =>
+        let
+          fun go k =
+            Int.>= (k, n)
+            orelse
+            (sub (s, Int.+ (i, k)) = sub (p, k)
+             andalso
+             (if Int.< (k, 8) then go (Int.+ (k, 1))
+              else
+                let val m = Int.min (Int.- (n, k), Int.max (k, 256))
+                in extractN (s, Int.+ (i, k), m) = extractN (p, k, m) andalso go (Int.+ (k, m)) end))
+        in go 0 end
+    end
   (* the first such place from i to last, or ~1 *)
   fun search (p, s, i, last) =
     if Int.> (i, last) then ~1
@@ -86,9 +91,10 @@ struct
     else
       let
         val first = sub (p, 0)
+        val here = matches (p, s)
         fun go i =
           if Int.> (i, last) then ~1
-          else if sub (s, i) = first andalso matches (p, s, i) then i
+          else if sub (s, i) = first andalso here i then i
           else go (Int.+ (i, 1))
       in go i end
   fun isSubstring p s = Int.>= (search (p, s, 0, Int.- (size s, size p)), 0)

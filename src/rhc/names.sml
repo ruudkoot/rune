@@ -21,6 +21,9 @@
    the ERROR lines. *)
 structure RhcNames =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   structure A = HsAst
   structure M = StringMap
   structure Mo = HsModules

@@ -178,6 +178,25 @@ struct
   val () = T.raises ("Array2.update/Subscript-negative-column", T.isSubscript, fn () => A.update (m23 (), 1, !minusOne, 9))
   val () = T.raises ("Array2.update/Subscript-no-rows", T.isSubscript, fn () => A.update (zeros (0, 3), 0, 0, 9))
   val () = T.raises ("Array2.update/Subscript-no-columns", T.isSubscript, fn () => A.update (zeros (3, 0), 0, 0, 9))
+  (* Every place around arrays of some sizes, those with no row or no column
+     too, and the ends of the integers: Subscript outside, also where the place
+     that i * nCols + j names is one of the array's, and the element inside. *)
+  local
+    val ends = List.mapPartial (fn x => x) [Int.minInt, Option.map (fn m => m + 1) Int.minInt, Int.maxInt]
+    val around = ends @ List.tabulate (17, fn i => i - 8)
+    fun wrong (r, c, f) =
+      List.concat (List.map (fn i => List.mapPartial (fn j =>
+        let
+          val inside = 0 <= i andalso i < r andalso 0 <= j andalso j < c
+          val a = A.tabulate A.RowMajor (r, c, fn (i, j) => 10 * i + j)
+        in if (f (a, i, j) handle Subscript => not inside) then NONE else SOME (i, j) end) around) around)
+    fun every f = List.concat (List.map (fn (r, c) => wrong (r, c, f)) [(3, 4), (4, 3), (1, 1), (1, 5), (5, 1), (0, 3), (3, 0), (0, 0)])
+  in
+    val () = T.eq (T.list (T.pair (T.int, T.int))) ("Array2.sub/Subscript-for-every-place-outside", [],
+                                                    fn () => every (fn (a, i, j) => A.sub (a, i, j) = 10 * i + j))
+    val () = T.eq (T.list (T.pair (T.int, T.int))) ("Array2.update/Subscript-for-every-place-outside", [],
+                                                    fn () => every (fn (a, i, j) => (A.update (a, i, j, ~1); A.sub (a, i, j) = ~1)))
+  end
   val () = eqA ("Array2.update/Subscript-changes-nothing", l23,
                 fn () => let val a = m23 ()
                          in A.update (a, 0, 3, 9) handle Subscript => ();

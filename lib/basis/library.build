@@ -25,9 +25,10 @@
    derives and keeps in its store (docs/build.md; rune --basis-index prints
    it). A name
    the library needs for itself and offers to nobody is written `RuneFoo` or
-   `RUNE_FOO`: the documentation leaves those out. A program can still name
-   one -- every declaration of a file that loads is in scope -- so the prefix
-   is how a reader tells them apart and not a wall. A demand file declares
+   `RUNE_FOO`: the documentation leaves those out, and a program that names
+   such a structure or functor is refused where it is not compiled with
+   --allow-prim (BasisManifest.ownName, which has the one exception); what a
+   program declares under such a name is its own. A demand file declares
    modules and types only, so that a program that mentions it loads it (a
    top-level value or fixity directive belongs in an always file); `rune
    --basis-check` checks that. `rune --basis-deps FILE...` prints the files a

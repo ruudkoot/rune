@@ -522,3 +522,7 @@ Unix.textInstreamOf/of-a-reaped-process | MLton | another reading of the specifi
 Unix.textInstreamOf/of-a-reaped-process | Poly/ML | another reading of the specification: textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
 Unix.binInstreamOf/asked-twice | Poly/ML | the second stream of a process does not have what the first read ahead
 *PrimIO.openVector/setPos-beyond-every-int | Poly/ML | setPos takes a position past the end of the vector
+*IO.input1/then-closeIn | MLton | another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+*IO.input1/then-closeIn | Poly/ML | another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+*IO.input1/reader-that-raises | Poly/ML | the exception of the reader comes through, not as the cause of an Io
+TextIO.input1/then-inputLine | Poly/ML | another reading of the specification: inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM_IO model (TextIO.inputLine/*end-of-stream)

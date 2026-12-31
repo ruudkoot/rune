@@ -202,7 +202,8 @@ public structure's signature is exported and has its page.
 A library with no boundary, the Basis Library among them, keeps the older
 convention: its own plumbing is named for it and is not documented, a
 structure or functor `RuneFoo` and a signature `RUNE_FOO`; everything else
-of its top level is. `tests/doc/header.lib` and `tests/doc/noheader.lib`
+of its top level is. A program that names such a structure or functor of the
+Basis Library is refused ([language.md](language.md), row `basis.own`). `tests/doc/header.lib` and `tests/doc/noheader.lib`
 are the same sources with a header and without one.
 
 ## Libraries beside the Basis Library
