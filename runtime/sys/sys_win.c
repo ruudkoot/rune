@@ -953,6 +953,14 @@ int64_t sys_file_size(const char *path) {
     if (info_of_path(native(path), 1, &fi) != 0) return -1;
     return fi.size;
 }
+int64_t sys_left(FILE *f) {
+    HANDLE h = (HANDLE)_get_osfhandle(_fileno(f));
+    LARGE_INTEGER size;
+    /* msvcrt tells a place in a pipe, and a pipe's size is what waits in it */
+    if (GetFileType(h) != FILE_TYPE_DISK || !GetFileSizeEx(h, &size)) return -1;
+    __int64 at = _ftelli64(f);
+    return at < 0 || size.QuadPart < at ? -1 : (int64_t)size.QuadPart - at;
+}
 
 /* The times of a file are read and set as Windows keeps them, in UTC:
    msvcrt's _stat64 and _utime64 go through the local time of TZ, and when TZ

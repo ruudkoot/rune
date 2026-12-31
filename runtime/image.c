@@ -564,16 +564,6 @@ static void get(Stream *s, void *p, size_t n) {
     }
 }
 
-/* How many bytes a file has from where it is read, UINT64_MAX where the
-   system does not say (a pipe, or more than a long holds). */
-static uint64_t bytes_left(FILE *f) {
-    long at = ftell(f), end = -1;
-    if (at < 0) return UINT64_MAX;
-    if (fseek(f, 0, SEEK_END) == 0) end = ftell(f);
-    if (fseek(f, at, SEEK_SET) != 0 || end < at) return UINT64_MAX;
-    return (uint64_t)(end - at);
-}
-
 /* Whether n things may follow that have `bytes` bytes each at the least in
    the image and `size` in memory: a count that the image cannot bear out
    makes no table of its size. */
@@ -806,7 +796,8 @@ static int roots_sound(VM *vm) {
 static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char *err, size_t errlen) {
     Stream s = { in, 1, 0, 0, UINT64_MAX, {0} };
     if (!s.f) return failed(&s, err, errlen, "no image to resume from");
-    s.rest = bytes_left(in);
+    int64_t left = sys_left(in);
+    if (left >= 0) s.rest = (uint64_t)left;
     Program *p = &vm->prog;
 
     char magic[ISA_IMAGE_MAGIC_SIZE];
