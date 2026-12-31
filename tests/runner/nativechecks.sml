@@ -476,9 +476,9 @@ struct
         List.take (start, List.length start - 1)
         @ (if atLine then [line, List.last start] @ backtrace @ [clear, function, "continue"] else [function, List.last start])
         @ backtrace
-      fun shown (exe, options) =
+      (* what the debugger says of an executable, asked so *)
+      fun session (name, exe, options, steps) =
         let
-          val name = exe ^ (if options = "" then "" else "-jit")
           val debug = [path] @ (if lldb then ["-b"] else ["-nx", "-batch"]) @ List.concat (List.map (fn s => [if lldb then "-o" else "-ex", s]) steps)
                       @ [dir ^ "/" ^ exe]
           val command =
@@ -491,9 +491,13 @@ struct
                  ^ "kill $q 2> /dev/null; rm -f \"$socket\"; exit $s",
                  "frames", socket, root', dir ^ "/" ^ exe] @ debug
           val () = require (execute (setEnv ("RUNEVM_OPTIONS", options)) dir name command "" = 0, debugger ^ " failed")
+        in read (dir ^ "/" ^ name ^ ".out") end
+      fun shown (exe, options) =
+        let
           fun parts text = case Substring.position marker text of
                              (said, rest) => Substring.string said :: (if Substring.isEmpty rest then [] else parts (Substring.triml (size marker) rest))
-        in List.map (fn part => framesOf (debugger, part)) (tl (parts (Substring.full (read (dir ^ "/" ^ name ^ ".out"))))) end
+          val said = session (exe ^ (if options = "" then "" else "-jit"), exe, options, steps)
+        in List.map (fn part => framesOf (debugger, part)) (tl (parts (Substring.full said))) end
       fun holds (exe, options, middle, how) =
         let
           val sml = List.map (fn f => if String.isPrefix "middle " f then getOpt (middle, f) else f) framesThere
@@ -513,10 +517,33 @@ struct
           require (List.length got = List.length wanted, debugger ^ " stopped another number of times " ^ how);
           ListPair.app one (got, wanted)
         end
+      (* gdb on AArch64: at the first instruction of the text, before which
+         no code of SML's is, whose bytes the walk may read; and the
+         registers v8 to v15 of the C that entered the code, which the code
+         has for its own: they are given values there and others here. Both
+         halves of each are set, the first again, since qemu's stub takes the
+         one for the other, and gdb writes none that it has already. *)
+      fun entered () =
+        let
+          fun each f = List.tabulate (8, fn k => f (Int.toString (8 + k)))
+          fun set value = List.concat (each (fn k => List.map (fn half => "set $v" ^ k ^ ".d.f[" ^ half ^ "] = " ^ value k) ["0", "1", "0"]))
+          val said =
+            session ("entered", "frames", "",
+                     List.take (start, List.length start - 1) @ ["break jit_run", "continue"] @ set (fn k => k ^ ".5")
+                     @ ["delete", "break *'<toplevel>#0.entry'", "continue", "bt"] @ set (fn _ => "1000")
+                     @ ["frame function jit_run"] @ each (fn k => "printf \"kept %g\\n\", $d" ^ k ^ ".f"))
+          val frames = framesOf (debugger, said)
+          val kept = List.filter (String.isPrefix "kept ") (lines said)
+        in
+          require (List.take (frames, Int.min (3, List.length frames)) = ["<toplevel>#0.entry", "rune_native_entered", "jit_run"],
+                   debugger ^ " shows " ^ String.concatWith ", " frames ^ " at the first instruction");
+          require (kept = each (fn k => "kept " ^ k ^ ".5"), debugger ^ " has of v8 to v15 of the C below: " ^ String.concatWith ", " kept)
+        end
     in
       holds ("frames", "", NONE, "where every function is native");
       holds ("mixed", "", NONE, "where one is interpreted");
-      holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's")
+      holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's");
+      if machine = AArch64 andalso not lldb then entered () else ()
     end
 
   (* The names of the instructions of the functions of a name in an
