@@ -241,7 +241,7 @@ static void sx_fetch_add(const int64_t *p) { (void)p; ms_add_field(&M, R_S1, R_S
 static void sx_need_unmarked(const int64_t *p) { (void)p; ms_need_unmarked(&M, &slow_label); }
 static void sx_log(const int64_t *p) { ms_log_reg(&M, R_S0, R_S1, (uint32_t)p[0], R_S2, R_S3, &slow_label); }
 static void sx_load_field(const int64_t *p) { ms_load_field_bits(&M, R_S1, R_S0, (uint32_t)p[0]); }
-static void sx_load_len(const int64_t *p) { (void)p; ms_load_len(&M, R_S1, R_S0); }
+static void sx_load_length(const int64_t *p) { (void)p; ms_load_length(&M, R_S1, R_S0, &slow_label); }
 static void sx_load_contag(const int64_t *p) { (void)p; ms_load_contag(&M, R_S1, R_S0); }
 static void sx_element(const int64_t *p) { (void)p; ms_element(&M, R_S0, R_S1); }
 static void sx_string_byte(const int64_t *p) { (void)p; ms_string_byte(&M, R_S2, R_S0, R_S1); }
@@ -284,8 +284,8 @@ static const Op ops[] = {
       "adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held|In one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered." },
     { "loadField (a, r, b, i)", sx_load_field, {{"i", 2}}, 1, 0, "S0=b S1=r",
       "loads field `i` of the object in `b` into `r`" },
-    { "loadLen (a, r, b)", sx_load_len, {{0,0}}, 0, 0, "S0=b S1=r",
-      "loads the length of the object in `b` into `r`: its fields, or a string's bytes" },
+    { "loadLength (a, r, b, slow)", sx_load_length, {{0,0}}, 0, 0, "S0=b S1=r",
+      "loads the length of the array, vector or string in `b` into `r`: its elements, or its bytes|To `slow` where its header does not say it, the length being past what fits there (`LEN_ESCAPE`): the primitive's, in C." },
     { "loadContag (a, r, b)", sx_load_contag, {{0,0}}, 0, 0, "S0=b S1=r",
       "loads the constructor tag of the object in `b` into `r`" },
     { "element (a, b, ix)", sx_element, {{0,0}}, 0, 0, "S0=b S1=ix",

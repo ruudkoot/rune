@@ -205,8 +205,10 @@ struct
     end
   fun loadField (a, r, b, i) =
     (N.ld64 (a, r, b, (8 + 8 * i)))
-  fun loadLen (a, r, b) =
-    (N.ld32 (a, r, b, 4))
+  fun loadLength (a, r, b, slow) =
+    (N.cmp32MI (a, b, 4, ~1);
+     N.jcc (a, N.Equal, slow);
+     N.ld32 (a, r, b, 4))
   fun loadContag (a, r, b) =
     (N.ld16 (a, r, b, 2))
   fun element (a, b, ix) =

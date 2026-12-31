@@ -200,9 +200,7 @@ static void index_of(Jit *j, int32_t y, AsmLabel *slow) {
 /* the length of the object of kind k in x, as an int, into d */
 static void length_of(Jit *j, int32_t d, int32_t x, int k, AsmLabel *slow) {
     ms_load_obj(M, R_S0, x, k, slow);
-    as_cmp32_mi(A, R_S0, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
-    as_jcc(A, CC_E, slow);   /* a length of the escape (value.h): the primitive's */
-    ms_load_len(M, R_S1, R_S0);
+    ms_load_length(M, R_S1, R_S0, slow);   /* a length of the escape (value.h): the primitive's */
     ms_set_payload(M, d, T_INT, R_S1, slow);
 }
 /* rax := the address of element rcx of the object in rax (16 bytes each) */

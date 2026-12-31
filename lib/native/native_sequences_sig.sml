@@ -84,8 +84,10 @@ sig
   (* `loadField (a, r, b, i)` loads field `i` of the object in `b` into `r`. *)
   val loadField : t * NativeAsm.reg * NativeAsm.reg * int -> unit
 
-  (* `loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes. *)
-  val loadLen : t * NativeAsm.reg * NativeAsm.reg -> unit
+  (* `loadLength (a, r, b, slow)` loads the length of the array, vector or string in `b` into `r`: its elements, or its bytes.
+
+     To `slow` where its header does not say it, the length being past what fits there (`LEN_ESCAPE`): the primitive's, in C. *)
+  val loadLength : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
 
   (* `loadContag (a, r, b)` loads the constructor tag of the object in `b` into `r`. *)
   val loadContag : t * NativeAsm.reg * NativeAsm.reg -> unit

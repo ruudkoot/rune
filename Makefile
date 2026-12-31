@@ -1562,6 +1562,10 @@ NATIVE_TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/m
 bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_sml.h runtime/register/jit/native_layout.h runtime/native/native_offsets.h $(RT_HDRS) $(NEW_HDRS) | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
+# The same for the VM where the escape of a length is a small number
+# (bin/runevm-escape): the oracle native-escape makes a compiler of them.
+bin/runenative-templates-escape: bin/runenative-templates
+	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 -DLEN_ESCAPE=0x200000 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
 templates: bin/runenative-templates
 	bin/runenative-templates > lib/native/native_sequences.sml
 	bin/runenative-templates --aarch64 > lib/native/native_sequences_a64.sml

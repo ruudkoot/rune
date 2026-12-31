@@ -810,21 +810,14 @@ struct
                defValue (x, d)
             end
         | _ => unsup "element"
-      (* a length: a string's escape (a length past 32 bits) the primitive's *)
+      (* a length: one that the object's header does not say the primitive's *)
       fun len (x, p, vs) =
         case vs of
           [a0] =>
             let val a = valueOf a0 val d = newG ()
-                val bytes = p = "string_size" orelse p = "bytes_length"
             in
-              if bytes then
-                withSlow (p, p, [FV a], d, false, fn (env as Env e, sl) =>
-                  (NS.loadLen (#seq e (), s0, #r e a);
-                   M.cmpInt (#seq e (), s0, ~1); #jcc e (N.Equal, sl);
-                   retag (env, s0, #d e d)))
-              else
-                emitI (plain ("length", [a], [d], false, fn env as Env e =>
-                  (NS.loadLen (#seq e (), s0, #r e a); retag (env, s0, #d e d))));
+              withSlow (p, p, [FV a], d, false, fn (env as Env e, sl) =>
+                (NS.loadLength (#seq e (), s0, #r e a, sl); retag (env, s0, #d e d)));
               setVar (x, d)
             end
         | _ => unsup "length"
@@ -984,9 +977,8 @@ struct
                        N.testRI (seq (), s0, 1); #jcc e (N.Equal, sl))
                     else
                       let val lp = #lab e () val no = #lab e ()
-                      in NS.loadLen (seq (), s0, ra); M.cmpIntM (seq (), s0, rb, NL.OBJ_LEN);
+                      in NS.loadLength (seq (), s0, ra, sl); M.cmpIntM (seq (), s0, rb, NL.OBJ_LEN);
                          #jcc e (N.NotEqual, no);
-                         M.cmpInt (seq (), s0, ~1); #jcc e (N.Equal, sl);
                          M.zero (seq (), s1);
                          #bind e lp; N.cmpRR (seq (), s1, s0); #jcc e (N.AboveEq, yes);
                          M.ld8x (seq (), dr, ra, s1, NL.OBJ_FIELDS);
@@ -1237,10 +1229,8 @@ struct
                   val sl = #slow e (fn () => (primCall (env, p, [FV a, FV b], SOME d, [a, b]); #jmp e back))
                   val words = #lab e () val bytes = #lab e () val lengths = #lab e () val done = #lab e ()
                 in
-                  NS.loadLen (seq (), s0, ra);
-                  NS.loadLen (seq (), s1, rb);
-                  M.cmpInt (seq (), s0, ~1); #jcc e (N.Equal, sl);
-                  M.cmpInt (seq (), s1, ~1); #jcc e (N.Equal, sl);
+                  NS.loadLength (seq (), s0, ra, sl);
+                  NS.loadLength (seq (), s1, rb, sl);
                   M.minimum (seq (), n, s0, s1);
                   M.zero (seq (), i);
                   #bind e words;

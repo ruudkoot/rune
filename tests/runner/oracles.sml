@@ -811,6 +811,35 @@ struct
         [("hello", "bin/rune", ["examples/hello.sml"]), ("hello-pl", "bin/rprolog", ["examples/hello.pl", "-g", "main"])]
     end
 
+  (* The escape of a length (runtime/value.h, LEN_ESCAPE) in native code: a
+     compiler whose back end is of the VM where an object of 2^21 elements
+     has it (bin/runevm-escape) -- this one with the files that `make
+     templates` writes made for that VM -- compiles the test of the escape,
+     which does on that VM what it does on every other. No other test has
+     native code meet an escape, which is of 4 GB. *)
+  fun nativeEscape () =
+    let
+      val dir = run ^ "/native-escape"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL native-escape: " ^ why ^ "\n")
+      val made = List.map (fn (options, file) => (options, "lib/native/" ^ file, f file))
+                   [([], "native_sequences.sml"), (["--aarch64"], "native_sequences_a64.sml"), (["--signature"], "native_sequences_sig.sml"),
+                    (["--layout"], "native_layout.sml")]
+      fun step (what, cmd, out) =
+        exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = f "err", timeout = 900} = 0
+        orelse (fail (what ^ ": " ^ firstNonEmpty (f "err")); false)
+      fun source file = case List.find (fn (_, was, _) => was = file) made of SOME (_, _, is) => is | NONE => file
+      val test = "tests/lang/rt.size_escape"
+    in
+      if List.all (fn (options, _, is) => step ("the templates", ["bin/runenative-templates-escape"] @ options, is)) made
+         andalso step ("the compiler", ["bin/rune", "-o", f "rune.rbc"] @ List.map source (bootSrcs ()), f "out")
+         andalso step ("its compile", ["bin/runevm", f "rune.rbc", "--lib", "lib", "--no-cache", "-O2", "--native", test ^ ".sml", "-o", f "prog.rbc"], f "out")
+         andalso step ("its program", ["bin/runevm-escape", "--native", f "prog.rbc"], f "stdout")
+         andalso not (same (test ^ ".expected", f "stdout"))
+      then fail (difference (test ^ ".expected", f "stdout")) else ()
+    end
+
   (* ---- exe: a native executable (`rune --native -o PROG`: lib/native's
      NativeObject linked by lib/link against build/librunevm.a,
      ir-and-optimization M15) prints what the register bytecode prints on
@@ -2378,6 +2407,7 @@ struct
     | ["exe-bootstrap"] => SOME (fn () => exeBootstrap forHere)
     | ["exe-bootstrap", "--aarch64"] => SOME (fn () => exeBootstrap forA64)
     | ["jit-every-opcode"] => SOME jitEveryOpcode
+    | ["native-escape"] => SOME nativeEscape
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
     | ["jit-boot-compile"] => SOME jitBootCompile
@@ -2553,7 +2583,9 @@ struct
                                             @ aot (glob ("tests/perf", ".sml"), name, [])
                                             @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)])
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
-                          (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
+                          (Test.needs ["bin/rune", "bin/runevm", "bin/runevm-escape", "bin/runenative-templates-escape"]
+                             (job ("@escape", ["native-escape"], [], 1, 1500, 3600))
+                           :: aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
        (* native executables (M15): for Linux on x86-64, tests/aot (mixed with tier 2 too), tests/perf, the
           examples and the primitives' program; the executable alone, made with no toolchain

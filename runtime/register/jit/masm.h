@@ -454,6 +454,7 @@ void ms_decode_real(Masm *m, int xmm, AsmLabel *unless);            /* xmm := th
 void ms_tag_of_con_reg(Masm *m, int r);                             /* r := the tag of the constructor value in r */
 void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i);        /* R(d) := field i of the object in obj (a program's object: its length tested by the caller) */
 void ms_load_len(Masm *m, int r, int obj);                          /* r := the length of the object in obj (fields, or bytes of a string) */
+void ms_load_length(Masm *m, int r, int obj, AsmLabel *escape);     /* the same of an array, a vector or a string that may be long (value.h, LEN_ESCAPE): to escape where the header does not say its length */
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);  /* to unless where the object in obj has not exactly n fields */
 void ms_load_contag(Masm *m, int r, int obj);                       /* r := the constructor tag of the object in obj */
 void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);   /* to unless where the object in obj has not more than n fields (an index n is out) */

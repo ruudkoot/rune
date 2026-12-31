@@ -1936,6 +1936,11 @@ void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i) {
     ms_load_value(m, d, obj, FIELD_OFF(i));
 }
 void ms_load_len(Masm *m, int r, int obj) { as_ld32(&m->a, r, obj, (int32_t)offsetof(Obj, len)); }
+void ms_load_length(Masm *m, int r, int obj, AsmLabel *escape) {
+    as_cmp32_mi(&m->a, obj, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(&m->a, CC_E, escape);
+    ms_load_len(m, r, obj);
+}
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
     as_cmp32_mi(&m->a, obj, (int32_t)offsetof(Obj, len), (int32_t)n);
     as_jcc(&m->a, CC_NE, unless);

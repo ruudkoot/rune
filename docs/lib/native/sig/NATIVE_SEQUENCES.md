@@ -51,7 +51,7 @@ sig
   val <a href="#val-swapimm">swapImm</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-fetchadd">fetchAdd</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -&gt; unit
   val <a href="#val-loadfield">loadField</a> : t * NativeAsm.reg * NativeAsm.reg * int -&gt; unit
-  val <a href="#val-loadlen">loadLen</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
+  val <a href="#val-loadlength">loadLength</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -&gt; unit
   val <a href="#val-loadcontag">loadContag</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-element">element</a> : t * NativeAsm.reg * NativeAsm.reg -&gt; unit
   val <a href="#val-loadelement">loadElement</a> : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -&gt; unit
@@ -231,13 +231,15 @@ val loadField : t * NativeAsm.reg * NativeAsm.reg * int -> unit
 
 `loadField (a, r, b, i)` loads field `i` of the object in `b` into `r`.
 
-### <a name="val-loadlen"></a>`loadLen`
+### <a name="val-loadlength"></a>`loadLength`
 
 ```sml
-val loadLen : t * NativeAsm.reg * NativeAsm.reg -> unit
+val loadLength : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
 ```
 
-`loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes.
+`loadLength (a, r, b, slow)` loads the length of the array, vector or string in `b` into `r`: its elements, or its bytes.
+
+To `slow` where its header does not say it, the length being past what fits there (`LEN_ESCAPE`): the primitive's, in C.
 
 ### <a name="val-loadcontag"></a>`loadContag`
 

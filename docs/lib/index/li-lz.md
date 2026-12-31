@@ -481,7 +481,7 @@
 - `loadHmmJson` (val): [NLP_TAG](../nlp/sig/NLP_TAG.md#val-loadhmmjson) (`nlp`)
 - `loadHook` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-loadhook) (`language/lisp`), [CL_SUPPORT](../language/lisp/sig/CL_SUPPORT.md#val-loadhook) (`language/lisp`)
 - `loadIris` (val): [ML_DATASET](../ml/sig/ML_DATASET.md#val-loadiris) (`ml`)
-- `loadLen` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-loadlen) (`native`)
+- `loadLength` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-loadlength) (`native`)
 - `loadLogicalPathnameTranslations` (val): [CL_PATHNAME](../language/lisp/sig/CL_PATHNAME.md#val-loadlogicalpathnametranslations) (`language/lisp`)
 - `loadMesh` (val): [MESH_FORMAT](../mesh-io/sig/MESH_FORMAT.md#val-loadmesh) (`mesh/io`)
 - `loadMeshFile` (val): [MESH_FORMAT](../mesh-io/sig/MESH_FORMAT.md#val-loadmeshfile) (`mesh/io`)

@@ -1661,10 +1661,10 @@
     },
     {
      "kind": "val",
-     "name": "loadLen",
-     "spec": "val loadLen : t * NativeAsm.reg * NativeAsm.reg -> unit",
-     "doc": "`loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes.\n\n",
-     "page": "sig/NATIVE_SEQUENCES.md#val-loadlen"
+     "name": "loadLength",
+     "spec": "val loadLength : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`loadLength (a, r, b, slow)` loads the length of the array, vector or string in `b` into `r`: its elements, or its bytes.\n\nTo `slow` where its header does not say it, the length being past what fits there (`LEN_ESCAPE`): the primitive's, in C.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadlength"
     },
     {
      "kind": "val",
