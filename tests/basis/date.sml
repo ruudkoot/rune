@@ -262,6 +262,15 @@ struct
                 fn () => secondsBetween (utc (1972, Date.Jan, 1, 0, 0, 0), utc (2037, Date.Dec, 31, 23, 59, 59)))
   val () = eqL ("Date.toTime/last-second-of-1969", large 1,
                 fn () => secondsBetween (utc (1969, Date.Dec, 31, 23, 59, 59), utc (1970, Date.Jan, 1, 0, 0, 0)))
+  (* the second before 1970, as a local date (whose number is what C's mktime
+     answers when it fails) *)
+  val () = eqL ("Date.toTime/local-last-second-of-1969", LargeInt.~ (large 1),
+                fn () => Time.toSeconds (Date.toTime (Date.fromTimeLocal (Time.fromSeconds (LargeInt.~ (large 1))))))
+  val () = eqL ("Date.date/local-last-second-of-1969", LargeInt.~ (large 1),
+                fn () => let val d = Date.fromTimeLocal (Time.fromSeconds (LargeInt.~ (large 1)))
+                         in Time.toSeconds (Date.toTime (Date.date {year = Date.year d, month = Date.month d, day = Date.day d,
+                                                                    hour = Date.hour d, minute = Date.minute d,
+                                                                    second = Date.second d, offset = NONE})) end)
   val () = eqL ("Date.toTime/century-from-1900", days 36524,
                 fn () => secondsBetween (utc (1900, Date.Jan, 1, 0, 0, 0), utc (2000, Date.Jan, 1, 0, 0, 0)))
   val () = eqL ("Date.toTime/century-to-2100-beyond-2038", days 36525,

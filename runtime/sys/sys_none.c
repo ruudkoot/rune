@@ -38,7 +38,7 @@ int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
     parts[6] = tm->tm_wday; parts[7] = tm->tm_yday;  parts[8] = tm->tm_isdst;
     return 0;
 }
-int64_t sys_date_seconds(int32_t parts[9], int local) { (void)parts; (void)local; return fail(); }
+int64_t sys_date_seconds(int32_t parts[9], int local) { (void)parts; (void)local; fail(); return INT64_MIN; }
 int sys_date_offset(int64_t seconds, int32_t *offset) { (void)seconds; (void)offset; return fail(); }
 int sys_date_format(const char *format, const int32_t parts[9], int local, char *out, size_t n) {
     (void)format; (void)parts; (void)local; (void)n;

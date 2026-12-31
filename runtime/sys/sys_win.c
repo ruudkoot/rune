@@ -463,9 +463,10 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
     tm.tm_sec = parts[0]; tm.tm_min = parts[1]; tm.tm_hour = parts[2];
     tm.tm_mday = parts[3]; tm.tm_mon = parts[4]; tm.tm_year = (int)(parts[5] + 400 * k);
     tm.tm_isdst = local ? parts[8] : 0;
+    /* (in the window of the cycles -1 is no time) */
     __time64_t t = local ? _mktime64(&tm) : _mkgmtime64(&tm);
-    if (t == (__time64_t)-1) return -1;
-    if (to_parts(&tm, k, parts) != 0) return -1;
+    if (t == (__time64_t)-1) return INT64_MIN;
+    if (to_parts(&tm, k, parts) != 0) return INT64_MIN;
     return (int64_t)t - k * CYCLE_SECONDS;
 }
 int sys_date_offset(int64_t seconds, int32_t *offset) {

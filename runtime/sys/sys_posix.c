@@ -323,8 +323,9 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
     time_t t;
     if (local) {
         to_tm(parts, &tm);
+        tm.tm_wday = -1;       /* mktime sets it, but where it fails */
         t = mktime(&tm);       /* which knows the time zone and its daylight saving */
-        if (t == (time_t)-1) return -1;
+        if (t == (time_t)-1 && tm.tm_wday == -1) return INT64_MIN;
     } else {
         /* timegm is not in POSIX.1-2008, and mktime cannot be made to work
            without a time zone, so the calendar arithmetic is done here. The
@@ -336,23 +337,21 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
         int64_t days = days_from_civil(year, month + 1, parts[3]);
         int64_t seconds = days * 86400 + (int64_t)parts[2] * 3600 + (int64_t)parts[1] * 60 + parts[0];
         t = (time_t)seconds;
-        if ((int64_t)t != seconds) return -1;
+        if ((int64_t)t != seconds) return INT64_MIN;
     }
-    if (gmtime_r(&t, &tm) == NULL) return -1;
-    if (local && localtime_r(&t, &tm) == NULL) return -1;
+    if (gmtime_r(&t, &tm) == NULL) return INT64_MIN;
+    if (local && localtime_r(&t, &tm) == NULL) return INT64_MIN;
     from_tm(&tm, parts);
     return (int64_t)t;
 }
 
 int sys_date_offset(int64_t seconds, int32_t *offset) {
-    time_t t = (time_t)seconds;
-    struct tm local, utc;
-    if (localtime_r(&t, &local) == NULL || gmtime_r(&t, &utc) == NULL) return -1;
-    local.tm_isdst = 0;
-    utc.tm_isdst = 0;
-    time_t a = mktime(&local), b = mktime(&utc);
-    if (a == (time_t)-1 || b == (time_t)-1) return -1;
-    *offset = (int32_t)(a - b);
+    time_t t;
+    struct tm local;
+    if (as_time(seconds, &t) != 0 || localtime_r(&t, &local) == NULL) return -1;
+    /* what the clock shows, read as UTC, less the time itself */
+    *offset = (int32_t)(days_from_civil((int64_t)local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) * 86400
+                        + local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec - seconds);
     return 0;
 }
 

@@ -66,8 +66,9 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
 /* Broken-down time. parts[] is
    [second, minute, hour, day of month, month (0-11), year - 1900,
     day of week (0-6), day of year (0-365), daylight saving (-1, 0, 1)].
-   sys_date_parts fills it from a time; sys_date_seconds does the reverse and
-   normalises parts[] on the way. Both return -1 on failure. */
+   sys_date_parts fills it from a time, and returns -1 on failure;
+   sys_date_seconds does the reverse and normalises parts[] on the way, and
+   returns INT64_MIN on failure, since -1 is the last second of 1969. */
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]);
 int64_t sys_date_seconds(int32_t parts[9], int local);
 /* The offset of the local time zone from UTC in seconds, east of Greenwich. */

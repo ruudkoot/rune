@@ -998,7 +998,7 @@ static int p_date_seconds(VM *vm) {
     parts[8] = -1;
     if (int_list(ARG(1), parts, 9) < 0) vm_fatal(vm, "primitive date_seconds: malformed list");
     int64_t t = sys_date_seconds(parts, (int)val_imm(ARG(0)));
-    if (t == -1) return push_int_list(vm, NULL, 0, 2);
+    if (t == INT64_MIN) return push_int_list(vm, NULL, 0, 2);
     int64_t wide[10];
     wide[0] = t;
     for (int i = 0; i < 9; i++) wide[i + 1] = parts[i];
