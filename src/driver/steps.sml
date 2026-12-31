@@ -7,8 +7,9 @@
 
    A step's key is its tool's bytes, its arguments, and its inputs' paths,
    from the build file's directory, and bytes. The cache keeps, under steps/,
-   the key a step last ran under and the hash of each output it made then. A
-   step whose key and outputs are as kept
+   the key a step last ran under and the hash of each output it made then,
+   and gives the record a new time where a build takes it (UnitStore.touch),
+   as it does an entry of the units. A step whose key and outputs are as kept
    is not run. One whose key is not runs, its outputs being stale, and each
    output must be there after: a tool that fails or leaves an output unmade
    stops the build, and what was there before is not compiled. An output that
@@ -155,7 +156,7 @@ struct
                List.exists (fn (_, h) => not (isSome h)) now)
         | NONE => true
     in
-      if not due then explain ("rune: " ^ what ^ " is up to date")
+      if not due then (Option.app UnitStore.touch record; explain ("rune: " ^ what ^ " is up to date"))
       else
         let
           val () = explain ("rune: running " ^ what ^ (if reads step then "" else ", which runs on every build"))
@@ -210,7 +211,7 @@ struct
                     let val s = bytes path
                     in if size s >= 65 andalso String.sub (s, 64) = #"\n"
                           andalso String.substring (s, 0, 64) = hash (String.extract (s, 65, NONE))
-                       then SOME (String.extract (s, 65, NONE)) else NONE
+                       then (UnitStore.touch path; SOME (String.extract (s, 65, NONE))) else NONE
                     end
                     handle IO.Io _ => NONE
                   val output =

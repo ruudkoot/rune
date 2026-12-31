@@ -587,13 +587,19 @@ struct
          put c "gen/spec.txt" "7";
          stepBuilds c "gen" "generate-edited" "7\n")
     | "generate-elsewhere" =>
-        (* a step has run whatever directory the build is started in *)
+        (* a step has run whatever directory the build is started in, and
+           its record is kept as long as builds take it *)
         let
           val () = readingFixture c "elsewhere" "generate /bin/sh (tool.sh, made.sml) inputs tool.sh spec.sml state.txt end outputs made.sml end\nmade.sml main.sml"
+          val dir = #directory c ^ "/elsewhere/"
           val () = success (compiler c "elsewhere-above" "" ["--units", "--build", "elsewhere/gen.build", "--cache-dir", "elsewhere/cache", "-o", "elsewhere/gen.rbc"])
+          val steps = dir ^ "cache/steps"
+          val record = steps ^ "/" ^ hd (entries steps)
+          val () = OS.FileSys.setTime (record, SOME (Time.fromSeconds 1000000000))
           val () = readingBuilds c "elsewhere" "elsewhere-in" "42a\n"
         in
-          need (runsIn c "elsewhere" = 1, "the step ran again, from the build file's directory")
+          need (runsIn c "elsewhere" = 1, "the step ran again, from the build file's directory");
+          need (Time.> (OS.FileSys.modTime record, Time.fromSeconds 1000000000), "the step's record was not kept as one in use")
         end
     | "generate-hand-edited" =>
         (* an output that is not what the step made is refused; removed, it is made again *)

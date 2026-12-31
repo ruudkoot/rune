@@ -701,7 +701,7 @@ Its key is its tool's bytes, its arguments, and its inputs' paths, from the
 directory of the build file, and bytes. The store (the workspace's `.rune`,
 or `--cache-dir`; [units.md](units.md), *The store*) keeps, under `steps/`,
 the key a step last ran under and the hash of each output it made, which
-trimming may remove, and then the step runs:
+trimming may remove where no build has taken it, and then the step runs:
 
 * a step whose key and outputs are as kept is not run;
 * one whose key is not runs again: its outputs are stale, and a tool that
