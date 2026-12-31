@@ -538,6 +538,21 @@ struct
                                 | Base _ => []) layers)
       fun extend ({env, ftv, scope} : ctx, delta : env) : ctx = {env = plus (env, delta), ftv = addFtv (ftv, ownFree delta), scope = scope}
 
+      (* 2.9: what one declaration or one pattern binds has names that
+         differ, and no program binds the names of the initial basis's
+         constructors nor = *)
+      fun distinct (sp, what, names : string list) : unit =
+        let
+          val names = case names of a :: _ :: rest => if faulty "names" then a :: a :: rest else names | _ => names
+          fun go (n, met) =
+            (if StringMap.member (met, n) then alarm ("2.9 names", sp, what ^ " " ^ n ^ " is bound twice") else ();
+             StringMap.insert (met, n, ()))
+        in ignore (List.foldl go StringMap.empty names) end
+      fun bindable (sp, names : string list) : unit =
+        (distinct (sp, "identifier", names);
+         List.app (fn n => if List.exists (fn r => r = n) ["true", "false", "nil", "::", "ref", "="]
+                           then alarm ("2.9 names", sp, "identifier " ^ n ^ " is bound again") else ()) names)
+
       (* ---- what the elaborator recorded, read ---- *)
       fun entry (lookup : int -> 'a option, n : int) : 'a option = if n < 0 then NONE else lookup n
       (* a type witness of a node: the instance at a constructor pattern
@@ -886,6 +901,14 @@ struct
           SOME x => let val z = zonk x in if S.same (z, t) then () else alarm ("slot", sp, what ^ ": the slot holds " ^ show z ^ ", the node is " ^ show t) end
         | NONE => alarm ("slot", sp, what ^ ": an empty slot")
 
+      (* rules 34, 43: a variable a pattern binds is not of constructor or
+         exception status in the context *)
+      fun variable (c : ctx, rule, sp, longid as (_, name)) =
+        case findVal (#env c, longid) of
+          SOME (LCon _) => alarm (rule, sp, name ^ " is a constructor in the context, bound as a variable")
+        | SOME (LExn _) => alarm (rule, sp, name ^ " is an exception in the context, bound as a variable")
+        | _ => ()
+
       (* ---- patterns (rules 32-43): the type and the variables bound ---- *)
       fun synthPat (c : ctx, p : pat) : S.ty * binding list =
         let val r = synthPat0 (c, p) in note {kind = kindOfPat p, span = spanOfPat p, ty = #1 r, own = []}; r end
@@ -897,14 +920,7 @@ struct
             (case !slot of
                SOME (PIVar (stamp, global)) =>
                  let val t = binderTy (sp, stamp)
-                 in
-                   (* rule 34: a variable, not of constructor or exception status *)
-                   (case findVal (#env c, longid) of
-                      SOME (LCon _) => alarm ("34 status", sp, name ^ " is a constructor in the context, bound as a variable")
-                    | SOME (LExn _) => alarm ("34 status", sp, name ^ " is an exception in the context, bound as a variable")
-                    | _ => ());
-                   (t, [(name, stamp, t, global, sp)])
-                 end
+                 in variable (c, "34 status", sp, longid); (t, [(name, stamp, t, global, sp)]) end
              | SOME (PICon info) =>
                  let val t = witnessed (#instance reader, n, sp, "constructor " ^ name, "instance")
                  in
@@ -1006,7 +1022,8 @@ struct
               val () = case tyopt of SOME ty => expect ("43 annotation", sp, "a layered pattern's annotation", elabTy (c, ty), tp) | NONE => ()
               val b = case !slot of
                         SOME (PIVar (stamp, global)) =>
-                          (expect ("43 layered", sp, "the layered variable " ^ name, binderTy (sp, stamp), tp); (name, stamp, tp, global, sp))
+                          (variable (c, "43 status", sp, ([], name));
+                           expect ("43 layered", sp, "the layered variable " ^ name, binderTy (sp, stamp), tp); (name, stamp, tp, global, sp))
                       | _ => stop ("slot", sp, "a layered pattern without its variable")
             in (tp, b :: bs) end
         | POr (p1 :: rest, sp, _) =>
@@ -1025,9 +1042,10 @@ struct
         | POr ([], sp, _) => stop ("or-pattern", sp, "an empty or-pattern")
 
       fun bindingsCtx (c : ctx, bs : binding list) : ctx =
+        (case bs of (_, _, _, _, sp) :: _ => bindable (sp, List.map #1 bs) | [] => ();
         {env = plus (#env c, ownVals (List.map (fn (n, s, t, g, _) => (n, LVal {stamp = s, scheme = {bound = [], ty = t}, global = g})) bs)),
          ftv = List.foldl (fn ((_, _, t, _, _), m) => addFtv (m, tyvars t)) (#ftv c) bs,
-         scope = #scope c}
+         scope = #scope c})
 
       (* the names in the types of an environment's values, for a let's
          escape: AstLint's own layers, and the elaborator's as it checks
@@ -1267,6 +1285,8 @@ struct
                            SOME tc => (db, tc)
                          | NONE => stop ("17 datatype", #span db, "no name created for " ^ #name db)) dbs
           val () = made := List.map (fn (_, tc : Types.tycon) => #stamp tc) names' @ !made
+          val () = distinct (sp, "type constructor", List.map (fn db : datbind => #name db) dbs @ List.map (fn tb : typbind => #name tb) tbs)
+          val () = bindable (sp, List.concat (List.map (fn db : datbind => List.map #1 (#cons db)) dbs))
           val names = ownTys (List.map (fn (db : datbind, tc : Types.tycon) =>
                                            (#name db, TS {fcn = FName {stamp = #stamp tc, name = #name tc, arity = #arity tc, eq = #eq tc},
                                                           cons = []})) names')
@@ -1345,8 +1365,10 @@ struct
         case d of
           DVal (tvs, binds, sp, _) =>
             (* rule 15, its valbind by rule 25 *)
-            let val (ci, us) = valScope (c, tvs, d, sp)
-            in ownVals (plainBindings (c, ci, us, binds)) end
+            let
+              val (ci, us) = valScope (c, tvs, d, sp)
+              val vals = plainBindings (c, ci, us, binds)
+            in bindable (sp, List.map #1 vals); ownVals vals end
         | DValRec (tvs, plain, recs, sp, _) =>
             (* rule 15, its valbind by rules 25 and 26: the recursive
                bindings are seen by each other and not by the plain ones *)
@@ -1392,7 +1414,8 @@ struct
                                             (note {kind = "binder", span = bsp, ty = t, own = g};
                                              (n, LVal {stamp = s, scheme = {bound = g, ty = t}, global = gl}))) bs
                              end) typed
-            in ownVals (plainVals @ List.concat vals) end
+              val vals = plainVals @ List.concat vals
+            in bindable (sp, List.map #1 vals); ownVals vals end
         | DFun (tvs, fundefs, sp, _) =>
             (* Appendix A: fun is val rec of a fn of its clauses *)
             let
@@ -1432,15 +1455,16 @@ struct
                                                      end) (#clauses f)
                              in (n, LVal {stamp = s, scheme = {bound = g, ty = t}, global = gl}) end) prepared
             in ownVals vals end
-        | DType (tbs, _, _) =>
+        | DType (tbs, sp, _) =>
             (* rules 16, 27; the explicit type variables in scope seen in
                the abbreviation, as Rune reads it (4.4.scoped) *)
-            ownTys (List.map (fn (tb : typbind) =>
+            (distinct (sp, "type constructor", List.map #name tbs);
+             ownTys (List.map (fn (tb : typbind) =>
                                  let
                                    val ps = List.map (fn (v, _) => (v, ownVar (String.isPrefix "''" v))) (#tyvars tb)
                                    val scope = List.foldl (fn ((v, (_, t)), m) => StringMap.insert (m, v, t)) (#scope c) ps
                                    val body = elabTy ({env = #env c, ftv = #ftv c, scope = scope}, #ty tb)
-                                 in (#name tb, TS {fcn = FAbbrev (List.map (#1 o #2) ps, body), cons = []}) end) tbs)
+                                 in (#name tb, TS {fcn = FAbbrev (List.map (#1 o #2) ps, body), cons = []}) end) tbs))
         | DDatatype (dbs, tbs, sp, n) => checkDatatype (c, NONE, dbs, tbs, sp, n, made)
         | DDatatypeRepl (name, longid, sp, _) =>
             (* rule 18 *)
@@ -1462,9 +1486,10 @@ struct
                  at the head of the body, are seen outside as they are *)
               val abbrevs = List.mapPartial (fn tb : typbind => Option.map (fn ts => (#name tb, ts)) (findTyIn (delta1, #name tb))) tbs
             in plus (ownTys (abs @ abbrevs), delta2) end
-        | DException (ebs, _, _) =>
+        | DException (ebs, sp, _) =>
             (* rules 20, 30, 31 *)
-            ownVals (List.map (fn ExnDecl (name, tyopt, slot, sp, _) =>
+            (bindable (sp, List.map (fn ExnDecl (name, _, _, _, _) => name | ExnRepl (name, _, _, _, _) => name) ebs);
+             ownVals (List.map (fn ExnDecl (name, tyopt, slot, sp, _) =>
                                     (case !slot of
                                        SOME (PIExn info) =>
                                          (name, LExn {ty = case tyopt of SOME t => S.arrow (elabTy (c, t), exnTy) | NONE => exnTy, info = info})
@@ -1474,7 +1499,7 @@ struct
                                        (SOME (v as LExn {info, ...}), SOME (PIExn i)) =>
                                          (if #stamp info = #stamp i then () else alarm ("31 identity", sp, "exception " ^ name ^ ": another exception");
                                           (name, v))
-                                     | _ => stop ("31 identity", sp, "exception " ^ name ^ ": the replication of a non-exception"))) ebs)
+                                     | _ => stop ("31 identity", sp, "exception " ^ name ^ ": the replication of a non-exception"))) ebs))
         | DLocal (d1, d2, _, _) =>
             (* rule 23 *)
             let val delta1 = checkDecs (c, d1, made)

@@ -814,6 +814,9 @@ the elaborator recorded:
   variable of its own (4.6);
 * datatypes' equality, maximised (4.9);
 * constants' classes;
+* the names that a declaration or a pattern binds: each once and none the
+  initial basis's constructors' or `=` (2.9), and a variable's not a
+  constructor's in the context (34, 43);
 * a type name a `let` declares, which may not escape into its type or its
   context (rule 4, where Rune checks it);
 * the identity and status the slots give, and each slot against its node;
@@ -864,7 +867,7 @@ type at every node (`CompilerNodeTypes`, [language-server.md](language-server.md
 kind as `AstLint` reads it -- `instance`, `wildcard`, `raise`, `nil`,
 `constant`, `select`, `flex`, `binder`, `scope`, `generalise`, `equality`,
 `result`, `enrich`, `identity`, `match`, `signature`, `sharing`, `fresh`,
-`apply`, `functor`, `rigid` -- and `compiler/astlint-faults` holds each to its
+`apply`, `functor`, `rigid`, `names` -- and `compiler/astlint-faults` holds each to its
 rule's message. The thirteen mutants of the elaborator that the roadmap's E3 and
 E6 found nothing else catching, or catching late, each accepting what the
 Definition rejects or recording a wrong instance, are all caught by it.
