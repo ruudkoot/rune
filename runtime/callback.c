@@ -104,8 +104,10 @@ static int callback_apply(VM *vm, size_t handle, const char *input, size_t lengt
     vm->pc = fn->code_offset;
     vm->callback_frame = vm_frame_id(vm);
     int status = vm->callback_loop(vm);
+    /* 3, the callback's frame returned (vm.h): whatever else ends the loop has ended the process */
+    if (status != 3) vm_fatal(vm, "a callback that ended otherwise than by its return (%d)", status);
     Value result = vm->callback_result;
-    int ok = status == 3 && vm->hp == old_hp && val_is_ptr(result) && obj_kind(val_ptr(result)) == K_STRING && obj_length(val_ptr(result)) <= capacity;
+    int ok = vm->hp == old_hp && val_is_ptr(result) && obj_kind(val_ptr(result)) == K_STRING && obj_length(val_ptr(result)) <= capacity;
     if (ok) {
         *written = obj_length(val_ptr(result));
         memcpy(output, obj_bytes(val_ptr(result)), *written);
