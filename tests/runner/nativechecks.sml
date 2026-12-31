@@ -654,6 +654,63 @@ struct
         | _ => raise Check ("function " ^ Int.toString id ^ " has no symbol, or its tables have none")) tables
     end
 
+  (* ---- the stack's room for a call's arguments ---- *)
+  (* A function of 1,500 arguments, called at 1,000 depths of the stack from
+     one of a small frame. Mid's text, since no front end makes a call of so
+     many: the arguments are written above the caller's frame before the
+     callee asks for its own, so that they are room that the caller asks
+     for (NativeEmit.emitFunc), at whatever depth the stack ends. *)
+  val roomArgs = 1500
+  val roomDepth = 1000
+  fun roomProgram () =
+    let
+      fun v k = "v" ^ Int.toString (100 + k)
+      fun each f = String.concatWith " " (List.tabulate (roomArgs, f))
+    in
+      String.concat
+        ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+         "(funs\n  (fn g1 (", each (fn k => "(" ^ v k ^ " : int)"), ") : int \"many\"\n",
+         "    (let (v1 : int) (prim int_mul ", v (roomArgs - 1), " 10 : (int * int) -> int)\n",
+         "    (return (prim int_add ", v 0, " v1 : (int * int) -> int)))))\n",
+         "(funs\n  (fn g2 ((v2 : int)) : int \"down\"\n",
+         "    (let (v3 : bool) (prim int_gt v2 0 : (int * int) -> bool)\n",
+         "    (if v3\n",
+         "      (let (v4 : int) (app g1 ", each (fn k => if k mod 2 = 0 then "v2" else "3"), ")\n",
+         "      (let (v5 : int) (prim int_sub v2 1 : (int * int) -> int)\n",
+         "      (let (v6 : int) (app g2 v5)\n",
+         "      (return (prim int_add v4 v6 : (int * int) -> int)))))\n",
+         "      (return 0)))))\n",
+         "(do ()\n  (let (v7 : int) (app g2 ", Int.toString roomDepth, ")\n",
+         "  (let (v8 : string) (prim int_to_string v7 : int -> string)\n",
+         "  (let (v9 : string) (prim string_concat v8 \"\\n\" : (string * string) -> string)\n",
+         "  (return (prim print v9 : string -> unit))))))\n"]
+    end
+  (* It prints the sum of the depths and 30 of each, made for fibers, where
+     the VM keeps less of the stack for a frame that does not ask, and not. *)
+  fun room machine () =
+    let
+      val dir = directory (case machine of Here => "room" | AArch64 => "room-aarch64")
+      val native = case machine of Here => "--native" | AArch64 => "--native=aarch64-linux"
+      val by = case machine of Here => [] | AArch64 => ["qemu-aarch64", "-L", env ("A64ROOT", "/usr/aarch64-linux-gnu")]
+      val src = dir ^ "/room.mid"
+      val () = write (src, roomProgram ())
+      val expected = Int.toString (roomDepth * (roomDepth + 1) div 2 + 30 * roomDepth) ^ "\n"
+      fun one (name, envf) =
+        let
+          val exe = dir ^ "/" ^ name
+          fun ok (step, command) =
+            require (execute envf dir (name ^ "." ^ step) command "" = 0,
+                     name ^ ": " ^ step ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ "." ^ step ^ ".err"))
+        in
+          ok ("compile", ["bin/rune", native, "-O0", "--read-mid", src, "-o", exe]);
+          ok ("run", by @ [exe]);
+          require (read (dir ^ "/" ^ name ^ ".run.out") = expected, name ^ " prints " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".run.out"))
+        end
+    in
+      one ("plain", fn e => e);
+      one ("fibers", setEnv ("RUNE_NATIVE_FIBERS", "1"))
+    end
+
   (* What the JIT's code of a match has, by the same rule (switch_few,
      runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
      matches of one case fewer than leastTable, comparisons and no jump
@@ -785,6 +842,8 @@ struct
     | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
     | command ["native-switches"] = SOME (protect "switches" (switches Here))
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
+    | command ["native-room"] = SOME (protect "room" (room Here))
+    | command ["native-room", "--aarch64"] = SOME (protect "room-aarch64" (room AArch64))
     | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
     | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))
