@@ -346,7 +346,7 @@ struct
          {name = "os_access", arity = 3, ty = "string * int * int -> int", effects = anything,
           doc = "Whether the file can be read, written or run (the flags are 1 for the third argument's bits 1, 2 and 4); 1, 0 or ~1."},
          {name = "os_file_kind", arity = 1, ty = "string -> int", effects = anything,
-          doc = "0 file, 1 directory, 2 symbolic link, 3 other, ~1 on failure; follows links."},
+          doc = "0 file, 1 directory, 2 symbolic link, 4 named pipe, 5 socket, 6 character device, 7 block device, 3 any other, ~1 on failure; follows links."},
          {name = "os_link_kind", arity = 1, ty = "string -> int", effects = anything,
           doc = "The same without following the last link."},
          {name = "os_file_size", arity = 1, ty = "string -> int", effects = anything,

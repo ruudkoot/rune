@@ -86,8 +86,9 @@ char *sys_getcwd(void);                 /* NULL on failure */
 int sys_remove(const char *path);
 int sys_rename(const char *from, const char *to);
 int sys_access(const char *path, int read, int write, int exec);   /* 1, 0, or -1 */
-/* The kind of a file: 0 regular, 1 directory, 2 symbolic link, 3 other;
-   -1 on failure. sys_file_kind follows links, sys_link_kind does not. */
+/* The kind of a file: 0 regular, 1 directory, 2 symbolic link, 4 a named pipe,
+   5 a socket, 6 a character device, 7 a block device, 3 any other; -1 on
+   failure. sys_file_kind follows links, sys_link_kind does not. */
 int sys_file_kind(const char *path);
 int sys_link_kind(const char *path);
 int64_t sys_file_size(const char *path);      /* -1 on failure */
