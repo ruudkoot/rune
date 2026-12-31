@@ -2354,7 +2354,7 @@ slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
 slow	runner/cli	4.3
 slow	runner/components	5.4
-slow	runner/dry-run-needs	9.6
+slow	runner/dry-run-needs	14.5
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
@@ -2592,6 +2592,7 @@ slow	thunks/k_outlive	28.1
 slow	thunks/k_outlive_int	23.5
 slow	thunks/k_outlive_raise	23.2
 slow	thunks/k_outlive_three	23.1
+slow	thunks/k_selected	9.0
 slow	thunks/knot	10.0
 slow	thunks/last	10.9
 slow	thunks/leak	11.9

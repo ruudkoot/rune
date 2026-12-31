@@ -1,7 +1,7 @@
 (* dump: --passes=shake,lift,simplify,inline,once --dump-after=simplify *)
-(* g is called once, in h, and goes in there; h, small before, is then no
-   longer put where it is called as it was, with a call of g, which would
-   keep g beside its copy in h. *)
+(* g is called once, in h, and goes in there. h was small before, and what it
+   was is put where it is called all the same, with a call of g: the short way
+   of a function in line, and the long way that it seldom goes a call. *)
 fun keep (x : int) : int = if x = 0 then keep x else x
 fun g x =
   let

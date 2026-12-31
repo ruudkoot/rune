@@ -3416,10 +3416,6 @@ struct
          are definitions; check-levels) *)
       fun simplifyDef e =
         (roundParams := []; budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 1; rounds (roundsN, e))
-      (* whether e calls a function called once that was put where its call
-         was *)
-      val callsPlaced : exp -> bool =
-        existsRhs (fn App (Global (g, _), _) => (case StampTable.find (!once, g) of SOME NONE => true | _ => false) | _ => false)
       (* a function is put where it is called as it is simplified, where it
          still may be, and specialised as it is, where it may be *)
       fun fundef (f as {name, tyvars, params, body, ...} : fundef) =
@@ -3458,15 +3454,16 @@ struct
              andalso (isSome (StampTable.find (!inlinable, name)) orelse not (raises (#body f')))
              andalso not (functorFun f')
           then StampTable.insert (!inlinable, name, f')
-          else
-            (* small before and not now: what it was is put where it is
-               called, but where a function called once went into it, which
-               each such copy would call again and so keep *)
-            (if isSome (StampTable.find (!inlinable, name)) andalso callsPlaced (#body f) then StampTable.remove (!inlinable, name) else ();
-             if inline andalso sizeAtMost (#body f', takerLimit f') andalso not (names (name, #body f')) andalso not (raises (#body f'))
-                andalso not (functorFun f')
-             then (case calledParams f' of [] => () | is => StampTable.insert (!takers, name, (f', is)))
-             else ());
+          (* small before and not now: what it was is still put where it is
+             called, and calls there what has gone into it since, a function
+             called once until then. So the short way of a lock is in line and
+             the long way a call (Lock.acquire): to copy none makes the
+             compiler 1% smaller, and each Mutex, MVar and Channel slower, up
+             to a seventh *)
+          else if inline andalso sizeAtMost (#body f', takerLimit f') andalso not (names (name, #body f')) andalso not (raises (#body f'))
+                  andalso not (functorFun f')
+          then (case calledParams f' of [] => () | is => StampTable.insert (!takers, name, (f', is)))
+          else ();
           if specialise andalso size (#body f') <= !specialiseSize then
             (case staticParams f' of
                [] => ()

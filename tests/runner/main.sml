@@ -444,7 +444,8 @@ struct
       (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   (* a filtered run makes what its tests need and no more (testing-time's
      M8): what a dry run of heap/* and of one program of tests/lang on the
-     VM of gcbits would make *)
+     VM of gcbits would make; and the frozen Basis, for those that count on
+     its units *)
   val dryRunNeeds =
     Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
       [Test.it "dry-run-needs"
@@ -456,7 +457,10 @@ struct
                  ^ "case \" $h\" in *' bin/rune-heap-check '*) ;; *) echo \"FAIL heap/* would not make bin/rune-heap-check: $h\";; esac\n"
                  ^ "case \" $h\" in *' bin/rhc '*) echo \"FAIL heap/* would make bin/rhc: $h\";; esac\n"
                  ^ "g=$(\"$t\" run --dry-run 'lang/register-gcbits/basis.array_ops' | made) || exit 1\n"
-                 ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"],
+                 ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"
+                 ^ "set -- incremental/S1 cache-random/compiler compiler-mutants/cache-C8 scenarios/dist/frozen\n"
+                 ^ "c=$(\"$t\" run --dry-run \"$@\") || exit 1\n"
+                 ^ "for f; do echo \"$c\" | grep \"^run $f .* lib/cache/indexes[ )]\" > /dev/null || echo \"FAIL $f does not need lib/cache/indexes\"; done\n"],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 300,
          pools = [], exclusive = false, after = [], judge = Sh.failLines} : Run.command Test.tree]))
   (* the run's make (Run.prepare), in a tree of its own (--root) whose

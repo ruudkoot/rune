@@ -258,7 +258,11 @@ errors, each after the output of the recipe that failed (at most 14 lines
 of it, from its `--trace` line), not the end of make's output, which under
 `-k -j` is whatever finished last; the other tests run. A filtered run makes only what its tests need:
 `bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
-tests run, not rhc (the test `runner/dry-run-needs`). What `make
+tests run, not rhc (the test `runner/dry-run-needs`). A test that counts on
+units of the frozen Basis names `lib/cache/indexes`, which `make basis-cache`
+makes: a compiler takes none from the layer that an older one left, so that
+`incremental/*`, `cache-random/*` and the mutants of the cache would pass or
+fail for that alone. What `make
 check-tools` built that no other test runs is a test of its own that it
 builds, `built/NAME` (the builder compiled by Rune, the server's contexts
 tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).

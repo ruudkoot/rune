@@ -35,8 +35,6 @@ struct
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      (* (a name has no space in a listing) *)
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "UNIT", "RET", "function <apply_2_1> 3", "UNIT", "RET"]),
-     ("selects", "a program that makes selectors, and suspensions that run again",
-      ["function main 1", "UNIT", "UNIT", "INT 0", "PRIM thunk_selector", "RET", "function f 1", "UNIT", "UPDATE", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
 
@@ -75,8 +73,6 @@ struct
      ("table-handler", "bad jump target at 0",
       ["function main 1", "PUSHHANDLER @t", "SWITCH 0 1", "t:", "JUMP @h", "POPHANDLER", "RET 0", "h:", "CATCH 0", "RET 0"]),
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),
-     ("selects", "a program that makes selectors, and suspensions that run again",
-      ["function main 1", "INT 0 0", "PRIM thunk_selector 0 0 0 0", "RET 0", "function f 1", "UPDATE 0", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
   (* a count that the file has not the bytes for, in each table that has one *)

@@ -504,7 +504,9 @@ struct
   (* what a driver's script runs, made first: the programs of bin/ it
      names, those bin/rune-protocol-check drives (its faults the REPL and
      the kernel), and bin/rune-external, which the faults of
-     bin/rune-incremental run *)
+     bin/rune-incremental run; and for bin/rune-incremental the frozen Basis,
+     whose units, compiled by another path, its builds take: with that of
+     another compiler they pass and show nothing of it *)
   fun driven script =
     let
       val words = String.tokens Char.isSpace script
@@ -518,6 +520,7 @@ struct
     in
       List.filter (String.isPrefix "bin/") words
       @ (if named "bin/rune-protocol-check" then List.concat (List.map drives words) else [])
+      @ (if named "bin/rune-incremental" then ["lib/cache/indexes"] else [])
       @ (if named "bin/rune-incremental" andalso named "faults" then ["bin/rune-external"] else [])
     end
 
