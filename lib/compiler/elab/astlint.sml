@@ -1356,20 +1356,24 @@ struct
                                                        in (n, a, {bound = bound, ty = case a of SOME a => S.arrow (a, res) | NONE => res}) end)
                                                    (#cons db)
                              in (db, tc, cons) end) names'
-              (* 4.9: equality maximised, AstLint's own fixed point *)
-              fun admitsUnder assume t =
+              (* 4.9: equality maximised, AstLint's own fixed point: the
+                 parameters are taken to admit it, another type variable in
+                 scope does if it is an equality one *)
+              fun admitsUnder (assume, params) t =
                 case S.node t of
-                  S.Var _ => true
+                  S.Var {tv, eq, ...} => eq orelse member (tv, params)
                 | S.Con {stamp, args, ...} =>
                     (case List.find (fn (s, _) => s = stamp) assume of
-                       SOME (_, b) => b andalso List.all (admitsUnder assume) args
-                     | NONE => stamp = refStamp orelse stamp = arrayStamp orelse (nameEq stamp andalso List.all (admitsUnder assume) args))
-                | S.Record fs => List.all (admitsUnder assume o #2) fs
+                       SOME (_, b) => b andalso List.all (admitsUnder (assume, params)) args
+                     | NONE => stamp = refStamp orelse stamp = arrayStamp
+                               orelse (nameEq stamp andalso List.all (admitsUnder (assume, params)) args))
+                | S.Record fs => List.all (admitsUnder (assume, params) o #2) fs
                 | S.Arrow _ => false
                 | S.Flex _ => false
               fun iterate assume =
                 let val next = List.map (fn (_, tc : Types.tycon, cons) =>
-                                            (#stamp tc, List.all (fn (_, a, _) => case a of SOME a => admitsUnder assume a | NONE => true) cons))
+                                            (#stamp tc, List.all (fn (_, SOME a, {bound, ...}) => admitsUnder (assume, bound) a
+                                                                   | _ => true) cons))
                                         groups
                 in if next = assume then assume else iterate next end
               val final = iterate (List.map (fn (_, tc : Types.tycon, _) => (#stamp tc, true)) groups)

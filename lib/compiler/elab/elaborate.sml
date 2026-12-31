@@ -2176,10 +2176,13 @@ struct
                                delta (cons, #cons db), (tc, args) :: groups) end
           val (delta, groups) = List.foldl elabDatbind (Env.empty, []) tycons
           (* Maximise equality: a datatype of the group admits equality iff
-             every constructor argument does under the current assumption. *)
+             every constructor argument does under the current assumption.
+             Its parameters are taken to (Section 4.9); a type variable in
+             scope of an enclosing declaration does only as ''a. *)
           fun admitsUnder (assume : bool IntMap.map) (t : ty) : bool =
             case prune t of
-              TVar _ => true
+              TVar (ref (Unbound {kind = KRigid _, eq, ...})) => eq
+            | TVar _ => true
             | TCon (c, args) =>
                 (case IntMap.find (assume, #stamp c) of
                    SOME b => b andalso List.all (admitsUnder assume) args
