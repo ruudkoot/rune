@@ -2294,10 +2294,11 @@ struct
      word past 63 bits in a home, the division by a constant
      (functors-units M1) of tests/lang, on 64-bit dividends, and an int and
      a word past 63 bits, boxes, at a SWITCHINT and a SWITCHWORD (big-adts
-     F3) *)
+     F3), and an IntInf.int past 63 bits and division by the least int *)
   val int64Programs = [("box-home", "tests/register/int64-box-home.sml", "tests/register/int64-box-home.expected"),
                        ("div-constant", "tests/lang/rt.div_constant.sml", "tests/register/int64-div-constant.expected"),
-                       ("switch", "tests/register/int64-switch.sml", "tests/register/int64-switch.expected")]
+                       ("switch", "tests/register/int64-switch.sml", "tests/register/int64-switch.expected"),
+                       ("edges", "tests/register/int64-edges.sml", "tests/register/int64-edges.expected")]
   fun int64Compile () =
     let val out=run ^ "/int64" val ()=mkdirs out
     in List.app (fn (name, src, _) =>

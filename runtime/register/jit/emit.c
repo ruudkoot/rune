@@ -492,7 +492,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_add: case PRIM_int_sub: case PRIM_int_mul: case PRIM_int_div: case PRIM_int_mod:
     case PRIM_int_quot: case PRIM_int_rem: case PRIM_int_neg: case PRIM_int_lt: case PRIM_int_le:
     case PRIM_int_gt: case PRIM_int_ge: case PRIM_int_order: case PRIM_int_to_char:
-    case PRIM_int_quot_wrap: case PRIM_int_div_wrap: case PRIM_intinf_to_int_wrap:
+    case PRIM_int_quot_wrap: case PRIM_int_div_wrap:
 #ifndef RUNE_INT64
     /* an int modulo its bits, and its bits: where an int keeps 64 bits
        (RUNE_INT64) the primitive's C does them */
@@ -500,9 +500,14 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_andb: case PRIM_int_orb: case PRIM_int_xorb: case PRIM_int_notb:
     case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr:
 #endif
+#if DIV_PAYLOAD_BITS == 63
+    /* an int's code (below), whose result where an int's homes hold 64 bits
+       is not a number of 63 or a large one's: the primitive's C does them */
     case PRIM_intinf_add: case PRIM_intinf_sub: case PRIM_intinf_mul: case PRIM_intinf_div: case PRIM_intinf_mod:
     case PRIM_intinf_quot: case PRIM_intinf_rem: case PRIM_intinf_neg: case PRIM_intinf_lt: case PRIM_intinf_le:
     case PRIM_intinf_gt: case PRIM_intinf_ge: case PRIM_intinf_order: case PRIM_intinf_from_int: case PRIM_intinf_to_int:
+    case PRIM_intinf_to_int_wrap:
+#endif
     case PRIM_word_add: case PRIM_word_sub: case PRIM_word_mul: case PRIM_word_div: case PRIM_word_mod:
     case PRIM_word_lt: case PRIM_word_le: case PRIM_word_gt: case PRIM_word_ge: case PRIM_word_order:
     case PRIM_word_andb: case PRIM_word_orb: case PRIM_word_xorb: case PRIM_word_notb:
@@ -624,8 +629,13 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
                idiv is tens of cycles: the floor's remainder by a positive
                power of two is the dividend's low bits, a negative one's
                too, and no negative divisor passes the test, a payload
-               being 63 bits (native-frames.md, M2) */
+               being 63 bits (native-frames.md, M2); of 64, the least int
+               would */
             AsmLabel general, done; as_label_init(&general); as_label_init(&done);
+#if DIV_PAYLOAD_BITS == 64
+            as_test_rr(A, R_S1, R_S1);
+            as_jcc(A, CC_S, &general);
+#endif
             as_lea(A, R_S3, R_S1, -1, 1, -1);
             as_test_rr(A, R_S3, R_S1);
             as_jcc(A, CC_NE, &general);
