@@ -183,17 +183,23 @@ struct
             (expect ("a condition", go (c, scope, no), Ty.bool);
              join ("the branches of an if", go (t, scope, tail), go (f, scope, tail)))
         | Switch (x, arms, d) =>
-            ((case go (x, scope, no) of
-                T t =>
-                  if Ty.equal (t, Ty.int) orelse Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", []))
-                     orelse Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", []))
-                  then ()
-                  else Error.bug ("a switch on what has type " ^ Ty.toString t)
-              | Never => ());
-             #2 (List.foldl (fn ((k, a), (seen, found)) =>
-                               (if IntMap.member (seen, k) then Error.bug ("a switch with two arms of " ^ Int.toString k) else ();
-                                (IntMap.insert (seen, k, ()), join ("the arms of a switch", found, go (a, scope, tail)))))
-                            (IntMap.empty, go (d, scope, tail)) arms))
+            let
+              (* whether a value of the type is k *)
+              val isOne =
+                case go (x, scope, no) of
+                  T t =>
+                    if Ty.equal (t, Ty.int) then (fn _ => true)
+                    else if Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", [])) then (fn k => k >= 0 andalso k <= 255)
+                    else if Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", [])) then (fn k => k >= 0)
+                    else Error.bug ("a switch on what has type " ^ Ty.toString t)
+                | Never => (fn _ => true)
+            in
+              #2 (List.foldl (fn ((k, a), (seen, found)) =>
+                                (if IntMap.member (seen, k) then Error.bug ("a switch with two arms of " ^ Int.toString k) else ();
+                                 if isOne k then () else Error.bug ("a switch with an arm of " ^ Int.toString k ^ ", which no value of its type is");
+                                 (IntMap.insert (seen, k, ()), join ("the arms of a switch", found, go (a, scope, tail)))))
+                             (IntMap.empty, go (d, scope, tail)) arms)
+            end
         | Join (j, ps, b, sc) =>
             (bind j;
              List.app (fn (x, _) => bind x) ps;

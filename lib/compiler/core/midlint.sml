@@ -635,21 +635,22 @@ struct
            its constructors are its tags 0 to n - 1, and each tag's arms
            are counted once (big-adts, M8: a search of the others' for
            each was quadratic in the arms); of an int's, a char's or a
-           word's value, each arm a value, once, a word's not below 0, and a
-           default (big-adts M9, F3) *)
+           word's value, each arm a value, once, one that a word or a char is,
+           and a default (big-adts M9, F3) *)
         | Case (a, arms, d) =>
             let
               val t = atom a
-              (* a datatype's number of tags, ~1 of an int or a char, ~2 of
-                 a word: its datatype found once *)
+              (* a datatype's number of tags, ~1 of an int, ~2 of a word, ~3
+                 of a char: its datatype found once *)
               val n =
                 case Ty.view t of
                   Ty.Con (s, _, _) =>
                     (case Ty.datatypeOf s of
                        SOME {cons, ...} => Vector.length cons
                      | NONE =>
-                         if s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then ~1
+                         if s = #stamp Types.intTycon then ~1
                          else if s = #stamp Types.wordTycon then ~2
+                         else if s = #stamp Types.charTycon then ~3
                          else bug ("a case of what has type " ^ Ty.toString t))
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
             in
@@ -657,8 +658,9 @@ struct
                 (List.foldl (fn ((v, e), seen) =>
                                (if IntMap.member (seen, v) then bug ("a case of " ^ Ty.toString t ^ " has two arms of " ^ Int.toString v)
                                 else ();
-                                if n = ~2 andalso v < 0
-                                then bug ("a case of " ^ Ty.toString t ^ " has an arm of " ^ Int.toString v ^ ", which no word is")
+                                if n < ~1 andalso (v < 0 orelse n = ~3 andalso v > 255)
+                                then bug ("a case of " ^ Ty.toString t ^ " has an arm of " ^ Int.toString v ^ ", which no "
+                                          ^ (if n = ~2 then "word" else "char") ^ " is")
                                 else ();
                                 exp (labels, e, want);
                                 IntMap.insert (seen, v, ())))

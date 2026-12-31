@@ -894,6 +894,8 @@ records for it only at 2.
   an `If`, the body and the scope of an inner `Join`, a handler and a mark.
   Only a match makes them (*Matches*, below).
 * **`LetRec`:** every right-hand side is a function.
+* **`Switch`:** each arm is a value of the type switched on, once: none
+  below 0 for a word, and 0 to 255 for a char.
 * **Types:** it is well typed, as below.
 * **What its types alone do not say** (`IrRules`, which `MidLint` shares;
   plans/correctness/linting.md, M4):
@@ -1445,7 +1447,8 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
 * **Cases:** the value a `Case` tests is a datatype's; each arm is a
   constructor of it, once; and one with no default has an arm of every
   constructor. Or it is an int, a char or a word; each arm is a value,
-  once (none below 0 for a char or a word); and it has a default.
+  once (none below 0 for a word, and 0 to 255 for a char); and it has a
+  default.
 * **What its types alone do not say:** constants, primitives, exceptions'
   payloads and the casts the compiler makes, as in `Lambda` (`IrRules`;
   above). An exception's copies keep their argument's type through every
