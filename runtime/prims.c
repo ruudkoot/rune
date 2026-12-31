@@ -924,6 +924,16 @@ static int p_time_gc_user(VM *vm) { return ret(vm, 1, mk_int(vm->gc_user_us)); }
 static int p_time_gc_sys(VM *vm) { return ret(vm, 1, mk_int(vm->gc_sys_us)); }
 static int p_time_sleep(VM *vm) { INT1("time_sleep"); return fiber_sleep(vm, x); }
 
+/* A number of the system's own choosing -- an offset, an inode, a limit --
+   has 64 bits, and an int two fewer below the sign: where one of the n is
+   none, the call failed, with EOVERFLOW, as the system's own do for a number
+   that the caller's type does not hold. */
+static int told_all(const int64_t *xs, int n) {
+    for (int i = 0; i < n; i++) if (!int_fits(xs[i])) { sys_set_errno(EOVERFLOW); return 0; }
+    return 1;
+}
+static int64_t told(int64_t x) { return told_all(&x, 1) ? x : -1; }
+
 /* A list of the ints in xs, built on the VM stack so that the collector sees
    every cell while the next one is allocated. */
 static int push_int_list(VM *vm, const int64_t *xs, int n, int arity) {
@@ -1139,7 +1149,7 @@ static int nul_among(VM *vm, int i, const char *prim) {
         char *path = c_string(vm, ARG(0), #name);              \
         int64_t r; IN_C_LONG(vm, r = call(path));                              \
         free(path);                                            \
-        return ret(vm, 1, mk_int(r));                          \
+        return ret(vm, 1, mk_int(told(r)));                    \
     }
 PATH_INT(os_mkdir, sys_mkdir)
 PATH_INT(os_rmdir, sys_rmdir)
@@ -1207,7 +1217,7 @@ static int p_os_file_id(VM *vm) {
     int ok;
     IN_C_LONG(vm, ok = sys_file_id(path, &id[0], &id[1]));
     free(path);
-    return push_int_list(vm, id, ok == 0 ? 2 : 0, 1);
+    return push_int_list(vm, id, ok == 0 && told_all(id, 2) ? 2 : 0, 1);
 }
 
 static int p_os_open_dir(VM *vm) {
@@ -1574,7 +1584,7 @@ static int p_posix_lseek(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_lseek");
     check_tag(vm, ARG(1), T_INT, "posix_lseek");
     check_tag(vm, ARG(0), T_INT, "posix_lseek");
-    return ret(vm, 3, mk_int(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0)))));
+    return ret(vm, 3, mk_int(told(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0))))));
 }
 
 /* (a ring's own, else a helper's. Under --slice nobody waits for a disk) */
@@ -1618,7 +1628,7 @@ static int p_posix_stat(VM *vm) {
     int ok;
     IN_C_LONG(vm, ok = sys_stat_of(path[0] ? path : NULL, (int)a1 == 0, (int)a0, out));
     free(path);
-    return push_int_list(vm, out, ok == 0 ? 11 : 0, 3);
+    return push_int_list(vm, out, ok == 0 && told_all(out, 11) ? 11 : 0, 3);
 }
 
 /* A lock that another process holds, which a helper waits for (IO_CUT). One that
@@ -1666,7 +1676,7 @@ static int p_posix_lock(VM *vm) {
         ok = (int)helped(vm, op);
         out[0] = a3; out[1] = a2; out[2] = a1; out[3] = a0; out[4] = 0;
     }
-    return push_int_list(vm, out, ok == 0 ? 5 : 0, 6);
+    return push_int_list(vm, out, ok == 0 && told_all(out, 5) ? 5 : 0, 6);
 }
 
 /* posix_pathconf (path, fd, name): of the descriptor when the path is "" */
@@ -1681,7 +1691,7 @@ static int p_posix_pathconf(VM *vm) {
     IN_C_LONG(vm, ok = sys_pathconf(path[0] ? path : NULL, (int)a1, name, &v));
     free(path);
     free(name);
-    return push_int_list(vm, &v, ok == 0 ? 1 : 0, 3);
+    return push_int_list(vm, &v, ok == 0 && told_all(&v, 1) ? 1 : 0, 3);
 }
 
 /* The terminal: posix_tcgetattr fd, posix_tcsetattr (fd, action, numbers),
@@ -3097,7 +3107,7 @@ static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno))
    has positions, or an invalid handle). */
 static int p_file_tell(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_tell");
-    int64_t here = f ? file_tell(vm, f) : -1;
+    int64_t here = f ? told(file_tell(vm, f)) : -1;
     if (here < 0) vm->fiber->io_errno = errno;
     return ret(vm, 1, mk_int(here < 0 ? -1 : here));
 }
@@ -3369,7 +3379,7 @@ static int p_posix_sysconf(VM *vm) {
     char *name = c_string(vm, ARG(0), "posix_sysconf");
     int64_t v = sys_sysconf(name);
     free(name);
-    return ret(vm, 1, mk_int(v));
+    return ret(vm, 1, mk_int(told(v)));
 }
 
 static int p_os_desc_kind(VM *vm) {
