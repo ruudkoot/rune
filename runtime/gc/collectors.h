@@ -326,13 +326,15 @@ static inline int may_shortcut(Obj *o, const Obj *h) {
     int k = kind_beyond(w);
     return k != K_THUNK && k != K_IND;
 }
-static inline int selected(Obj *o, const Obj *h, Value *to) {
+/* gc_select of gc.h, an indirection where guard with it */
+static inline int selected(Obj *o, const Obj *h, Value *to, int guard) {
     if (obj_len(h) < 2) return 0;
     Value p = SLOT_READ(&obj_fields(o)[1]);
     if (!val_is_ptr(p)) return 0;
     Obj *t = val_ptr(p);
     Obj of = header_of(forward_read(header(t)));
     if (obj_kind(&of) == K_IND) {
+        if (guard) return 0;
         p = SLOT_READ(&obj_fields(t)[0]);
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
@@ -360,7 +362,7 @@ static inline Value shortcut_of(VM *vm, Value v, int guard, int young) {
         } else {
             if (obj_kind(&h) != K_THUNK) return v;
             if (!young && gc_names_fiber(&h)) gc_fiber_by(vm, h.contag, obj_field(o, 0));
-            if (!thunk_is_selector(obj_contag(&h)) || !selected(o, &h, &to)) return v;
+            if (!thunk_is_selector(obj_contag(&h)) || !selected(o, &h, &to, guard)) return v;
             if (guard && val_is_ptr(to)) {
                 int k = kind_beyond(to);
                 if (k == K_THUNK || k == K_IND) return v;

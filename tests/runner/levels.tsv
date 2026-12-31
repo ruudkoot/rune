@@ -2592,6 +2592,7 @@ slow	thunks/k_outlive	28.1
 slow	thunks/k_outlive_int	23.5
 slow	thunks/k_outlive_raise	23.2
 slow	thunks/k_outlive_three	23.1
+slow	thunks/k_selected	9.0
 slow	thunks/knot	10.0
 slow	thunks/last	10.9
 slow	thunks/leak	11.9

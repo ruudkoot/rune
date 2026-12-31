@@ -272,13 +272,23 @@ void gc_born(VM *vm, Obj *o);               /* a large object with fields, made:
    tuple, is evaluated -- a constructor of tag 0, or an indirection to one
    -- gives that tuple's field i, into *to. A tuple not yet a constructor (a
    suspension, or one a moving collection has copied already) gives
-   nothing, and the selector is copied or marked as it is. */
-static inline int gc_select(Obj *o, Value *to) {
+   nothing, and the selector is copied or marked as it is. Nor does an
+   indirection where guard (Program's reruns): a suspension that runs may
+   have written it, from inside, and write it again, and which one runs is
+   not known here -- a minor collection pins those of the frames above the
+   watermark alone, the copier none (gc_pin_running), and a FORCE has
+   nobody who asked. The field that points to it is given the tuple where
+   the shortcut below may do that, and the selector its field from then on.
+   A unit that is linked may set reruns in a program that had none
+   (Runtime.link): what a selector was given before that is right, since
+   until then nothing wrote an indirection twice. */
+static inline int gc_select(Obj *o, Value *to, int guard) {
     if (obj_len(o) < 2) return 0;
     Value p = obj_fields(o)[1];
     if (!val_is_ptr(p)) return 0;
     Obj *t = val_ptr(p);
     if (obj_kind_first(t) == K_IND) {   /* (FORCE asks this too, beside other workers: vm_selected) */
+        if (guard) return 0;
         p = obj_field(t, 0);
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
@@ -331,7 +341,7 @@ static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
         } else {
             if (k != K_THUNK) return;
             if (!young && gc_names_fiber(o)) gc_fiber_reached(vm, o);
-            if (!thunk_is_selector(o->contag) || !gc_select(o, &to)) return;
+            if (!thunk_is_selector(o->contag) || !gc_select(o, &to, guard)) return;
             if (guard && val_is_ptr(to)) {
                 const Obj *t = val_ptr(to);
                 if (obj_forwarded(t)) t = obj_forwarding(t);
