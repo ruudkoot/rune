@@ -815,7 +815,6 @@ int sys_rename(const char *from, const char *to) {
         int from_dir = (fa & FILE_ATTRIBUTE_DIRECTORY) != 0, to_dir = (ta & FILE_ATTRIBUTE_DIRECTORY) != 0;
         if (from_dir && !to_dir) { errno = ENOTDIR; return -1; }
         if (!from_dir && to_dir) { errno = EISDIR; return -1; }
-        if (to_dir && !path_rmdir(to)) return win_failed(to);
         if (!to_dir && (ta & FILE_ATTRIBUTE_READONLY)) path_set_attributes(to, ta & ~(DWORD)FILE_ATTRIBUTE_READONLY);
     }
     if (fa & FILE_ATTRIBUTE_DIRECTORY) {
@@ -828,7 +827,16 @@ int sys_rename(const char *from, const char *to) {
         free(a); free(b);
         if (inside) { errno = EINVAL; return -1; }
     }
-    return path_move(from, to) ? 0 : win_failed(to);
+    /* an empty directory gives way to the one that takes its name, once
+       nothing else is known against it, and is made again where the move
+       fails all the same */
+    int gives_way = ta != INVALID_FILE_ATTRIBUTES && (ta & FILE_ATTRIBUTE_DIRECTORY);
+    if (gives_way && !path_rmdir(to)) return win_failed(to);
+    if (path_move(from, to)) return 0;
+    int failed = win_failed(to), error = errno;
+    if (gives_way) path_mkdir(to);
+    errno = error;
+    return failed;
 }
 
 /* Windows has no execute permission: a file is executable when its
