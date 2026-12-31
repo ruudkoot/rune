@@ -918,8 +918,10 @@ static int push_error_msg(VM *vm, int e, int arity) {
     sys_error_msg(e, said, sizeof said);
     return ret(vm, arity, mk_ptr(vm_string_from(vm, said, (uint32_t)strlen(said))));
 }
-static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_error_msg(vm, (int)x, 1); }
-static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name((int)x)); }
+/* (a number that no int of C holds is no error's: -1, which is none's either) */
+static int as_errno(int64_t x) { return x == (int)x ? (int)x : -1; }
+static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_error_msg(vm, as_errno(x), 1); }
+static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name(as_errno(x))); }
 static int p_sys_error_of_name(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "sys_error_of_name");
     char *name = malloc((size_t)obj_length(s) + 1);

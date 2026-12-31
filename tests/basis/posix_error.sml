@@ -96,6 +96,16 @@ struct
      corresponds to an error value supported by the underlying system" *)
   val () = T.eq showW ("Posix.Error.fromWord/no-validation", 0w4000,
                        fn () => E.toWord (E.fromWord 0w4000))
+  (* "If e is a syserror, we have SOME(e) = syserror(errorName e)", whatever
+     its number *)
+  val () = T.eq (T.list T.string) ("Posix.Error.syserror/of-errorName-of-any-number", [],
+                fn () => List.mapPartial (fn w => let val e = E.fromWord w
+                                                  in if E.syserror (E.errorName e) = SOME e then NONE
+                                                     else SOME (E.errorName e) end)
+                           [0w0, 0w4000, 0w999999999, 0w1000000000, 0wx40000000 - 0w1, SysWord.fromInt ~1, SysWord.fromInt ~40])
+  val () = T.eq (T.list T.bool) ("Posix.Error.syserror/not-as-errorName-writes-it", [false, false, false, false, false],
+                fn () => List.map (fn s => Option.isSome (E.syserror s))
+                           ["error", "error04000", "error+4000", "error4000x", "error~0"])
   val () = eqB ("Posix.Error.fromWord/of-toWord", true,
                 fn () => List.all (fn e => E.fromWord (E.toWord e) = e) all)
   val () = eqB ("Posix.Error.toWord/nonzero", true, fn () => List.all (fn e => E.toWord e <> 0w0) all)
