@@ -511,6 +511,45 @@ struct
              andalso DynArray.isEmpty b andalso DynArray.length b = 0)
     end
 
+  (* a walk whose function changes the array: `walk` is given the array and
+     what to do with each element, and the elements that it reached are the
+     answer *)
+  fun testDynArrayChanged () =
+    let
+      fun reached walk change =
+        let
+          val a = DynArray.new (3, "dummy")
+          val () = List.app (fn x => DynArray.push (a, x)) ["a", "b", "c"]
+          val seen = ref []
+        in
+          walk (fn x => (seen := x :: !seen; change (a, x))) a;
+          rev (!seen)
+        end
+      val walks =
+        [("app", DynArray.app),
+         ("appi", fn f => DynArray.appi (fn (_, x) => f x)),
+         ("foldl", fn f => DynArray.foldl (fn (x, ()) => f x) ()),
+         ("foldli", fn f => DynArray.foldli (fn (_, x, ()) => f x) ()),
+         ("peek", fn f => fn a => ignore (DynArray.peek (fn x => (f x; false)) a))]
+      fun clear (a, _) = DynArray.clear a
+      fun pop (a, _) = ignore (DynArray.pop a)
+      fun push (a, x) = DynArray.push (a, x ^ x)
+      fun update (a, _) = (DynArray.push (a, "d"); DynArray.update (a, 1, "B"))
+      fun right f = DynArray.foldr (fn (x, ()) => f x) ()
+    in
+      List.app
+        (fn (name, walk) =>
+           (check (name ^ ", cleared meanwhile", reached walk clear = ["a"]);
+            check (name ^ ", popped meanwhile", reached walk pop = ["a", "b"]);
+            check (name ^ ", pushed to meanwhile", reached walk push = ["a", "b", "c"]);
+            check (name ^ ", grown and updated meanwhile", reached walk update = ["a", "B", "c"])))
+        walks;
+      check ("foldr, changed meanwhile",
+             reached right clear = ["c"] andalso reached right pop = ["c", "b", "a"]
+             andalso reached right push = ["c", "b", "a"] andalso reached right update = ["c", "B", "a"]
+             andalso reached right (fn (a, _) => DynArray.truncate (a, 1)) = ["c", "a"])
+    end
+
   (* ---- 7. CharBuf ---- *)
 
   fun testCharBuf () =
@@ -1158,3 +1197,4 @@ end
 structure CollectionsMain =
   Main (struct val name = "collections" val tests = CollectionsTest.tests end)
 val () = CollectionsMain.main ()
+       Test.it "dyn-array-changed" testDynArrayChanged,

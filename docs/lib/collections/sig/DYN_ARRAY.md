@@ -23,6 +23,11 @@ structure DynArray :> DYN_ARRAY
 
 Mutable dynamically resizing polymorphic arrays.
 
+The function that [`app`](#val-app), [`appi`](#val-appi), [`foldl`](#val-foldl), [`foldli`](#val-foldli), [`foldr`](#val-foldr) or [`peek`](#val-peek) calls
+may change the array: the walk gives it every element as it is when it is
+reached, leaves out those removed before, and does not reach an element
+whose index is not below the length at the start.
+
 ## Interface
 
 <pre>

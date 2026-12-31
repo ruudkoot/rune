@@ -249,7 +249,7 @@
    ]
   },
   "DYN_ARRAY": {
-   "doc": "Mutable dynamically resizing polymorphic arrays.\n\n",
+   "doc": "Mutable dynamically resizing polymorphic arrays.\n\nThe function that `app`, `appi`, `foldl`, `foldli`, `foldr` or `peek` calls\nmay change the array: the walk gives it every element as it is when it is\nreached, leaves out those removed before, and does not reach an element\nwhose index is not below the length at the start.\n\n",
    "page": "sig/DYN_ARRAY.md",
    "members": [
     {
