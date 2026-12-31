@@ -480,7 +480,7 @@ struct
          first branch makes or takes it apart as its datatype *)
       fun openTest (c, r, b) =
         case (r, b) of
-          (Prim ("open_boxed", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
+          (Prim ("open_fits", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
         | _ => NONE
       (* the same where the constructor is polymorphic: ToMid gives it to a
          join point, which has then the one jump, and is the scope of the

@@ -32,7 +32,7 @@
      or makes of its own, nor where its description names a type;
    * unreachable, the compiler's primitive of a branch that cannot happen,
      takes no argument and gives any type;
-   * open_boxed tests two ints, open_layout is given a datatype's constant
+   * open_fits tests two ints, open_layout is given a datatype's constant
      and gives an int, and functor_marker gives the types of a call of a
      functor, a pair of tuples, of no argument. *)
 structure IrRules =
@@ -77,7 +77,7 @@ struct
   (* the compiler's own primitives, whose rules are their own *)
   val casts = ["functor_cast", "dynamic_cast", "open_cast"]
   fun own (name : string) =
-    List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
+    List.exists (fn p => p = name) ("functor_marker" :: "open_fits" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
   (* the primitive whose rules one of the compiler's own keeps: eq_walk,
      the runtime's walk that Simplify's equality gives a comparison to,
      is poly_eq (Lower makes it one), which Simplify does not make a call
@@ -189,7 +189,7 @@ struct
       fun need ok = if ok then NONE else SOME ("the primitive " ^ name ^ " of type " ^ Ty.toString t)
     in
       case (name, Ty.view t) of
-        ("open_boxed", _) => need (Ty.equal (t, Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool)))
+        ("open_fits", _) => need (Ty.equal (t, Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool)))
       | ("open_layout", Ty.Arrow (d, c)) =>
           need (Ty.equal (c, Ty.int) andalso (case Ty.view d of Ty.Con (s, _, _) => isSome (Ty.datatypeOf s) | _ => false))
       | ("open_layout", _) => need false

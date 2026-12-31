@@ -975,9 +975,10 @@ struct
   datatype record = Record of {vals : (string * valstatus) list, descs : desc list, strs : (string * record) list,
                                id : int option, shared : reach option}
   (* A parameter's record holds, after its values, a descriptor for each
-     constructor of a datatype it specifies whose layout it leaves open
-     (D4, openConstructors): the number of fields of the argument's
-     constructor, 0 where it boxes its argument. An argument's gives it, a
+     constructor of a datatype it specifies that the argument may lay out
+     otherwise than the specification reads it (D4, openConstructors): the
+     number of fields of the argument's constructor, 0 where it boxes its
+     argument. An argument's gives it, a
      constant, or the descriptor of the body it is made in where the
      argument's datatype is that body's parameter's; the parameter's are
      the function's variables *)
@@ -1118,7 +1119,7 @@ struct
      the parameter's datatype and the tag, the variable of its descriptor,
      the functions that make and take apart such a constructor by it (con,
      decon), the datatype at its parameters and the constructor's argument *)
-  type openCon = {tycon : int, tag : int, desc : int, con : int, decon : int, dataTy : ty, argTy : ty, used : bool ref}
+  type openCon = {tycon : int, tag : int, fields : int, desc : int, con : int, decon : int, dataTy : ty, argTy : ty, used : bool ref}
   type functorCode = {func : int, param : int, paramRecord : record, result : record, opens : openCon list}
   (* an application's: the function, the argument's record (and the
      variable it is in reach by), the result's variable, whether a global,
@@ -1347,12 +1348,16 @@ struct
       | NONE => ()))
 
   (* The constructors whose layout a parameter's signature leaves open
-     (D4): of a datatype it specifies, one whose argument is one of its
+     (D4), of the datatypes it specifies: one whose argument is one of its
      abstract types, which the argument may realise as a tuple, laid out
-     flat where the specification reads it boxed. In the order of the
-     signature's types, then its structures', by name, each datatype's by
-     tag: the datatype, the tag and the constructor's scheme *)
-  fun openConstructors ({bound, env = pe, ...} : SigMatch.sigma) : (tycon * int * ty) list =
+     flat where the specification reads it boxed; and one whose argument is
+     a tuple, which it reads flat, and which boxes it where the argument's
+     datatype is one that a functor declared with a type of its parameter's
+     in that place (D5: instance). In the order of the signature's types,
+     then its structures', by name, each datatype's by tag: the datatype,
+     the tag, the constructor's scheme and the number of fields the
+     specification reads, 0 where it reads the argument boxed *)
+  fun constructorsRead ({bound, env = pe, ...} : SigMatch.sigma) : (tycon * int * ty * int) list =
     let
       val boundSet = List.foldl (fn (b : tycon, m) => IntMap.insert (m, #stamp b, ())) IntMap.empty bound
       fun isBound (c : tycon) = IntMap.member (boundSet, #stamp c)
@@ -1369,10 +1374,13 @@ struct
         List.mapPartial (fn (_, Con {scheme, info}) =>
                               (case prune scheme of
                                  TArrow (arg, _) =>
-                                   (case prune arg of
-                                      TCon (u, _) => if isBound u andalso not (isDatatype u) then SOME (#tag info, (c, #tag info, scheme))
-                                                     else NONE
-                                    | _ => NONE)
+                                   let fun of' fields = SOME (#tag info, (c, #tag info, scheme, fields))
+                                   in
+                                     case (prune arg, Ty.shapeOf arg) of
+                                       (_, SOME n) => of' n
+                                     | (TCon (u, _), NONE) => if isBound u andalso not (isDatatype u) then of' 0 else NONE
+                                     | _ => NONE
+                                   end
                                | _ => NONE)
                           | _ => NONE) cs
       fun byTag l = Types.sortBy (fn ((t, _), (u, _)) => t < u) l
@@ -1393,6 +1401,11 @@ struct
                        (seen, acc) (StringMap.toList tys)
         in List.foldl (fn ((_, e), x) => go (e, x)) (seen, acc) (StringMap.toList strs) end
     in List.rev (#2 (go (pe, (IntMap.empty, [])))) end
+  (* All but one read flat of a tag past those a descriptor's functions can
+     build: an argument that boxes that one is refused (descriptors), and
+     one that is read boxed is where the functor is declared *)
+  fun isOpenCon (_ : tycon, tag : int, _ : ty, fields : int) : bool = tag < Ty.flatTags orelse fields = 0
+  val openConstructors : SigMatch.sigma -> (tycon * int * ty * int) list = List.filter isOpenCon o constructorsRead
 
   (* What a virtual or dynamic functor's ABI is that its signatures do not
      say (D22), in its fingerprint with them: the ABI's version; the
@@ -1404,7 +1417,7 @@ struct
      constructor (openConstructors), then each substructure's record. A
      program and a module compiled by two compilers that make them
      otherwise are two ABIs, refused at link or load *)
-  val functorAbiVersion = "functor ABI 1"
+  val functorAbiVersion = "functor ABI 2"
   val functorConvention = "the function of the parameter's record to the result's, the one slot of the record exported"
   fun recordShape (e : env, descs : string list) : string =
     "(" ^ String.concatWith " " (List.map #1 (valSlots e) @ descs
@@ -1412,7 +1425,7 @@ struct
   fun functorShape (param : SigMatch.sigma, result : SigMatch.sigma) : string =
     String.concatWith "\000"
       [functorAbiVersion, functorConvention,
-       recordShape (#env param, List.map (fn (c, tag, _) => "#" ^ #name c ^ "." ^ Int.toString tag) (openConstructors param)),
+       recordShape (#env param, List.map (fn (c, tag, _, _) => "#" ^ #name c ^ "." ^ Int.toString tag) (openConstructors param)),
        recordShape (#env result, [])]
   (* the type of a virtual or dynamic functor's function: of a record of the
      parameter's slots, its descriptors' and its structures', to one of the
@@ -1445,16 +1458,9 @@ struct
                                SOME (TyStr {fcn = TName c, cons = cs' as _ :: _}) =>
                                  let
                                    val wanted = consLayout cs
-                                   (* the datatype that matched, through an opaque name
-                                      for it: its layout fixed, or what its realised
-                                      types give *)
-                                   fun fixed (c : tycon) =
-                                     case IntMap.find (!Ty.pinned, #stamp c) of
-                                       SOME l => SOME l
-                                     | NONE => (case StampTable.find (Ty.realizations, #stamp c) of
-                                                  SOME (TName c') => fixed c'
-                                                | _ => NONE)
-                                   val given = case fixed c of SOME l => l | NONE => consLayout cs'
+                                   (* the layout of the datatype that matched: fixed, or
+                                      what its realised types give *)
+                                   val given = case Ty.pinnedLayout (#stamp c) of SOME l => l | NONE => consLayout cs'
                                  in
                                    case List.find (fn ((t, a), (_, b)) => a <> b) (ListPair.zip (wanted, given)) of
                                      SOME ((t, a), (_, b)) =>
@@ -1507,9 +1513,10 @@ struct
      datatype's layout of each (phi), or, where its datatype is the
      parameter's of the body the application is in, that body's
      descriptor *)
-  (* a functor's open constructors, by the global of its function, worked
-     out once: its parameter's signature does not change *)
-  val openMemo : (tycon * int * ty) list StampTable.table ref = ref (StampTable.table 64)
+  (* how a functor's parameter reads its constructors (constructorsRead), by
+     the global of its function, worked out once: its parameter's signature
+     does not change *)
+  val openMemo : (tycon * int * ty * int) list StampTable.table ref = ref (StampTable.table 64)
   val () = CompilerState.refRoot ("Elaborate.openMemo", openMemo, StampTable.copy)
   (* how a datatype's constructors lie, as the code's tables say
      (Ty.elabLayout); where no code is made a datatype a functor's parameter
@@ -1540,25 +1547,33 @@ struct
                                            IntMap.empty (layoutAt stamp)
                 in layouts := IntMap.insert (!layouts, stamp, byTag); byTag end
         in IntMap.find (byTag, tag) end
+      fun one (con as (c, tag, _, fields)) =
+        let
+          (* the argument's datatype, not a name an opaque ascription gave it *)
+          val a = case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
+                    SOME a => Ty.behind a
+                  | NONE => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c)
+          val outer = openAt (#stamp a, tag)
+          val given = case outer of
+                        SOME {fields, ...} => fields
+                      | NONE => (case layoutOfTag (#stamp a, tag) of SOME (SOME n) => n | _ => 0)
+        in
+          if fields = 0 andalso given > Ty.maxFlat then
+            err (sp, "the argument lays out a constructor of " ^ #name c ^ " in " ^ Int.toString given
+                     ^ " fields, more than the " ^ Int.toString Ty.maxFlat ^ " a descriptor may give")
+          else if not (isOpenCon con) then
+            if given = fields then NONE
+            else err (sp, "the argument boxes the argument of constructor " ^ Int.toString tag ^ " of " ^ #name c
+                          ^ ", which is past what a descriptor can build")
+          else SOME (case outer of
+                       SOME {desc, ...} => DescVar desc
+                     | NONE => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag})
+        end
     in
-      List.map (fn (c, tag, _) =>
-                  case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
-                    SOME a =>
-                      (case openAt (#stamp a, tag) of
-                         SOME {desc, ...} => DescVar desc
-                       | NONE =>
-                           (case layoutOfTag (#stamp a, tag) of
-                              SOME (SOME n) =>
-                                if n > Ty.maxFlat then
-                                  err (sp, "the argument lays out a constructor of " ^ #name c ^ " in "
-                                           ^ Int.toString n ^ " fields, more than the " ^ Int.toString Ty.maxFlat
-                                           ^ " a descriptor may give")
-                                else DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}
-                            | _ => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}))
-                  | _ => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c))
-               (case StampTable.find (!openMemo, code) of
-                  SOME l => l
-                | NONE => let val l = openConstructors paramSig in StampTable.insert (!openMemo, code, l); l end)
+      List.mapPartial one
+        (case StampTable.find (!openMemo, code) of
+           SOME l => l
+         | NONE => let val l = constructorsRead paramSig in StampTable.insert (!openMemo, code, l); l end)
     end
 
   (* ------------------------------------------------------------------ *)
@@ -2390,7 +2405,7 @@ struct
                             | NONE => plus (env, pEnv)
               val param = freshStamp ()
               val opens =
-                List.map (fn (c, tag, scheme) =>
+                List.map (fn (c, tag, scheme, fields) =>
                             let
                               val (argTy, dataTy) = case prune scheme of
                                                       TArrow (a, r) => (a, r)
@@ -2399,7 +2414,7 @@ struct
                                                                                  ^ Int.toString tag ^ " of " ^ #name c
                                                                                  ^ " is past what a descriptor can build")
                                        else ()
-                              val o' = {tycon = #stamp c, tag = tag, desc = freshStamp (), con = freshStamp (),
+                              val o' = {tycon = #stamp c, tag = tag, fields = fields, desc = freshStamp (), con = freshStamp (),
                                         decon = freshStamp (), dataTy = dataTy, argTy = argTy, used = ref false}
                             in
                               if code then

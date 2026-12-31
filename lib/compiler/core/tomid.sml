@@ -326,22 +326,22 @@ struct
 
       (* (D4) a constructor whose layout a functor's parameter leaves open,
          made or taken apart as the specification reads it (fast) where its
-         descriptor is 0, else by the body's function for it
-         (Translate.openFuns). open_boxed, the test of a descriptor (an
+         descriptor says that it lies so, else by the body's function for it
+         (Translate.openFuns). open_fits, the test of a descriptor (an
          imm_eq, Lower), only this makes: the expansion folds it
          (Expand.openTest) *)
       and openOf (t : Ty.ty, tag : int) : Elaborate.openCon option =
         case Ty.view t of
           Ty.Con (stamp, _, _) => if Elaborate.hasOpen stamp then Elaborate.openAt (stamp, tag) else NONE
         | _ => NONE
-      and opened (ctx, st, {desc, ...} : Elaborate.openCon, fast : M.rhs, (f, fty), aa : M.atom, res : Ty.ty) : M.exp =
+      and opened (ctx, st, {desc, fields, ...} : Elaborate.openCon, fast : M.rhs, (f, fty), aa : M.atom, res : Ty.ty) : M.exp =
         let
           val call = M.App ((case varAtom (st, f, SOME fty) of A (a, _) => a | R _ => bug "a function of no atom"), [aa])
           val c = fresh ()
           fun test (a, b) =
             M.Let (c, ([], Ty.bool),
-                   M.Prim ("open_boxed", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool),
-                           [M.Var (desc, []), M.Const (L.CInt (IntInf.fromInt 0), Ty.int)]),
+                   M.Prim ("open_fits", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool),
+                           [M.Var (desc, []), M.Const (L.CInt (IntInf.fromInt fields), Ty.int)]),
                    M.If (M.Var (c, []), a, b))
         in
           case own (st, res) of

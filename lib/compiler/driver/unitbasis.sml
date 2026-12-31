@@ -630,7 +630,7 @@ struct
      (Elaborate.descriptors). The one fact of a layout elaboration reads, so
      the static layer's, in the realised types' terms *)
   fun layoutOf (s : int, cs : (string * Env.valstatus) list) : (int * int option) list =
-    case IntMap.find (!Ty.pinned, s) of
+    case Ty.pinnedLayout s of
       SOME l => l
     | NONE =>
         let

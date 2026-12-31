@@ -868,16 +868,17 @@ struct
         in nameFun ("functor " ^ #name b, f); Seq (SetGlobal (func, f), rest) end
 
   (* The functions that make and take apart each constructor whose layout
-     the parameter leaves open, by its descriptor d (D4): a constructor
-     object of one field holding the argument where d is 0, as the
-     specification reads it, or of the d fields of the argument, a tuple
-     (Ty.flat); what the body's code does with such a constructor, which
-     ToMid makes a call of one of them where d is not 0 *)
+     the parameter leaves open, where the argument lays it out otherwise
+     than the specification reads it (D4), which is where ToMid calls them:
+     one read boxed is an object of the d fields of its argument, a tuple,
+     by its descriptor d; one read flat is an object of one field that
+     holds its argument. They see the object through Ty.flat, a datatype
+     whose constructors have so many fields *)
   and openFuns (opens : Elaborate.openCon list, k : unit -> lexp) : lexp =
     case opens of
       [] => k ()
     | {used = ref false, ...} :: rest => openFuns (rest, k)
-    | {desc, con, decon, tag, dataTy, argTy, ...} :: rest =>
+    | {desc, con, decon, tag, fields, dataTy, argTy, ...} :: rest =>
         let
           val t = Ty.fromTypes dataTy
           val a = Ty.fromTypes argTy
@@ -888,25 +889,23 @@ struct
           fun isD n = Prim ("poly_eq", SOME (Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool)),
                             [Var desc, Const (CInt (IntInf.fromInt n), Ty.int)])
           fun chain f = List.foldr (fn (n, rest) => If (isD n, f n, rest)) (raiseBuiltin exnMatch)
-                                   (0 :: List.tabulate (Ty.maxFlat - 1, fn i => i + 2))
+                                   (List.tabulate (Ty.maxFlat - 1, fn i => i + 2))
           val x = MatchComp.freshVar ()
           val y = MatchComp.freshVar ()
-          fun units n = Ty.flatArg n
           fun make n =
-            if n = 0 then cast (Con (tag, Ty.flat 1, cast (Var x, a, Ty.unit)), Ty.flat 1, t)
-            else
-              let val p = MatchComp.freshVar ()
-              in Let (p, cast (Var x, a, units n),
-                      cast (Con (tag, Ty.flat n, Tuple (List.tabulate (n, fn i => Select (i, Var p)))), Ty.flat n, t))
-              end
-          fun take n =
-            if n = 0 then cast (Decon (tag, cast (Var y, t, Ty.flat 1)), Ty.unit, a)
-            else cast (Decon (tag, cast (Var y, t, Ty.flat n)), units n, a)
+            let val p = MatchComp.freshVar ()
+            in Let (p, cast (Var x, a, Ty.flatArg n),
+                    cast (Con (tag, Ty.flat n, Tuple (List.tabulate (n, fn i => Select (i, Var p)))), Ty.flat n, t))
+            end
+          fun take n = cast (Decon (tag, cast (Var y, t, Ty.flat n)), Ty.flatArg n, a)
+          val (making, taking) =
+            if fields = 0 then (chain make, chain take)
+            else (cast (Con (tag, Ty.flat 1, cast (Var x, a, Ty.flatArg 1)), Ty.flat 1, t), take 1)
           val () = funNames := IntMap.insert (!funNames, x, qualified "con")
           val () = funNames := IntMap.insert (!funNames, y, qualified "decon")
         in
-          LetRec ([(con, Ty.arrow (a, t), Fn (x, Ty.arrow (a, t), chain make)),
-                   (decon, Ty.arrow (t, a), Fn (y, Ty.arrow (t, a), chain take))],
+          LetRec ([(con, Ty.arrow (a, t), Fn (x, Ty.arrow (a, t), making)),
+                   (decon, Ty.arrow (t, a), Fn (y, Ty.arrow (t, a), taking))],
                   openFuns (rest, k))
         end
 

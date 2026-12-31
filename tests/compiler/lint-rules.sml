@@ -570,8 +570,8 @@ struct
       casing ("a char, with an arm below 0", char, ~3, "an arm of ~3, which no char is");
       casing ("a word, with an arm past every char", word, 256, "");
       casing ("a word, with an arm below 0", word, ~3, "an arm of ~3, which no word is");
-      marked ("open_boxed of two ints", "open_boxed", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [one, one], "");
-      marked ("open_boxed of an int", "open_boxed", Ty.arrow (Ty.int, Ty.bool), [one], "the primitive open_boxed of type int -> bool");
+      marked ("open_fits of two ints", "open_fits", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [one, one], "");
+      marked ("open_fits of an int", "open_fits", Ty.arrow (Ty.int, Ty.bool), [one], "the primitive open_fits of type int -> bool");
       marked ("open_layout of a datatype", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CInt (IntInf.fromInt 1), dty)], "");
       marked ("open_layout of a datatype, given no int", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CString "B", dty)],
               "a constant \"B\" of type t");

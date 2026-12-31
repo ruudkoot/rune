@@ -303,9 +303,7 @@ struct
         (case Ty.view d of
            Ty.Con (s, _, _) =>
              (case List.find (fn (t', _) => t' = tag) (Ty.layoutOf s) of
-                SOME (_, SOME n) =>
-                  if n > Ty.maxFlat then bug ("open_layout: " ^ Int.toString n ^ " fields, more than a descriptor gives")
-                  else n
+                SOME (_, SOME n) => n
               | _ => 0)
          | _ => bug "open_layout of what is no datatype")
     | _ => bug "open_layout of no function type"
@@ -624,7 +622,7 @@ struct
       | M.Prim ("dynamic_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("open_boxed", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      | M.Prim ("open_fits", _, xs) => L.Prim ("imm_eq", List.map at xs)
       (* the runtime's walk, which an equality function of Simplify gives a
          comparison whose budget ran out *)
       | M.Prim ("eq_walk", _, xs) => L.Prim ("poly_eq", List.map at xs)

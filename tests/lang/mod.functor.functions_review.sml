@@ -5,7 +5,7 @@
    constructor of a parameter's datatype with an open constructor is no
    descriptor's test: the expansion kept its first branch (1 0 200 100 was
    5 0 200 100). An open constructor's test is a primitive of its own
-   (open_boxed). *)
+   (open_fits). *)
 functor OpenF (X : sig type s datatype t = C of s | E of int end) = struct
   fun f (n : int) = if n = 0 then X.E n else X.E 1
   fun g (n : int) = case n of 0 => X.E 100 | _ => X.E 200

@@ -654,6 +654,22 @@ struct
   val pinned : (int * int option) list IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Ty.pinned", pinned)
   fun pinLayout (stamp : int, l : (int * int option) list) = pinned := IntMap.insert (!pinned, stamp, l)
+  (* The datatype a type name stands for: itself, or the one an opaque
+     ascription hides behind it, which lays its constructors out *)
+  fun behind (c : Types.tycon) : Types.tycon =
+    if IntMap.member (!pinned, #stamp c) then c
+    else
+      case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, #stamp c)) of
+        SOME c' => behind c'
+      | NONE => c
+  (* the layout fixed for it, where it is *)
+  fun pinnedLayout (stamp : int) : (int * int option) list option =
+    case IntMap.find (!pinned, stamp) of
+      SOME l => SOME l
+    | NONE =>
+        (case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, stamp)) of
+           SOME c => pinnedLayout (#stamp c)
+         | NONE => NONE)
   (* the datatypes a functor's parameter specifies with a constructor whose
      layout the argument gives (D4), by stamp: what no function made of the
      datatype's layout may take apart (Simplify's equality) *)

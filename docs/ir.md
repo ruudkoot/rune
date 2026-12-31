@@ -933,7 +933,7 @@ records for it only at 2.
     (`IrRules.anyUse`);
   - `unreachable` takes no argument and gives any type;
   - the other primitives of the functors' code (*Functors compiled once*,
-    below): `open_boxed` compares two ints, `open_layout` is given an int's
+    below): `open_fits` compares two ints, `open_layout` is given an int's
     constant at a datatype and gives an int, and `functor_marker`, of no
     argument, gives a pair of tuples.
 
@@ -1093,16 +1093,21 @@ gives one is refused as for any option it does not know.
   `con0`, whatever numbered it (rhc numbers in the declaration's order);
   Lower refuses where it makes the code (`checkTags`) a tag past them, and
   a `SWITCH` of a case past its table's 1,000,000.
-* **Open constructors** (D4). A constructor of a parameter's datatype whose
-  argument is one of the parameter's abstract types may be laid out flat
-  in the argument where the specification reads it boxed. Its descriptor,
+* **Open constructors** (D4). A constructor of a parameter's datatype may
+  lie otherwise in the argument than the specification reads it: one whose
+  argument is one of the parameter's abstract types is read boxed, and
+  flat where the argument makes the type a tuple; and one whose argument
+  is a tuple is read flat, and boxed where the argument's datatype is an
+  instance of one that a functor declared with a type of its parameter's
+  in that place (*Layouts*, below). Its descriptor,
   in the parameter's record, is the argument's number of fields (0 for
   boxed), worked out where the program is lowered (`open_layout` of the
-  argument's datatype and the constructor's tag, `Elaborate.DescLayout`),
+  argument's datatype -- the one behind an opaque ascription's name,
+  `Ty.behind` -- and the constructor's tag, `Elaborate.DescLayout`),
   from the layout the datatype has then, which the expansion may have
   given it since; `ToMid` makes or takes apart such a constructor as the
-  specification reads it where the descriptor is 0 (the test is
-  `open_boxed`, a primitive of its own), and otherwise calls the
+  specification reads it where the descriptor says that it lies so (the
+  test is `open_fits`, a primitive of its own), and otherwise calls the
   body's functions for it (`Translate.openFuns`), which see the object
   through `Ty.flat n`, a datatype of the basis whose constructors have `n`
   fields, by a cast of their own (`open_cast`, which Lower makes an
@@ -1110,6 +1115,10 @@ gives one is refused as for any option it does not know.
   made so each way at its forall's type, a join point's parameter.
   Simplify's equality functions leave such a datatype to
   `poly_eq`. Only the constructors the body uses get the functions.
+  Those functions know up to 8 fields (`Ty.maxFlat`) and 256 tags
+  (`Ty.flatTags`): past them the application, or the declaration, is
+  refused, but a constructor of a later tag that is read flat has no
+  descriptor, and only an argument that boxes it is refused.
 * **Layouts** (D5). A datatype a body declares has the layout its declared
   types give it there, a parameter's type boxed; an instance an
   application's summary names keeps it (`Ty.pinned`, `Ty.layoutOf`),
@@ -1138,7 +1147,7 @@ gives one is refused as for any option it does not know.
     `MidCanon.nextTycon`), and an instance the application named is
     entered again with the constructors the copy gives it, and an
     instance an application in the body makes is the copy's own, as each
-    application makes new ones; an open constructor's test (`open_boxed`)
+    application makes new ones; an open constructor's test (`open_fits`)
     keeps its first branch, which makes or takes the constructor apart as
     its datatype, and the join point that a polymorphic one is given to goes.
     The copy's bindings,
@@ -1936,7 +1945,7 @@ checker, and what they do not see is said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_fits`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
 | The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
