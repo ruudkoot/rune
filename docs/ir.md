@@ -810,7 +810,8 @@ the elaborator recorded:
   its class (4.5, Appendix E);
 * `Clos` and the value restriction, against what each binding generalised,
   and rule 15's side condition;
-* the explicit type variables each value declaration scopes;
+* the explicit type variables each value declaration scopes, each one
+  variable of its own (4.6);
 * datatypes' equality, maximised (4.9);
 * constants' classes;
 * a type name a `let` declares, which may not escape into its type or its
@@ -863,7 +864,7 @@ type at every node (`CompilerNodeTypes`, [language-server.md](language-server.md
 kind as `AstLint` reads it -- `instance`, `wildcard`, `raise`, `nil`,
 `constant`, `select`, `flex`, `binder`, `scope`, `generalise`, `equality`,
 `result`, `enrich`, `identity`, `match`, `signature`, `sharing`, `fresh`,
-`apply`, `functor` -- and `compiler/astlint-faults` holds each to its
+`apply`, `functor`, `rigid` -- and `compiler/astlint-faults` holds each to its
 rule's message. The thirteen mutants of the elaborator that the roadmap's E3 and
 E6 found nothing else catching, or catching late, each accepting what the
 Definition rejects or recording a wrong instance, are all caught by it.

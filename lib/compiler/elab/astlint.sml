@@ -827,11 +827,25 @@ struct
                            SOME vs => List.map (fn (v, t) => (v, zonk t)) vs
                          | NONE => []
           val recorded = case recorded of _ :: rest => if faulty "scope" then rest else recorded | [] => []
+          val recorded = case recorded of
+                           (v, t) :: rest => if faulty "rigid" then (v, other t) :: rest else recorded
+                         | [] => []
           val theirs = List.map #1 recorded
           val () = if List.all (fn v => List.exists (fn w => w = v) theirs) mine andalso List.all (fn v => List.exists (fn w => w = v) mine) theirs
                    then ()
                    else alarm ("4.6 scope", sp, "the explicit type variables scoped here: by 4.6 " ^ String.concatWith ", " mine
                                                ^ "; the elaborator's " ^ String.concatWith ", " theirs)
+          (* each a variable of its own, of the name and the equality it has
+             in the source, and new to the context *)
+          fun own ((v, t), met) =
+            case S.node t of
+              S.Var {tv, eq, name = SOME n, ...} =>
+                (if n = v andalso eq = String.isPrefix "''" v andalso not (member (tv, met)) andalso not (IntMap.member (#ftv c, tv))
+                 then ()
+                 else alarm ("4.6 scope", sp, "the explicit type variable " ^ v ^ " is not one of its own");
+                 tv :: met)
+            | _ => (alarm ("4.6 scope", sp, "the explicit type variable " ^ v ^ " became " ^ show t); met)
+          val _ = List.foldl own [] recorded
           val scope = List.foldl (fn ((v, t), m) => StringMap.insert (m, v, t)) (#scope c) recorded
           val us = List.concat (List.map (fn (_, t) => tyvars t) recorded)
         in ({env = #env c, ftv = addFtv (#ftv c, us), scope = scope}, us) end
