@@ -433,6 +433,7 @@ typedef struct GcState {
     uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
+    uint8_t *begins;     /* and where in it an object begins: a bit for each 8 bytes */
 } GcState;
 
 enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VMShared.processors */

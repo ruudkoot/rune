@@ -168,6 +168,15 @@ struct
   fun crafted f = f () handle VMCrafted.Failed why => raise Failed why | BytecodeFixture.Bad why => raise Failed why
   fun bytecode () =
     crafted (fn () => VMCrafted.run {vms = [("bin/runevm", true), ("bin/runevm-stack", false)], directory = fresh "bytecode"})
+  fun images (name, vms) () =
+    let
+      val dir = fresh name
+      fun one (vm, options) =
+        let
+          val directory = dir ^ "/" ^ OS.Path.file vm
+          val () = mkdirs directory
+        in crafted (fn () => VMCrafted.images {vm = vm, prog = compiled (directory, options), directory = directory}) end
+    in List.app one vms end
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
@@ -179,13 +188,23 @@ struct
     ("foreign", foreign, ["bin/runevm"], 300) ::
     ("census", census, ["bin/runevm-census"], 200) ::
     ("bytecode", bytecode, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("images", images ("images", [("bin/runevm", []), ("bin/runevm-stack", ["--target=stack"])]), ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("images-32", images ("images-32", [("bin/runevm32", []), ("bin/runevm-stack32", ["--target=stack"])]), ["bin/runevm32", "bin/runevm-stack32"], 200) ::
+    ("images-ppc64", images ("images-ppc64", [("bin/runevm-ppc64", []), ("bin/runevm-stack-ppc64", ["--target=stack"])]),
+     ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)
       (Test.it name {program = fromRoot "bin/rune-test", args = ["rune-test", "vm-files", name], env = NONE, dir = NONE, stdin = NONE,
                      timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
                      judge = failLines} : Run.command Test.tree)
-  val tree = tagged ["check", "component:runtime"] (Test.describe "vm-files" (List.map ourselves scenarios))
+  (* those of the level campaign: they compile natively or in units, run for minutes, or need another machine's VM *)
+  fun level "images-32" = ["nightly", "campaign-only", "vm", "portability", "test-portability"]
+    | level "images-ppc64" = level "images-32"
+    | level _ = ["check"]
+  fun required (name, t) = if name = "images-ppc64" then Test.requires ["qemu"] t else t
+  val tree =
+    tagged ["component:runtime"] (Test.describe "vm-files" (List.map (fn s => tagged (level (#1 s)) (required (#1 s, ourselves s))) scenarios))
   fun command ["vm-files", name] =
         Option.map (fn (_, scenario, _, _) => protect scenario) (List.find (fn (n, _, _, _) => n = name) scenarios)
     | command _ = NONE

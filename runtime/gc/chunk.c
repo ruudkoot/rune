@@ -227,6 +227,8 @@ void heap_chunks_release(VM *vm) {
     vm->gc.ngray_fibers = vm->gc.gray_fibers_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
+    free(vm->gc.begins);
+    vm->gc.begins = NULL;
     gc_seen_free(vm->seen);   /* the stack's summary (copy.c; the first fiber's: fibers_release) */
     vm->gc.born = vm->gc.queue = NULL;
     free(vm->gc_huge);
@@ -394,11 +396,14 @@ uint64_t heap_offset_of(VM *vm, const void *p) {
     return at;
 }
 
-/* Read back: the heap of the image's size, empty, with the nursery the VM
-   was given (vm->gc.nursery_size, set before) */
-void heap_read_begin(VM *vm, size_t size) {
+/* Read back: the heap of the image's size, empty, for a run of `used` bytes,
+   with the nursery the VM was given (vm->gc.nursery_size, set before); 0
+   where there is no memory for it */
+int heap_read_begin(VM *vm, size_t size, size_t used) {
     size_t nursery = vm->gc.nursery_size;
     heap_chunks_release(vm);
+    vm->gc.begins = calloc(used / 64 + 1, 1);
+    if (!vm->gc.begins) return 0;
     vm->gc.size = size;
     vm->gc.closed = 0;
     vm->gc.los_bytes = 0;
@@ -406,6 +411,7 @@ void heap_read_begin(VM *vm, size_t size) {
     chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
     nursery_start(vm, nursery);
     vm->alloc.used = 0;
+    return 1;
 }
 
 /* the place the run continues at, for heap_relocate: base is the offset
@@ -432,6 +438,7 @@ Obj *heap_read_take(VM *vm, size_t bytes, int fields) {
     HeapSeg *s = vm->gc.nsegs ? &vm->gc.segs[vm->gc.nsegs - 1] : NULL;
     uint64_t base = s ? s->base + s->len : 0;
     Obj *o;
+    vm->gc.begins[(size_t)(base >> 6)] |= (uint8_t)(1u << (base >> 3 & 7));
     if (vm->gc.nursery && bytes >= vm->gc.los_min) {
         o = los_alloc(vm, bytes, fields);
         read_segment(vm, base, (char *)o);
@@ -472,7 +479,8 @@ Obj *heap_read_take(VM *vm, size_t bytes, int fields) {
 /* The heap and every root were read with each pointer the offset of its
    object in the image's run, plus old_base (so that none is 0): each is
    turned into where that object is now, found among the segments of the
-   run by their bases. A pointer past the run makes the image unsound (0). */
+   run by their bases. A pointer to no object's beginning makes the image
+   unsound (0). */
 typedef struct Reloc {
     VM *vm;
     uint64_t total;      /* the bytes of the run */
@@ -483,7 +491,10 @@ static Obj *relocate_obj(Reloc *r, Obj *o) {
     uint64_t at = (uint64_t)((uintptr_t)o - r->old_base);
     HeapSeg *segs = r->vm->gc.segs;
     size_t n = r->vm->gc.nsegs;
-    if ((uintptr_t)o < r->old_base || at >= r->total || !n) { r->vm->gc.reloc_ok = 0; return NULL; }
+    if ((uintptr_t)o < r->old_base || at >= r->total || !n || (at & 7) || !(r->vm->gc.begins[(size_t)(at >> 6)] >> (at >> 3 & 7) & 1)) {
+        r->vm->gc.reloc_ok = 0;
+        return NULL;
+    }
     size_t lo = 0, hi = n;
     while (hi - lo > 1) {
         size_t mid = lo + (hi - lo) / 2;
@@ -532,7 +543,9 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
 #undef RELOCATE_VALUE
 #undef RELOCATE_OBJ
     free(vm->gc.segs);
+    free(vm->gc.begins);
     vm->gc.segs = NULL;
+    vm->gc.begins = NULL;
     vm->gc.nsegs = vm->gc.segs_cap = 0;
     return vm->gc.reloc_ok;
 }

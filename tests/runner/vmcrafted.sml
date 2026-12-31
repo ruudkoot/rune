@@ -145,4 +145,105 @@ struct
         in say ("PASS " ^ vm ^ " refuses " ^ Int.toString n ^ " files\n") end
     in List.app one vms end
 
+  (* ---- images: a world as Runtime.save writes it (docs/bytecode.md, Resource limits and images), changed *)
+
+  (* the heap of an image: where its objects begin, each with its kind and
+     its length. It is found by its size, a multiple of 8, that so many
+     bytes of objects follow. *)
+  type object = {at : int, kind : int, len : int}
+  fun number (data, at, n) =
+    let fun go (k, acc) = if k = 0 then acc else go (k - 1, acc * 256 + IntInf.fromInt (Char.ord (String.sub (data, at + k - 1))))
+    in go (n, 0) end
+  fun small (data, at, n) = let val v = number (data, at, n) in if v > 100000000 then ~1 else IntInf.toInt v end
+  fun heap data : {objects : object list, ends : int} =
+    let
+      (* what an object takes in the image after its header of 7 bytes, and in the heap after its of 8 *)
+      fun sizes (kind, len) =
+        if List.exists (fn k => k = kind) [1, 2, 3, 5, 6, 7, 8, 14, 15] then SOME (9 * len, 8 * len)
+        else if kind = 4 orelse kind = 12 then SOME (len, len)
+        else if kind = 10 orelse kind = 11 then SOME (8, 8)
+        else if kind = 13 then SOME (8 * len, 8 * len)
+        else NONE
+      fun objects (at, left, acc) =
+        if left = 0 then SOME {objects = List.rev acc, ends = at}
+        else if left < 0 orelse at + 7 > size data then NONE
+        else
+          let val kind = Char.ord (String.sub (data, at)) and len = small (data, at + 3, 4)
+          in
+            if len < 0 then NONE
+            else case sizes (kind, len) of
+                   NONE => NONE
+                 | SOME (there, here) => objects (at + 7 + there, left - 8 - Int.max (8, (here + 7) div 8 * 8), {at = at, kind = kind, len = len} :: acc)
+          end
+      fun from at =
+        if at > 4000 orelse at + 8 > size data then raise Failed "no heap in the image"
+        else
+          let val used = small (data, at, 8)
+          in
+            if used < 256 orelse used mod 8 <> 0 then from (at + 1)
+            else case objects (at + 8, used, []) of SOME h => h | NONE => from (at + 1)
+          end
+    in from 60 end
+  fun patched (data, changes) = List.foldl (fn ((at, new), d) => BytecodeFixture.patched (d, at, new)) data changes
+  fun le8 n = BytecodeFixture.le 8 n
+
+  (* An image's world is refused, or goes on to an end that a program has:
+     whatever is changed in it, the loop, which looks at every value it
+     takes, meets nothing that it was not told of. *)
+  val ends = [0, 1, 2]
+  fun given {vm, directory} =
+    let
+      val run = ref 0
+      fun at (name, image) =
+        let
+          val () = run := !run + 1
+          val file = directory ^ "/" ^ name
+          val () = write (file ^ ".img", image)
+          val status = Children.exec {addressSpace = NONE, cpuTime = SOME 20, fileSize = SOME 10000000, core = SOME 0}
+                         (setEnv ("ASAN_OPTIONS", "detect_leaks=0:exitcode=99:allocator_may_return_null=1"))
+                         {cmd = fromRoot vm :: (if String.isSubstring "stack" (OS.Path.file vm) then [] else ["--jit=off"])
+                                @ ["--heap-limit", "200000000", "--restore", file ^ ".img"], dir = SOME directory,
+                          stdin = "", stdout = file ^ ".out", stderr = file ^ ".err", timeout = 20}
+        in (status, read (file ^ ".err")) end
+    in at end
+  (* before anything of it runs: a fatal error is the running program's *)
+  fun refusedImage at (name, image) =
+    case at (name, image) of
+      (status, err) =>
+        if status = 2 andalso not (String.isSubstring "fatal error" err) then ()
+        else raise Failed (name ^ ": expected a refusal with status 2, got " ^ Int.toString status ^ ": " ^ String.toString (String.substring (err, 0, Int.min (200, size err))))
+
+  fun images {vm, prog, directory} =
+    let
+      val () = mkdirs directory
+      val at = given {vm = vm, directory = directory}
+      val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
+                     {cmd = [fromRoot vm, prog, "kept", "kept.img"], dir = SOME directory, stdin = "", stdout = directory ^ "/kept.out",
+                      stderr = directory ^ "/kept.err", timeout = 60}
+      val () = need (status = 0, "no world to change: " ^ firstLine (directory ^ "/kept.err"))
+      val data = read (directory ^ "/kept.img")
+      val () = need (#1 (at ("whole", data)) = 0, "the world does not go on")
+      val {objects, ends} = heap data
+      fun one (what, p) = case List.find p objects of SOME (ob : object) => ob | NONE => raise Failed ("no " ^ what ^ " in the world")
+      fun of' k (ob : object) = #kind ob = k
+      (* the array of five strings that the program keeps, a ref, a closure, an exception and its constructor *)
+      val array = one ("array", fn ob => of' 6 ob andalso #len ob = 5)
+      val reference = one ("ref", of' 5) and closure = one ("closure", of' 3)
+      val exn' = one ("exception", of' 7) and con = one ("exception's constructor", of' 8)
+      val string = one ("string", of' 4)
+      fun kind (ob : object, k) = patched (data, [(#at ob, str (Char.chr k))])
+      fun length (ob : object, n) = patched (data, [(#at ob + 3, BytecodeFixture.le 4 n)])
+      fun field (ob : object, i) = #at ob + 7 + 9 * i
+      fun value (ob, i, tag, w) = patched (data, [(field (ob, i), str (Char.chr tag) ^ le8 w)])
+      val pointer = Char.ord (String.sub (data, field (array, 0)))
+      val points = number (data, field (array, 0) + 1, 8)
+      val () = need (number (data, field (closure, 0) + 1, 8) mod 2 = 1, "a closure's function is no immediate")
+      val immediate = Char.ord (String.sub (data, field (closure, 0)))
+      (* pointers to what is no object *)
+      val changed =
+        [("inside", value (array, 0, pointer, points + 8)), ("odd", value (array, 0, pointer, points + 1)), ("near", value (array, 0, pointer, points + 2)),
+         ("null", value (array, 0, pointer, 18446744073709551615)), ("beyond", value (array, 0, pointer, 1073741824))]
+      val () = List.app (refusedImage at) changed
+    in say ("PASS " ^ vm ^ " refuses its images\n") end
+
 end

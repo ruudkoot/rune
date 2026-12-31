@@ -32,4 +32,18 @@ val () =
   | ["wide"] =>
       let fun deep (w, 0) = w | deep (w, n) = Word64.+ (deep (Word64.xorb (w, 0wx123456789ABCDEF0), n - 1), 0w1)
       in say (Word64.toString (deep (0wxCAFEBABE00000001, 100))) end
+    (* a world with an array of strings, a ref, a closure and an exception that it goes on with *)
+  | ["kept", img] =>
+      let
+        exception Kept of string
+        val strings = Array.tabulate (5, fn i => Int.toString (i * 1000))
+        val one = ref (Array.sub (strings, 2))
+        val f = ref (fn s => s ^ !one)
+        val () = f := (if Array.length strings = 5 then fn s => s ^ Array.sub (strings, 1) ^ !one else !f)
+        val e = ref (Kept (Array.sub (strings, 3)))
+      in
+        save (img, fn () => say "saved",
+              fn () => (one := !one ^ "."; say (Array.foldr (op ^) "" strings ^ (!f) "f" ^ ((raise !e) handle Kept s => s | _ => "another"))))
+        handle Size => say "?"
+      end
   | _ => say "usage: vmfiles CASE [IMAGE]"

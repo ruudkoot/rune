@@ -608,11 +608,13 @@ static uint64_t get_u64(Stream *s) {
    first object of the heap is at 0, which as a pointer is no object, and was
    lost so (M9 of docs/plans/codegen.md found it). heap_relocate, told of the
    one, turns every one of them into a pointer, and refuses the image if any
-   is not in the heap. */
+   is not of an object. None is where there may be none (get_obj). */
 static Obj *get_obj(Stream *s) {
     uint64_t w = get_u64(s);
+    if (w == OFF_NONE) return NULL;
+    if ((w & 7) || w > UINTPTR_MAX - 2) { s->ok = 0; return NULL; }
     /* the offset plus 2 until heap_relocate: never an address (8-aligned) and, under the word, still a pointer (even) */
-    return w == OFF_NONE ? NULL : (Obj *)(uintptr_t)(w + 2);
+    return (Obj *)(uintptr_t)(w + 2);
 }
 
 static Value get_value(Stream *s) {
@@ -626,7 +628,10 @@ static Value get_value(Stream *s) {
         tag = get_u8(s);
         w = get_u64(s);
     }
-    if (tag == T_PTR) return mk_ptr(w == OFF_NONE ? NULL : (Obj *)(uintptr_t)(w + 2));
+    if (tag == T_PTR) {   /* (a value is never no object) */
+        if ((w & 7) || w > UINTPTR_MAX - 2) s->ok = 0;
+        return mk_ptr((Obj *)(uintptr_t)(w + 2));
+    }
     return mk_tagged(tag, w);
 }
 
@@ -859,7 +864,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         if (used > vm->shared->heap_limit) return failed(&s, err, errlen, "heap limit exceeded");
         if (size > vm->shared->heap_limit) size = vm->shared->heap_limit;
     }
-    heap_read_begin(vm, size);
+    if (!heap_read_begin(vm, size, used)) return failed(&s, err, errlen, "out of memory");
     if (!get_heap(&s, vm, used)) return failed(&s, err, errlen, "the heap of the image is not sound");
 
     p->nconsts = get_u32(&s);
