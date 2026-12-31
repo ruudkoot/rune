@@ -712,6 +712,7 @@ slow	incremental/fact-reexportopen	1.9
 slow	incremental/fact-reexportworker	1.8
 slow	incremental/flag-O0	7.1
 slow	incremental/flag-O2	7.7
+slow	incremental/flag-alike	4.0
 slow	incremental/flag-basis-all	15.8
 slow	incremental/flag-check-casts	10.6
 slow	incremental/flag-default-word64	5.8

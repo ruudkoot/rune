@@ -25,7 +25,10 @@
    Library false: the library is compiled without it (the input files'
    --default-type, --unicode, --allow-prim), so its unit is taken both ways
    (the owner's ruling of 2026-11-05: a library parses under the program's
-   flags, and they are in its unit's key). *)
+   flags, and they are in its unit's key).
+
+   flag-alike builds under each of several settings of one value into one
+   cache: each is a configuration of its own. *)
 structure CacheFlags =
 struct
   open Incremental
@@ -188,7 +191,11 @@ struct
 
   val prefix = "flag-"
   val all = prefix ^ "all"
-  val cases = all :: List.mapPartial (fn (r : row) => case #class r of Apart _ => NONE | _ => SOME (prefix ^ #label r)) rows
+  (* settings whose value in the configuration is "1", and which are in it
+     only where they are given *)
+  val alike = prefix ^ "alike"
+  val ones = ["--inline-size=1", "--rounds=1", "--check-casts"]
+  val cases = all :: alike :: List.mapPartial (fn (r : row) => case #class r of Apart _ => NONE | _ => SOME (prefix ^ #label r)) rows
 
   (* ---- what the sources say ---- *)
 
@@ -363,8 +370,25 @@ struct
       | Apart _ => ()
     end
 
+  (* a configuration's directory for each of ones *)
+  fun apartFromEachOther (s : state) =
+    let
+      val () = (own s "a.sml b.sml"; put s "a.sml" a; put s "b.sml" b)
+      fun configurations () = List.filter (fn n => exists (path s ("cache/" ^ n ^ "/units/about"))) (entries (path s "cache"))
+      fun build (option, made) =
+        let
+          val result = compile s ["--units", "--no-inline-functors", option, "--cache-dir", "cache"] "p.rbc"
+          val now = length (configurations ())
+        in
+          check s (option ^ ": the program does not build") (#status result = 0);
+          check s (option ^ " shares a configuration with another setting of its value") (now = made + 1);
+          now
+        end
+    in ignore (List.foldl build 0 ones) end
+
   fun one (s : state) =
     if #name s = all then everyOption s
+    else if #name s = alike then apartFromEachOther s
     else
       case List.find (fn (r : row) => prefix ^ #label r = #name s) rows of
         SOME r => runRow s r

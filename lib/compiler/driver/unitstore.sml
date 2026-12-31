@@ -79,9 +79,11 @@ struct
   fun aboutText (settings : (string * string) list) : string =
     String.concat (List.map (fn (n, v) => n ^ " " ^ v ^ "\n") settings)
 
-  (* the hash of a configuration, of a key *)
+  (* the hash of a configuration, of a key. A setting by its name too: many
+     are there only where they are not their default, and two of one value
+     are not one configuration *)
   fun configuration (hash : string * string -> string, settings : (string * string) list) : string =
-    hash ("configuration", String.concatWith "\000" (List.map #2 settings))
+    hash ("configuration", String.concatWith "\000" (List.map (fn (n, v) => n ^ " " ^ v) settings))
   fun key (hash : string * string -> string, parts : string list) : string =
     hash ("key", String.concatWith "\000" parts)
 
