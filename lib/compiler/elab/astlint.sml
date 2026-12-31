@@ -153,7 +153,8 @@ struct
   (* 4.6: the explicit type variables a value declaration scopes are those
      occurring in it unguarded, in no smaller value declaration (and not
      the parameters of a type or datatype binding, which bind their own) *)
-  fun minus (vs, bound : string list) = List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs
+  fun addFree (acc, vs, bound : string list) =
+    acc @ List.filter (fn v => not (List.exists (fn w => w = v) bound) andalso not (List.exists (fn w => w = v) acc)) vs
   fun ungExp (e, acc) =
     case e of
       ERecord (fs, _, _) => List.foldl (fn ((_, e, _), a) => ungExp (e, a)) acc fs
@@ -186,11 +187,11 @@ struct
     | _ => acc
   and ungDec (d, acc) =
     case d of
-      DType (tbs, _, _) => List.foldl (fn (tb : typbind, a) => a @ minus (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb))) acc tbs
+      DType (tbs, _, _) => List.foldl (fn (tb : typbind, a) => addFree (a, tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb))) acc tbs
     | DDatatype (dbs, tbs, _, _) =>
         List.foldl (fn (db : datbind, a) =>
-                       a @ minus (List.foldl (fn ((_, SOME t, _), x) => tyvarsOfTy (t, x) | (_, x) => x) [] (#cons db),
-                                  List.map #1 (#tyvars db)))
+                       addFree (a, List.foldl (fn ((_, SOME t, _), x) => tyvarsOfTy (t, x) | (_, x) => x) [] (#cons db),
+                                List.map #1 (#tyvars db)))
                    (ungDec (DType (tbs, Source.noSpan, noId), acc)) dbs
     | DException (ebs, _, _) => List.foldl (fn (ExnDecl (_, SOME t, _, _, _), a) => tyvarsOfTy (t, a) | (_, a) => a) acc ebs
     | DLocal (a, b, _, _) => List.foldl ungDec (List.foldl ungDec acc a) b

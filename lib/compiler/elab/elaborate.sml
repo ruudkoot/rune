@@ -596,7 +596,9 @@ struct
     | TyCon (args, _, _, _) => List.foldl tyvarsOfTy acc args
     | TyArrow (a, b, _, _) => tyvarsOfTy (b, tyvarsOfTy (a, acc))
 
-  fun minusTyvars (vs, bound) = List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs
+  (* those of vs that a tyvarseq does not bind, before acc *)
+  fun addFree (vs, bound, acc) =
+    List.foldr addTyvar acc (List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs)
 
   (* The type variables occurring unguarded in a value declaration: those
      in it that are not inside a smaller value declaration. Variables bound
@@ -645,11 +647,11 @@ struct
     | DValRec _ => acc
     | DFun _ => acc
     | DType (tbs, _, _) =>
-        List.foldl (fn (tb : typbind, acc) => minusTyvars (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb)) @ acc) acc tbs
+        List.foldl (fn (tb : typbind, acc) => addFree (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb), acc)) acc tbs
     | DDatatype (dbs, tbs, _, _) =>
         List.foldl (fn (db : datbind, acc) =>
-                       minusTyvars (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
-                                    List.map #1 (#tyvars db)) @ acc)
+                       addFree (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
+                                List.map #1 (#tyvars db), acc))
                    (unguardedDec (DType (tbs, Source.noSpan, noId), acc)) dbs
     | DException (ebs, _, _) =>
         List.foldl (fn (ExnDecl (_, SOME t, _, _, _), acc) => tyvarsOfTy (t, acc) | (_, acc) => acc) acc ebs
