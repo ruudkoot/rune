@@ -176,7 +176,10 @@ struct
                         ["{'foreign':'action','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
                         ["callback_action"], []),
                   "reserved generated resource type: callback_action")
-       end)]
+       end),
+     Test.it "one function with its specifiers in two orders" (fn () =>
+       makes (linux ("static inline int half(int n);\ninline static int half(int n) { return n / 2; }\n",
+         [function ("half", "half", [value "n" "int"], "'type':'int'", "")]), "shims.c", ["return half(runeffi_argument_0);"]))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()

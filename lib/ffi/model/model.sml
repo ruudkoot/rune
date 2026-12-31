@@ -57,7 +57,8 @@ struct
         | semantic (Attributed (base, attributes)) = Attributed (semantic base, List.map expr attributes)
         | semantic (Macro{parameters,variadic,body}) = Macro{parameters=parameters,variadic=variadic,body=expr body}
         | semantic (BackendType backend) = BackendType backend
-      fun storage words = List.filter (fn word => word <> "extern") words
+      (* the specifiers in one order: `inline static` is `static inline` *)
+      fun storage words = ListSort.sort String.compare (List.filter (fn word => word <> "extern") words)
       fun add (d : declaration) =
         let val name=key(#identity d)
             val entries=Option.getOpt(StringMap.find(!byKey,name),[])
