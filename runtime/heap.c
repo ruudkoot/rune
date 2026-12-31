@@ -83,7 +83,7 @@ void heap_init(VM *vm, size_t size) {
 #ifdef RUNE_CENSUS
     vm->census_used_stock = 0;
 #endif
-    vm->shared->heap_fill = 50;
+    if (!vm->shared->heap_fill) vm->shared->heap_fill = 50;
     vm->shared->gc_count = 0;
     vm->live_last = 0;
     vm->live_before = 0;

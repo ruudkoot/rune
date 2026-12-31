@@ -47,6 +47,26 @@ struct
   fun number (word, text) =
     case before' word text of SOME n => n | NONE => raise Failed ("no number of " ^ word ^ " in " ^ String.toString text)
 
+  (* ---- the options that a world is carried on with *)
+  fun options () =
+    let
+      val dir = fresh "options"
+      val {at, prints} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, [])
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "world", "w.img"]))
+      fun restored (what, options) = #err (prints (what, "restored 100000", vm :: options @ ["--restore", "w.img"]))
+      val () = need (restored ("restored", []) = "", "a world carried on says something of its own")
+      val plain = number ("collections", restored ("--stats --restore", ["--stats"]))
+      val stressed = restored ("--gc-stress --restore", ["--stats", "--gc-stress", "1000"])
+      val () = need (number ("collections", stressed) > plain + 50, "--gc-stress does nothing to a world carried on: " ^ String.toString stressed)
+      val sized = restored ("--heap-size --restore", ["--stats", "--heap-size", "50331648"])
+      val () = need (String.isSubstring "semispace 50331648 bytes" sized, "--heap-size does nothing to a world carried on: " ^ String.toString sized)
+      val counted = number ("instructions", restored ("--count --restore", ["--count"]))
+      val () = need (counted > 100000, "a world carried on counts " ^ IntInf.toString counted ^ " instructions")
+
+    in say "PASS the options of a world carried on\n" end
+
   (* ---- what the VM is refused, or finds in its surroundings *)
   fun surroundings () =
     let
@@ -82,10 +102,16 @@ struct
       val () = ignore (prints ("--census-dir", "CAFEBABE00000065", [vm, "--census-dir", "trace", prog, "wide"]))
       val () = need (List.exists (String.isPrefix "CALLK\tWORD\tWORD64\t") (lines (read (dir ^ "/trace/census.txt"))),
                      "the census does not count a call that is given a word of 64 bits as one")
+      (* it has no nursery in a world carried on either *)
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "world", "w.img"]))
+      val () = ignore (prints ("a world carried on", "restored 100000", [vm, "--restore", "w.img"]))
+      val r = at [vm, "--census-dir", "trace", "--restore", "w.img"]
+      val () = need (#status r = 2 andalso String.isSubstring "--census-dir" (#err r), "--census-dir with --restore: " ^ String.toString (#err r))
     in say "PASS the census VM's worlds\n" end
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
+    ("options", options, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("census", census, ["bin/runevm-census"], 200) ::

@@ -2096,6 +2096,7 @@ int vm_jit_env(const char *mode, int *out);
 
 /* image.c: fork as a second VM that is handed this one's state */
 int64_t vm_fork(VM *vm);                     /* the child's pid in the parent, or -1 */
+void vm_run_options(VM *vm, const VM *from);   /* what the command line says of a run, whose heap is not made yet */
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen);   /* in the child */
 int vm_save(VM *vm, const char *path);       /* the whole VM in a file (Runtime.save); 0 on failure */
 int vm_restore(VM *vm, const char *path, char *err, size_t errlen);  /* runevm --restore FILE */
