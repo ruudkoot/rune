@@ -26,7 +26,7 @@ struct
   type outstream = Imperative.outstream
 
   val input = Imperative.input
-  fun input1 strm = Imperative.input1With (0w0, strm)
+  fun input1 strm = Imperative.input1With (Word8.fromInt 0, strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput

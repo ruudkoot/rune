@@ -125,7 +125,7 @@ struct
   type outstream = Imperative.outstream
 
   val input = Imperative.input
-  fun input1 strm = Imperative.input1With (#"\000", strm)
+  fun input1 strm = Imperative.input1With (WideChar.chr 0, strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput
