@@ -52,7 +52,8 @@ sig
   val run : {args : string list, print : string -> unit} -> Test.test -> summary
 
   (* `main tests` runs `tests` with the program's arguments, printing to
-     standard output, and ends the program with failure if a test failed. *)
+     standard output, each line at once, and ends the program with failure if
+     a test failed. *)
   val main : Test.test -> unit
 end
 

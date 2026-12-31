@@ -6,13 +6,20 @@ backtracking, global propagators, and branch-and-bound search.
 
 [`FdDomain`](str/FdDomain.md) represents sets of integers as canonical sorted disjoint
 non-adjacent closed intervals with explicit negative and positive infinities,
-supporting Boolean set algebra and sound interval arithmetic. [`FdSolver`](str/FdSolver.md)
-provides a trail-reversible constraint store with event-driven propagation for
-linear and non-linear arithmetic, reification and Boolean connectives,
-`allDifferent`, Regin domain-consistent `allDistinct`, flow-based
-`globalCardinality`, `element`, `tuplesIn`, `cumulative`, `circuit`,
-`automaton`, and `lexChain`, together with configurable variable/value labeling
-and branch-and-bound optimization.
+supporting Boolean set algebra, sound interval arithmetic, flat-interval
+conversions (`fromFlatIntervals`, `toFlatIntervals`), domain simplification
+(`simplifyUsingDomain`), bounded-interval relaxation (`relaxMaxIntervals`),
+and exact inverse or continuous linear scaling (`inverseMul`, `continuousMul`).
+[`AffineRelation`](str/AffineRelation.md) provides an immutable weighted union-find maintaining exact
+arbitrary-precision affine equivalences `x = coeff * y + offset` for presolve
+variable substitution. [`FdSolver`](str/FdSolver.md) provides a trail-reversible constraint store
+with event-driven propagation for linear and non-linear arithmetic, reification
+and Boolean connectives, `allDifferent`, Regin domain-consistent `allDistinct`,
+`allDifferentExcept0`, flow-based `globalCardinality`, `count`, `element`,
+`inverse`, `tuplesIn`, `tableNegated`, `cumulative`, `diffn`, `pack`,
+`reservoir`, `deviation`, `circuit`, `automaton`, and `lexChain`, together
+with configurable variable/value labeling, branch-and-bound optimization, and
+deterministic feasibility-preserving `localSearch`.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -20,6 +27,7 @@ and branch-and-bound optimization.
 
 | Signature |  |
 | --- | --- |
+| [`AFFINE_RELATION`](sig/AFFINE_RELATION.md) | Immutable weighted union-find for exact `IntInf.int` affine equivalences. |
 | [`FD_DOMAIN`](sig/FD_DOMAIN.md) | Finite-domain integer sets represented as canonical sorted disjoint non-adjacent closed intervals over arbitrary-precision integers. |
 | [`FD_SOLVER`](sig/FD_SOLVER.md) | Finite-domain constraint satisfaction and optimization solver over arbitrary-precision integers (`IntInf.int`). |
 

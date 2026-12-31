@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 65 of 65 entries documented |
 | Tests | not listed |
 | Source | [lib/math/opt/opt\_model\_sig.sml](../../../../../lib/math/opt/opt_model_sig.sml) |
 
@@ -32,8 +32,10 @@ automatic problem classification, and conic solver dispatch.
 
 ## Contents
 
+[MathOpt Algebraic Extensions, Incremental Edits &amp; Callbacks](#mathopt-algebraic-extensions-incremental-edits--callbacks) &middot;
 [Immutable Model Construction &amp; Modification](#immutable-model-construction--modification) &middot;
-[Inspection, Classification &amp; Conic Dispatch](#inspection-classification--conic-dispatch)
+[Inspection, Classification &amp; Conic Dispatch](#inspection-classification--conic-dispatch) &middot;
+[MathOpt Extensions: Indicators, SOS1/2, Multi-Objective, Edits &amp; Callbacks](#mathopt-extensions-indicators-sos12-multi-objective-edits--callbacks)
 
 ## Interface
 
@@ -151,6 +153,58 @@ sig
     <a href="#fld-solution.dualitygap">dualityGap</a> : real,
     <a href="#fld-solution.iterations">iterations</a> : int
   }
+  type <a href="#type-indicator_con">indicator_con</a> = {
+    <a href="#fld-indicator_con.name">name</a> : string,
+    <a href="#fld-indicator_con.indicatorvar">indicatorVar</a> : int,
+    <a href="#fld-indicator_con.activateonzero">activateOnZero</a> : bool,
+    <a href="#fld-indicator_con.coeffs">coeffs</a> : (int * real) list,
+    <a href="#fld-indicator_con.lower">lower</a> : real,
+    <a href="#fld-indicator_con.upper">upper</a> : real
+  }
+  type <a href="#type-sos_con">sos_con</a> = {
+    <a href="#fld-sos_con.name">name</a> : string,
+    <a href="#fld-sos_con.vars">vars</a> : int vector,
+    <a href="#fld-sos_con.weights">weights</a> : real vector
+  }
+  type <a href="#type-aux_objective">aux_objective</a> = {
+    <a href="#fld-aux_objective.name">name</a> : string,
+    <a href="#fld-aux_objective.priority">priority</a> : int,
+    <a href="#fld-aux_objective.sense">sense</a> : sense,
+    <a href="#fld-aux_objective.coeffs">coeffs</a> : (int * real) list,
+    <a href="#fld-aux_objective.offset">offset</a> : real,
+    <a href="#fld-aux_objective.abstol">absTol</a> : real,
+    <a href="#fld-aux_objective.reltol">relTol</a> : real
+  }
+  datatype <a href="#type-model_edit">model_edit</a> =
+      <a href="#con-updatevarbounds">UpdateVarBounds</a> of {<a href="#fld-updatevarbounds.idx">idx</a> : int, <a href="#fld-updatevarbounds.lower">lower</a> : real, <a href="#fld-updatevarbounds.upper">upper</a> : real}
+    | <a href="#con-updatevarkind">UpdateVarKind</a> of {<a href="#fld-updatevarkind.idx">idx</a> : int, <a href="#fld-updatevarkind.kind">kind</a> : var_kind}
+    | <a href="#con-updatelinobjcoeff">UpdateLinObjCoeff</a> of {<a href="#fld-updatelinobjcoeff.idx">idx</a> : int, <a href="#fld-updatelinobjcoeff.coeff">coeff</a> : real}
+    | <a href="#con-updatelinconbounds">UpdateLinConBounds</a> of {<a href="#fld-updatelinconbounds.conidx">conIdx</a> : int, <a href="#fld-updatelinconbounds.lower">lower</a> : real, <a href="#fld-updatelinconbounds.upper">upper</a> : real}
+    | <a href="#con-updatelinconcoeff">UpdateLinConCoeff</a> of {<a href="#fld-updatelinconcoeff.conidx">conIdx</a> : int, <a href="#fld-updatelinconcoeff.varidx">varIdx</a> : int, <a href="#fld-updatelinconcoeff.coeff">coeff</a> : real}
+    | <a href="#con-addvarsedit">AddVarsEdit</a> of {
+        <a href="#fld-addvarsedit.count">count</a> : int,
+        <a href="#fld-addvarsedit.names">names</a> : string list option,
+        <a href="#fld-addvarsedit.lower">lower</a> : real,
+        <a href="#fld-addvarsedit.upper">upper</a> : real,
+        <a href="#fld-addvarsedit.kind">kind</a> : var_kind
+      }
+    | <a href="#con-addlinconedit">AddLinConEdit</a> of lin_con
+    | <a href="#con-deletevar">DeleteVar</a> of int
+    | <a href="#con-deletelincon">DeleteLinCon</a> of int
+  type <a href="#type-warm_hint">warm_hint</a> = {
+    <a href="#fld-warm_hint.primal">primal</a> : RealVector.vector option,
+    <a href="#fld-warm_hint.basis">basis</a> : OptLp.warm_basis option
+  }
+  datatype <a href="#type-callback_event">callback_event</a> = datatype OptMilp.callback_event
+  datatype <a href="#type-callback_action">callback_action</a> = datatype OptMilp.callback_action
+  type <a href="#type-backend_args">backend_args</a> = {
+    <a href="#fld-backend_args.x0">x0</a> : RealVector.vector option,
+    <a href="#fld-backend_args.callback">callback</a> : (callback_event -&gt; callback_action) option
+  }
+  type <a href="#type-backend">backend</a> = {
+    <a href="#fld-backend.name">name</a> : string,
+    <a href="#fld-backend.solve">solve</a> : t * backend_args -&gt; solution
+  }
   val <a href="#val-empty">empty</a> : unit -&gt; t
   val <a href="#val-withname">withName</a> : string * t -&gt; t
   val <a href="#val-withlimits">withLimits</a> : OptLimits.t * t -&gt; t
@@ -184,6 +238,19 @@ sig
   val <a href="#val-solveconic">solveConic</a> : t -&gt; solution
   val <a href="#val-solve">solve</a> : t -&gt; solution
   val <a href="#val-solvewithstart">solveWithStart</a> : RealVector.vector -&gt; t -&gt; solution
+  val <a href="#val-addindicatorcon">addIndicatorCon</a> : indicator_con -&gt; t -&gt; t
+  val <a href="#val-indicatorcons">indicatorCons</a> : t -&gt; indicator_con vector
+  val <a href="#val-addsos1con">addSos1Con</a> : sos_con -&gt; t -&gt; t
+  val <a href="#val-addsos2con">addSos2Con</a> : sos_con -&gt; t -&gt; t
+  val <a href="#val-sos1cons">sos1Cons</a> : t -&gt; sos_con vector
+  val <a href="#val-sos2cons">sos2Cons</a> : t -&gt; sos_con vector
+  val <a href="#val-addauxobjective">addAuxObjective</a> : aux_objective -&gt; t -&gt; t
+  val <a href="#val-auxobjectives">auxObjectives</a> : t -&gt; aux_objective vector
+  val <a href="#val-applyedits">applyEdits</a> : model_edit list -&gt; t -&gt; t
+  val <a href="#val-setwarmhint">setWarmHint</a> : warm_hint -&gt; t -&gt; t
+  val <a href="#val-warmhint">warmHint</a> : t -&gt; warm_hint option
+  val <a href="#val-solvewithcallback">solveWithCallback</a> : (callback_event -&gt; callback_action) -&gt; t -&gt; solution
+  val <a href="#val-solvewithbackend">solveWithBackend</a> : backend -&gt; backend_args -&gt; t -&gt; solution
 end
 </pre>
 
@@ -532,6 +599,193 @@ Unified solution record returned by [`solveConic`](#val-solveconic).
 | <a name="fld-solution.dualitygap"></a>`dualityGap` | `real` | Relative primal-dual / complementarity gap. |
 | <a name="fld-solution.iterations"></a>`iterations` | `int` | Total solver iterations performed. |
 
+## MathOpt Algebraic Extensions, Incremental Edits &amp; Callbacks
+
+### <a name="type-indicator_con"></a>`indicator_con`
+
+```sml
+type indicator_con = {
+  name : string,
+  indicatorVar : int,
+  activateOnZero : bool,
+  coeffs : (int * real) list,
+  lower : real,
+  upper : real
+}
+```
+
+Indicator constraint `x[indicatorVar] = (if activateOnZero then 0 else 1) => lower <= coeffs^T x <= upper`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-indicator_con.name"></a>`name` | `string` | Human-readable indicator constraint name. |
+| <a name="fld-indicator_con.indicatorvar"></a>`indicatorVar` | `int` | Binary indicator variable index (`0..n-1`). |
+| <a name="fld-indicator_con.activateonzero"></a>`activateOnZero` | `bool` | If `true`, enforces the constraint when `x[indicatorVar] = 0`; else when `= 1`. |
+| <a name="fld-indicator_con.coeffs"></a>`coeffs` | `(int * real) list` | Sparse `(varIdx, coeff)` terms of the implied linear constraint. |
+| <a name="fld-indicator_con.lower"></a>`lower` | `real` | Implied linear lower bound (`Real.negInf` if unbounded below). |
+| <a name="fld-indicator_con.upper"></a>`upper` | `real` | Implied linear upper bound (`Real.posInf` if unbounded above). |
+
+### <a name="type-sos_con"></a>`sos_con`
+
+```sml
+type sos_con = {
+  name : string,
+  vars : int vector,
+  weights : real vector
+}
+```
+
+Special Ordered Set (`SOS1` or `SOS2`) constraint over ordered variables and distinct weights.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-sos_con.name"></a>`name` | `string` | Human-readable SOS constraint name. |
+| <a name="fld-sos_con.vars"></a>`vars` | `int vector` | Variable indices participating in the SOS set. |
+| <a name="fld-sos_con.weights"></a>`weights` | `real vector` | Distinct ordering weights (empty for default `1.0, 2.0, ...`). |
+
+### <a name="type-aux_objective"></a>`aux_objective`
+
+```sml
+type aux_objective = {
+  name : string,
+  priority : int,
+  sense : sense,
+  coeffs : (int * real) list,
+  offset : real,
+  absTol : real,
+  relTol : real
+}
+```
+
+Auxiliary objective for hierarchical lexicographic multi-objective optimization.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-aux_objective.name"></a>`name` | `string` | Human-readable objective name. |
+| <a name="fld-aux_objective.priority"></a>`priority` | `int` | Non-negative priority level (lower number is solved first). |
+| <a name="fld-aux_objective.sense"></a>`sense` | `sense` | Optimization direction (`Minimize` or `Maximize`). |
+| <a name="fld-aux_objective.coeffs"></a>`coeffs` | `(int * real) list` | Sparse `(varIdx, coeff)` linear objective terms. |
+| <a name="fld-aux_objective.offset"></a>`offset` | `real` | Additive constant objective offset. |
+| <a name="fld-aux_objective.abstol"></a>`absTol` | `real` | Allowed absolute degradation (`>= 0.0`) when optimizing lower priorities. |
+| <a name="fld-aux_objective.reltol"></a>`relTol` | `real` | Allowed relative degradation (`>= 0.0`) when optimizing lower priorities. |
+
+### <a name="type-model_edit"></a>`model_edit`
+
+```sml
+datatype model_edit =
+    UpdateVarBounds of {idx : int, lower : real, upper : real}
+  | UpdateVarKind of {idx : int, kind : var_kind}
+  | UpdateLinObjCoeff of {idx : int, coeff : real}
+  | UpdateLinConBounds of {conIdx : int, lower : real, upper : real}
+  | UpdateLinConCoeff of {conIdx : int, varIdx : int, coeff : real}
+  | AddVarsEdit of {
+      count : int,
+      names : string list option,
+      lower : real,
+      upper : real,
+      kind : var_kind
+    }
+  | AddLinConEdit of lin_con
+  | DeleteVar of int
+  | DeleteLinCon of int
+```
+
+Incremental model edit applied via [`applyEdits`](#val-applyedits) while preserving stable variable and constraint IDs.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-updatevarbounds"></a>`UpdateVarBounds` | `{idx : int, lower : real, upper : real}` | Replace bounds of variable `idx`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatevarbounds.idx"></a>`idx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatevarbounds.lower"></a>`lower` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatevarbounds.upper"></a>`upper` | `real` |  |
+| <a name="con-updatevarkind"></a>`UpdateVarKind` | `{idx : int, kind : var_kind}` | Change integrality kind of variable `idx`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatevarkind.idx"></a>`idx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatevarkind.kind"></a>`kind` | `var_kind` |  |
+| <a name="con-updatelinobjcoeff"></a>`UpdateLinObjCoeff` | `{idx : int, coeff : real}` | Set linear objective coefficient of `idx`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinobjcoeff.idx"></a>`idx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinobjcoeff.coeff"></a>`coeff` | `real` |  |
+| <a name="con-updatelinconbounds"></a>`UpdateLinConBounds` | `{conIdx : int, lower : real, upper : real}` | Replace bounds of linear constraint `conIdx`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconbounds.conidx"></a>`conIdx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconbounds.lower"></a>`lower` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconbounds.upper"></a>`upper` | `real` |  |
+| <a name="con-updatelinconcoeff"></a>`UpdateLinConCoeff` | `{conIdx : int, varIdx : int, coeff : real}` | Set matrix entry `(conIdx, varIdx)` to `coeff`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconcoeff.conidx"></a>`conIdx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconcoeff.varidx"></a>`varIdx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-updatelinconcoeff.coeff"></a>`coeff` | `real` |  |
+| <a name="con-addvarsedit"></a>`AddVarsEdit` | `{ count : int, names : string list option, lower : real, upper : real, kind : var_kind }` | Append new variables with monotonic IDs. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-addvarsedit.count"></a>`count` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-addvarsedit.names"></a>`names` | `string list option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-addvarsedit.lower"></a>`lower` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-addvarsedit.upper"></a>`upper` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-addvarsedit.kind"></a>`kind` | `var_kind` |  |
+| <a name="con-addlinconedit"></a>`AddLinConEdit` | `lin_con` | Append a new linear constraint. |
+| <a name="con-deletevar"></a>`DeleteVar` | `int` | Mask and fix variable `idx` to zero. |
+| <a name="con-deletelincon"></a>`DeleteLinCon` | `int` | Relax and delete linear constraint `conIdx`. |
+
+### <a name="type-warm_hint"></a>`warm_hint`
+
+```sml
+type warm_hint = {
+  primal : RealVector.vector option,
+  basis : OptLp.warm_basis option
+}
+```
+
+Warm-start primal solution hint and optional simplex basis attached via [`setWarmHint`](#val-setwarmhint).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-warm_hint.primal"></a>`primal` | `RealVector.vector option` | Optional primal starting point / MIP solution hint of length `n`. |
+| <a name="fld-warm_hint.basis"></a>`basis` | `OptLp.warm_basis option` | Optional prior LP simplex basis status for warm-started solves. |
+
+### <a name="type-callback_event"></a>`callback_event`
+
+```sml
+datatype callback_event = datatype OptMilp.callback_event
+```
+
+Solver event delivered to a pure functional callback, shared with [`OptMilp.callback_event`](../sig/OPT_MILP.md#type-callback_event).
+
+### <a name="type-callback_action"></a>`callback_action`
+
+```sml
+datatype callback_action = datatype OptMilp.callback_action
+```
+
+Algebraic action returned by a pure functional callback, shared with [`OptMilp.callback_action`](../sig/OPT_MILP.md#type-callback_action).
+
+### <a name="type-backend_args"></a>`backend_args`
+
+```sml
+type backend_args = {
+  x0 : RealVector.vector option,
+  callback : (callback_event -> callback_action) option
+}
+```
+
+Per-solve arguments passed to a pluggable optimization backend via [`solveWithBackend`](#val-solvewithbackend).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-backend_args.x0"></a>`x0` | `RealVector.vector option` | Optional primal starting point or MIP hint. |
+| <a name="fld-backend_args.callback"></a>`callback` | `(callback_event -> callback_action) option` | Optional functional solver callback. |
+
+### <a name="type-backend"></a>`backend`
+
+```sml
+type backend = {
+  name : string,
+  solve : t * backend_args -> solution
+}
+```
+
+Pluggable acyclic solver backend record invoked by [`solveWithBackend`](#val-solvewithbackend).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-backend.name"></a>`name` | `string` | Human-readable backend identifier (e.g., `"glop"`, `"cpsat"`). |
+| <a name="fld-backend.solve"></a>`solve` | `t * backend_args -> solution` | Pure solve function mapping `(model, args)` to a [`solution`](#type-solution). |
+
 ## Immutable Model Construction &amp; Modification
 
 ### <a name="val-empty"></a>`empty`
@@ -831,6 +1085,141 @@ val solveWithStart : RealVector.vector -> t -> solution
 `solveWithStart x0 m` solves `m` using universal dispatch with initial primal guess `x0` for NLP, MINLP, and BMI-SDP classes.
 
 **Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `NonFiniteInput`, or solver validation errors).
+
+## MathOpt Extensions: Indicators, SOS1/2, Multi-Objective, Edits &amp; Callbacks
+
+### <a name="val-addindicatorcon"></a>`addIndicatorCon`
+
+```sml
+val addIndicatorCon : indicator_con -> t -> t
+```
+
+`addIndicatorCon con m` appends indicator constraint `con` to `m`, returning a new model.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).
+
+### <a name="val-indicatorcons"></a>`indicatorCons`
+
+```sml
+val indicatorCons : t -> indicator_con vector
+```
+
+`indicatorCons m` returns all indicator constraints attached to `m` in insertion order.
+
+### <a name="val-addsos1con"></a>`addSos1Con`
+
+```sml
+val addSos1Con : sos_con -> t -> t
+```
+
+`addSos1Con con m` appends SOS1 constraint `con` to `m`, returning a new model.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).
+
+### <a name="val-addsos2con"></a>`addSos2Con`
+
+```sml
+val addSos2Con : sos_con -> t -> t
+```
+
+`addSos2Con con m` appends SOS2 constraint `con` to `m`, returning a new model.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).
+
+### <a name="val-sos1cons"></a>`sos1Cons`
+
+```sml
+val sos1Cons : t -> sos_con vector
+```
+
+`sos1Cons m` returns all SOS1 constraints attached to `m` in insertion order.
+
+### <a name="val-sos2cons"></a>`sos2Cons`
+
+```sml
+val sos2Cons : t -> sos_con vector
+```
+
+`sos2Cons m` returns all SOS2 constraints attached to `m` in insertion order.
+
+### <a name="val-addauxobjective"></a>`addAuxObjective`
+
+```sml
+val addAuxObjective : aux_objective -> t -> t
+```
+
+`addAuxObjective obj m` appends prioritized auxiliary objective `obj` to `m`, returning a new model.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).
+
+### <a name="val-auxobjectives"></a>`auxObjectives`
+
+```sml
+val auxObjectives : t -> aux_objective vector
+```
+
+`auxObjectives m` returns all auxiliary objectives attached to `m` in insertion order.
+
+### <a name="val-applyedits"></a>`applyEdits`
+
+```sml
+val applyEdits : model_edit list -> t -> t
+```
+
+`applyEdits edits m` applies incremental edits `edits` to `m` while preserving stable IDs.
+
+Deleted variables are fixed to zero and masked while keeping existing variable and constraint IDs
+unchanged.
+
+**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).
+
+### <a name="val-setwarmhint"></a>`setWarmHint`
+
+```sml
+val setWarmHint : warm_hint -> t -> t
+```
+
+`setWarmHint hint m` attaches primal solution hint and optional simplex basis `hint` to `m`.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch` or `NonFiniteInput`).
+
+### <a name="val-warmhint"></a>`warmHint`
+
+```sml
+val warmHint : t -> warm_hint option
+```
+
+`warmHint m` returns the attached warm-start hint of `m`, or `NONE` if unset.
+
+### <a name="val-solvewithcallback"></a>`solveWithCallback`
+
+```sml
+val solveWithCallback : (callback_event -> callback_action) -> t -> solution
+```
+
+`solveWithCallback cb m` solves `m` invoking functional callback `cb` at MIP and LP events.
+
+Supports lazy-constraint separation (`AddLazyConstraints`), user cutting planes (`AddUserCuts`),
+primal hints (`AddHint`), and early termination (`Terminate`).
+
+**Equivalents** Google OR-Tools `MathOpt` solver callbacks.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) on model validation, limit, or solver failures.
+
+### <a name="val-solvewithbackend"></a>`solveWithBackend`
+
+```sml
+val solveWithBackend : backend -> backend_args -> t -> solution
+```
+
+`solveWithBackend backend args m` validates `args` and dispatches `m` to pluggable `backend`.
+
+Enables acyclic multi-backend dispatchers (such as `OptDispatch`) to solve [`OptModel.t`](#type-t) without
+introducing cyclic dependencies on higher-level solver libraries.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`ShapeMismatch` or `NonFiniteInput`) if `x0` in `args` is invalid.
 
 ## See also
 

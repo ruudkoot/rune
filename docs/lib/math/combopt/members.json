@@ -1,0 +1,1406 @@
+{
+ "signatures": {
+  "BIN_PACK": {
+   "doc": "Brandao-Pedroso Arc-Flow Vector Bin Packing and 2D Orthogonal Bin Packing.\n\nConstructs compressed multi-dimensional Arc-Flow DAGs (forward reachability\nguarded by `maxArcFlowStates`, backward and forward step compression, and\nsymmetry-breaking item ordering), solves exact flow-conservation MIP/CP-SAT\nmodels with required/optional copies, missing penalties, per-bin copy caps,\nand bin costs, decomposes integer flows into explicit bins, and solves 2D\northogonal rectangle bin packing via CP-SAT `NoOverlap2D`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/packing` (`ArcFlowBuilder`,\n`SolveVectorBinPackingWithArcFlow`, `MultipleDimensionsBinPackingProblem`).\n\n**See also** `COMBOPT_ERROR`, `COMBOPT_LIMITS`, `OPT_MILP`, `CP_SOLVER`\n\n",
+   "page": "sig/BIN_PACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Unspecified\n  | Optimal\n  | Feasible\n  | Infeasible\n  | Invalid",
+     "doc": "Termination status shared by vector and 2D bin packing solvers.\n\n",
+     "page": "sig/BIN_PACK.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "vbp_backend",
+     "spec": "datatype vbp_backend =\n    VbpAuto\n  | VbpMilp\n  | VbpCpSat",
+     "doc": "Integer solver backend for the Arc-Flow flow-conservation formulation.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_backend"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_item",
+     "spec": "type vbp_item = {\n  name : string,\n  resourceUsage : IntInf.int vector,\n  numCopies : int,\n  numOptionalCopies : int,\n  maxCopiesPerBin : int,\n  penaltyPerMissingCopy : real\n}",
+     "doc": "Single item type in a multi-dimensional vector bin packing problem.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_item"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_problem",
+     "spec": "type vbp_problem = {\n  name : string,\n  resourceCapacity : IntInf.int vector,\n  resourceNames : string vector,\n  items : vbp_item vector,\n  maxBins : int,\n  costPerBin : real option\n}",
+     "doc": "Multi-dimensional Vector Bin Packing problem aligned with VectorBinPackingProblem.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "arc_flow_arc",
+     "spec": "type arc_flow_arc = {\n  source : int,\n  destination : int,\n  itemIndex : int option\n}",
+     "doc": "Directed edge in a compressed Brandao-Pedroso Arc-Flow DAG.\n\n",
+     "page": "sig/BIN_PACK.md#type-arc_flow_arc"
+    },
+    {
+     "kind": "type",
+     "name": "arc_flow_graph",
+     "spec": "type arc_flow_graph = {\n  nodes : IntInf.int vector vector,\n  arcs : arc_flow_arc vector,\n  numDpStates : int\n}",
+     "doc": "Compressed directed acyclic Arc-Flow graph (`0` \\= source, `numNodes-1` \\= sink).\n\n",
+     "page": "sig/BIN_PACK.md#type-arc_flow_graph"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_bin",
+     "spec": "type vbp_bin = {\n  itemIndices : int vector,\n  itemCopies : int vector\n}",
+     "doc": "One packed bin in a vector bin packing solution.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_bin"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_options",
+     "spec": "type vbp_options = {\n  backend : vbp_backend,\n  limits : CombOptLimits.t\n}",
+     "doc": "Configuration options for `solveVbp`.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_options"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_solution",
+     "spec": "type vbp_solution = {\n  status : status,\n  bins : vbp_bin vector,\n  objectiveValue : real,\n  numBinsUsed : int,\n  missingOptionalCopies : int vector,\n  arcFlowNodes : int,\n  arcFlowArcs : int,\n  dpStatesExplored : int,\n  solverInfo : string\n}",
+     "doc": "Vector bin packing solution aligned with VectorBinPackingSolution.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "vbp_check_report",
+     "spec": "type vbp_check_report = {\n  feasible : bool,\n  objectiveValue : real,\n  numBinsUsed : int,\n  violations : string list\n}",
+     "doc": "Independent verification report for a vector bin packing solution.\n\n",
+     "page": "sig/BIN_PACK.md#type-vbp_check_report"
+    },
+    {
+     "kind": "type",
+     "name": "rect_shape",
+     "spec": "type rect_shape = {\n  width : IntInf.int,\n  height : IntInf.int\n}",
+     "doc": "Fixed-orientation 2D rectangle shape.\n\n",
+     "page": "sig/BIN_PACK.md#type-rect_shape"
+    },
+    {
+     "kind": "type",
+     "name": "rect_item",
+     "spec": "type rect_item = {\n  shapes : rect_shape vector,\n  value : IntInf.int,\n  demand : int\n}",
+     "doc": "2D item type with one or more allowed orientations (e.g., 90-degree rotation).\n\n",
+     "page": "sig/BIN_PACK.md#type-rect_item"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_problem",
+     "spec": "type pack2d_problem = {\n  name : string,\n  binWidth : IntInf.int,\n  binHeight : IntInf.int,\n  items : rect_item vector,\n  maxBins : int option\n}",
+     "doc": "2D orthogonal bin packing problem specification.\n\n",
+     "page": "sig/BIN_PACK.md#type-pack2d_problem"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_placement",
+     "spec": "type pack2d_placement = {\n  itemIndex : int,\n  copyIndex : int,\n  binIndex : int,\n  shapeIndex : int,\n  x : IntInf.int,\n  y : IntInf.int,\n  width : IntInf.int,\n  height : IntInf.int\n}",
+     "doc": "Explicit placed rectangle inside a 2D bin.\n\n",
+     "page": "sig/BIN_PACK.md#type-pack2d_placement"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_options",
+     "spec": "type pack2d_options = {\n  limits : CombOptLimits.t\n}",
+     "doc": "Configuration options for `solve2d`.\n\n",
+     "page": "sig/BIN_PACK.md#type-pack2d_options"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_solution",
+     "spec": "type pack2d_solution = {\n  status : status,\n  numBinsUsed : int,\n  placements : pack2d_placement vector,\n  solverInfo : string\n}",
+     "doc": "Solution record returned by `solve2d`.\n\n",
+     "page": "sig/BIN_PACK.md#type-pack2d_solution"
+    },
+    {
+     "kind": "type",
+     "name": "pack2d_check_report",
+     "spec": "type pack2d_check_report = {\n  feasible : bool,\n  numBinsUsed : int,\n  violations : string list\n}",
+     "doc": "Independent verification report for a 2D orthogonal bin packing solution.\n\n",
+     "page": "sig/BIN_PACK.md#type-pack2d_check_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultVbpOptions",
+     "spec": "val defaultVbpOptions : vbp_options",
+     "doc": "Default VBP options (`VbpAuto`, `CombOptLimits.default`).\n\n",
+     "page": "sig/BIN_PACK.md#val-defaultvbpoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPack2dOptions",
+     "spec": "val defaultPack2dOptions : pack2d_options",
+     "doc": "Default 2D bin packing options (`CombOptLimits.default`).\n\n",
+     "page": "sig/BIN_PACK.md#val-defaultpack2doptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/BIN_PACK.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "validateVbpProblem",
+     "spec": "val validateVbpProblem : CombOptLimits.t -> vbp_problem -> unit",
+     "doc": "`validateVbpProblem lim prob` validates dimensions, non-negativity, and `lim` caps on `prob`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` or `LimitExceeded`.\n\n",
+     "page": "sig/BIN_PACK.md#val-validatevbpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "buildArcFlowGraph",
+     "spec": "val buildArcFlowGraph : CombOptLimits.t -> vbp_problem -> arc_flow_graph",
+     "doc": "`buildArcFlowGraph lim prob` builds the compressed Brandao-Pedroso Arc-Flow DAG for `prob`.\n\nEnforces `#maxArcFlowStates lim` before pre-allocating every DP reachability state.\n\n**Equivalents** Google OR-Tools `BuildArcFlowGraph`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` or `LimitExceeded`.\n\n",
+     "page": "sig/BIN_PACK.md#val-buildarcflowgraph"
+    },
+    {
+     "kind": "val",
+     "name": "solveVbp",
+     "spec": "val solveVbp : vbp_options -> vbp_problem -> vbp_solution",
+     "doc": "`solveVbp opts prob` solves multi-dimensional vector bin packing `prob` via Arc-Flow IP/MIP.\n\n**Equivalents** Google OR-Tools `SolveVectorBinPackingWithArcFlow`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded `maxArcFlowStates` / item limits.\n\n",
+     "page": "sig/BIN_PACK.md#val-solvevbp"
+    },
+    {
+     "kind": "val",
+     "name": "checkVbpSolution",
+     "spec": "val checkVbpSolution : vbp_problem * vbp_bin vector -> vbp_check_report",
+     "doc": "`checkVbpSolution (prob, bins)` independently verifies capacities, copy counts, and exact objective.\n\n",
+     "page": "sig/BIN_PACK.md#val-checkvbpsolution"
+    },
+    {
+     "kind": "val",
+     "name": "validatePack2dProblem",
+     "spec": "val validatePack2dProblem : CombOptLimits.t -> pack2d_problem -> unit",
+     "doc": "`validatePack2dProblem lim prob` validates dimensions, positive shapes, and `lim` caps on `prob`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` or `LimitExceeded`.\n\n",
+     "page": "sig/BIN_PACK.md#val-validatepack2dproblem"
+    },
+    {
+     "kind": "val",
+     "name": "solve2d",
+     "spec": "val solve2d : pack2d_options -> pack2d_problem -> pack2d_solution",
+     "doc": "`solve2d opts prob` packs 2D rectangles `prob` into minimum bins via CP-SAT `NoOverlap2D`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded limits.\n\n",
+     "page": "sig/BIN_PACK.md#val-solve2d"
+    },
+    {
+     "kind": "val",
+     "name": "check2dSolution",
+     "spec": "val check2dSolution : pack2d_problem * pack2d_placement vector -> pack2d_check_report",
+     "doc": "`check2dSolution (prob, placements)` independently verifies bounds, orientations, demands, and non-overlap.\n\n",
+     "page": "sig/BIN_PACK.md#val-check2dsolution"
+    }
+   ]
+  },
+  "COMBOPT_CODEC": {
+   "doc": "Pure string benchmark parsers and formatters for combinatorial OR formats.\n\nZero file I/O: parses and formats Beasley OR-Library and Italian Railway\nSet Cover, Vector Bin Packing (VBP), 2D Bin Packing (2D-BP), Taillard and\nOR-Library JSSP, Brandimarte FJSSP, PSPLIB, Patterson, ProGenMax RCPSP,\nand QAPLIB text directly from SML `string` values while enforcing\n`CombOptLimits.t` pre-allocation caps.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/set_cover/set_cover_reader`,\n`ortools/packing/vector_bin_packing_parser`, `binpacking_2d_parser`,\n`ortools/scheduling/jobshop_scheduling_parser`, `rcpsp_parser`, and\n`ortools/util/qap_reader`.\n\n**See also** `SET_COVER`, `BIN_PACK`, `SCHEDULE`, `QAP`, `COMBOPT_LIMITS`\n\n",
+   "page": "sig/COMBOPT_CODEC.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseSetCoverOrlib",
+     "spec": "val parseSetCoverOrlib : CombOptLimits.t -> string -> SetCover.model",
+     "doc": "`parseSetCoverOrlib lim text` parses a Beasley OR-Library row-based set cover string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsesetcoverorlib"
+    },
+    {
+     "kind": "val",
+     "name": "formatSetCoverOrlib",
+     "spec": "val formatSetCoverOrlib : SetCover.model -> string",
+     "doc": "`formatSetCoverOrlib m` formats set cover model `m` in Beasley OR-Library text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatsetcoverorlib"
+    },
+    {
+     "kind": "val",
+     "name": "parseSetCoverRail",
+     "spec": "val parseSetCoverRail : CombOptLimits.t -> string -> SetCover.model",
+     "doc": "`parseSetCoverRail lim text` parses an Italian Railway column-based set cover string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsesetcoverrail"
+    },
+    {
+     "kind": "val",
+     "name": "formatSetCoverRail",
+     "spec": "val formatSetCoverRail : SetCover.model -> string",
+     "doc": "`formatSetCoverRail m` formats set cover model `m` in Italian Railway (Rail) text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatsetcoverrail"
+    },
+    {
+     "kind": "val",
+     "name": "parseVbp",
+     "spec": "val parseVbp : CombOptLimits.t -> string -> BinPack.vbp_problem",
+     "doc": "`parseVbp lim text` parses a Vector Bin Packing (VBP) benchmark string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsevbp"
+    },
+    {
+     "kind": "val",
+     "name": "formatVbp",
+     "spec": "val formatVbp : BinPack.vbp_problem -> string",
+     "doc": "`formatVbp prob` formats vector bin packing problem `prob` in canonical VBP text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatvbp"
+    },
+    {
+     "kind": "val",
+     "name": "parsePack2d",
+     "spec": "val parsePack2d : CombOptLimits.t -> int -> string -> BinPack.pack2d_problem",
+     "doc": "`parsePack2d lim instance text` parses 1-based instance `instance` from UNIBO 2D-BP text bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsepack2d"
+    },
+    {
+     "kind": "val",
+     "name": "formatPack2d",
+     "spec": "val formatPack2d : BinPack.pack2d_problem -> string",
+     "doc": "`formatPack2d prob` formats 2D bin packing problem `prob` as a single UNIBO 2D-BP instance.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatpack2d"
+    },
+    {
+     "kind": "val",
+     "name": "parseJssp",
+     "spec": "val parseJssp : CombOptLimits.t -> string -> Schedule.jssp_problem",
+     "doc": "`parseJssp lim text` parses an OR-Library, Taillard, SDST, or JET JSSP string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsejssp"
+    },
+    {
+     "kind": "val",
+     "name": "formatJssp",
+     "spec": "val formatJssp : Schedule.jssp_problem -> string",
+     "doc": "`formatJssp prob` formats standard single-mode JSSP `prob` in OR-Library text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatjssp"
+    },
+    {
+     "kind": "val",
+     "name": "parseFjssp",
+     "spec": "val parseFjssp : CombOptLimits.t -> string -> Schedule.jssp_problem",
+     "doc": "`parseFjssp lim text` parses a Brandimarte Flexible Job-Shop (`.fjs`) string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsefjssp"
+    },
+    {
+     "kind": "val",
+     "name": "formatFjssp",
+     "spec": "val formatFjssp : Schedule.jssp_problem -> string",
+     "doc": "`formatFjssp prob` formats flexible job-shop `prob` in Brandimarte `.fjs` text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatfjssp"
+    },
+    {
+     "kind": "val",
+     "name": "parseRcpspPsplib",
+     "spec": "val parseRcpspPsplib : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`parseRcpspPsplib lim text` parses a single- or multi-mode PSPLIB (`.sm`/`.mm`) string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, `CyclicGraph`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsercpsppsplib"
+    },
+    {
+     "kind": "val",
+     "name": "formatRcpspPsplib",
+     "spec": "val formatRcpspPsplib : Schedule.rcpsp_problem -> string",
+     "doc": "`formatRcpspPsplib prob` formats RCPSP problem `prob` in PSPLIB text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatrcpsppsplib"
+    },
+    {
+     "kind": "val",
+     "name": "parseRcpspPatterson",
+     "spec": "val parseRcpspPatterson : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`parseRcpspPatterson lim text` parses a Patterson (`.rcp`) RCPSP string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, `CyclicGraph`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsercpsppatterson"
+    },
+    {
+     "kind": "val",
+     "name": "formatRcpspPatterson",
+     "spec": "val formatRcpspPatterson : Schedule.rcpsp_problem -> string",
+     "doc": "`formatRcpspPatterson prob` formats single-mode renewable RCPSP `prob` in Patterson text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatrcpsppatterson"
+    },
+    {
+     "kind": "val",
+     "name": "parseRcpspProgenMax",
+     "spec": "val parseRcpspProgenMax : CombOptLimits.t -> string -> Schedule.rcpsp_problem",
+     "doc": "`parseRcpspProgenMax lim text` parses a ProGen/max (`.sch`) RCPSP/max, RIP/max, or CP string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, `CyclicGraph`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parsercpspprogenmax"
+    },
+    {
+     "kind": "val",
+     "name": "parseQap",
+     "spec": "val parseQap : CombOptLimits.t -> string -> Qap.problem",
+     "doc": "`parseQap lim text` parses a QAPLIB (`.dat`) instance string bounded by `lim`.\n\n**Raises** `CombOptError.Error` (`CodecError`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-parseqap"
+    },
+    {
+     "kind": "val",
+     "name": "formatQap",
+     "spec": "val formatQap : Qap.problem -> string",
+     "doc": "`formatQap prob` formats QAP problem `prob` in canonical QAPLIB text format.\n\n",
+     "page": "sig/COMBOPT_CODEC.md#val-formatqap"
+    }
+   ]
+  },
+  "COMBOPT_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception for combinatorial OR.\n\nShared across `lib/math/combopt`, `lib/math/combopt/io`, and\n`lib/compat/ortools/combopt`.\n\n**Equivalents** `OptError`; `RoutingError`; `CpSatError`.\n\n",
+   "page": "sig/COMBOPT_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidModel\n  | InvalidIndex\n  | CyclicGraph\n  | UnsupportedAlgo\n  | CodecError\n  | LimitExceeded",
+     "doc": "Diagnostic error classification for combinatorial OR routines.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  code : error_code,\n  message : string\n}",
+     "doc": "Structured diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on combinatorial OR validation, codec, and limit failures.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical ASCII name of `code`.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/COMBOPT_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "COMBOPT_LIMITS": {
+   "doc": "Pre-allocation and solver resource bounds for combinatorial OR workloads.\n\nGuards knapsack DP tables, Arc-Flow state graphs, set-cover dimensions,\nscheduling horizons, QAP orders, search iterations, and codec inputs.\n\n**Equivalents** `OptLimits`; `RoutingLimits`; `CpSatLimits`.\n\n**See also** `COMBOPT_ERROR`\n\n",
+   "page": "sig/COMBOPT_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxItems : int,\n  maxCapacityDp : int,\n  maxArcFlowStates : int,\n  maxSubsets : int,\n  maxElements : int,\n  maxJobs : int,\n  maxTasks : int,\n  maxHorizon : int,\n  maxQapN : int,\n  maxIterations : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Resource ceilings enforced across combinatorial OR models, solvers, and codecs.\n\n",
+     "page": "sig/COMBOPT_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation resource bounds for general combinatorial OR workloads.\n\n",
+     "page": "sig/COMBOPT_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/COMBOPT_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale combinatorial workloads.\n\n",
+     "page": "sig/COMBOPT_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every numeric cap in `lim` is strictly positive.\n\n**Raises** `CombOptError.Error` with `CombOptError.LimitExceeded` if any cap is non-positive.\n\n",
+     "page": "sig/COMBOPT_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "COMBOPT_PRETTY": {
+   "doc": "Pretty-printing and structured summary tables for combinatorial OR models and solutions.\n\nFormats knapsack, set cover, bin packing, scheduling, and QAP results as\n`Pretty.doc` layouts and ASCII strings via `lib/pretty`.\n\n**Equivalents** `OptPretty`; `RoutingPretty`; `CpSatPretty`.\n\n**See also** `KNAPSACK`, `SET_COVER`, `BIN_PACK`, `SCHEDULE`, `QAP`, `COMBOPT_REPL`\n\n",
+   "page": "sig/COMBOPT_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxItems : int,\n  maxRows : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling item/row truncation and target layout width.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default formatting options (`maxItems = 16`, `maxRows = 16`, `lineWidth = 80`).\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "knapsackSolutionDoc",
+     "spec": "val knapsackSolutionDoc : print_options -> Knapsack.solution -> unit Pretty.doc",
+     "doc": "`knapsackSolutionDoc opts sol` renders a `Knapsack.solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-knapsacksolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "setCoverModelDoc",
+     "spec": "val setCoverModelDoc : print_options -> SetCover.model -> unit Pretty.doc",
+     "doc": "`setCoverModelDoc opts m` renders a structural summary of `SetCover.model` `m`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-setcovermodeldoc"
+    },
+    {
+     "kind": "val",
+     "name": "setCoverSolutionDoc",
+     "spec": "val setCoverSolutionDoc : print_options -> SetCover.solution -> unit Pretty.doc",
+     "doc": "`setCoverSolutionDoc opts sol` renders a `SetCover.solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-setcoversolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "vbpSolutionDoc",
+     "spec": "val vbpSolutionDoc : print_options -> BinPack.vbp_solution -> unit Pretty.doc",
+     "doc": "`vbpSolutionDoc opts sol` renders a `BinPack.vbp_solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-vbpsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "pack2dSolutionDoc",
+     "spec": "val pack2dSolutionDoc : print_options -> BinPack.pack2d_solution -> unit Pretty.doc",
+     "doc": "`pack2dSolutionDoc opts sol` renders a `BinPack.pack2d_solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-pack2dsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "jsspSolutionDoc",
+     "spec": "val jsspSolutionDoc : print_options -> Schedule.jssp_solution -> unit Pretty.doc",
+     "doc": "`jsspSolutionDoc opts sol` renders a `Schedule.jssp_solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-jsspsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "rcpspSolutionDoc",
+     "spec": "val rcpspSolutionDoc : print_options -> Schedule.rcpsp_solution -> unit Pretty.doc",
+     "doc": "`rcpspSolutionDoc opts sol` renders a `Schedule.rcpsp_solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-rcpspsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "courseSolutionDoc",
+     "spec": "val courseSolutionDoc : print_options -> Schedule.course_solution -> unit Pretty.doc",
+     "doc": "`courseSolutionDoc opts sol` renders a `Schedule.course_solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-coursesolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "qapSolutionDoc",
+     "spec": "val qapSolutionDoc : print_options -> Qap.solution -> unit Pretty.doc",
+     "doc": "`qapSolutionDoc opts sol` renders a `Qap.solution` summary document.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-qapsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "setCoverModelToString",
+     "spec": "val setCoverModelToString : SetCover.model -> string",
+     "doc": "`setCoverModelToString m` renders `m` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-setcovermodeltostring"
+    },
+    {
+     "kind": "val",
+     "name": "setCoverModelToStringWith",
+     "spec": "val setCoverModelToStringWith : print_options -> SetCover.model -> string",
+     "doc": "`setCoverModelToStringWith opts m` renders `m` to an ASCII string using `opts`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-setcovermodeltostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "knapsackSolutionToString",
+     "spec": "val knapsackSolutionToString : Knapsack.solution -> string",
+     "doc": "`knapsackSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-knapsacksolutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "setCoverSolutionToString",
+     "spec": "val setCoverSolutionToString : SetCover.solution -> string",
+     "doc": "`setCoverSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-setcoversolutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "vbpSolutionToString",
+     "spec": "val vbpSolutionToString : BinPack.vbp_solution -> string",
+     "doc": "`vbpSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-vbpsolutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "jsspSolutionToString",
+     "spec": "val jsspSolutionToString : Schedule.jssp_solution -> string",
+     "doc": "`jsspSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-jsspsolutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "rcpspSolutionToString",
+     "spec": "val rcpspSolutionToString : Schedule.rcpsp_solution -> string",
+     "doc": "`rcpspSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-rcpspsolutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "qapSolutionToString",
+     "spec": "val qapSolutionToString : Qap.solution -> string",
+     "doc": "`qapSolutionToString sol` renders `sol` to an ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/COMBOPT_PRETTY.md#val-qapsolutiontostring"
+    }
+   ]
+  },
+  "COMBOPT_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `SetCover.model`.\n\nWhen `lib/math/combopt` is loaded in `rune-repl`, `CombOptRepl` installs\ncustom pretty-printers automatically. In batch programs compiled by `rune`,\nregistration is a zero-cost no-op.\n\n**Equivalents** `OptRepl`; `RoutingRepl`; `CpSatRepl`.\n\n**See also** `COMBOPT_PRETTY`, `SET_COVER`, `PRETTY_REPL`\n\n",
+   "page": "sig/COMBOPT_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : CombOptPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for combinatorial OR models.\n\n",
+     "page": "sig/COMBOPT_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> CombOptPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the currently active REPL formatting options.\n\n",
+     "page": "sig/COMBOPT_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettySetCoverModel",
+     "spec": "val prettySetCoverModel : int -> unit -> SetCover.model -> Compiler.pretty",
+     "doc": "`prettySetCoverModel depth unitArg m` formats `SetCover.model` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/COMBOPT_REPL.md#val-prettysetcovermodel"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `SetCover.model`.\n\n",
+     "page": "sig/COMBOPT_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "KNAPSACK": {
+   "doc": "Exact single- and multi-dimensional 0-1 integer knapsack solver over `IntInf.int`.\n\nImplements all six Google OR-Tools v10.0 knapsack algorithms: Brute Force,\n64-Item Branch-and-Bound, Dynamic Programming, Hirschberg linear-space\nDivide-and-Conquer DP, Multi-Dimensional Branch-and-Bound with single-dim\nand surrogate bounds, and CP-SAT / MILP dispatch, plus trivial capacity and\nitem reduction and independent verification.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/algorithms/knapsack_solver.h`\n(`KnapsackSolver`).\n\n**See also** `COMBOPT_ERROR`, `COMBOPT_LIMITS`, `CP_SOLVER`, `OPT_MILP`\n\n",
+   "page": "sig/KNAPSACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    BruteForce\n  | BranchAndBound64\n  | DynamicProgramming\n  | DivideAndConquer\n  | MultiDimBranchAndBound\n  | CpSat\n  | Milp\n  | Auto",
+     "doc": "Exact knapsack algorithm selector matching OR-Tools `KnapsackSolver::SolverType`.\n\n",
+     "page": "sig/KNAPSACK.md#type-algorithm"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Feasible\n  | LimitReached",
+     "doc": "Termination status of a knapsack solve.\n\n",
+     "page": "sig/KNAPSACK.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  profits : IntInf.int vector,\n  weights : IntInf.int vector vector,\n  capacities : IntInf.int vector\n}",
+     "doc": "Exact arbitrary-precision d-dimensional 0-1 knapsack problem specification.\n\n",
+     "page": "sig/KNAPSACK.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  algorithm : algorithm,\n  useReduction : bool,\n  maxNodes : int,\n  limits : CombOptLimits.t\n}",
+     "doc": "Configuration options for `solve`.\n\n",
+     "page": "sig/KNAPSACK.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  profit : IntInf.int,\n  upperBound : IntInf.int,\n  selected : bool vector,\n  selectedItems : int list,\n  algorithmUsed : algorithm,\n  nodesExplored : int\n}",
+     "doc": "Complete exact solution returned by `solve`.\n\n",
+     "page": "sig/KNAPSACK.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "check_report",
+     "spec": "type check_report = {\n  feasible : bool,\n  profit : IntInf.int,\n  usedCapacities : IntInf.int vector,\n  violations : string list\n}",
+     "doc": "Independent feasibility and profit verification report returned by `checkSolution`.\n\n",
+     "page": "sig/KNAPSACK.md#type-check_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default knapsack options (`Auto`, reduction enabled, `maxNodes = 200000`, `CombOptLimits.default`).\n\n",
+     "page": "sig/KNAPSACK.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "algorithmToString",
+     "spec": "val algorithmToString : algorithm -> string",
+     "doc": "`algorithmToString alg` returns the canonical ASCII name of `alg`.\n\n",
+     "page": "sig/KNAPSACK.md#val-algorithmtostring"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical ASCII name of `st`.\n\n",
+     "page": "sig/KNAPSACK.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "validateProblem",
+     "spec": "val validateProblem : CombOptLimits.t -> problem -> unit",
+     "doc": "`validateProblem lim prob` checks dimensions, non-negativity, and `lim` caps on `prob`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` or `LimitExceeded`.\n\n",
+     "page": "sig/KNAPSACK.md#val-validateproblem"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves multi-dimensional 0-1 knapsack `prob` under options `opts`.\n\n**Equivalents** Google OR-Tools `KnapsackSolver::Solve`.\n\n**Raises** `CombOptError.Error` on invalid options, malformed models, unsupported dimensions, or exceeded limits.\n\n",
+     "page": "sig/KNAPSACK.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : problem * bool vector -> check_report",
+     "doc": "`checkSolution (prob, selected)` independently verifies capacity feasibility and exact profit.\n\n",
+     "page": "sig/KNAPSACK.md#val-checksolution"
+    }
+   ]
+  },
+  "OPT_DISPATCH": {
+   "doc": "Multi-backend optimization dispatcher (`OptDispatch`) uniting all pure-SML\nsolvers over `OptModel.t` with automatic routing, IIS, and warm sessions.\n\nSits cleanly above `lib/math/opt`, `lib/math/cpsat`, and `lib/graph` to\ndispatch `OptModel.t` across Glop simplex, PDLP, IPM, branch-and-cut MILP,\nCP-SAT, BOP, exact min-cost flow, QP, SOCP, SDP, NLP, and MINLP without\nintroducing cyclic dependencies or mutable handle state.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/math_opt/solvers`\n(`glop_solver`, `pdlp_solver`, `cp_sat_solver`, `min_cost_flow_solver`).\n\n**See also** `OPT_MODEL`, `OPT_IIS`, `OPT_LP`, `OPT_PDLP`, `OPT_MILP`, `CP_SOLVER`, `BOP`, `GRAPH_FLOW_INT`\n\n",
+   "page": "sig/OPT_DISPATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "backend",
+     "spec": "datatype backend =\n    BackendAuto\n  | BackendGlop\n  | BackendPdlp\n  | BackendIpm\n  | BackendMilp\n  | BackendCpSat\n  | BackendBop\n  | BackendMinCostFlow\n  | BackendQp\n  | BackendSocp\n  | BackendSdp\n  | BackendNlp\n  | BackendMinlp",
+     "doc": "Pure-SML optimization solver backend selector for `OptModel.t`.\n\n",
+     "page": "sig/OPT_DISPATCH.md#type-backend"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  backend : backend,\n  limits : OptLimits.t,\n  cpLimits : CpSatLimits.t,\n  maxTimeSteps : int,\n  maxConflicts : int,\n  scaleFactor : int,\n  enableNetworkDetection : bool,\n  callback : (OptModel.callback_event -> OptModel.callback_action) option\n}",
+     "doc": "Configuration options and resource ceilings for multi-backend dispatch.\n\n",
+     "page": "sig/OPT_DISPATCH.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "session",
+     "spec": "type session",
+     "doc": "Immutable incremental solve session caching model state and warm-start basis/primal hints.\n\n",
+     "page": "sig/OPT_DISPATCH.md#type-session"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default dispatch options (`BackendAuto`, network detection enabled, `scaleFactor = 1000`).\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "backendName",
+     "spec": "val backendName : backend -> string",
+     "doc": "`backendName b` returns the canonical lowercase identifier string for backend `b`.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-backendname"
+    },
+    {
+     "kind": "val",
+     "name": "isNetworkFlowLp",
+     "spec": "val isNetworkFlowLp : OptModel.t -> bool",
+     "doc": "`isNetworkFlowLp m` returns `true` iff `m` is a pure network-flow incidence LP with finite integral capacities.\n\nDetects sign-normalizable incidence matrices where each column has at most\none `+1` and one `-1` after row sign normalization, linear objective, and\nfinite integral variable bounds and RHS values.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-isnetworkflowlp"
+    },
+    {
+     "kind": "val",
+     "name": "selectBackend",
+     "spec": "val selectBackend : OptModel.t -> backend",
+     "doc": "`selectBackend m` automatically classifies `m` and selects the recommended pure-SML backend.\n\nRoutes pure network-flow LPs to `BackendMinCostFlow`, huge sparse LPs to\n`BackendPdlp`, general LPs to `BackendGlop`, pure 0-1 MIPs to `BackendBop`,\npure integer/indicator/SOS models to `BackendCpSat`, mixed continuous MILPs\nto `BackendMilp`, and conic/nonlinear models to their matching engines.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-selectbackend"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> OptModel.t -> OptModel.solution",
+     "doc": "`solve opts m` validates `opts` and solves `m` using the configured or auto-selected backend.\n\n**Equivalents** Google OR-Tools `MathOpt` (`Solve`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `UnsupportedProblemClass`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "asBackend",
+     "spec": "val asBackend : options -> OptModel.backend",
+     "doc": "`asBackend opts` constructs an acyclic `OptModel.backend` adapter record for `OptModel.solveWithBackend`.\n\n**Raises** `OptError.Error` (`InvalidConfig` or `LimitExceeded`) if `opts` is invalid.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-asbackend"
+    },
+    {
+     "kind": "val",
+     "name": "computeIis",
+     "spec": "val computeIis : options -> OptModel.t -> OptIis.iis",
+     "doc": "`computeIis opts m` extracts a verified minimal or bounded infeasible subsystem for `m`.\n\nUses `OptIis.compute` for LP and mixed continuous MILP models, and CP-SAT\nassumption-based UNSAT core extraction with minimality filtering for pure\ninteger and CP-SAT models.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystem`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `UnsupportedProblemClass`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-computeiis"
+    },
+    {
+     "kind": "val",
+     "name": "newSession",
+     "spec": "val newSession : options -> OptModel.t -> session",
+     "doc": "`newSession opts m` validates `opts` and creates an immutable incremental session for `m`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`NewIncrementalSolver`).\n\n**Raises** `OptError.Error` (`InvalidConfig` or `LimitExceeded`) if `opts` is invalid.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-newsession"
+    },
+    {
+     "kind": "val",
+     "name": "sessionModel",
+     "spec": "val sessionModel : session -> OptModel.t",
+     "doc": "`sessionModel sess` returns the current immutable `OptModel.t` held by `sess`.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-sessionmodel"
+    },
+    {
+     "kind": "val",
+     "name": "sessionBackend",
+     "spec": "val sessionBackend : session -> backend",
+     "doc": "`sessionBackend sess` returns the resolved concrete backend currently active for `sess`.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-sessionbackend"
+    },
+    {
+     "kind": "val",
+     "name": "solveSession",
+     "spec": "val solveSession : session -> OptModel.solution * session",
+     "doc": "`solveSession sess` solves the session's model reusing cached warm-start state, returning `(sol, sess')`.\n\nUpdates the cached simplex basis, primal solution, and dual vector inside\nthe returned immutable `sess'` with zero exposed mutable references.\n\n**Raises** `OptError.Error` on model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-solvesession"
+    },
+    {
+     "kind": "val",
+     "name": "updateAndSolve",
+     "spec": "val updateAndSolve : OptModel.model_edit list * session -> OptModel.solution * session",
+     "doc": "`updateAndSolve (edits, sess)` applies `edits` via `OptModel.applyEdits` and re-solves with warm-start reuse.\n\nPreserves compatible simplex basis and primal/dual warm hints across\nvariable/constraint additions, bound updates, and objective edits.\n\n**Equivalents** Google OR-Tools `MathOpt` incremental `Update` and `Solve`.\n\n**Raises** `OptError.Error` on invalid edits, model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/OPT_DISPATCH.md#val-updateandsolve"
+    }
+   ]
+  },
+  "QAP": {
+   "doc": "Quadratic Assignment Problem (QAP) exact linearizations and Robust Tabu Search.\n\nSolves QAPLIB instances minimizing `sum_{i,j} F[i,j] * D[p[i], p[j]]` over\npermutations `p` via exact Kaufman-Broeckx linearizations over `CpSolver`\nor `OptMilp`, deterministic steepest-descent 2-opt, and Taillard's Robust\nTabu Search with exact O(n) swap delta evaluation and verification.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/qap_reader.h` (`QapProblem`);\nQAPLIB benchmarks; Taillard Robust Tabu Search.\n\n**See also** `COMBOPT_ERROR`, `COMBOPT_LIMITS`, `CP_SOLVER`, `OPT_MILP`\n\n",
+   "page": "sig/QAP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Feasible\n  | Infeasible\n  | LimitReached",
+     "doc": "Termination status of a QAP solve.\n\n",
+     "page": "sig/QAP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    ExactCpSat\n  | ExactMilp\n  | RobustTabu\n  | TwoOpt\n  | Auto",
+     "doc": "QAP exact or heuristic solver selector.\n\n",
+     "page": "sig/QAP.md#type-algorithm"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  name : string,\n  n : int,\n  weights : IntInf.int vector vector,\n  distances : IntInf.int vector vector,\n  bestKnown : IntInf.int option\n}",
+     "doc": "Exact arbitrary-precision QAP instance aligned with QAPLIB.\n\n",
+     "page": "sig/QAP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  algorithm : algorithm,\n  maxIterations : int,\n  tabuMinTenure : int,\n  tabuMaxTenure : int,\n  numRestarts : int,\n  limits : CombOptLimits.t\n}",
+     "doc": "Configuration options for `solve` and `solveWithRng`.\n\n",
+     "page": "sig/QAP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  permutation : int vector,\n  cost : IntInf.int,\n  lowerBound : IntInf.int option,\n  algorithmUsed : algorithm,\n  iterations : int\n}",
+     "doc": "QAP solution record carrying exact permutation and objective value.\n\n",
+     "page": "sig/QAP.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "check_report",
+     "spec": "type check_report = {\n  feasible : bool,\n  cost : IntInf.int,\n  violations : string list\n}",
+     "doc": "Independent bijection and cost verification report returned by `checkSolution`.\n\n",
+     "page": "sig/QAP.md#type-check_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default QAP options (`Auto`, `maxIterations = 5000`, `numRestarts = 3`, `CombOptLimits.default`).\n\n",
+     "page": "sig/QAP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/QAP.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "algorithmToString",
+     "spec": "val algorithmToString : algorithm -> string",
+     "doc": "`algorithmToString alg` returns the canonical ASCII name of `alg`.\n\n",
+     "page": "sig/QAP.md#val-algorithmtostring"
+    },
+    {
+     "kind": "val",
+     "name": "validateProblem",
+     "spec": "val validateProblem : CombOptLimits.t -> problem -> unit",
+     "doc": "`validateProblem lim prob` checks matrix dimensions and `#maxQapN lim` on `prob`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` or `LimitExceeded`.\n\n",
+     "page": "sig/QAP.md#val-validateproblem"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : problem * int vector -> IntInf.int",
+     "doc": "`evaluate (prob, perm)` computes exact `sum_{i,j} F[i,j] * D[perm[i], perm[j]]`.\n\n**Raises** `CombOptError.Error` with `InvalidIndex` if `perm` is not a valid bijection on `0..n-1`.\n\n",
+     "page": "sig/QAP.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : problem * int vector -> check_report",
+     "doc": "`checkSolution (prob, perm)` independently verifies bijection validity and exact quadratic cost.\n\n",
+     "page": "sig/QAP.md#val-checksolution"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves QAP `prob` deterministically using a fixed default RNG seed.\n\n**Raises** `CombOptError.Error` on invalid options, malformed models, or exceeded limits.\n\n",
+     "page": "sig/QAP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithRng",
+     "spec": "val solveWithRng : options -> Random.gen -> problem -> solution * Random.gen",
+     "doc": "`solveWithRng opts rng prob` solves QAP `prob` using explicit `rng`, returning `(solution, rng')`.\n\n**Raises** `CombOptError.Error` on invalid options, malformed models, or exceeded limits.\n\n",
+     "page": "sig/QAP.md#val-solvewithrng"
+    }
+   ]
+  },
+  "SCHEDULE": {
+   "doc": "Job-Shop, Flexible Job-Shop, RCPSP, and Course Scheduling over `CpSolver`.\n\nModels JSSP/FJSSP with optional machine alternatives, setup transition\nmatrices, job precedences, and earliness/tardiness objectives; single- and\nmulti-mode RCPSP (renewable, non-renewable, consumer/producer, resource\ninvestment, generalized RCPSP/max precedence lags, and cyclic-precedence\nrejection); and school Course Scheduling, each with an independent solution\nverifier.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/scheduling` (`JsspInputProblem`,\n`RcpspProblem`, `CourseSchedulingModel`).\n\n**See also** `COMBOPT_ERROR`, `COMBOPT_LIMITS`, `CP_MODEL`, `CP_SOLVER`\n\n",
+   "page": "sig/SCHEDULE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Feasible\n  | Infeasible\n  | Invalid\n  | Unknown",
+     "doc": "Shared scheduling solver termination status.\n\n",
+     "page": "sig/SCHEDULE.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  horizonOverride : int option,\n  limits : CombOptLimits.t\n}",
+     "doc": "Configuration options shared across scheduling solvers.\n\n",
+     "page": "sig/SCHEDULE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "check_report",
+     "spec": "type check_report = {\n  feasible : bool,\n  objective : IntInf.int,\n  violations : string list\n}",
+     "doc": "Independent verification report returned by scheduling solution checkers.\n\n",
+     "page": "sig/SCHEDULE.md#type-check_report"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_alternative",
+     "spec": "type jssp_alternative = {\n  machine : int,\n  duration : IntInf.int,\n  cost : IntInf.int\n}",
+     "doc": "Single alternative machine assignment for a task inside a job.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_alternative"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_task",
+     "spec": "type jssp_task = {\n  alternatives : jssp_alternative vector\n}",
+     "doc": "Task with one (JSSP) or multiple (FJSSP) alternative machine modes.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_task"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_job",
+     "spec": "type jssp_job = {\n  name : string,\n  tasks : jssp_task vector,\n  earliestStart : IntInf.int option,\n  latestEnd : IntInf.int option,\n  earlyDueDate : IntInf.int,\n  lateDueDate : IntInf.int,\n  earlinessCostPerUnit : IntInf.int,\n  latenessCostPerUnit : IntInf.int\n}",
+     "doc": "Job consisting of ordered tasks with hard window and soft due-date penalties.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_job"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_machine",
+     "spec": "type jssp_machine = {\n  name : string,\n  transitionTimes : IntInf.int vector option\n}",
+     "doc": "Machine with optional sequence-dependent job transition delay matrix.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_machine"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_precedence",
+     "spec": "type jssp_precedence = {\n  firstJob : int,\n  secondJob : int,\n  minDelay : IntInf.int\n}",
+     "doc": "Inter-job precedence `start(secondJob) >= end(firstJob) + minDelay`.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_precedence"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_problem",
+     "spec": "type jssp_problem = {\n  name : string,\n  jobs : jssp_job vector,\n  machines : jssp_machine vector,\n  precedences : jssp_precedence vector,\n  makespanCostPerUnit : IntInf.int,\n  scalingFactor : real option,\n  seed : int\n}",
+     "doc": "Job-Shop or Flexible Job-Shop scheduling problem aligned with JsspInputProblem.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_assigned_task",
+     "spec": "type jssp_assigned_task = {\n  alternativeIndex : int,\n  machine : int,\n  startTime : IntInf.int,\n  endTime : IntInf.int\n}",
+     "doc": "Scheduled execution of one task in a JSSP/FJSSP solution.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_assigned_task"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_assigned_job",
+     "spec": "type jssp_assigned_job = {\n  tasks : jssp_assigned_task vector,\n  dueDateCost : IntInf.int,\n  sumOfTaskCosts : IntInf.int\n}",
+     "doc": "Scheduled execution and cost breakdown of one job.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_assigned_job"
+    },
+    {
+     "kind": "type",
+     "name": "jssp_solution",
+     "spec": "type jssp_solution = {\n  status : status,\n  jobs : jssp_assigned_job vector,\n  makespan : IntInf.int,\n  makespanCost : IntInf.int,\n  totalCost : IntInf.int,\n  scaledTotalCost : real,\n  solverInfo : string\n}",
+     "doc": "Complete JSSP/FJSSP schedule aligned with JsspOutputSolution.\n\n",
+     "page": "sig/SCHEDULE.md#type-jssp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_resource",
+     "spec": "type rcpsp_resource = {\n  maxCapacity : int,\n  minCapacity : int,\n  renewable : bool,\n  unitCost : int\n}",
+     "doc": "Renewable, non-renewable, or consumer/producer resource in an RCPSP instance.\n\n",
+     "page": "sig/SCHEDULE.md#type-rcpsp_resource"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_recipe",
+     "spec": "type rcpsp_recipe = {\n  duration : int,\n  demands : int vector,\n  resources : int vector\n}",
+     "doc": "Execution mode (recipe) of an RCPSP task.\n\n",
+     "page": "sig/SCHEDULE.md#type-rcpsp_recipe"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_task",
+     "spec": "type rcpsp_task = {\n  successors : int vector,\n  recipes : rcpsp_recipe vector,\n  successorDelays : int vector vector vector\n}",
+     "doc": "Task node inside an RCPSP precedence DAG or RCPSP/max delay network.\n\n",
+     "page": "sig/SCHEDULE.md#type-rcpsp_task"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_problem",
+     "spec": "type rcpsp_problem = {\n  name : string,\n  resources : rcpsp_resource vector,\n  tasks : rcpsp_task vector,\n  isConsumerProducer : bool,\n  isResourceInvestment : bool,\n  isRcpspMax : bool,\n  deadline : int,\n  horizon : int,\n  releaseDate : int,\n  dueDate : int,\n  tardinessCost : int,\n  mpmTime : int,\n  seed : IntInf.int,\n  basedata : string\n}",
+     "doc": "RCPSP problem aligned with RcpspProblem.\n\n",
+     "page": "sig/SCHEDULE.md#type-rcpsp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "rcpsp_solution",
+     "spec": "type rcpsp_solution = {\n  status : status,\n  startOfTask : IntInf.int vector,\n  selectedRecipeOfTask : int vector,\n  makespan : IntInf.int,\n  objectiveValue : IntInf.int,\n  solverInfo : string\n}",
+     "doc": "RCPSP solution aligned with RcpspAssignment.\n\n",
+     "page": "sig/SCHEDULE.md#type-rcpsp_solution"
+    },
+    {
+     "kind": "type",
+     "name": "course_spec",
+     "spec": "type course_spec = {\n  displayName : string,\n  meetingsCount : int,\n  maxCapacity : int,\n  minCapacity : int,\n  consecutiveSlotsCount : int,\n  teacherIndices : int vector,\n  teacherSectionCounts : int vector,\n  roomIndices : int vector\n}",
+     "doc": "Course specification aligned with Course in course\\_scheduling.proto.\n\n",
+     "page": "sig/SCHEDULE.md#type-course_spec"
+    },
+    {
+     "kind": "type",
+     "name": "teacher_spec",
+     "spec": "type teacher_spec = {\n  displayName : string,\n  restrictedTimeSlots : int vector\n}",
+     "doc": "Teacher specification aligned with Teacher in course\\_scheduling.proto.\n\n",
+     "page": "sig/SCHEDULE.md#type-teacher_spec"
+    },
+    {
+     "kind": "type",
+     "name": "student_spec",
+     "spec": "type student_spec = {\n  displayName : string,\n  courseIndices : int vector\n}",
+     "doc": "Student specification aligned with Student in course\\_scheduling.proto.\n\n",
+     "page": "sig/SCHEDULE.md#type-student_spec"
+    },
+    {
+     "kind": "type",
+     "name": "room_spec",
+     "spec": "type room_spec = {\n  displayName : string,\n  capacity : int\n}",
+     "doc": "Room specification aligned with Room in course\\_scheduling.proto.\n\n",
+     "page": "sig/SCHEDULE.md#type-room_spec"
+    },
+    {
+     "kind": "type",
+     "name": "course_problem",
+     "spec": "type course_problem = {\n  displayName : string,\n  daysCount : int,\n  dailyTimeSlotCount : int,\n  courses : course_spec vector,\n  teachers : teacher_spec vector,\n  students : student_spec vector,\n  rooms : room_spec vector\n}",
+     "doc": "Complete course scheduling instance aligned with CourseSchedulingModel.\n\n",
+     "page": "sig/SCHEDULE.md#type-course_problem"
+    },
+    {
+     "kind": "type",
+     "name": "class_assignment",
+     "spec": "type class_assignment = {\n  courseIndex : int,\n  sectionNumber : int,\n  timeSlots : int vector,\n  roomIndices : int vector\n}",
+     "doc": "Scheduled time slots and rooms for one course section.\n\n",
+     "page": "sig/SCHEDULE.md#type-class_assignment"
+    },
+    {
+     "kind": "type",
+     "name": "student_assignment",
+     "spec": "type student_assignment = {\n  studentIndex : int,\n  courseIndices : int vector,\n  sectionIndices : int vector\n}",
+     "doc": "Section enrollment assignment for one student.\n\n",
+     "page": "sig/SCHEDULE.md#type-student_assignment"
+    },
+    {
+     "kind": "type",
+     "name": "course_solution",
+     "spec": "type course_solution = {\n  status : status,\n  message : string,\n  classAssignments : class_assignment vector,\n  studentAssignments : student_assignment vector\n}",
+     "doc": "Complete course scheduling result aligned with CourseSchedulingResult.\n\n",
+     "page": "sig/SCHEDULE.md#type-course_solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default scheduling options (`horizonOverride = NONE`, `CombOptLimits.default`).\n\n",
+     "page": "sig/SCHEDULE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/SCHEDULE.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "validateJobShop",
+     "spec": "val validateJobShop : CombOptLimits.t -> jssp_problem -> unit",
+     "doc": "`validateJobShop lim prob` checks bounds, indices, and job-precedence acyclicity of `prob`.\n\n**Raises** `CombOptError.Error` (`InvalidModel`, `InvalidIndex`, `CyclicGraph`, or `LimitExceeded`).\n\n",
+     "page": "sig/SCHEDULE.md#val-validatejobshop"
+    },
+    {
+     "kind": "val",
+     "name": "solveJobShop",
+     "spec": "val solveJobShop : options -> jssp_problem -> jssp_solution",
+     "doc": "`solveJobShop opts prob` solves JSSP or FJSSP `prob` via CP-SAT `NoOverlap` and precedences.\n\n**Raises** `CombOptError.Error` on invalid models, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/SCHEDULE.md#val-solvejobshop"
+    },
+    {
+     "kind": "val",
+     "name": "checkJobShopSolution",
+     "spec": "val checkJobShopSolution : jssp_problem * jssp_solution -> check_report",
+     "doc": "`checkJobShopSolution (prob, sol)` independently verifies task durations, precedences, machines, transitions, and costs.\n\n",
+     "page": "sig/SCHEDULE.md#val-checkjobshopsolution"
+    },
+    {
+     "kind": "val",
+     "name": "validateRcpsp",
+     "spec": "val validateRcpsp : CombOptLimits.t -> rcpsp_problem -> unit",
+     "doc": "`validateRcpsp lim prob` checks bounds, indices, and rejects cyclic precedence graphs before solving.\n\n**Raises** `CombOptError.Error` (`InvalidModel`, `InvalidIndex`, `CyclicGraph`, or `LimitExceeded`).\n\n",
+     "page": "sig/SCHEDULE.md#val-validatercpsp"
+    },
+    {
+     "kind": "val",
+     "name": "solveRcpsp",
+     "spec": "val solveRcpsp : options -> rcpsp_problem -> rcpsp_solution",
+     "doc": "`solveRcpsp opts prob` solves single- or multi-mode RCPSP `prob` via CP-SAT `Cumulative`.\n\n**Raises** `CombOptError.Error` on invalid models, cyclic precedences, or exceeded limits.\n\n",
+     "page": "sig/SCHEDULE.md#val-solvercpsp"
+    },
+    {
+     "kind": "val",
+     "name": "checkRcpspSolution",
+     "spec": "val checkRcpspSolution : rcpsp_problem * rcpsp_solution -> check_report",
+     "doc": "`checkRcpspSolution (prob, sol)` independently verifies precedences, lags, resource profiles, and objective.\n\n",
+     "page": "sig/SCHEDULE.md#val-checkrcpspsolution"
+    },
+    {
+     "kind": "val",
+     "name": "validateCourse",
+     "spec": "val validateCourse : CombOptLimits.t -> course_problem -> unit",
+     "doc": "`validateCourse lim prob` checks course, teacher, student, room, and slot counts against `lim`.\n\n**Raises** `CombOptError.Error` (`InvalidModel`, `InvalidIndex`, or `LimitExceeded`).\n\n",
+     "page": "sig/SCHEDULE.md#val-validatecourse"
+    },
+    {
+     "kind": "val",
+     "name": "solveCourse",
+     "spec": "val solveCourse : options -> course_problem -> course_solution",
+     "doc": "`solveCourse opts prob` solves course scheduling instance `prob` via `CpSolver`.\n\n**Raises** `CombOptError.Error` on invalid models or exceeded limits.\n\n",
+     "page": "sig/SCHEDULE.md#val-solvecourse"
+    },
+    {
+     "kind": "val",
+     "name": "checkCourseSolution",
+     "spec": "val checkCourseSolution : course_problem * course_solution -> check_report",
+     "doc": "`checkCourseSolution (prob, sol)` independently verifies meetings, teachers, rooms, capacities, and student conflicts.\n\n",
+     "page": "sig/SCHEDULE.md#val-checkcoursesolution"
+    }
+   ]
+  },
+  "SET_COVER": {
+   "doc": "Immutable weighted and capacitated Set Cover modeling, heuristics, CFT, and exact solvers.\n\nProvides a CSR/CSC weighted set cover model with optional side capacity\nconstraints, constructive and local search heuristics (Trivial, Random,\nGreedy, Lazy Element Degree, Element-Degree-Scaled Greedy, Steepest Search,\nGuided Local Search, Guided Tabu Search), Caprara-Fischetti-Toth (CFT)\nLagrangian dual and core pricing, submodel solving, exact MILP/CP-SAT,\nredundant-subset pruning, and independent verification.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/set_cover` (`SetCoverModel`,\n`CapacityModel`, `SetCoverHeuristics`, `SetCoverCft`, `SetCoverMip`).\n\n**See also** `COMBOPT_ERROR`, `COMBOPT_LIMITS`, `OPT_MILP`, `CP_SOLVER`\n\n",
+   "page": "sig/SET_COVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Abstract immutable weighted and optionally capacitated set cover model.\n\n",
+     "page": "sig/SET_COVER.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "capacity_term",
+     "spec": "type capacity_term = {\n  subset : int,\n  element : int,\n  weight : IntInf.int\n}",
+     "doc": "Single `(subset, element, weight)` term inside a capacity constraint.\n\n",
+     "page": "sig/SET_COVER.md#type-capacity_term"
+    },
+    {
+     "kind": "type",
+     "name": "capacity_constraint",
+     "spec": "type capacity_constraint = {\n  terms : capacity_term vector,\n  minCapacity : IntInf.int option,\n  maxCapacity : IntInf.int option\n}",
+     "doc": "Side capacity constraint matching OR-Tools CapacityConstraintProto.\n\n",
+     "page": "sig/SET_COVER.md#type-capacity_constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Undefined\n  | Optimal\n  | Feasible\n  | Infeasible\n  | Invalid",
+     "doc": "Solver termination outcome aligned with OR-Tools SetCoverSolutionResponse status.\n\n",
+     "page": "sig/SET_COVER.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "solver_kind",
+     "spec": "datatype solver_kind =\n    Trivial\n  | Random\n  | Greedy\n  | LazyElementDegree\n  | ElementDegreeScaledGreedy\n  | SteepestSearch\n  | GuidedLocalSearch\n  | GuidedTabuSearch\n  | Cft\n  | ExactMilp\n  | ExactCpSat",
+     "doc": "Set cover heuristic, Lagrangian dual, or exact solver selector.\n\n",
+     "page": "sig/SET_COVER.md#type-solver_kind"
+    },
+    {
+     "kind": "type",
+     "name": "cft_options",
+     "spec": "type cft_options = {\n  maxSubgradientIters : int,\n  initialStepSize : real,\n  maxPricingRounds : int,\n  maxCoreMultiplier : int\n}",
+     "doc": "Configuration parameters for the Caprara-Fischetti-Toth (`Cft`) solver.\n\n",
+     "page": "sig/SET_COVER.md#type-cft_options"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  solver : solver_kind,\n  maxIterations : int,\n  glsLambda : real,\n  tabuTenure : int,\n  pruneAfter : bool,\n  cft : cft_options,\n  limits : CombOptLimits.t\n}",
+     "doc": "Solver configuration options for `solve`, `solveWithRng`, and `solveSubmodel`.\n\n",
+     "page": "sig/SET_COVER.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  selected : bool vector,\n  selectedSubsets : int list,\n  cost : real,\n  lowerBound : real,\n  isOptimal : bool,\n  isUnicost : bool,\n  cardinality : int,\n  algorithmName : string,\n  iterations : int\n}",
+     "doc": "Complete set cover solution carrying proven lower bound and diagnostics.\n\n",
+     "page": "sig/SET_COVER.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "model_view",
+     "spec": "type model_view = {\n  name : string,\n  numElements : int,\n  numSubsets : int,\n  subsetCosts : real vector,\n  subsets : int vector vector,\n  elementRows : int vector vector,\n  capacities : capacity_constraint vector,\n  isUnicost : bool,\n  limits : CombOptLimits.t\n}",
+     "doc": "Read-only structural snapshot of an immutable `SetCover.model`.\n\n",
+     "page": "sig/SET_COVER.md#type-model_view"
+    },
+    {
+     "kind": "type",
+     "name": "check_report",
+     "spec": "type check_report = {\n  feasible : bool,\n  cost : real,\n  uncoveredElements : int list,\n  violatedCapacities : int list,\n  violations : string list\n}",
+     "doc": "Independent feasibility and cost verification report returned by `checkSolution`.\n\n",
+     "page": "sig/SET_COVER.md#type-check_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCftOptions",
+     "spec": "val defaultCftOptions : cft_options",
+     "doc": "Default Caprara-Fischetti-Toth parameters.\n\n",
+     "page": "sig/SET_COVER.md#val-defaultcftoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default set cover options (`Cft`, `pruneAfter = true`, `CombOptLimits.default`).\n\n",
+     "page": "sig/SET_COVER.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/SET_COVER.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "solverToString",
+     "spec": "val solverToString : solver_kind -> string",
+     "doc": "`solverToString k` returns the canonical ASCII name of solver kind `k`.\n\n",
+     "page": "sig/SET_COVER.md#val-solvertostring"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> model",
+     "doc": "`empty ()` creates an empty set cover model with `CombOptLimits.default`.\n\n",
+     "page": "sig/SET_COVER.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * model -> model",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name set to `name`.\n\n",
+     "page": "sig/SET_COVER.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : CombOptLimits.t * model -> model",
+     "doc": "`withLimits (lim, m)` validates `lim` and returns a copy of `m` enforcing `lim`.\n\n**Raises** `CombOptError.Error` with `LimitExceeded` if `lim` is invalid or exceeded by `m`.\n\n",
+     "page": "sig/SET_COVER.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubsets",
+     "spec": "val fromSubsets : CombOptLimits.t -> {\n  name : string,\n  numElements : int option,\n  subsets : (real * int list) list,\n  capacities : capacity_constraint list\n} -> model",
+     "doc": "`fromSubsets lim spec` builds an immutable CSR/CSC set cover model from subset list `spec`.\n\n**Raises** `CombOptError.Error` on invalid costs, negative indices, or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-fromsubsets"
+    },
+    {
+     "kind": "val",
+     "name": "addSubset",
+     "spec": "val addSubset : {cost : real, elements : int list} -> model -> int * model",
+     "doc": "`addSubset {cost, elements} m` appends a subset to `m`, returning `(subsetIdx, m')`.\n\n**Raises** `CombOptError.Error` on invalid cost, negative element, or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-addsubset"
+    },
+    {
+     "kind": "val",
+     "name": "addCapacityConstraint",
+     "spec": "val addCapacityConstraint : capacity_constraint -> model -> model",
+     "doc": "`addCapacityConstraint cap m` attaches capacity side-constraint `cap` to `m`.\n\n**Raises** `CombOptError.Error` on invalid bounds, out-of-range subset/element, or duplicate terms.\n\n",
+     "page": "sig/SET_COVER.md#val-addcapacityconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "numElements",
+     "spec": "val numElements : model -> int",
+     "doc": "`numElements m` returns the number of elements (rows) in `m`.\n\n",
+     "page": "sig/SET_COVER.md#val-numelements"
+    },
+    {
+     "kind": "val",
+     "name": "numSubsets",
+     "spec": "val numSubsets : model -> int",
+     "doc": "`numSubsets m` returns the number of subsets (columns) in `m`.\n\n",
+     "page": "sig/SET_COVER.md#val-numsubsets"
+    },
+    {
+     "kind": "val",
+     "name": "numNonzeros",
+     "spec": "val numNonzeros : model -> int",
+     "doc": "`numNonzeros m` returns the total number of `(element, subset)` incidences in `m`.\n\n",
+     "page": "sig/SET_COVER.md#val-numnonzeros"
+    },
+    {
+     "kind": "val",
+     "name": "isUnicost",
+     "spec": "val isUnicost : model -> bool",
+     "doc": "`isUnicost m` returns `true` iff every subset in `m` has cost `1.0`.\n\n",
+     "page": "sig/SET_COVER.md#val-isunicost"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : model -> model_view",
+     "doc": "`inspect m` returns a complete read-only `model_view` snapshot of `m`.\n\n",
+     "page": "sig/SET_COVER.md#val-inspect"
+    },
+    {
+     "kind": "val",
+     "name": "reducedCosts",
+     "spec": "val reducedCosts : model * real vector -> real vector",
+     "doc": "`reducedCosts (m, duals)` computes Lagrangian reduced costs `c_j - sum_{i in S_j} duals[i]`.\n\n**Raises** `CombOptError.Error` with `InvalidModel` if `Vector.length duals <> numElements m`.\n\n",
+     "page": "sig/SET_COVER.md#val-reducedcosts"
+    },
+    {
+     "kind": "val",
+     "name": "pruneRedundant",
+     "spec": "val pruneRedundant : model * bool vector -> bool vector",
+     "doc": "`pruneRedundant (m, selected)` removes redundant subsets in decreasing cost order preserving feasibility.\n\n**Raises** `CombOptError.Error` with `InvalidModel` if `Vector.length selected <> numSubsets m`.\n\n",
+     "page": "sig/SET_COVER.md#val-pruneredundant"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> model -> solution",
+     "doc": "`solve opts m` solves `m` deterministically using a fixed default RNG seed.\n\n**Raises** `CombOptError.Error` on invalid options or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithRng",
+     "spec": "val solveWithRng : options -> Random.gen -> model -> solution * Random.gen",
+     "doc": "`solveWithRng opts rng m` solves `m` using explicit `rng` and returns `(solution, rng')`.\n\n**Raises** `CombOptError.Error` on invalid options or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-solvewithrng"
+    },
+    {
+     "kind": "val",
+     "name": "solveFromInitial",
+     "spec": "val solveFromInitial : options -> Random.gen -> model * bool vector -> solution * Random.gen",
+     "doc": "`solveFromInitial opts rng (m, initSel)` improves or repairs initial selection `initSel` on `m`.\n\n**Raises** `CombOptError.Error` on invalid options, mismatched selection length, or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-solvefrominitial"
+    },
+    {
+     "kind": "val",
+     "name": "solveSubmodel",
+     "spec": "val solveSubmodel : options -> Random.gen -> model * int vector * bool vector -> solution * Random.gen",
+     "doc": "`solveSubmodel opts rng (m, focusSubsets, fixedSel)` optimizes only `focusSubsets` keeping other subsets fixed to `fixedSel`.\n\n**Raises** `CombOptError.Error` on invalid options, out-of-range focus indices, or exceeded limits.\n\n",
+     "page": "sig/SET_COVER.md#val-solvesubmodel"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : model * bool vector -> check_report",
+     "doc": "`checkSolution (m, selected)` independently verifies full element coverage, capacities, and total cost.\n\n",
+     "page": "sig/SET_COVER.md#val-checksolution"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BinPack": "BIN_PACK",
+  "CombOptCodec": "COMBOPT_CODEC",
+  "CombOptError": "COMBOPT_ERROR",
+  "CombOptLimits": "COMBOPT_LIMITS",
+  "CombOptPretty": "COMBOPT_PRETTY",
+  "CombOptRepl": "COMBOPT_REPL",
+  "Knapsack": "KNAPSACK",
+  "OptDispatch": "OPT_DISPATCH",
+  "Qap": "QAP",
+  "Schedule": "SCHEDULE",
+  "SetCover": "SET_COVER"
+ }
+}

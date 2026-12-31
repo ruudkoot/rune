@@ -1,0 +1,545 @@
+{
+ "signatures": {
+  "SAT_CORE": {
+   "doc": "Pure zero-BDD CDCL propositional SAT solver core extracted from `lib/logic`.\n\nProvides 2-watched literals, 1-UIP conflict learning, VSIDS/EVSIDS, Luby and\nGlucose LBD restarts, incremental assumption solving, UNSAT core extraction,\ninprocessing (probing, vivification, subsumption, BVE), RUP/DRAT/LRAT proof\nlogging, and bounded DIMACS CNF codecs.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/sat_solver.h`,\n`sat_inprocessing.h`, `vivification.h`, `sat_sweeping.h`, `sat_cnf_reader.h`;\nMiniSat / CaDiCaL / Glucose.\n\n**See also** `SAT_ERROR`, `SAT_PB`, `SAT_MAX`, `SAT_PROOF`\n\n",
+   "page": "sig/SAT_CORE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = int",
+     "doc": "Signed 1-based literal (`+k` for variable `k >= 1`, `~k` for negation of `k`).\n\n",
+     "page": "sig/SAT_CORE.md#type-lit"
+    },
+    {
+     "kind": "type",
+     "name": "clause",
+     "spec": "type clause = lit vector",
+     "doc": "Disjunctive clause of signed literals.\n\n",
+     "page": "sig/SAT_CORE.md#type-clause"
+    },
+    {
+     "kind": "type",
+     "name": "cnf",
+     "spec": "type cnf = {numVars : int, clauses : clause vector}",
+     "doc": "Compact propositional CNF formula with `numVars` variables and `clauses`.\n\n",
+     "page": "sig/SAT_CORE.md#type-cnf"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = (int * bool) list",
+     "doc": "Satisfying Boolean assignment mapping variable index `1..numVars` to `bool`.\n\n",
+     "page": "sig/SAT_CORE.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "rup_proof",
+     "spec": "type rup_proof = {lemmas : clause list}",
+     "doc": "Checkable Reverse Unit Propagation (RUP) clause-addition refutation proof.\n\n",
+     "page": "sig/SAT_CORE.md#type-rup_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "drat_step",
+     "spec": "datatype drat_step =\n    DratAdd of clause\n  | DratDelete of clause",
+     "doc": "Single clause-addition or clause-deletion step in a DRAT proof.\n\n",
+     "page": "sig/SAT_CORE.md#type-drat_step"
+    },
+    {
+     "kind": "datatype",
+     "name": "lrat_step",
+     "spec": "datatype lrat_step =\n    LratAdd of {id : int, clause : clause, hints : int list}\n  | LratDelete of {id : int, deleteIds : int list}",
+     "doc": "Single indexed addition or deletion step in an LRAT proof with hint IDs.\n\n",
+     "page": "sig/SAT_CORE.md#type-lrat_step"
+    },
+    {
+     "kind": "datatype",
+     "name": "proof",
+     "spec": "datatype proof =\n    NoProof\n  | ProofRup of rup_proof\n  | ProofDrat of drat_step list\n  | ProofLrat of lrat_step list",
+     "doc": "Refutation proof emitted when CDCL proves unsatisfiability.\n\n",
+     "page": "sig/SAT_CORE.md#type-proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "proof_mode",
+     "spec": "datatype proof_mode =\n    LogNone\n  | LogRup\n  | LogDrat\n  | LogLrat",
+     "doc": "Proof logging format requested from the CDCL solver.\n\n",
+     "page": "sig/SAT_CORE.md#type-proof_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "restart_policy",
+     "spec": "datatype restart_policy =\n    Luby of int\n  | GlucoseLbd of {window : int, ratio : real}\n  | FixedInterval of int",
+     "doc": "Restart schedule policy for CDCL conflict search.\n\n",
+     "page": "sig/SAT_CORE.md#type-restart_policy"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxVars : int,\n  maxClauses : int,\n  maxTotalLits : int,\n  maxConflicts : int,\n  maxDecisions : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Pre-allocation and search resource bounds guarding against adversarial inputs.\n\n",
+     "page": "sig/SAT_CORE.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  restarts : restart_policy,\n  inprocessing : bool,\n  phaseSaving : bool,\n  proofMode : proof_mode,\n  limits : limits\n}",
+     "doc": "Configuration options for CDCL solving and inprocessing.\n\n",
+     "page": "sig/SAT_CORE.md#type-options"
+    },
+    {
+     "kind": "datatype",
+     "name": "result",
+     "spec": "datatype result =\n    Sat of {model : model, conflicts : int, decisions : int, propagations : int}\n  | Unsat of {proof : proof, core : lit list, conflicts : int, decisions : int}\n  | Unknown of {reason : string, conflicts : int, decisions : int}",
+     "doc": "CDCL verdict carrying a verifiable model, UNSAT proof/core, or resource reason.\n\n",
+     "page": "sig/SAT_CORE.md#type-result"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable incremental CDCL solver snapshot supporting clause and assumption solving.\n\n",
+     "page": "sig/SAT_CORE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default SAT limits suitable for general optimization workloads.\n\n",
+     "page": "sig/SAT_CORE.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Tight SAT limits proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/SAT_CORE.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default CDCL options (`GlucoseLbd`, inprocessing and phase saving enabled, `LogNone`).\n\n",
+     "page": "sig/SAT_CORE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "validateLimits",
+     "spec": "val validateLimits : limits -> unit",
+     "doc": "`validateLimits lim` checks that every numeric cap in `lim` is strictly positive.\n\n**Raises** `SatError.Error` with `SatError.LimitExceeded` if any cap is `<= 0`.\n\n",
+     "page": "sig/SAT_CORE.md#val-validatelimits"
+    },
+    {
+     "kind": "val",
+     "name": "validateCnf",
+     "spec": "val validateCnf : limits -> cnf -> unit",
+     "doc": "`validateCnf lim cnf` verifies variable bounds and clause/literal caps of `cnf`.\n\n**Raises** `SatError.Error` (`InvalidLiteral`, `InvalidFormula`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_CORE.md#val-validatecnf"
+    },
+    {
+     "kind": "val",
+     "name": "fromCnf",
+     "spec": "val fromCnf : options -> cnf -> t",
+     "doc": "`fromCnf opts cnf` validates `cnf` and constructs an immutable solver state.\n\n**Raises** `SatError.Error` on invalid literals, options, or limits.\n\n",
+     "page": "sig/SAT_CORE.md#val-fromcnf"
+    },
+    {
+     "kind": "val",
+     "name": "addClause",
+     "spec": "val addClause : clause * t -> t",
+     "doc": "`addClause (cl, st)` returns a new solver state extending `st` with clause `cl`.\n\n**Raises** `SatError.Error` (`InvalidLiteral` or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_CORE.md#val-addclause"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithAssumptions",
+     "spec": "val solveWithAssumptions : lit list * t -> result",
+     "doc": "`solveWithAssumptions (assumptions, st)` solves `st` under unit assumption literals.\n\nWhen unsatisfiable, `#core` contains a subset of `assumptions` sufficient to derive conflict.\n\n**Equivalents** OR-Tools `SatSolver::SolveWithAssumptions`; MiniSat `solve(assumps)`.\n\n**Raises** `SatError.Error` (`InvalidLiteral`) if any assumption is out of range.\n\n",
+     "page": "sig/SAT_CORE.md#val-solvewithassumptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> cnf -> result",
+     "doc": "`solve opts cnf` solves `cnf` directly via CDCL under options `opts`.\n\n**Equivalents** OR-Tools `SatSolver::Solve`; CaDiCaL `solve`.\n\n**Raises** `SatError.Error` on invalid CNF, options, or limits.\n\n",
+     "page": "sig/SAT_CORE.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "simplify",
+     "spec": "val simplify : options -> cnf -> cnf",
+     "doc": "`simplify opts cnf` runs bounded SAT preprocessing (UP, subsumption, probing, vivification, BVE).\n\n**Raises** `SatError.Error` on invalid CNF, options, or limits.\n\n",
+     "page": "sig/SAT_CORE.md#val-simplify"
+    },
+    {
+     "kind": "val",
+     "name": "verifyModel",
+     "spec": "val verifyModel : cnf * model -> bool",
+     "doc": "`verifyModel (cnf, m)` returns `true` iff `m` satisfies every clause of `cnf`.\n\n",
+     "page": "sig/SAT_CORE.md#val-verifymodel"
+    },
+    {
+     "kind": "val",
+     "name": "parseDimacs",
+     "spec": "val parseDimacs : limits -> string -> cnf",
+     "doc": "`parseDimacs lim text` parses DIMACS CNF text bounded by `lim`.\n\n**Raises** `SatError.Error` (`CodecError`, `InvalidLiteral`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_CORE.md#val-parsedimacs"
+    },
+    {
+     "kind": "val",
+     "name": "formatDimacs",
+     "spec": "val formatDimacs : cnf -> string",
+     "doc": "`formatDimacs cnf` formats `cnf` in canonical DIMACS CNF text format.\n\n",
+     "page": "sig/SAT_CORE.md#val-formatdimacs"
+    }
+   ]
+  },
+  "SAT_ERROR": {
+   "doc": "Structured error codes and uniform exception for `lib/logic/sat`.\n\nCovers validation, solver configuration, proof verification, DIMACS/OPB/WCNF\ncodecs, and resource-limit failures across propositional SAT, PB, and MaxSAT.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/sat_status.h`;\n`OptError`; `GraphError`.\n\n",
+   "page": "sig/SAT_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidLiteral\n  | InvalidFormula\n  | InvalidConfig\n  | InvalidProof\n  | CodecError\n  | LimitExceeded",
+     "doc": "Diagnostic error classification for SAT, PB, MaxSAT, and proof codecs.\n\n",
+     "page": "sig/SAT_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/SAT_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on SAT validation, codec, proof, or limit failures.\n\n",
+     "page": "sig/SAT_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical ASCII constructor name of `code`.\n\n",
+     "page": "sig/SAT_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/SAT_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/SAT_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "SAT_MAX": {
+   "doc": "Core-guided Weighted Partial MaxSAT solver with exact `IntInf.int` weights.\n\nImplements OLL, Fu-Malik, and model-guided linear descent over `SatCore`\nwith weight stratification, core minimization, and bounded WCNF codecs.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/optimization.h`,\n`ortools/sat/max_hs.h`; RC2 / Open-WBO / MaxHS.\n\n**See also** `SAT_ERROR`, `SAT_CORE`, `SAT_PB`\n\n",
+   "page": "sig/SAT_MAX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = SatCore.lit",
+     "doc": "Signed 1-based Boolean literal shared with `SatCore.lit`.\n\n",
+     "page": "sig/SAT_MAX.md#type-lit"
+    },
+    {
+     "kind": "type",
+     "name": "clause",
+     "spec": "type clause = SatCore.clause",
+     "doc": "Propositional clause shared with `SatCore.clause`.\n\n",
+     "page": "sig/SAT_MAX.md#type-clause"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Oll\n  | FuMalik\n  | LinearDown",
+     "doc": "Core-guided MaxSAT algorithm selector.\n\n",
+     "page": "sig/SAT_MAX.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "soft_clause",
+     "spec": "type soft_clause = {\n  weight : IntInf.int,\n  clause : clause\n}",
+     "doc": "Weighted soft clause whose falsification incurs exact positive penalty `weight`.\n\n",
+     "page": "sig/SAT_MAX.md#type-soft_clause"
+    },
+    {
+     "kind": "type",
+     "name": "wcnf",
+     "spec": "type wcnf = {\n  numVars : int,\n  hard : clause vector,\n  soft : soft_clause vector\n}",
+     "doc": "Weighted Partial MaxSAT instance combining mandatory hard clauses and weighted soft clauses.\n\n",
+     "page": "sig/SAT_MAX.md#type-wcnf"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  stratify : bool,\n  minimizeCores : bool,\n  satOptions : SatCore.options\n}",
+     "doc": "Configuration options for MaxSAT optimization.\n\n",
+     "page": "sig/SAT_MAX.md#type-options"
+    },
+    {
+     "kind": "datatype",
+     "name": "result",
+     "spec": "datatype result =\n    Optimal of {\n      model : SatCore.model,\n      cost : IntInf.int,\n      coresFound : int,\n      satCalls : int\n    }\n  | Feasible of {\n      model : SatCore.model,\n      cost : IntInf.int,\n      lowerBound : IntInf.int,\n      coresFound : int,\n      satCalls : int\n    }\n  | Unsat of {\n      satCalls : int\n    }\n  | Unknown of {\n      reason : string,\n      lowerBound : IntInf.int,\n      coresFound : int,\n      satCalls : int\n    }",
+     "doc": "Weighted Partial MaxSAT termination result.\n\n",
+     "page": "sig/SAT_MAX.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default MaxSAT options (`Oll`, stratification and core minimization enabled).\n\n",
+     "page": "sig/SAT_MAX.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> wcnf -> result",
+     "doc": "`solve opts inst` solves Weighted Partial MaxSAT instance `inst` under `opts`.\n\n**Equivalents** OR-Tools `MinimizeCoreWithPropagation` / `MaxHs`; RC2.\n\n**Raises** `SatError.Error` (`InvalidLiteral`, `InvalidFormula`, `InvalidConfig`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_MAX.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateCost",
+     "spec": "val evaluateCost : wcnf * SatCore.model -> IntInf.int option",
+     "doc": "`evaluateCost (inst, m)` returns `SOME cost` if `m` satisfies all hard clauses of `inst`, else `NONE`.\n\n",
+     "page": "sig/SAT_MAX.md#val-evaluatecost"
+    },
+    {
+     "kind": "val",
+     "name": "parseWcnf",
+     "spec": "val parseWcnf : SatCore.limits -> string -> wcnf",
+     "doc": "`parseWcnf lim text` parses legacy or post-2022 DIMACS WCNF text bounded by `lim`.\n\n**Raises** `SatError.Error` (`CodecError`, `InvalidLiteral`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_MAX.md#val-parsewcnf"
+    },
+    {
+     "kind": "val",
+     "name": "formatWcnf",
+     "spec": "val formatWcnf : wcnf -> string",
+     "doc": "`formatWcnf inst` formats `inst` in canonical post-2022 WCNF text syntax.\n\n",
+     "page": "sig/SAT_MAX.md#val-formatwcnf"
+    }
+   ]
+  },
+  "SAT_PB": {
+   "doc": "Exact arbitrary-precision (`IntInf.int`) Pseudo-Boolean (PB) constraints.\n\nProvides canonical PB normalization, cardinality helpers, linear-to-CNF\nencodings, PB decision/optimization solving, and OPB format codecs over\n`SatCore`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/pb_constraint.h`,\n`ortools/sat/opb_reader.h`; RoundingSat; Open-WBO.\n\n**See also** `SAT_ERROR`, `SAT_CORE`, `SAT_MAX`\n\n",
+   "page": "sig/SAT_PB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = SatCore.lit",
+     "doc": "Signed 1-based Boolean literal shared with `SatCore.lit`.\n\n",
+     "page": "sig/SAT_PB.md#type-lit"
+    },
+    {
+     "kind": "datatype",
+     "name": "rel",
+     "spec": "datatype rel =\n    Ge\n  | Le\n  | Eq",
+     "doc": "Comparison operator for a pseudo-Boolean constraint.\n\n",
+     "page": "sig/SAT_PB.md#type-rel"
+    },
+    {
+     "kind": "type",
+     "name": "pb_constraint",
+     "spec": "type pb_constraint = {\n  terms : (IntInf.int * lit) list,\n  rel : rel,\n  rhs : IntInf.int\n}",
+     "doc": "Pseudo-Boolean linear constraint over Boolean literals with exact `IntInf.int` coefficients.\n\n",
+     "page": "sig/SAT_PB.md#type-pb_constraint"
+    },
+    {
+     "kind": "type",
+     "name": "norm_pb",
+     "spec": "type norm_pb = {\n  terms : (IntInf.int * lit) vector,\n  rhs : IntInf.int\n}",
+     "doc": "Canonical normalized PB constraint `sum c_i * l_i >= rhs` with `c_i > 0` sorted ascending.\n\n",
+     "page": "sig/SAT_PB.md#type-norm_pb"
+    },
+    {
+     "kind": "type",
+     "name": "pb_problem",
+     "spec": "type pb_problem = {\n  numVars : int,\n  objective : (IntInf.int * lit) list,\n  constraints : pb_constraint list\n}",
+     "doc": "Complete pseudo-Boolean optimization or decision instance (OPB model).\n\n",
+     "page": "sig/SAT_PB.md#type-pb_problem"
+    },
+    {
+     "kind": "datatype",
+     "name": "pb_result",
+     "spec": "datatype pb_result =\n    PbOptimal of {model : SatCore.model, objVal : IntInf.int, conflicts : int}\n  | PbFeasible of {model : SatCore.model, objVal : IntInf.int, bestBound : IntInf.int, conflicts : int}\n  | PbUnsat of {conflicts : int}\n  | PbUnknown of {reason : string, conflicts : int}",
+     "doc": "Outcome of solving a pseudo-Boolean decision or optimization instance.\n\n",
+     "page": "sig/SAT_PB.md#type-pb_result"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : pb_constraint -> norm_pb list",
+     "doc": "`normalize pb` converts `pb` into one (for `Ge`/`Le`) or two (for `Eq`) canonical `norm_pb` forms.\n\nEliminates negative coefficients via literal complementation, merges duplicate\nliterals, divides by term GCD, and saturates coefficients exceeding `rhs`.\n\n**Raises** `SatError.Error` (`InvalidLiteral`) if any literal is zero.\n\n",
+     "page": "sig/SAT_PB.md#val-normalize"
+    },
+    {
+     "kind": "val",
+     "name": "atMostOne",
+     "spec": "val atMostOne : lit list -> pb_constraint",
+     "doc": "`atMostOne lits` constructs the PB constraint `sum l_i <= 1`.\n\n",
+     "page": "sig/SAT_PB.md#val-atmostone"
+    },
+    {
+     "kind": "val",
+     "name": "exactlyOne",
+     "spec": "val exactlyOne : lit list -> pb_constraint",
+     "doc": "`exactlyOne lits` constructs the PB constraint `sum l_i = 1`.\n\n",
+     "page": "sig/SAT_PB.md#val-exactlyone"
+    },
+    {
+     "kind": "val",
+     "name": "atLeastK",
+     "spec": "val atLeastK : IntInf.int * lit list -> pb_constraint",
+     "doc": "`atLeastK (k, lits)` constructs the cardinality constraint `sum l_i >= k`.\n\n",
+     "page": "sig/SAT_PB.md#val-atleastk"
+    },
+    {
+     "kind": "val",
+     "name": "atMostK",
+     "spec": "val atMostK : IntInf.int * lit list -> pb_constraint",
+     "doc": "`atMostK (k, lits)` constructs the cardinality constraint `sum l_i <= k`.\n\n",
+     "page": "sig/SAT_PB.md#val-atmostk"
+    },
+    {
+     "kind": "val",
+     "name": "encodeToCnf",
+     "spec": "val encodeToCnf : SatCore.limits -> pb_problem -> SatCore.cnf",
+     "doc": "`encodeToCnf lim prob` translates PB constraints of `prob` into an equisatisfiable `SatCore.cnf`.\n\nUses pairwise/commander encoding for `atMostOne`, sequential counters for small\ncardinalities, and binary-adder/BDD-threshold networks for weighted PB terms.\n\n**Raises** `SatError.Error` (`InvalidLiteral`, `InvalidFormula`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_PB.md#val-encodetocnf"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : SatCore.options -> pb_problem -> pb_result",
+     "doc": "`solve opts prob` solves PB decision or optimization problem `prob` with exact `IntInf.int` objective.\n\n**Equivalents** OR-Tools `ortools/sat/pb_constraint.h` \\+ `opb_reader`.\n\n**Raises** `SatError.Error` on invalid problem, options, or limits.\n\n",
+     "page": "sig/SAT_PB.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "verifyPb",
+     "spec": "val verifyPb : pb_problem * SatCore.model -> bool",
+     "doc": "`verifyPb (prob, m)` returns `true` iff Boolean assignment `m` satisfies every PB constraint in `prob`.\n\n",
+     "page": "sig/SAT_PB.md#val-verifypb"
+    },
+    {
+     "kind": "val",
+     "name": "parseOpb",
+     "spec": "val parseOpb : SatCore.limits -> string -> pb_problem",
+     "doc": "`parseOpb lim text` parses a standard PB Competition `.opb` text string bounded by `lim`.\n\n**Equivalents** OR-Tools `OpbReader`.\n\n**Raises** `SatError.Error` (`CodecError`, `InvalidLiteral`, or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_PB.md#val-parseopb"
+    },
+    {
+     "kind": "val",
+     "name": "formatOpb",
+     "spec": "val formatOpb : pb_problem -> string",
+     "doc": "`formatOpb prob` formats `prob` in canonical `.opb` text syntax.\n\n",
+     "page": "sig/SAT_PB.md#val-formatopb"
+    }
+   ]
+  },
+  "SAT_PROOF": {
+   "doc": "Independent propositional refutation proof checkers and codecs.\n\nVerifies RUP, DRAT (Deletion Resolution Asymmetric Tautology), and linear-time\nLRAT refutation proofs emitted by `SatCore` and CP-SAT.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/drat_checker.h`,\n`ortools/sat/lrat_checker.h`; `drat-trim`; `cake_lpr`.\n\n**See also** `SAT_ERROR`, `SAT_CORE`\n\n",
+   "page": "sig/SAT_PROOF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = SatCore.lit",
+     "doc": "Signed 1-based Boolean literal shared with `SatCore.lit`.\n\n",
+     "page": "sig/SAT_PROOF.md#type-lit"
+    },
+    {
+     "kind": "type",
+     "name": "clause",
+     "spec": "type clause = SatCore.clause",
+     "doc": "Disjunctive clause shared with `SatCore.clause`.\n\n",
+     "page": "sig/SAT_PROOF.md#type-clause"
+    },
+    {
+     "kind": "type",
+     "name": "cnf",
+     "spec": "type cnf = SatCore.cnf",
+     "doc": "Propositional CNF formula shared with `SatCore.cnf`.\n\n",
+     "page": "sig/SAT_PROOF.md#type-cnf"
+    },
+    {
+     "kind": "datatype",
+     "name": "check_result",
+     "spec": "datatype check_result =\n    Valid of {stepsChecked : int}\n  | Invalid of {stepIndex : int, reason : string}",
+     "doc": "Structured verification outcome returned by proof checkers.\n\n",
+     "page": "sig/SAT_PROOF.md#type-check_result"
+    },
+    {
+     "kind": "val",
+     "name": "checkRup",
+     "spec": "val checkRup : cnf * SatCore.rup_proof -> check_result",
+     "doc": "`checkRup (cnf, pf)` independently verifies every RUP lemma in `pf` down to the empty clause.\n\n**Equivalents** `Sat.verifyRupProof`.\n\n",
+     "page": "sig/SAT_PROOF.md#val-checkrup"
+    },
+    {
+     "kind": "val",
+     "name": "checkDrat",
+     "spec": "val checkDrat : cnf * SatCore.drat_step list -> check_result",
+     "doc": "`checkDrat (cnf, steps)` independently verifies a DRAT addition/deletion proof against `cnf`.\n\nChecks both RUP and asymmetric tautology (RAT) resolution conditions on every\nadded clause and requires derivation of the empty clause.\n\n**Equivalents** OR-Tools `DratChecker::Check`.\n\n",
+     "page": "sig/SAT_PROOF.md#val-checkdrat"
+    },
+    {
+     "kind": "val",
+     "name": "checkLrat",
+     "spec": "val checkLrat : cnf * SatCore.lrat_step list -> check_result",
+     "doc": "`checkLrat (cnf, steps)` verifies an indexed LRAT proof against `cnf` using explicit hints.\n\n**Equivalents** OR-Tools `LratChecker::Check`.\n\n",
+     "page": "sig/SAT_PROOF.md#val-checklrat"
+    },
+    {
+     "kind": "val",
+     "name": "parseDrat",
+     "spec": "val parseDrat : SatCore.limits -> string -> SatCore.drat_step list",
+     "doc": "`parseDrat lim text` parses ASCII DRAT proof text bounded by `lim`.\n\n**Raises** `SatError.Error` (`CodecError` or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_PROOF.md#val-parsedrat"
+    },
+    {
+     "kind": "val",
+     "name": "formatDrat",
+     "spec": "val formatDrat : SatCore.drat_step list -> string",
+     "doc": "`formatDrat steps` formats DRAT proof steps into canonical ASCII DRAT text.\n\n",
+     "page": "sig/SAT_PROOF.md#val-formatdrat"
+    },
+    {
+     "kind": "val",
+     "name": "parseLrat",
+     "spec": "val parseLrat : SatCore.limits -> string -> SatCore.lrat_step list",
+     "doc": "`parseLrat lim text` parses ASCII LRAT proof text bounded by `lim`.\n\n**Raises** `SatError.Error` (`CodecError` or `LimitExceeded`).\n\n",
+     "page": "sig/SAT_PROOF.md#val-parselrat"
+    },
+    {
+     "kind": "val",
+     "name": "formatLrat",
+     "spec": "val formatLrat : SatCore.lrat_step list -> string",
+     "doc": "`formatLrat steps` formats LRAT proof steps into canonical ASCII LRAT text.\n\n",
+     "page": "sig/SAT_PROOF.md#val-formatlrat"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SatCore": "SAT_CORE",
+  "SatError": "SAT_ERROR",
+  "SatMax": "SAT_MAX",
+  "SatPb": "SAT_PB",
+  "SatProof": "SAT_PROOF"
+ }
+}

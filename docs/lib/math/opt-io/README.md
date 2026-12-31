@@ -1,15 +1,27 @@
-# Optimization Problem File I/O
+# Optimization Problem File I/O and Protobuf Codecs
 
-Strict I/O and Gzip compression boundary (`lib/math/opt/io`) for reading and
-writing MPS, QPS, SDPA, and binary `OptModel.t` snapshot files, enforcing
-bounded compressed and decompressed byte limits and delegating all parsing and
-serialization to `OptCodec`.
+Strict I/O, Gzip compression, and binary Protobuf wire boundary for reading and
+writing MPS, QPS, CPLEX LP/SOL, SDPA, compact binary `OptModel.t` snapshots,
+and Google OR-Tools Protobuf messages (`MPModelProto`, `MPModelRequest`,
+`MPSolutionResponse`, `GlopParameters`, `PrimalDualHybridGradientParams`, and
+MathOpt `ModelProto`, `ModelUpdateProto`, `SolveResultProto`, and
+`ComputeInfeasibleSubsystemResultProto`), enforcing bounded byte and dimension
+limits.
 
 \#\# Modules
 
 - \*\*File &amp; Gzip Codec Boundary:\*\* [`OptIo`](str/OptIo.md) ([`OPT_IO`](sig/OPT_IO.md)) provides bounded plain and
-  `.gz` readers, atomic writers, and extension-based `readAuto` dispatch over
-  `FileIo`, `ByteSource`, `Gzip`, and `OptCodec`.
+  Gzip readers, atomic writers (including `readMathOptModelProto`,
+  `writeMathOptModelProto`, `readMathOptResultProto`, and
+  `writeMathOptResultProto`), and extension-based `readAuto` dispatch over
+  `FileIo`, `Gzip`, `OptCodec`, and [`OptProto`](str/OptProto.md).
+- \*\*OR-Tools Binary Protobuf Wire Codecs:\*\* [`OptProto`](str/OptProto.md) ([`OPT_PROTO`](sig/OPT_PROTO.md)) provides
+  `OptLimits.t`\-bounded `ProtoWire` encoders and decoders matching official
+  Google OR-Tools v10.0 proto2 and proto3 field numbers and wire types for
+  `MPModelProto`, `MPModelRequest`, `MPSolutionResponse`, `GlopParameters`,
+  `PrimalDualHybridGradientParams`, and MathOpt `ModelProto`,
+  `ModelUpdateProto`, `SolveResultProto`, and
+  `ComputeInfeasibleSubsystemResultProto`.
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -17,7 +29,8 @@ serialization to `OptCodec`.
 
 | Signature |  |
 | --- | --- |
-| [`OPT_IO`](sig/OPT_IO.md) | Bounded plain and Gzip-compressed file readers and atomic writers for MPS, QPS, SDPA, and compact binary optimization model snapshots, delegating all parsing and serialization strictly to `OptCodec`. |
+| [`OPT_IO`](sig/OPT_IO.md) | Bounded plain and Gzip-compressed file readers and atomic writers for MPS, QPS, CPLEX `.lp`/`.sol`, SDPA, binary snapshots, `MPModelProto`, and MathOpt. |
+| [`OPT_PROTO`](sig/OPT_PROTO.md) | Bounded pure-SML binary Protobuf wire codecs for Google OR-Tools linear, mixed-integer, quadratic, conic, Glop, PDLP, and MathOpt messages. |
 
 ---
 

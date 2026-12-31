@@ -1,0 +1,11 @@
+(* Strict file, Gzip, and Protobuf wire I/O boundary for CpModelProto and
+   CpSolverResponse (docs/plans/math/or-tools/cpsat-core.md). *)
+requires binary io compress protobuf fd math/cpsat end
+exports (signature CPSAT_PROTO, structure CpSatProto,
+         signature CPSAT_IO, structure CpSatIo)
+annotate "demand" in
+  cp_sat_proto_sig.sml
+  cp_sat_proto.sml
+  cp_sat_io_sig.sml
+  cp_sat_io.sml
+end

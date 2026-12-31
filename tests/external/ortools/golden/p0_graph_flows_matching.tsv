@@ -1,0 +1,27 @@
+# Pillar 0 Offline Golden Reference Fixtures: Exact IntInf Flows, Matching, TSP, Vertex Cover, DAG CSP
+# Columns: id, kind, node_count, params, edges, expected_status, expected_val, expected_aux, source
+id	kind	node_count	params	edges	expected_status	expected_val	expected_aux	source
+MF_OrToolsDoc5	maxflow	5	0,4	0:1:20;0:2:30;0:3:10;1:2:40;1:4:30;2:3:10;2:4:20;3:2:5;3:4:20	OPTIMAL	60	60	ORTools_SimpleMaxFlow_Doc
+MF_DiamondParallel	maxflow	3	0,2	0:1:7;0:1:5;1:1:100;1:2:9	OPTIMAL	9	9	ParallelArc_SelfLoop
+MF_Disconnected	maxflow	4	0,3	0:1:15;2:3:15	OPTIMAL	0	0	Disconnected_Network
+MF_BigIntInf	maxflow	4	0,3	0:1:1000000000000000000000;0:2:2000000000000000000000;1:3:1500000000000000000000;2:1:500000000000000000000;2:3:1000000000000000000000	OPTIMAL	2500000000000000000000	2500000000000000000000	IntInf_Beyond64Bit
+MF_LayeredGrid6	maxflow	6	0,5	0:1:16;0:2:13;1:2:10;2:1:4;1:3:12;3:2:9;2:4:14;4:3:7;3:5:20;4:5:4	OPTIMAL	23	23	CLRS_EdmondsKarp_6Node
+MCF_OrToolsDoc5	mcf	5	0|20,0,0,-5,-15	0:1:15:4;0:2:8:4;1:2:20:2;1:3:4:2;1:4:10:6;2:3:15:1;2:4:4:3;3:4:20:2;4:2:5:3	OPTIMAL	150	20	ORTools_SimpleMinCostFlow_Doc
+MCF_NegCostAcyclic	mcf	2	0|6,-6	0:1:5:-3;0:1:5:4	OPTIMAL	-11	6	NegativeUnitCost_Acyclic
+MCF_MaxFlowMinCost	mcf	4	1|20,0,0,-15	0:1:4:10;0:2:7:2;1:3:6:1;2:3:5:3	OPTIMAL	69	9	ORTools_SolveMaxFlowWithMinCost
+MCF_Transport3x3	mcf	6	0|10,12,8,-9,-11,-10	0:3:10:4;0:4:10:6;0:5:10:9;1:3:12:5;1:4:12:3;1:5:12:7;2:3:8:8;2:4:8:5;2:5:8:2	OPTIMAL	101	30	Transport_3x3_Exact
+MCF_Infeasible	mcf	2	0|10,-10	0:1:5:2	INFEASIBLE	0	0	CapacityBottleneck_Infeasible
+MCF_Unbalanced	mcf	2	0|10,-5	0:1:10:1	UNBALANCED	0	0	UnbalancedSupply_Rejected
+LSA_OrToolsDoc4	assign	4	-	0:0:90;0:1:76;0:2:75;0:3:70;1:0:35;1:1:85;1:2:55;1:3:65;2:0:125;2:1:95;2:2:90;2:3:105;3:0:45;3:1:110;3:2:95;3:3:115	OPTIMAL	265	4	ORTools_LinearSumAssignment_Doc
+LSA_NegCosts4	assign	4	-	0:0:-10;0:1:5;0:2:0;0:3:-2;1:0:3;1:1:-8;1:2:-4;1:3:7;2:0:-6;2:1:2;2:2:-9;2:3:1;3:0:4;3:1:-3;3:2:2;3:3:-11	OPTIMAL	-38	4	SignedAssignment_4x4
+LSA_Sparse5	assign	5	-	0:0:7;0:2:3;1:0:2;1:1:9;1:3:5;2:1:4;2:2:8;2:4:6;3:2:1;3:3:3;4:0:6;4:3:2;4:4:4	OPTIMAL	16	5	SparseBipartite_5x5
+LSA_Infeasible4	assign	4	-	0:0:1;1:0:2;2:0:3;3:1:4;3:2:5;3:3:6	INFEASIBLE	0	0	HallViolation_Infeasible
+PM_K4Blossom	pm	4	-	0:1:3;0:2:10;0:3:8;1:2:4;1:3:9;2:3:2	OPTIMAL	5	2	Blossom_K4
+PM_PetersenLike6	pm	6	-	0:1:5;1:2:3;2:0:4;3:4:2;4:5:6;5:3:1;0:3:7;1:4:-2;2:5:8;0:5:9	OPTIMAL	3	3	Blossom_6Node_Signed
+PM_OddInfeasible5	pm	5	-	0:1:1;1:2:1;2:3:1;3:4:1;4:0:1	INFEASIBLE	0	0	OddVertexCount_Infeasible
+TSP_Metric5	tsp	5	-	0:1:4;0:2:7;0:3:3;0:4:3;1:2:3;1:3:7;1:4:3;2:3:4;2:4:4;3:4:4	OPTIMAL	16	14	MetricL1_TSP5
+TSP_Metric6	tsp	6	-	0:1:5;0:2:9;0:3:8;0:4:4;0:5:4;1:2:4;1:3:7;1:4:9;1:5:5;2:3:5;2:4:7;2:5:5;3:4:4;3:5:4;4:5:4	OPTIMAL	26	22	MetricL1_TSP6
+MVC_C5	mvc	5	-	0:1;1:2;2:3;3:4;4:0	OPTIMAL	3	5	Cycle_C5_MVC
+MVC_Petersen10	mvc	10	-	0:1;1:2;2:3;3:4;4:0;5:7;7:9;9:6;6:8;8:5;0:5;1:6;2:7;3:8;4:9	OPTIMAL	6	15	Petersen_10Node_MVC
+DAG_CSP_Pareto5	dag_csp	5	0,4,7	0:1:1:5;1:4:1:5;0:2:2:2;2:3:2:3;3:4:1:2;1:3:3:1;2:4:6:2	OPTIMAL	5	7	DAG_CSP_ParetoFrontier
+DAG_CSP_TightInfeas	dag_csp	5	0,4,3	0:1:1:5;1:4:1:5;0:2:2:2;2:3:2:3;3:4:1:2;1:3:3:1;2:4:6:2	INFEASIBLE	0	3	DAG_CSP_TightResource

@@ -6,7 +6,9 @@ for Rune's three-layer mathematical ecosystem, established during the
 the 2026-12-29 Magma V2.30 `/grill-me` review ([magma.md](magma.md)), and
 extended to full numerical, optimization, PDE/ODE, statistical, and financial
 computing during the 2026-12-30 NAG Mark 31.1 `/grill-me` review
-([nag.md](nag.md)).
+([nag.md](nag.md)), and completed for discrete/combinatorial optimization,
+CP-SAT, FlatZinc, MathOpt, and vehicle routing during the 2026-12-31 Google
+OR-Tools v10.0 `/grill-me` review ([or-tools.md](or-tools.md)).
 
 ## Three-Layer Mathematical Architecture
 
@@ -202,16 +204,38 @@ with acyclic dependencies:
      WENO5), 2D/3D elliptic (FFT fast Poisson, SIP, multigrid), 2D P1/P2 FEM
      assembly over `lib/geom2d`/`lib/mesh`, and 1D Black-Scholes PDE
      (`PdeError`/`PdeLimits`, zero `lib/io`).
-   - `lib/math/opt` (+ `lib/math/opt/io` I/O boundary) -- dual API pairing a
-     composable immutable `OptModel` builder (backing NAG NOMS) with direct
-     typed solvers and `Autograd` hooks: sparse LP (presolve, dual revised
-     simplex, Mehrotra IPM), QP/QCQP/SOCP (Nesterov-Todd IPM, active-set, ADMM),
-     SDP/BMI-SDP, sparse NLP (filter-line-search IPM over `SparseLdlt`,
-     active-set SQP, ALM, trust-region, FOAS), NLLS/robust fitting, DFO
-     (`NEWUOA`/`BOBYQA`/`COBYLA`/`DFO-LS`), global optimization (MCS, PSO,
-     multi-start, DE, dual annealing), branch-and-cut MILP, outer-approximation
-     MINLP, and combinatorial OR bridging `lib/graph`/`lib/simplex`/`lib/fd`
+   - `lib/math/opt` (+ `lib/math/opt/io` I/O & Protobuf boundary) -- dual API
+     pairing a composable immutable `OptModel` builder (backing both NAG NOMS
+     and OR-Tools MathOpt/MPSolver with indicators, SOS1/SOS2, prioritized
+     multi-objectives, incremental edits, warm hints, callbacks, and `OptIis`)
+     with direct typed solvers and `Autograd` hooks: sparse LP (presolve,
+     primal/dual revised simplex, sifting, warm-start, decomposition, Mehrotra
+     IPM), matrix-free `OptPdlp` (PDHG), QP/QCQP/SOCP, SDP/BMI-SDP, sparse
+     NLP, NLLS, DFO, global optimization, branch-and-cut MILP, MINLP,
+     `PiecewiseLinear`, `.lp`/`.sol`/`.mps`/`MPModelProto`/`ModelProto` codecs
      (`OptError`/`OptLimits`, core 100% free of `lib/io`).
+   - `lib/math/cpsat` (+ `lib/math/cpsat/io` I/O & Protobuf boundary) -- pure
+     Lazy-Clause-Generation hybrid CP-SAT solver (`CpModel`, `CpModelChecker`,
+     `CpPresolve` w/ `GraphIso.canonicalNauty` symmetries & orbitopes,
+     warm-started LP cutting planes, explaining global/scheduling/2D/routing
+     propagators, deterministic interleaved portfolio with Core-Guided OLL,
+     LNS/RINS, Feasibility Pump, Violation-LS, UNSAT assumption cores), `Bop`
+     0-1 portfolio optimizer, and complete `FlatZinc` 2.0 lexer/parser/flattener/
+     checker (`CpSatError`/`CpSatLimits`, core 100% free of `lib/io`).
+   - `lib/math/routing` (+ `lib/math/routing/io` I/O & Protobuf boundary) --
+     vehicle routing engine covering TSP/CVRP/VRPTW/PDPTW (LIFO/FIFO,
+     disjunctions, driver breaks, soft & PWL cumul costs, 15 first-solution
+     strategies, 15+ local-search neighborhoods, GLS/Tabu/SA/ILS, exact CP-SAT
+     `RoutingSat`, TSPLIB/CVRPLIB/Solomon/Li-Lim/TSPTW/PDTSP/CARP codecs, and
+     independent `RoutingChecker`, core 100% free of `lib/io`).
+   - `lib/math/combopt` (+ `lib/math/combopt/io` I/O & Protobuf boundary) --
+     unified acyclic multi-backend `OptDispatch` over `OptModel.t` (13 backends
+     + immutable incremental warm-start sessions + network-flow LP detection)
+     and combinatorial OR solvers: multi-dimensional exact `IntInf` `Knapsack`
+     (6 algorithms), weighted & capacitated `SetCover` (incl. Caprara-Fischetti-
+     Toth Lagrangian dual), Brandao-Pedroso Arc-Flow & 2D `BinPack`, JSSP/FJSSP/
+     RCPSP/Course `Schedule`, `Qap` (exact & Robust Tabu), and Beasley/Rail/VBP/
+     PSPLIB/Taillard/QAPLIB codecs (core 100% free of `lib/io`).
 
    **Shared Pure Lightweight Cores Outside `lib/math/*`:**
    - `lib/stats/multivar` -- shared pure classical multivariate statistics &
@@ -227,8 +251,10 @@ with acyclic dependencies:
      sparse linear algebra over `RingCtx` extracted from `lib/sparse` (CSR/CSC,
      Markowitz LU, structured GE, Wiedemann, 64-bit GF(2) Block Wiedemann,
      Dixon lifting, sparse HNF/SNF).
-   - `lib/logic/rewrite` -- pure zero-`bdd`/zero-`dot` first-order term
-     rewriting and Knuth-Bendix completion extracted from `lib/logic`.
+   - `lib/logic/rewrite` and `lib/logic/sat` -- pure zero-`bdd`/zero-`dot`/
+     zero-`io` first-order term rewriting (`lib/logic/rewrite`) and CDCL SAT,
+     Pseudo-Boolean, Core-Guided OLL MaxSAT, and RUP/DRAT/LRAT proof checker
+     (`lib/logic/sat`) extracted from `lib/logic`.
    - `lib/graph` (+ `lib/graph/exact`) and `lib/simplex` -- lightweight
      existing libraries reused directly by `lib/math/comb`, `lib/math/polytope`,
      and Magma Optimization (`H173`) without duplication.
@@ -321,11 +347,12 @@ PARI/GP conventions and `pariconf` proving zero regressions):
     `Unconditional | AssumedGRH` explicitly in result types.
 - **Per-Vendor Isolated Compatibility Facades (`lib/compat/*`):** Shallow
   compatibility inventories (`lib/compat/pari*`, `lib/compat/magma/*`,
-  `lib/compat/nag/*`) wrap Layer 1 libraries for completeness tracking and
-  differential oracle testing. **No library under `lib/` outside `lib/compat/*`
-  may depend on `lib/compat/*`, and `lib/compat/<vendor>/*` may depend only on
-  `compat/<vendor>` or `compat/<vendor>/*`** (enforced mechanically by
-  `docs-compat-isolation` in `bin/rune-doc-check` / CI).
+  `lib/compat/nag/*`, `lib/compat/ortools/*`) wrap Layer 1 libraries for
+  completeness tracking and differential oracle testing. **No library under
+  `lib/` outside `lib/compat/*` may depend on `lib/compat/*`, and
+  `lib/compat/<vendor>/*` may depend only on `compat/<vendor>` or
+  `compat/<vendor>/*`** (enforced mechanically by `docs-compat-isolation` in
+  `bin/rune-doc-check` / CI).
 - **Offline-First Multi-Oracle Correctness Verification:** Every ported library
   is tested against local installed independent reference oracles (PARI/GP
   2.19.1, FLINT 3 / Arb / Calcium, MPFR, GAP 4.12, Singular 4.3, Normaliz,
@@ -361,3 +388,11 @@ PARI/GP conventions and `pariconf` proving zero regressions):
   tensor/sparse-backed `lib/math/{interp,diffeq,pde,opt}` (+ `opt/io`)
   libraries, and delivering ten domain pillar sub-roadmaps under
   [docs/plans/math/nag/](nag/) (`P0`-`P10`, done 2026-12-30).
+- [or-tools.md](or-tools.md) -- Completed master umbrella roadmap porting
+  Google OR-Tools v10.0 (all 31 `ortools/` subdirectories: 16 in-scope math
+  directories, 1 mapped existing, 14 excluded platform/bindings) by extracting
+  `lib/logic/sat`, extending `lib/fd`, `lib/graph`, `lib/collections`, and
+  `lib/math/opt` (+ `opt/io`) in-place, adding `lib/math/{cpsat,routing,combopt}`
+  (+ `*/io`), unifying seven vendor-isolated slices under `lib/compat/ortools`,
+  and delivering 4-tier hybrid `ortoolsconf`, 16 MiB bombs, benchmarks, and
+  six standalone examples (`P0`-`P7`, done 2026-12-31).

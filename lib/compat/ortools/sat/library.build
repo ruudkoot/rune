@@ -1,0 +1,18 @@
+(* Shallow vendor-isolated Google OR-Tools v10.0 CP-SAT and BOP compatibility
+   facade (`lib/compat/ortools/sat`), strictly isolated from all other
+   `compat/*` libraries (docs/plans/math/or-tools/cpsat-globals.md). *)
+requires collections fd math/cpsat math/cpsat/io end
+exports (signature ORTOOLS_CP_MODEL, structure OrToolsCpModel,
+         signature ORTOOLS_CP_SOLVER, structure OrToolsCpSolver,
+         signature ORTOOLS_CP_PROTO, structure OrToolsCpProto,
+         signature ORTOOLS_BOP, structure OrToolsBop)
+annotate "demand" in
+  ortools_cp_model_sig.sml
+  ortools_cp_model.sml
+  ortools_cp_solver_sig.sml
+  ortools_cp_solver.sml
+  ortools_cp_proto_sig.sml
+  ortools_cp_proto.sml
+  ortools_bop_sig.sml
+  ortools_bop.sml
+end

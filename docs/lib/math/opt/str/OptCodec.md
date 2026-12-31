@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`OPT_CODEC`](../sig/OPT_CODEC.md) |
 | Status | required |
-| Members | 10 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/math/opt/opt\_codec.sml](../../../../../lib/math/opt/opt_codec.sml) |
 
@@ -16,8 +16,8 @@
 structure OptCodec :> OPT_CODEC
 ```
 
-Pure string and byte codecs (zero `lib/io` dependency) for MPS, QPS, SDPA,
-and compact binary [`OptModel.t`](../sig/OPT_MODEL.md#type-t) snapshots.
+Pure string and byte codecs (zero `lib/io` dependency) for MPS, QPS, CPLEX
+`.lp`/`.sol`, SDPA `.dat-s`, and compact binary [`OptModel.t`](../sig/OPT_MODEL.md#type-t) snapshots.
 
 ## Members
 
@@ -27,14 +27,18 @@ What each means is on [`OPT_CODEC`](../sig/OPT_CODEC.md); the types are this str
 | --- | --- | --- |
 | val | [`decodeBinary`](../sig/OPT_CODEC.md#val-decodebinary) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> Word8Vector.vector -> OptModel.t` |
 | val | [`encodeBinary`](../sig/OPT_CODEC.md#val-encodebinary) | `OptModel.t -> Word8Vector.vector` |
+| val | [`formatLp`](../sig/OPT_CODEC.md#val-formatlp) | `OptModel.t -> string` |
 | val | [`formatMps`](../sig/OPT_CODEC.md#val-formatmps) | `OptModel.t -> string` |
 | val | [`formatQps`](../sig/OPT_CODEC.md#val-formatqps) | `OptModel.t -> string` |
 | val | [`formatSdpa`](../sig/OPT_CODEC.md#val-formatsdpa) | `{aBlocks : (int * int * real Tensor.t) list, b : RealVector.vector, blockStruct : OptSdp.block_spec list, cBlocks : real Tensor.t list} -> string` |
 | val | [`formatSdpaModel`](../sig/OPT_CODEC.md#val-formatsdpamodel) | `OptModel.t -> string` |
+| val | [`formatSol`](../sig/OPT_CODEC.md#val-formatsol) | `{objVal : real option, values : (string * real) list} -> string` |
+| val | [`parseLp`](../sig/OPT_CODEC.md#val-parselp) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> OptModel.t` |
 | val | [`parseMps`](../sig/OPT_CODEC.md#val-parsemps) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> OptModel.t` |
 | val | [`parseQps`](../sig/OPT_CODEC.md#val-parseqps) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> OptModel.t` |
 | val | [`parseSdpa`](../sig/OPT_CODEC.md#val-parsesdpa) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> {aBlocks : (int * int * real Tensor.t) list, b : RealVector.vector, blockStruct : OptSdp.block_spec list, cBlocks : real Tensor.t list}` |
 | val | [`parseSdpaModel`](../sig/OPT_CODEC.md#val-parsesdpamodel) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> OptModel.t` |
+| val | [`parseSol`](../sig/OPT_CODEC.md#val-parsesol) | `{maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int} -> string -> {objVal : real option, values : (string * real) list}` |
 
 ---
 

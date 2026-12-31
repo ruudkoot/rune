@@ -1,0 +1,22 @@
+(* lib/math/cpsat and lib/compat/ortools/{base,lp,sat} plus unified
+   lib/compat/ortools REPL session: :mark, :load, idempotent :load,
+   deterministic OR-Tools evaluations, and :reload! *);
+:mark
+:load math/cpsat
+CpModel.numVars (CpModel.empty ());
+:load compat/ortools/base
+:load compat/ortools/base
+OrToolsUtil.domainFlattenedIntervals (OrToolsUtil.domainFromValues [IntInf.fromInt 3, IntInf.fromInt 1, IntInf.fromInt 2]);
+:load compat/ortools/lp
+OrToolsGlop.numVariables (OrToolsGlop.empty ());
+:load compat/ortools/sat
+OrToolsCpSolver.statusName OrToolsCpSolver.Optimal;
+:load compat/ortools
+:load compat/ortools
+OrTools.version;
+List.length OrTools.directories;
+(List.length OrTools.inScopeDirectories, List.length OrTools.mappedExistingDirectories, List.length OrTools.excludedPlatformDirectories);
+Option.map #moduleName (OrTools.directoryInfo "SAT");
+OrTools.CpSolver.statusName OrTools.CpSolver.Optimal;
+:reload!
+OrTools.version;
