@@ -736,7 +736,8 @@ val toHaskell : HsDsCore.texp * Core.ty -> HsDsCore.texp
 `toHaskell (x, want)` is `x`, a value of a type of Core's own making,
 as a value of `want`, the Core type of a Haskell type.
 
-A primitive's [`!`](../../../basis/sig/GENERAL.md#val-op-bang) parameters are forced, and an action
+A primitive's [`!`](../../../basis/sig/GENERAL.md#val-op-bang) parameters are forced, once every argument is
+given, so that given fewer it is a value; and an action
 `World -> (utuple World a)` is made `IO a`.
 
 **Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where the two differ otherwise.
