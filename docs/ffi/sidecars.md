@@ -68,7 +68,7 @@ selected interface and does not infer ownership from a pointer type.
 | `callback` | A callback policy name, separate from pointer ownership |
 | `type` | A structured SML projection type |
 | `output` | The public label of a returned output value |
-| `consumes` | Explicit release/ownership consumption of an input resource; defaults to false |
+| `consumes` | The function releases this input resource; defaults to false. It must be the deallocator that every owned result of the resource names, since closing the handle is what calls it: a borrowed handle is closed and the function not called |
 
 Borrowed scopes are `call`, `static`, `library`, `parameter:NAME`, or an
 explicit callback registration owner. Unknown scopes fail. A returned

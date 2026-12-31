@@ -87,7 +87,18 @@ struct
        refuses (linux ("void fill(unsigned char *buffer, int *length);\n",
          [function ("fill", "fill", [lent "buffer" "out" "'type':{'array':'word8'},'length':'length'",
                                      lent "length" "out" "'type':'int','output':'length'"], nothing, "")]),
-         "known only after the call"))]
+         "known only after the call")),
+     Test.it "a consuming function that is not the destructor" (fn () =>
+       let
+         val header = "typedef struct item item;\nitem *make(void);\nvoid drop(item *it);\nvoid give_away(item *it);\n"
+         val make = function ("make", "make", [], "'type':{'resource':'item'},'ownership':{'owned':'drop'},'nullable':false", "")
+         fun consume name = function (name, "consume", [lent "it" "in" "'type':{'resource':'item'},'consumes':true"], nothing, "")
+         fun using name : subject = {target = "linux-x86_64", header = header, functions = [make, consume name], callbacks = [],
+                                 resources = ["item"], layouts = [], fields = []}
+       in
+         makes (using "drop", "public.sml", ["fun consume session value_it"]);
+         refuses (using "give_away", "must be the destructor of every owned item")
+       end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()

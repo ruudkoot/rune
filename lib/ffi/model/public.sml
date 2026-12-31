@@ -369,6 +369,17 @@ struct
             val resultBuffer=if resultScalar="Aggregate" then "        val aggregateResult = scopedBuffer scope " ^ objectSize(#result f) ^ "\n" else ""
             val args=list((if resultScalar="Aggregate" then ["RuneForeign.Address(SOME(ForeignMemory.raw aggregateResult))"] else []) @ List.map nativeArgument ns)
             val consumed=List.filter(fn n=>case annotation p n of SOME a=> #consumes a | NONE=>false)ns
+            (* closing the handle calls the destructor that it was made with, so a consuming function has to be that one *)
+            fun destroys resource=
+              let fun release (f:ForeignPolicy.functionPolicy)=case (Option.mapPartial resourceType (#projection(#result f)),#ownership(#result f)) of
+                        (SOME(made,_),SOME(ForeignPolicy.Owned release))=>if made=resource then SOME release else NONE
+                      | _=>NONE
+              in case List.mapPartial release (#functions policy) of
+                  []=>false | releases=>List.all(fn release=>release= #foreign p)releases end
+            val ()=List.app(fn n=>case resourceType(valueType n) of
+                SOME(resource,_)=>if destroys resource then () else
+                  fail (#source p) ("a consuming function must be the destructor of every owned " ^ resource)
+              | NONE=>())consumed
             val consumedBody=case consumed of []=>NONE | [n]=>
                   if resultType=ForeignPolicy.Scalar "unit" andalso length ns=1 then SOME
                     ("        val ()=" ^ (case resourceType(valueType n) of SOME(resource,true)=>"Option.app (closeHandle o unpack_" ^ resource ^ ") " ^ variable n
