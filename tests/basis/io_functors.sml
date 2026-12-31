@@ -154,6 +154,14 @@ struct
                          in case I.input1 ins of
                               SOME x => x :: ints (I.inputAll ins)
                             | NONE => [] end)
+  (* "Any subsequent operations on the closed stream" find it empty, whether
+     the reader's close did what it is to do or raised *)
+  val () = eqL ("ImperativeIO/closeIn-that-raises", [3, ~1],
+                fn () => let val rd = reader {most = fn () => 100, avail = SOME, close = fn () => raise Fail "close"}
+                             val ins = I.mkInstream (S.mkInstream (rd, IntVector.fromList []))
+                             val x = valOf (I.input1 ins)
+                             val raised = (I.closeIn ins; []) handle IO.Io _ => [~1]
+                         in x :: raised @ ints (I.inputAll ins) end)
   val () = eqL ("ImperativeIO/output-then-closeOut", [1, 6, 1, 8],
                 fn () => let val (w, got) = collector ()
                              val out = I.mkOutstream (S.mkOutstream (w, IO.NO_BUF))

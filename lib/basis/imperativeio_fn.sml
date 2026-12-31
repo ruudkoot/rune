@@ -67,14 +67,15 @@ struct
   fun canInput (InStream r, n) = SIO.canInput (!r, n)
 
   (* "closeIn must also replace the functional stream with an empty stream":
-     what was read ahead is dropped. After StreamIO.closeIn, the stream ends
-     where what was read ahead ends. *)
+     what was read ahead is dropped, also where the reader's close raises.
+     After StreamIO.closeIn, the stream ends where what was read ahead ends. *)
   fun closeIn (InStream r) =
     let
       fun drain s =
         let val (v, s') = SIO.input s
         in if V.length v = 0 andalso SIO.endOfStream s' then s' else drain s' end
-    in SIO.closeIn (!r); shared (r, fn s => ((), drain s)) end
+      fun dropped () = shared (r, fn s => ((), drain s))
+    in SIO.closeIn (!r) handle e => (dropped (); raise e); dropped () end
   fun endOfStream (InStream r) = SIO.endOfStream (!r)
 
   fun output (OutStream r, v) = SIO.output (!r, v)
