@@ -136,6 +136,10 @@ typedef struct Program {
        code reaches it (runtime/gc/caf.c; the haskell98 roadmap's D19). No
        program of SML has one but lazy ML's */
     int suspends;
+    /* whether it says thunk_selector: the collector gives such a suspension
+       the field of an evaluated tuple, for which no suspension may run again
+       (reruns), so that no program has both (the check of the code) */
+    int selects;
     /* whether it says fiber_spawn: it is then given <fiber start>, the
        function every fiber begins in (vm_isa_after_load) */
     int spawns;
@@ -145,6 +149,17 @@ typedef struct Program {
        functions it needs, vm_isa_after_load) */
     uint32_t apply_amax, apply_nmax;
 } Program;
+/* The most parameters of such a closure, and arguments of such a call, that
+   the check of the code lets by: the general path's functions are as many
+   as the one times the other, and the compiler makes neither of more than 8
+   (Uncurry.maxArity, lib/compiler/core/workers.sml), what is left of a
+   function's parameters being the next closure's. A call by name has no such
+   bound. */
+#define APPLY_MOST 64
+/* and what the lowest word of a SWITCHWORD's table is below, as the compiler
+   makes them (MatchComp.keyMax) */
+#define SWITCHWORD_MOST (1u << 30)
+#define SELECTS_AND_RERUNS "a program that makes selectors, and suspensions that run again"
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */
@@ -418,6 +433,7 @@ typedef struct GcState {
     uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
+    uint8_t *begins;     /* and where in it an object begins: a bit for each 8 bytes */
 } GcState;
 
 enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VMShared.processors */
@@ -1935,6 +1951,11 @@ void vm_frame_unwind(VM *vm, size_t id, uint32_t func);
    frame by its index -- which the instruction set makes its own; 0 where
    there is no memory or the frames are not sound, and err says which */
 typedef struct FrameRecord { uint32_t func, ret_pc; size_t base; Obj *closure; } FrameRecord;
+/* Whether an image's frames, the top level's first, and its handlers are
+   what the code of the program, which has been checked, has where each frame
+   stopped: the caller's before the call returns, the one on top in the
+   primitive that wrote the image. -1: there was no memory to say. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n);
 int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **err);
 /* every frame made to return to the interpreter: the debugger's debug
    mode (runtime/debug.c) */

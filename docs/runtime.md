@@ -3292,9 +3292,13 @@ running in compiled code.
 
 `runevm` treats a `.rbc` file as untrusted input (a native executable the
 bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
-index is checked before anything runs, and a file that does not pass is
-refused with a message and status 2; `tests/runtime`, part of `make test`, is a
-suite of crafted files and command lines that must all be refused so. A file
+index is checked before anything runs, and so are the balance of the stack
+and of the handlers and the number of arguments that a closure takes; a file that does not pass is
+refused with a message and status 2 ([bytecode.md](bytecode.md), *What is
+checked*). What the types of its values are is trusted, and it does what a
+program may: the VM is no sandbox (*What is trusted*, there). `vm-files/bytecode`
+and `low-level/basic/vm-refusals` are suites of crafted files and command
+lines that must all be refused so. A file
 of another bytecode version is refused as well.
 
 A running program may grow: `Runtime.link` (the primitive `rt_link`)

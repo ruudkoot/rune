@@ -92,7 +92,7 @@ struct
   fun surroundings () =
     let
       val dir = fresh "surroundings"
-      val {prints, ...} = runs dir
+      val {at, prints} = runs dir
       val vm = fromRoot "bin/runevm"
       val prog = compiled (dir, [])
       (* memory that the system does not give is an exception where the heap
@@ -113,6 +113,14 @@ struct
             fun of' name = case List.find (fn (n, _) => n = name) (ListPair.zip (names, row)) of SOME (_, v) => v | NONE => raise Failed ("no " ^ name ^ " in the log")
         in ignore r; of' "slots" ^ " " ^ of' "live_slots" ^ " " ^ of' "frames" end
       val () = need (slots ["--old-space", "compact"] = slots [], "the log counts the stack's slots twice where the old space is compacted")
+      (* perf's map of a process, by its number: a child's is its own *)
+      val {status, out, err, ...} = at [vm, "--jit-perf-map", prog, "fork"]
+      val maps = List.map (fn n => "/tmp/perf-" ^ n ^ ".map") (String.tokens Char.isSpace out)
+      val () = need (status = 0 andalso length maps = 2, "a program that forks: status " ^ Int.toString status ^ ", " ^ String.toString err)
+      fun has (map, name) = List.exists (String.isSuffix (":" ^ name)) (lines (read map))
+      val said = List.map (fn m => (has (m, "both"), has (m, "childOnly"))) maps handle IO.Io _ => []
+      val () = List.app (fn m => OS.FileSys.remove m handle OS.SysErr _ => ()) maps
+      val () = need (said = [(true, false), (true, true)], "the map of a forked child is not its own")
     in say "PASS what the VM finds around it\n" end
 
   (* ---- a stack of so many bytes, whose end the program catches: it comes at
@@ -164,6 +172,42 @@ struct
       val () = need (#status r = 2 andalso String.isSubstring "--census-dir" (#err r), "--census-dir with --restore: " ^ String.toString (#err r))
     in say "PASS the census VM's worlds\n" end
 
+  (* ---- files that no compiler makes (VMCrafted) *)
+  fun crafted f = f () handle VMCrafted.Failed why => raise Failed why | BytecodeFixture.Bad why => raise Failed why
+  fun bytecode () =
+    crafted (fn () => VMCrafted.run {vms = [("bin/runevm", true), ("bin/runevm-stack", false)], directory = fresh "bytecode"})
+  fun images (name, vms) () =
+    let
+      val dir = fresh name
+      fun one (vm, options) =
+        let
+          val directory = dir ^ "/" ^ OS.Path.file vm
+          val () = mkdirs directory
+        in crafted (fn () => VMCrafted.images {vm = vm, prog = compiled (directory, options), directory = directory}) end
+    in List.app one vms end
+  fun mutants () =
+    let
+      val dir = fresh "mutants-asan"
+      fun one (vm, options) =
+        let
+          val directory = dir ^ "/" ^ OS.Path.file vm
+          val () = mkdirs directory
+        in crafted (fn () => VMCrafted.mutants {vm = vm, prog = compiled (directory, options), directory = directory, n = 500}) end
+    in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]) end
+  fun natives () =
+    let val dir = fresh "native-tables"
+    in crafted (fn () => VMCrafted.natives {vm = "bin/runevm", prog = compiled (dir, ["--native"]), directory = dir}) end
+  fun unit () =
+    let
+      val dir = fresh "unit"
+      val prog = compiled (dir, [])
+      val status = exec {cmd = [fromRoot "bin/rune", "--units", "--no-cache", "--emit-units", dir ^ "/files", "-o", dir ^ "/hello.rbc", "examples/hello.sml"],
+                         dir = SOME root, stdin = "", stdout = dir ^ "/units.log", stderr = dir ^ "/units.log", timeout = 300}
+      val () = need (status = 0, "examples/hello.sml is not compiled in units: " ^ firstNonEmpty (dir ^ "/units.log"))
+      val file = List.last (List.filter (fn s => s <> "") (lines (read (dir ^ "/files/units"))))
+      val file = if String.isPrefix "/" file then file else fromRoot file
+    in crafted (fn () => VMCrafted.unit {vm = "bin/runevm", prog = prog, file = file, output = "Hello, world!\n", directory = dir}) end
+
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
     ("options", options, ["bin/runevm", "bin/runevm-stack"], 200) ::
@@ -173,13 +217,31 @@ struct
     ("hook", hook, ["bin/runevm"], 200) ::
     ("foreign", foreign, ["bin/runevm"], 300) ::
     ("census", census, ["bin/runevm-census"], 200) ::
+    ("bytecode", bytecode, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("images", images ("images", [("bin/runevm", []), ("bin/runevm-stack", ["--target=stack"])]), ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("images-32", images ("images-32", [("bin/runevm32", []), ("bin/runevm-stack32", ["--target=stack"])]), ["bin/runevm32", "bin/runevm-stack32"], 200) ::
+    ("images-ppc64", images ("images-ppc64", [("bin/runevm-ppc64", []), ("bin/runevm-stack-ppc64", ["--target=stack"])]),
+     ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
+    (* (by this name the runner sees a sanitizer's, whose address space it does not bound) *)
+    ("mutants-asan", mutants, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
+    ("native-tables", natives, ["bin/runevm"], 200) ::
+    ("unit", unit, ["bin/runevm"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)
       (Test.it name {program = fromRoot "bin/rune-test", args = ["rune-test", "vm-files", name], env = NONE, dir = NONE, stdin = NONE,
-                     timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
+                     timeout = Time.fromSeconds (if name = "mutants-asan" then 1200 else 300), cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
                      judge = failLines} : Run.command Test.tree)
-  val tree = tagged ["check", "component:runtime"] (Test.describe "vm-files" (List.map ourselves scenarios))
+  (* those of the level campaign: they compile natively or in units, run for minutes, or need another machine's VM *)
+  fun level "images-32" = ["nightly", "campaign-only", "vm", "portability", "test-portability"]
+    | level "images-ppc64" = level "images-32"
+    | level "mutants-asan" = ["nightly", "campaign-only", "vm"]
+    | level "unit" = ["nightly", "campaign-only"]
+    | level "native-tables" = ["nightly", "campaign-only"]
+    | level _ = ["check"]
+  fun required (name, t) = if name = "images-ppc64" then Test.requires ["qemu"] t else t
+  val tree =
+    tagged ["component:runtime"] (Test.describe "vm-files" (List.map (fn s => tagged (level (#1 s)) (required (#1 s, ourselves s))) scenarios))
   fun command ["vm-files", name] =
         Option.map (fn (_, scenario, _, _) => protect scenario) (List.find (fn (n, _, _, _) => n = name) scenarios)
     | command _ = NONE
