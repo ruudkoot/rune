@@ -642,8 +642,8 @@ in the same frame, with every value in its slot.
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
   code takes the count back from the VM --
-  the slow paths, and the code copied into the region, 64 MB of memory
-  for code (*The region*, below). At
+  the slow paths that something jumps to, and the code copied into the
+  region, 64 MB of memory for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
   of fatal errors, the return trampoline, the stub of a call into the
   interpreter, the return barrier's stub (`ms_emit_barrier`: where the

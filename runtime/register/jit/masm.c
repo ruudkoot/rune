@@ -2254,15 +2254,26 @@ Slow *ms_slow(Masm *m, int kind, uint32_t pc) {
     s->ahead = m->ahead;
     return s;
 }
+/* Those that something jumps to: a primitive done in line has one whether
+   it leaves C a case or not, as the arithmetic of reals in their homes does
+   not. A slow path may be jumped to from another alone, before it in the
+   list or after, or be added by one, so the list is gone through until
+   nothing more is asked for: one that is written has its label bound, and
+   what jumps there later asks for nothing. */
 void ms_emit_slow_paths(Masm *m, void (*emit)(Masm *m, Slow *s)) {
     ms_role(m, MR_SLOW);
     m->in_slow = 1;
-    for (int i = 0; i < m->nslow; i++) {
-        as_bind(&m->a, &m->slow[i]->here);
-        m->cur_pc = m->slow[i]->cur;
-        m->ahead = m->slow[i]->ahead;
-        ms_mark_pc(m, m->slow[i]->cur);
-        emit(m, m->slow[i]);
+    for (int more = 1; more && !m->a.failed; ) {   /* (a label is not bound once the code has failed) */
+        more = 0;
+        for (int i = 0; i < m->nslow; i++) {
+            if (!as_dangling(&m->slow[i]->here)) continue;
+            more = 1;
+            as_bind(&m->a, &m->slow[i]->here);
+            m->cur_pc = m->slow[i]->cur;
+            m->ahead = m->slow[i]->ahead;
+            ms_mark_pc(m, m->slow[i]->cur);
+            emit(m, m->slow[i]);
+        }
     }
     m->in_slow = 0;
 }
