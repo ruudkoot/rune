@@ -346,16 +346,19 @@ struct
          ("landing", put (first + 28, 2147483632)),
          ("function", put (first, 4294967295)), ("start", put (first + 4, 4294967280))]
         @ List.map (fn n => ("cut" ^ Int.toString n, String.substring (data, 0, n))) [10, 43, 47, first - 1, first + 11, first + 29, size data - 1]
-      fun check want (name, nat) =
+      fun checked (want, command) (name, nat) =
         let
           val file = directory ^ "/" ^ name
           val () = write (file ^ ".nat", nat)
           val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
-                         {cmd = [fromRoot vm, "--native=" ^ file ^ ".nat", prog, "live"], dir = SOME directory, stdin = "", stdout = file ^ ".out",
-                          stderr = file ^ ".err", timeout = 60}
+                         {cmd = command file, dir = SOME directory, stdin = "", stdout = file ^ ".out", stderr = file ^ ".err", timeout = 60}
         in need (status = want, name ^ ": expected status " ^ Int.toString want ^ ", got " ^ Int.toString status ^ ": " ^ firstLine (file ^ ".err")) end
+      fun check want = checked (want, fn file => [fromRoot vm, "--native=" ^ file ^ ".nat", prog, "live"])
     in
       check 0 ("whole", data);
+      (* it is read to its end, and its size not asked, which a pipe does not say *)
+      checked (0, fn file => ["/bin/sh", "-c", "cat \"$1\" | \"$2\" --native=/dev/stdin \"$3\" live", "sh", file ^ ".nat", fromRoot vm, prog])
+              ("pipe", data);
       List.app (check 2) cases;
       say ("PASS " ^ vm ^ " refuses " ^ Int.toString (List.length cases) ^ " files of native code\n")
     end

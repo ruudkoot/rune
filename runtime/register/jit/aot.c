@@ -335,13 +335,8 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
 static uint8_t *nat_read(const char *path, size_t *len) {
     FILE *fp = sys_fopen(path, "rb");
     if (!fp) return NULL;
-    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return NULL; }
-    long n = ftell(fp);
-    if (n < 0 || fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return NULL; }
-    uint8_t *b = malloc(n ? (size_t)n : 1);
-    if (!b || fread(b, 1, (size_t)n, fp) != (size_t)n) { free(b); fclose(fp); return NULL; }
+    uint8_t *b = read_file(fp, len);
     fclose(fp);
-    *len = (size_t)n;
     return b;
 }
 /* the program an image is of: FNV-1a over its .rbc's bytes, its low 30

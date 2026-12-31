@@ -2131,6 +2131,9 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen);  /* runevm -
 int vm_become(VM *vm, const char *path);     /* Runtime.restore: this world becomes that one; 0 on failure */
 
 /* loader.c */
+/* what is left of a file, which the caller frees, and how much it is; NULL
+   where it cannot be read */
+uint8_t *read_file(FILE *f, size_t *size);
 int load_program(VM *vm, const char *path, char *err, size_t errlen);
 /* A program from the bytes of a .rbc, which stay the caller's. Its code is
    checked (validate_program), as that of a .rbc's file, of an image and of
