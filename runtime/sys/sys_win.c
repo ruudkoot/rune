@@ -4513,7 +4513,7 @@ static char *command_line(char *const argv[]) {
         if (n > (SIZE_MAX - cap - 3) / 2) { errno = E2BIG; return NULL; }
         cap += 2 * n + 3;
     }
-    char *line = malloc(cap), *o = line;
+    char *line = text_alloc(cap), *o = line;
     if (!line) return NULL;
     for (char *const *a = argv; *a; a++) {
         const char *s = *a;
@@ -4638,8 +4638,8 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
        way (cmd.exe). Windows takes 32767 characters at most, which is
        E2BIG before the program is looked for, as execve counts the
        arguments before it opens the file. */
-    char *line = raw ? _strdup(raw) : command_line(argv);
-    if (!line) { errno = ENOMEM; return NULL; }
+    char *line = raw ? text(raw) : command_line(argv);
+    if (!line) return NULL;
     size_t units;
     WCHAR *wline = text16(line, strlen(line), &units);
     if (!wline) { free(line); return NULL; }
@@ -4651,9 +4651,11 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
     char *comspec = NULL;
     if (batch) {
         comspec = env_copy("COMSPEC", "C:\\Windows\\System32\\cmd.exe");
-        char *wrapped = comspec ? text_alloc(strlen(line) + strlen(program) + 32) : NULL;
-        if (!wrapped) { free(program); free(comspec); free(wline); free(line); return NULL; }
-        sprintf(wrapped, "cmd /d /s /c \"\"%s\" %s\"", program, strchr(line, ' ') ? strchr(line, ' ') + 1 : "");
+        char *arguments = comspec ? command_line(argv[0] ? argv + 1 : argv) : NULL;
+        char *wrapped = arguments ? text_alloc(strlen(arguments) + strlen(program) + 32) : NULL;
+        if (!wrapped) { free(arguments); free(program); free(comspec); free(wline); free(line); return NULL; }
+        sprintf(wrapped, "cmd /d /s /c \"\"%s\" %s\"", program, arguments);
+        free(arguments);
         free(line); line = wrapped; free(wline);
         wline = text16(line, strlen(line), &units);
         if (!wline || units > 32766) {
@@ -4709,8 +4711,10 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
                 unsigned long long h = strtoull(value, &end, 10);
                 HANDLE event = (HANDLE)(uintptr_t)h;
                 int duplicate = 0;
+                DWORD kept = 0;     /* (one that is no handle to be inherited would fail the start) */
                 for (int i = 0; i < nlist; i++) if (list[i] == event) duplicate = 1;
-                if (!*end && h != 0 && !duplicate && nlist < 6) list[nlist++] = event;
+                if (!*end && h != 0 && !duplicate && nlist < 6 && GetHandleInformation(event, &kept) &&
+                    (kept & HANDLE_FLAG_INHERIT)) list[nlist++] = event;
             }
         }
     SIZE_T size = 0;
@@ -4751,7 +4755,16 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
         return NULL;
     }
     if (job) {
-        AssignProcessToJobObject(job, pi.hProcess);
+        /* one that is not in its job would outlive it, and its limits */
+        if (!AssignProcessToJobObject(job, pi.hProcess)) {
+            error = GetLastError();
+            TerminateProcess(pi.hProcess, 1);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            free(child);
+            errno = errno_of_win(error);
+            return NULL;
+        }
         ResumeThread(pi.hThread);
     }
     CloseHandle(pi.hThread);
