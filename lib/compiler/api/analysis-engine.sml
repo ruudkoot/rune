@@ -739,7 +739,9 @@ struct
         (* A unit's sidecar into the store, where its text is its file's: a
            unit is written under its saved text alone, never under a buffer
            an editor has not saved (D27) *)
-        fun onDisk (file,text)=(UnitCache.readFile file=text) handle IO.Io _ => false | OS.SysErr _ => false
+        fun onDisk (file,mode,text)=
+          (let val disk=UnitCache.readFile file
+           in (if mode=Source.Unicode Source.Latin1 then Source.latin1ToUtf8 disk else disk)=text end) handle IO.Io _ => false | OS.SysErr _ => false
         (* the hash of an input's text, once a check *)
         val hashes=ref StringMap.empty : (string*string) StringMap.map ref
         fun hashOf (file,text)=case StringMap.find (!hashes,file) of
@@ -1065,7 +1067,7 @@ struct
               val whole={key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle exported,sidecar= #sidecar exported,facts=frozenFacts,
                 types=typeDefinitions,syntax=SOME syntaxTree,uses=uses,typing=typing,printed=printed,notes=""}:entry
               (* its notes, where it closes or its sidecar is kept *)
-              val keeps=null failures andalso not asked andalso isSome storeDir andalso onDisk (file,text)
+              val keeps=null failures andalso not asked andalso isSome storeDir andalso onDisk (file,mode,text)
               val whole=if keepOpen andalso not keeps then whole else
                 {key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle whole,sidecar= #sidecar whole,facts=frozenFacts,
                  types=typeDefinitions,syntax=SOME syntaxTree,uses=uses,typing=typing,printed=printed,notes=notesOf keyOf whole}
