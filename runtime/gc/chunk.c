@@ -362,6 +362,14 @@ void heap_number(VM *vm) {
     nursery_number(vm, base);
 }
 
+/* the image is written: the lines given back */
+void heap_numbered(VM *vm) {
+    for (Chunk *c = vm->gc.first; c; c = c->next) {
+        free(c->lines);
+        c->lines = NULL;
+    }
+}
+
 uint64_t heap_offset_of(VM *vm, const void *p) {
     if (heap_is_young(vm, p)) return nursery_offset_of(vm, p);
     Chunk *c = chunk_of(p);

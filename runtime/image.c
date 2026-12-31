@@ -474,6 +474,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
         put_value(s, f->buffer ? vm_handle_get(vm, f->room - 1) : mk_unit(), vm);
     }
     put_value(s, vm->shared->uncaught ? vm_handle_get(vm, vm->shared->uncaught - 1) : mk_unit(), vm);
+    heap_numbered(vm);
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
     wflush(s);
 }

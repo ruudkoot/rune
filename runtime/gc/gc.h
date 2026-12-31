@@ -382,6 +382,7 @@ Obj *los_next(VM *vm, Obj *o);
    Read back, heap_read_take gives the place for the next object of the
    run (all of them old), and heap_relocate turns offsets into pointers. */
 void heap_number(VM *vm);
+void heap_numbered(VM *vm);
 uint64_t heap_offset_of(VM *vm, const void *p);
 void heap_read_begin(VM *vm, size_t size);
 Obj *heap_read_take(VM *vm, size_t bytes, int fields);
