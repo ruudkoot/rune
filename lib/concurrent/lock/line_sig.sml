@@ -98,13 +98,20 @@ sig
      the line, wherever between the two it is raised: a value that is given to
      the wait afterwards is refused.
 
-     Raises: `SML90.Interrupt` where an interrupt comes first. *)
+     In a function that foreign code has called back nothing waits, and `Fail`
+     is raised where nothing has been given to the wait by its end. What another
+     worker's fiber gave it just before that is the result: whoever gave it was
+     told that it was taken.
+
+     Raises: `SML90.Interrupt` where an interrupt comes first. `Fail` where the
+     fiber cannot wait. *)
   val park : 'a Fiber.wait * place * bool -> 'a
 
   (* `parkUntil (w, t, p, was)` is `Fiber.parkUntil (w, t)`, as `park (w, p,
      was)` is `Fiber.park w`.
 
-     Raises: `SML90.Interrupt` where an interrupt comes first. *)
+     Raises: `SML90.Interrupt` where an interrupt comes first. `Fail` where the
+     fiber cannot wait and `t` has not come. *)
   val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option
 
   (* `hold (w, until, p, was)` is `park (w, p, was)`, or `parkUntil (w, t, p,

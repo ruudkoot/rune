@@ -147,6 +147,27 @@ struct
   val buffer = sends (let val b = Buffer.new 4 in (fn n => Buffer.send (b, n), fn () => Buffer.receive b) end)
   val mvar = sends (let val m = MVar.empty () in (fn n => MVar.put (m, n), fn () => MVar.take m) end)
 
+  (* The fibers of other workers go on meanwhile, and one may take the value
+     between the refusal of the wait there and its end: then it was sent. That
+     is a moment, so it is tried for a second. *)
+  fun given () =
+    if Fiber.workers () = 1 then ()
+    else
+      let
+        val c = Channel.new () and got = Atomic.new 0 and start = Runtime.clock ()
+        fun take () = case Channel.receive c of ~1 => () | n => (ignore (Atomic.fetchAdd (got, n)); take ())
+        val over = fibers (3, fn _ => take ())
+        fun go n =
+          if Time.>= (Time.- (Runtime.clock (), start), Time.fromSeconds 1) then n
+          else go (if tried (fn () => Channel.send (c, 1)) then n + 1 else n)
+        val done = go 0
+      in
+        times (3, fn () => Channel.send (c, ~1));
+        Expect.that ("the others end", over ());
+        unmasked ();
+        int ("what was received had been sent", done, fn () => Atomic.get got)
+      end
+
   (* Two channels are locked in their order, and a fiber is at the second alone.
      The first can be used after it. *)
   fun event () =
@@ -372,7 +393,7 @@ struct
 
   val tests =
     (if RuneForeign.available () then fn t => t else Test.pending "no foreign functions") (Test.describe "called"
-      [Test.it "lock" lock, Test.it "soon" soon, Test.it "never" never, Test.it "channel" channel, Test.it "mailbox" mailbox, Test.it "buffer" buffer, Test.it "event" event,
+      [Test.it "lock" lock, Test.it "soon" soon, Test.it "never" never, Test.it "channel" channel, Test.it "given" given, Test.it "mailbox" mailbox, Test.it "buffer" buffer, Test.it "event" event,
        Test.it "promise" promise, Test.it "mutex" mutex, Test.it "condition" condition, Test.it "tries" tries, Test.it "signal" signal, Test.it "mvar" mvar,
        Test.it "scope" scope, Test.it "task" task, Test.it "stm" stm, Test.it "actor" actor, Test.it "thread" thread, Test.it "attributes" attributes,
        Test.it "caught" caught])

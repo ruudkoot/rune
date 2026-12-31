@@ -148,7 +148,9 @@ written on, which has 16 processors: a test and a measurement that took a machin
 the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
 and programs that did not end on few processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
 `shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `cycle-later`, `machine-eaten`). The checks run in twelve
-shards since, and the nightly's group `lang` in five.
+shards since, and the nightly's group `lang` in five. One failure was not explained: `concurrency/nativeheap/4/lib/sync-called`
+did not end within its ten minutes, once, and did in 889 runs here. The search for it found a wrong result that no check
+had shown (`callback-given`), and a suite that does not end says since after which of its tests.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20840,6 +20842,17 @@ a processor each cycle begins later than the one before. `tests/fibers/dropped.s
 `concurrency/jit/2/fibers/paced` found 33.7. On this machine beside other work it held 26.5 to 43.3 MB in 27 runs on one
 processor and on four `[counted]`. **Mended**: those made since the cycle began are told by their serials and do not
 count, as with a full collection there are none. The same 27 runs hold 25.6 to 28.2 MB.
+
+**`callback-given`: a value that was received was said not to have been sent** (found 2026-12-31 while looking for a
+suite that did not end in the pull request's checks; ours, since M21). In a function that C calls back `Fiber.park`
+refuses to wait, and `Line.park` ended the wait in a second step. Between the two a fiber of another worker may give to
+the wait: `Channel.send` then raised `Fail`, by which nothing was sent, though the value had been received, and a
+`Channel.receive` there would have lost one. One worker has no such moment, since no other fiber of its runs until the
+function returns. `sync/called` showed it once in 324 runs under the heap's checks; a program that does nothing but send
+there had 18 to 86 such sends among some 150,000 to 190,000 that succeeded, in each of four runs `[counted]`.
+**Mended**: the wait is ended by a park until a time that has passed, which says what was given, and that is the result.
+The same program has none in four runs. The test `given` of `sync/called` failed in 8 of 8 runs over the old library and
+passes in 8 of 8, and the mutant `lib-line-given` is the old way. Whether it is why the suite did not end is not known.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17

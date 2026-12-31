@@ -41,14 +41,25 @@ struct
     | [] => (case !back of [(x, ref false)] => (back := []; count := !count - 1; SOME x) | _ => turn line)
     | _ => turn line
 
-  (* the wait ended too, where an exception comes before the park: it is in the
-     line still, and a value given to it would be nobody's *)
-  fun gone (place, e) = (ignore (Fiber.wait () : unit Fiber.wait); place := true; raise e)
+  (* The wait ended too, where an exception comes before the park, or in its
+     place: it is in the line still, and a value given to it would be nobody's.
+     Where nobody may wait, in a function that C called back, the park refuses
+     and leaves the wait as it was, so that another worker may have given it
+     something since: that was there in time then, and is no failure. *)
+  fun gone (w, place, e) =
+    let
+      val was = Lock.mask ()
+      val given = Fiber.parkUntil (w, Time.zeroTime) handle Fail _ => NONE
+    in
+      place := true;
+      Lock.unmask was;
+      case (given, e) of (SOME x, Fail _) => x | _ => raise e
+    end
   fun park (w, place, was) =
-    let val x = (Lock.unmask was; Fiber.park w) handle e => gone (place, e)
+    let val x = (Lock.unmask was; Fiber.park w) handle e => gone (w, place, e)
     in place := true; x end
   fun parkUntil (w, t, place, was) =
-    let val x = (Lock.unmask was; Fiber.parkUntil (w, t)) handle e => gone (place, e)
+    let val x = (Lock.unmask was; Fiber.parkUntil (w, t)) handle e => SOME (gone (w, place, e))
     in place := true; x end
 
   (* What was given is taken however the wait ends. An exception may be raised as
