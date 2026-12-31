@@ -713,6 +713,7 @@ typedef struct Fibers {
     uint64_t lone_below, lone;   /* the serials below lone_below, but lone, are of fibers that a fork or an image left behind; 0: none is */
     uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
+    uint64_t serials_then;   /* serials as the last one began, or a cycle (gc_fibers_begin) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, the idle ones too, and where that asks for a full collection, or a cycle */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */

@@ -116,6 +116,7 @@ void gc_fibers_begin(VM *vm) {
     Fibers *s = &vm->shared->sched;
     if (!s->used) return;
     s->epoch += 2;
+    s->serials_then = s->serials;
     s->reached.n = 0;   /* (those of a cycle given up) */
     s->root_slots = s->all_slots = 0;
     vm->fiber->epoch = s->epoch;   /* its stack is the VM's (gc_stack_roots) */
@@ -284,7 +285,10 @@ static void quiet(FiberList *l) {
    theirs again. What those kept hold is not counted in what asks for the next
    collection (Fibers.bytes_due), or it would double each time where a program
    goes on dropping the fibers it makes: none asks before they are used again
-   (fiber_new). full: every stack was taken, and nothing is young. */
+   (fiber_new). Nor is what those hold that were made since a cycle began, which
+   it has not looked at: they are there however many of them nobody can wake, and
+   each cycle would come later than the one before for as long as they are slow
+   to end. full: every stack was taken, and nothing is young. */
 static size_t fiber_bytes(const Fiber *f) { return sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers; }
 void gc_fibers_sweep(VM *vm, int full) {
     Fibers *s = &vm->shared->sched;
@@ -295,7 +299,7 @@ void gc_fibers_sweep(VM *vm, int full) {
     }
     uint64_t created = fibers_counted(vm).created, keep = created - s->created_then + 64;
     s->created_then = created;
-    size_t kept = 0;
+    size_t kept = 0, newer = 0;
     s->idle = NULL;
     s->nidle = 0;
     if (vm->own) FOR_WORKERS(vm, k) { k->own->idle = NULL; k->own->nidle = 0; }
@@ -304,7 +308,11 @@ void gc_fibers_sweep(VM *vm, int full) {
             fiber_dropped(vm, f);
             s->collected++;
         }
-        if (f->state != FIBER_ENDED) { at = &f->next; continue; }
+        if (f->state != FIBER_ENDED) {
+            if (f->serial > s->serials_then) newer += fiber_bytes(f);
+            at = &f->next;
+            continue;
+        }
         if (s->nidle < keep || f->touched) {
             f->queue = s->idle;
             s->idle = f;
@@ -319,6 +327,6 @@ void gc_fibers_sweep(VM *vm, int full) {
         free(f->handlers);
         free(f);
     }
-    const size_t left = s->bytes - kept;
+    const size_t left = s->bytes > kept + newer ? s->bytes - kept - newer : 0;   /* (one that runs may have another stack than its struct says) */
     s->bytes_due = left > FIBER_BYTES_LEAST / 2 ? 2 * left : FIBER_BYTES_LEAST;
 }

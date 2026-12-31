@@ -1408,12 +1408,13 @@ among several](#a-cycle-among-several)), whose end frees them as well; where
 they come to hold half as much again before that, the workers end the cycle in
 one stop, all of them. Structs and short stacks of fibers that ended are kept
 for the next spawns, as many as were made since the last full collection, and
-do not count as what that one left. A minor collection takes the stacks of the
-fibers that ran, were made or were given a value since the last one, a list the
-switch keeps (`Fibers.touched`; of several workers each has its own, and the
-collection goes through all), each from its watermark up, and does not look at
-the others: they hold nothing young. A cycle of the low-pause collector takes
-the ready fibers' stacks as it begins and a parked one's as it marks its
+do not count as what that one left; nor do the fibers that were made while a
+cycle marked, which it has not looked at. A minor collection takes the stacks
+of the fibers that ran, were made or were given a value since the last one, a
+list the switch keeps (`Fibers.touched`; of several workers each has its own,
+and the collection goes through all), each from its watermark up, and does not
+look at the others: they hold nothing young. A cycle of the low-pause collector
+takes the ready fibers' stacks as it begins and a parked one's as it marks its
 object, or before `fiber_wait_unpark` writes there; that of several workers
 takes both beside the fibers that run ([A cycle among
 several](#a-cycle-among-several)); and the summary of a stack (*The roots*,

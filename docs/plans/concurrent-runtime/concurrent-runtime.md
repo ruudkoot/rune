@@ -147,8 +147,8 @@ pushed. No failure of this branch was a wrong result of a program, and none coul
 written on, which has 16 processors: a test and a measurement that took a machine for larger than it is, the suites of
 the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
 and programs that did not end on few processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
-`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `machine-eaten`). The checks run in twelve shards since,
-and the nightly's group `lang` in five.
+`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `cycle-later`, `machine-eaten`). The checks run in twelve
+shards since, and the nightly's group `lang` in five.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20831,6 +20831,15 @@ kernel up to 2.0 GB for it, in memory that no limit of a process counts and `pea
 mutants of that test had 48 MB at most `[counted]`. That the machines ran out of memory is inferred: a lost machine
 leaves no log of its own. **Mended**: a record that is under way is not begun again, the test ends there. The mutant is
 caught as before, in 0.2 seconds and with 11 MB.
+
+**`cycle-later`: where a cycle is slow to end the next one begins later** (found 2026-12-31 in the pull request's
+checks; ours, since M18's cycles of several workers). A cycle for the fibers' memory begins where they hold twice what
+the last one left, and ends at half as much again. What it left was counted with the fibers that were made while it
+marked, which it had not looked at and which are there though nobody can wake them: so where the markers have little of
+a processor each cycle begins later than the one before. `tests/fibers/dropped.sml` may hold 33.6 MB, and
+`concurrency/jit/2/fibers/paced` found 33.7. On this machine beside other work it held 26.5 to 43.3 MB in 27 runs on one
+processor and on four `[counted]`. **Mended**: those made since the cycle began are told by their serials and do not
+count, as with a full collection there are none. The same 27 runs hold 25.6 to 28.2 MB.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
