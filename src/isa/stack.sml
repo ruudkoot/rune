@@ -223,10 +223,12 @@ struct
               "Invoke primitive p; pops its arguments and pushes the result.")
           ["SYNC();",
            "/* A primitive that says PRIM_NEW_WORLD has put another program",
-           "   here (Runtime.restore); RELOAD takes its code again, and the",
-           "   pc with it. */",
-           "(void)prim_table[a](vm);",
-           "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
+           "   here (Runtime.restore), whose frames have no room yet for what",
+           "   the loop pushes: it is made, the count is that world's, and",
+           "   RELOAD takes its code again, and the pc with it. */",
+           "int r = prim_table[a](vm);",
+           "if (r == PRIM_NEW_WORLD) make_room(vm);",
+           "if (r == PRIM_NEW_WORLD || a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* (bounded callbacks executed instructions) */",
            "RELOAD();"]),
      inst ("JUMPIFNOTTAG", [("o", Label), ("t", Tag)], (Fixed 1, 0), Branch,
            "Pop a constructor value; jump to o unless its tag is t.")

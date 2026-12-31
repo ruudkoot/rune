@@ -65,6 +65,20 @@ static inline Obj *expect_obj(VM *vm, Value v, int kind, const char *what, Value
     return val_ptr(v);
 }
 
+/* Room on the stack for every frame there is to go as deep as its function
+   does: the loop's pushes do not check. A frame made by vm_start or read
+   from an image (runtime/image.c, Runtime.restore's too) has not had it made yet. */
+static void make_room(VM *vm) {
+    size_t need = vm->sp + 1;
+    for (size_t i = 0; i <= vm->fp; i++) {
+        Frame *f = &vm->frames[i];
+        Function *fn = &vm->prog.funcs[f->func];
+        size_t n = f->base + fn->nlocals + fn->maxstack;
+        if (n > need) need = n;
+    }
+    if (need > vm->stack_cap) vm_grow_stack(vm, need);
+}
+
 #define LOOP_NAME loop_fast
 #define TRACED 0
 #include "loop.h"
@@ -76,20 +90,6 @@ static inline Obj *expect_obj(VM *vm, Value v, int kind, const char *what, Value
 #include "loop.h"
 #undef LOOP_NAME
 #undef TRACED
-
-/* Room on the stack for every frame there is to go as deep as its function
-   does: the loop's pushes do not check. A frame made by vm_start or read
-   from an image (runtime/image.c) has not had it made yet. */
-static void make_room(VM *vm) {
-    size_t need = vm->sp + 1;
-    for (size_t i = 0; i <= vm->fp; i++) {
-        Frame *f = &vm->frames[i];
-        Function *fn = &vm->prog.funcs[f->func];
-        size_t n = f->base + fn->nlocals + fn->maxstack;
-        if (n > need) need = n;
-    }
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
-}
 
 #ifndef RUNE_CALLBACK_ONLY
 int vm_run(VM *vm) {
