@@ -1,0 +1,22 @@
+(* run: alone *)
+(* A function that only calls a global is that global (Simplify.etaOf), but
+   not where the global has no value yet: g3 is given g1's function before
+   g2 is defined. *)
+(funs
+  (fn g1 ((v1 : unit)) : int -> int "early"
+    (fun
+      (fn v2 ((v3 : int)) : int "call"
+        (return (app g2 v3)))
+      (return v2))))
+(val g3 : int -> int
+  (return (app g1 ())))
+(val g2 : int -> int
+  (fun
+    (fn v4 ((v5 : int)) : int "next"
+      (return (prim int_add v5 1 : (int * int) -> int)))
+    (return v4)))
+(do ()
+  (let (v6 : int) (app g3 41)
+  (let (v7 : string) (prim int_to_string v6 : int -> string)
+  (let (v8 : unit) (prim print v7 : string -> unit)
+  (return (prim print "\n" : string -> unit))))))

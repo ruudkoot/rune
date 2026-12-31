@@ -1503,7 +1503,8 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   defines, or a function after it that it calls, a known call, which reads
   no global; read before the definition that gives it its value, a global
   is a fatal at `-O0` that a pass from `-O1` may hide, so that the levels
-  disagree.
+  disagree. Nor may a pass read one there that a call of a function read
+  later (`Simplify.etaOf`).
 * **Casts** (D3): no value cast to `any` is
   cast back to another ground type. A record's slot is cast to `any` and
   back; where the expansion knows the slot's value, a cast left between two
