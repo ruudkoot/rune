@@ -103,7 +103,10 @@ static size_t stack_reserve(const VM *vm) {
     size_t r = stack_limit(vm) / 8;
     return r < ((size_t)256 << 10) ? (size_t)256 << 10 : r;
 }
-static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->fiber->stack_lent ? stack_reserve(vm) : 0); }
+static size_t stack_bound(const VM *vm) {
+    size_t limit = stack_limit(vm), more = vm->fiber->stack_lent ? stack_reserve(vm) : 0;
+    return more < SIZE_MAX - limit ? limit + more : SIZE_MAX;
+}
 static size_t stack_bytes(const VM *vm) {
     return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
 }
@@ -112,11 +115,10 @@ static size_t stack_bytes(const VM *vm) {
    until it holds them, and no further than the limit leaves beside the
    other two; 0 where even need is past it, a stack overflow */
 static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, size_t size) {
-    size_t ncap = cap ? cap : first;
-    while (ncap < need) ncap *= 2;
     size_t others = stack_bytes(vm) - cap * size, limit = stack_bound(vm);
     if (others > limit || need > (limit - others) / size) return 0;
-    size_t most = (limit - others) / size;
+    size_t most = (limit - others) / size, ncap = cap ? cap : first;
+    while (ncap < need) ncap = ncap <= most / 2 ? 2 * ncap : most;
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
@@ -307,7 +309,7 @@ static void stack_give_back(VM *vm) {
     size_t handlers = vm->hp + 1;
     size_t limit = stack_limit(vm);
     if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
-        || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
+        || (uint64_t)values * sizeof(Value) + (uint64_t)frames * sizeof(Frame) + (uint64_t)handlers * sizeof(Handler) > limit) return;
     size_t had = vm->stack_cap;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
@@ -621,8 +623,7 @@ static int eq_long_bytes(const Obj *x, const Obj *y) {
 /* the step at which the walk next stops to look: its next read of the
    interrupt, or the cap where that comes first */
 static size_t eq_next_stop(size_t steps, size_t limit) {
-    size_t poll = steps + EQ_POLL;
-    return poll < limit ? poll : limit;
+    return steps < limit && limit - steps > EQ_POLL ? steps + EQ_POLL : limit;
 }
 
 /* The walk past its first EQ_PLAIN steps, from where it stopped (a and b
