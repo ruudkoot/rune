@@ -2110,6 +2110,15 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
     errno = e;
     return r < 0 ? -1 : r;
 }
+/* A write at the end of a file, wherever that is by then: a seek and a write
+   are two, and another process may write between them. */
+static int append(HANDLE h, const char *buf, DWORD n) {
+    OVERLAPPED at;
+    DWORD written = 0;
+    memset(&at, 0, sizeof at);
+    at.Offset = at.OffsetHigh = 0xFFFFFFFF;
+    return WriteFile(h, buf, n, &written, &at) ? (int)written : win_failed(NULL);
+}
 /* O_APPEND: every write goes to the end; O_SYNC: every write is on the
    disk before it returns. */
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
@@ -2134,10 +2143,11 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     }
     int taken;
     for (int i = 0; (taken = sys_win_takes(fd, 1)) == 0; i++) comes_again(i);
-    if (f & FD_APPEND) _lseeki64(fd, 0, SEEK_END);
-    int r = _write(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
+    int at_end = (f & FD_APPEND) && GetFileType(h) == FILE_TYPE_DISK;
+    unsigned some = (unsigned)(n > 0x7fffffff ? 0x7fffffff : n);
+    int r = at_end ? append(h, buf, some) : _write(fd, buf, some);
     /* msvcrt has no errno for a pipe whose reader is gone (ERROR_NO_DATA) */
-    int e = r >= 0 ? 0 : _doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE ? EPIPE : errno;
+    int e = r >= 0 ? 0 : at_end ? errno : _doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE ? EPIPE : errno;
     sys_win_lets(taken);
     if (r < 0) { errno = e; return -1; }
     if ((f & FD_SYNC) && GetFileType(h) == FILE_TYPE_DISK) _commit(fd);
@@ -2715,7 +2725,12 @@ int sys_socketpair(int domain, int type, int protocol, int out[2]) {
     path_delete(name.sun_path);
     out[0] = new_sock(a);
     out[1] = new_sock(b);
-    if (out[0] < 0 || out[1] < 0) return -1;
+    if (out[0] < 0 || out[1] < 0) {
+        int e = errno;
+        for (int k = 0; k < 2; k++) if (out[k] >= 0) sys_close_fd(out[k]);
+        errno = e;
+        return -1;
+    }
     for (int k = 0; k < 2; k++) {
         Sock *made = sock_of(out[k]);
         made->domain = AF_UNIX;
@@ -2861,7 +2876,7 @@ int sys_accept(int fd) {
     ioctlsocket(a, FIONBIO, &off);
     return new_sock(a);
 }
-static int clamp(int64_t n) { return n > INT_MAX ? INT_MAX : (int)n; }
+static int clamp(int64_t n) { return n > INT_MAX ? INT_MAX : n < 0 ? 0 : (int)n; }
 int64_t sys_send(int fd, const char *buf, int64_t n, int flags) {
     SOCK_OR_FAIL(s, fd);
     int r = send(s->s, buf, clamp(n), flags);
