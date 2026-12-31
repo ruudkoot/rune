@@ -1,0 +1,138 @@
+# signature ROUTING_PRETTY
+
+[Vehicle Routing and Local Search](../README.md) &rsaquo; Mathematics &rsaquo; **ROUTING_PRETTY**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 9 of 9 entries documented |
+| Tests | not listed |
+| Source | [lib/math/routing/routing\_pretty\_sig.sml](../../../../../lib/math/routing/routing_pretty_sig.sml) |
+
+## Synopsis
+
+```sml
+signature ROUTING_PRETTY
+structure RoutingPretty :> ROUTING_PRETTY
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`RoutingPretty`](../str/RoutingPretty.md) | Pretty-printing and structured summary tables for routing models, solutions, and checker reports via `lib/pretty`. | [lib/math/routing/routing\_pretty.sml](../../../../../lib/math/routing/routing_pretty.sml) |
+
+Pretty-printing and structured summary tables for routing models,
+solutions, and independent checker reports via `lib/pretty`.
+
+**Equivalents** [`OptPretty`](../../opt/str/OptPretty.md); `SparsePretty`.
+
+## Interface
+
+<pre>
+signature ROUTING_PRETTY =
+sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.maxroutes">maxRoutes</a> : int,
+    <a href="#fld-print_options.maxstops">maxStops</a> : int,
+    <a href="#fld-print_options.linewidth">lineWidth</a> : int
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-modeldoc">modelDoc</a> : print_options -&gt; RoutingModel.t -&gt; unit Pretty.doc
+  val <a href="#val-solutiondoc">solutionDoc</a> : print_options -&gt; RoutingModel.t * RoutingSolver.solution -&gt; unit Pretty.doc
+  val <a href="#val-reportdoc">reportDoc</a> : print_options -&gt; RoutingChecker.report -&gt; unit Pretty.doc
+  val <a href="#val-modeltostring">modelToString</a> : RoutingModel.t -&gt; string
+  val <a href="#val-modeltostringwith">modelToStringWith</a> : print_options -&gt; RoutingModel.t -&gt; string
+  val <a href="#val-solutiontostring">solutionToString</a> : RoutingModel.t * RoutingSolver.solution -&gt; string
+  val <a href="#val-solutiontostringwith">solutionToStringWith</a> : print_options -&gt; RoutingModel.t * RoutingSolver.solution -&gt; string
+end
+</pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  maxRoutes : int,
+  maxStops : int,
+  lineWidth : int
+}
+```
+
+Formatting options controlling route truncation and target column width.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.maxroutes"></a>`maxRoutes` | `int` | Maximum active vehicle routes displayed before summarizing with `...`. |
+| <a name="fld-print_options.maxstops"></a>`maxStops` | `int` | Maximum stops displayed per route before summarizing with `...`. |
+| <a name="fld-print_options.linewidth"></a>`lineWidth` | `int` | Target document layout width in columns. |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default routing pretty-printing options (`maxRoutes = 12`, `maxStops = 24`, `lineWidth = 80`).
+
+### <a name="val-modeldoc"></a>`modelDoc`
+
+```sml
+val modelDoc : print_options -> RoutingModel.t -> unit Pretty.doc
+```
+
+`modelDoc opts m` renders a structured summary of immutable [`RoutingModel.t`](../sig/ROUTING_MODEL.md#type-t) `m`.
+
+### <a name="val-solutiondoc"></a>`solutionDoc`
+
+```sml
+val solutionDoc : print_options -> RoutingModel.t * RoutingSolver.solution -> unit Pretty.doc
+```
+
+`solutionDoc opts (m, sol)` renders a structured summary table of `sol` for `m`.
+
+### <a name="val-reportdoc"></a>`reportDoc`
+
+```sml
+val reportDoc : print_options -> RoutingChecker.report -> unit Pretty.doc
+```
+
+`reportDoc opts rep` renders an independent [`RoutingChecker.report`](../sig/ROUTING_CHECKER.md#type-report) summary document.
+
+### <a name="val-modeltostring"></a>`modelToString`
+
+```sml
+val modelToString : RoutingModel.t -> string
+```
+
+`modelToString m` renders `m` to a plain ASCII string using [`defaultOptions`](#val-defaultoptions).
+
+### <a name="val-modeltostringwith"></a>`modelToStringWith`
+
+```sml
+val modelToStringWith : print_options -> RoutingModel.t -> string
+```
+
+`modelToStringWith opts m` renders `m` to a plain ASCII string using `opts`.
+
+### <a name="val-solutiontostring"></a>`solutionToString`
+
+```sml
+val solutionToString : RoutingModel.t * RoutingSolver.solution -> string
+```
+
+`solutionToString (m, sol)` renders `sol` to a plain ASCII string using [`defaultOptions`](#val-defaultoptions).
+
+### <a name="val-solutiontostringwith"></a>`solutionToStringWith`
+
+```sml
+val solutionToStringWith : print_options -> RoutingModel.t * RoutingSolver.solution -> string
+```
+
+`solutionToStringWith opts (m, sol)` renders `sol` to a plain ASCII string using `opts`.
+
+## See also
+
+[`ROUTING_MODEL`](../sig/ROUTING_MODEL.md), [`ROUTING_SOLVER`](../sig/ROUTING_SOLVER.md), [`ROUTING_CHECKER`](../sig/ROUTING_CHECKER.md), [`ROUTING_REPL`](../sig/ROUTING_REPL.md)
+
+---
+
+<sub>Generated by runedoc from lib/math/routing/routing\_pretty\_sig.sml; do not edit.</sub>

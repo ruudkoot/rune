@@ -2569,4 +2569,509 @@ struct
               end
           end
     end
+
+  (* ---- Bounded, Bidirectional, and Multi-Source Dijkstra ---- *)
+
+  fun heap4PeekKey (h : heap4) : real =
+    if !(#sz h) = 0 then Real.posInf else Array.sub (#keys h, 0)
+
+  fun boundedDijkstra (vw : GraphCsr.view, src : node_id, limit : real) : sssp_result =
+    let
+      val () = checkVisibleNode (vw, src)
+      val () =
+        if Real.isNan limit orelse limit < 0.0 then
+          GraphError.fail (GraphError.InvalidArgument,
+            "boundedDijkstra limit must be non-negative")
+        else ()
+      val n = GraphCsr.viewNodeCount vw
+      val dist = Array.array (n, Real.posInf)
+      val pEdge = Array.array (n, NONE)
+      val pNode = Array.array (n, NONE)
+      val h = newHeap4 n
+      val () = (Array.update (dist, src, 0.0); heap4PushOrDecrease (h, src, 0.0))
+      fun loop () =
+        case heap4PopMin h of
+          NONE => ()
+        | SOME (u, du) =>
+            if du > limit then ()
+            else if du > Array.sub (dist, u) then loop ()
+            else
+              (GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                let
+                  val w = GraphCsr.viewEdgeWeight (vw, e)
+                  val () = checkNonNegWeight w
+                  val nd = du + w
+                in
+                  if nd <= limit andalso nd < Array.sub (dist, v) then
+                    (Array.update (dist, v, nd);
+                     Array.update (pEdge, v, SOME e);
+                     Array.update (pNode, v, SOME u);
+                     heap4PushOrDecrease (h, v, nd))
+                  else ()
+                end) () (vw, u);
+               loop ())
+      val () = loop ()
+    in
+      {
+        source = src,
+        dist = Array.vector dist,
+        parentEdge = Array.vector pEdge,
+        parentNode = Array.vector pNode
+      }
+    end
+
+  fun bidirDijkstra (vw : GraphCsr.view, src : node_id, dst : node_id) : path option =
+    let
+      val () = checkVisibleNode (vw, src)
+      val () = checkVisibleNode (vw, dst)
+    in
+      if src = dst then
+        SOME {nodes = [src], edges = [], cost = 0.0}
+      else
+        let
+          val n = GraphCsr.viewNodeCount vw
+          val dFwd = Array.array (n, Real.posInf)
+          val dBwd = Array.array (n, Real.posInf)
+          val sFwd = Array.array (n, false)
+          val sBwd = Array.array (n, false)
+          val pNodeF = Array.array (n, NONE : node_id option)
+          val pEdgeF = Array.array (n, NONE : edge_id option)
+          val nNodeB = Array.array (n, NONE : node_id option)
+          val nEdgeB = Array.array (n, NONE : edge_id option)
+          val hFwd = newHeap4 n
+          val hBwd = newHeap4 n
+          val bestMu = ref Real.posInf
+          val meet = ref (NONE : (node_id * edge_id option * node_id) option)
+
+          val () = (Array.update (dFwd, src, 0.0); heap4PushOrDecrease (hFwd, src, 0.0))
+          val () = (Array.update (dBwd, dst, 0.0); heap4PushOrDecrease (hBwd, dst, 0.0))
+
+          fun loop () =
+            if heap4Empty hFwd orelse heap4Empty hBwd then ()
+            else
+              let
+                val topF = heap4PeekKey hFwd
+                val topB = heap4PeekKey hBwd
+              in
+                if topF + topB >= !bestMu then ()
+                else if topF <= topB then
+                  (case heap4PopMin hFwd of
+                     NONE => ()
+                   | SOME (u, du) =>
+                       if Array.sub (sFwd, u) then loop ()
+                       else
+                         (Array.update (sFwd, u, true);
+                          if Array.sub (sBwd, u) then
+                            let val cand = du + Array.sub (dBwd, u)
+                            in
+                              if cand < !bestMu then
+                                (bestMu := cand; meet := SOME (u, NONE, u))
+                              else ()
+                            end
+                          else ();
+                          GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                            let
+                              val w = GraphCsr.viewEdgeWeight (vw, e)
+                              val () = checkNonNegWeight w
+                              val nd = du + w
+                            in
+                              if not (Array.sub (sFwd, v)) andalso nd < Array.sub (dFwd, v) then
+                                (Array.update (dFwd, v, nd);
+                                 Array.update (pNodeF, v, SOME u);
+                                 Array.update (pEdgeF, v, SOME e);
+                                 heap4PushOrDecrease (hFwd, v, nd))
+                              else ();
+                              if Array.sub (sBwd, v) then
+                                let val cand = nd + Array.sub (dBwd, v)
+                                in
+                                  if cand < !bestMu then
+                                    (bestMu := cand; meet := SOME (u, SOME e, v))
+                                  else ()
+                                end
+                              else ()
+                            end) () (vw, u);
+                          loop ()))
+                else
+                  (case heap4PopMin hBwd of
+                     NONE => ()
+                   | SOME (v, dv) =>
+                       if Array.sub (sBwd, v) then loop ()
+                       else
+                         (Array.update (sBwd, v, true);
+                          if Array.sub (sFwd, v) then
+                            let val cand = Array.sub (dFwd, v) + dv
+                            in
+                              if cand < !bestMu then
+                                (bestMu := cand; meet := SOME (v, NONE, v))
+                              else ()
+                            end
+                          else ();
+                          GraphCsr.viewFoldIn (fn (u, e, ()) =>
+                            let
+                              val w = GraphCsr.viewEdgeWeight (vw, e)
+                              val () = checkNonNegWeight w
+                              val nd = dv + w
+                            in
+                              if not (Array.sub (sBwd, u)) andalso nd < Array.sub (dBwd, u) then
+                                (Array.update (dBwd, u, nd);
+                                 Array.update (nNodeB, u, SOME v);
+                                 Array.update (nEdgeB, u, SOME e);
+                                 heap4PushOrDecrease (hBwd, u, nd))
+                              else ();
+                              if Array.sub (sFwd, u) then
+                                let val cand = Array.sub (dFwd, u) + nd
+                                in
+                                  if cand < !bestMu then
+                                    (bestMu := cand; meet := SOME (u, SOME e, v))
+                                  else ()
+                                end
+                              else ()
+                            end) () (vw, v);
+                          loop ()))
+              end
+          val () = loop ()
+        in
+          case !meet of
+            NONE => NONE
+          | SOME (uMeet, midEdgeOpt, vMeet) =>
+              let
+                fun walkFwd (cur, ns, es) =
+                  if cur = src then (cur :: ns, es)
+                  else
+                    case (Array.sub (pNodeF, cur), Array.sub (pEdgeF, cur)) of
+                      (SOME p, SOME e) => walkFwd (p, cur :: ns, e :: es)
+                    | _ => (cur :: ns, es)
+                fun walkBwd (cur, nsRev, esRev) =
+                  if cur = dst then (List.rev (cur :: nsRev), List.rev esRev)
+                  else
+                    case (Array.sub (nNodeB, cur), Array.sub (nEdgeB, cur)) of
+                      (SOME nxt, SOME e) => walkBwd (nxt, cur :: nsRev, e :: esRev)
+                    | _ => (List.rev (cur :: nsRev), List.rev esRev)
+                val (fNodes, fEdges) = walkFwd (uMeet, [], [])
+                val (bNodes, bEdges) = walkBwd (vMeet, [], [])
+              in
+                case midEdgeOpt of
+                  NONE =>
+                    SOME {
+                      nodes = fNodes @ tl bNodes,
+                      edges = fEdges @ bEdges,
+                      cost = !bestMu
+                    }
+                | SOME me =>
+                    SOME {
+                      nodes = fNodes @ bNodes,
+                      edges = fEdges @ (me :: bEdges),
+                      cost = !bestMu
+                    }
+              end
+        end
+    end
+
+  fun multiDijkstra (vw : GraphCsr.view, sources : (node_id * real) list) : sssp_result =
+    let
+      val n = GraphCsr.viewNodeCount vw
+      val dist = Array.array (n, Real.posInf)
+      val pEdge = Array.array (n, NONE)
+      val pNode = Array.array (n, NONE)
+      val h = newHeap4 n
+      val bestSrc = ref ~1
+      val bestInitD = ref Real.posInf
+
+      val () = List.app (fn (s, d0) =>
+        (checkVisibleNode (vw, s);
+         if not (Real.isFinite d0) then
+           GraphError.fail (GraphError.InvalidArgument,
+             "multiDijkstra initial distance must be finite")
+         else ();
+         if d0 < !bestInitD then (bestInitD := d0; bestSrc := s) else ();
+         if d0 < Array.sub (dist, s) then
+           (Array.update (dist, s, d0);
+            heap4PushOrDecrease (h, s, d0))
+         else ())) sources
+
+      fun loop () =
+        case heap4PopMin h of
+          NONE => ()
+        | SOME (u, du) =>
+            if du > Array.sub (dist, u) then loop ()
+            else
+              (GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                let
+                  val w = GraphCsr.viewEdgeWeight (vw, e)
+                  val () = checkNonNegWeight w
+                  val nd = du + w
+                in
+                  if nd < Array.sub (dist, v) then
+                    (Array.update (dist, v, nd);
+                     Array.update (pEdge, v, SOME e);
+                     Array.update (pNode, v, SOME u);
+                     heap4PushOrDecrease (h, v, nd))
+                  else ()
+                end) () (vw, u);
+               loop ())
+      val () = loop ()
+    in
+      {
+        source = !bestSrc,
+        dist = Array.vector dist,
+        parentEdge = Array.vector pEdge,
+        parentNode = Array.vector pNode
+      }
+    end
+
+  (* ---- DAG Resource-Constrained Shortest Path (Pareto Topological DP) ---- *)
+
+  type rcsp_label = {
+    res : real,
+    cost : real,
+    prevNode : node_id,
+    prevEdge : edge_id,
+    prevIdx : int
+  }
+
+  fun dagConstrainedShortestPath {
+        graph : GraphCsr.view,
+        source : node_id,
+        sink : node_id,
+        resourceCost : real vector,
+        maxResource : real
+      } : path option =
+    let
+      val () = checkVisibleNode (graph, source)
+      val () = checkVisibleNode (graph, sink)
+      val n = GraphCsr.viewNodeCount graph
+      val m = GraphCsr.viewEdgeCount graph
+      val () =
+        if Vector.length resourceCost <> m then
+          GraphError.fail (GraphError.InvalidArgument,
+            "dagConstrainedShortestPath resourceCost length mismatch")
+        else if not (Real.isFinite maxResource) then
+          GraphError.fail (GraphError.InvalidArgument,
+            "dagConstrainedShortestPath maxResource must be finite")
+        else ()
+      val ord =
+        case GraphTraverse.topoSort graph of
+          GraphTraverse.TopoOrder xs => xs
+        | GraphTraverse.TopoCycle _ =>
+            GraphError.fail (GraphError.NotDag,
+              "dagConstrainedShortestPath requires an acyclic directed graph")
+      val () =
+        let
+          fun chkE e =
+            if e >= m then ()
+            else
+              (if GraphCsr.viewHasEdge (graph, e) then
+                 (checkFiniteWeight (GraphCsr.viewEdgeWeight (graph, e));
+                  checkFiniteWeight (Vector.sub (resourceCost, e)))
+               else ();
+               chkE (e + 1))
+        in chkE 0 end
+    in
+      if source = sink then
+        if 0.0 <= maxResource then SOME {nodes = [source], edges = [], cost = 0.0}
+        else NONE
+      else
+        let
+          (* Reverse topological DP: minRemRes[u] = min resource needed from u to sink *)
+          val minRemRes = Array.array (n, Real.posInf)
+          val () = Array.update (minRemRes, sink, 0.0)
+          val () = List.app (fn u =>
+            if u = sink then ()
+            else
+              GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                let val rv = Array.sub (minRemRes, v)
+                in
+                  if Real.isFinite rv then
+                    let val cand = Vector.sub (resourceCost, e) + rv
+                    in
+                      if cand < Array.sub (minRemRes, u) then
+                        Array.update (minRemRes, u, cand)
+                      else ()
+                    end
+                  else ()
+                end) () (graph, u)) (List.rev ord)
+        in
+          if not (Real.isFinite (Array.sub (minRemRes, source)))
+             orelse Array.sub (minRemRes, source) > maxResource then
+            NONE
+          else
+            let
+              val cands = Array.array (n, ([] : rcsp_label list))
+              val frontiers = Array.array (n, Vector.fromList ([] : rcsp_label list))
+              val () = Array.update (cands, source, [{
+                res = 0.0, cost = 0.0, prevNode = ~1, prevEdge = ~1, prevIdx = ~1
+              }])
+
+              fun cmpLabel (a : rcsp_label, b : rcsp_label) : order =
+                case Real.compare (#res a, #res b) of
+                  EQUAL => Real.compare (#cost a, #cost b)
+                | ord => ord
+
+              fun prunePareto (xs : rcsp_label list) : rcsp_label vector =
+                let
+                  val sorted = ListSort.sort cmpLabel xs
+                  fun sweep ([], _, acc) = Vector.fromList (List.rev acc)
+                    | sweep (l :: rest, bestCost, acc) =
+                        if #cost l < bestCost then sweep (rest, #cost l, l :: acc)
+                        else sweep (rest, bestCost, acc)
+                in
+                  sweep (sorted, Real.posInf, [])
+                end
+
+              val () = List.app (fn u =>
+                let val uCands = Array.sub (cands, u)
+                in
+                  if null uCands then ()
+                  else
+                    let
+                      val front = prunePareto uCands
+                      val () = Array.update (frontiers, u, front)
+                      val () = Array.update (cands, u, [])
+                    in
+                      if u = sink then ()
+                      else
+                        GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                          let val minRemV = Array.sub (minRemRes, v)
+                          in
+                            if not (Real.isFinite minRemV) then ()
+                            else
+                              let
+                                val wC = GraphCsr.viewEdgeWeight (graph, e)
+                                val wR = Vector.sub (resourceCost, e)
+                                val maxAllowed = maxResource - minRemV
+                                val fLen = Vector.length front
+                                fun pushLbl (i, acc) =
+                                  if i >= fLen then acc
+                                  else
+                                    let
+                                      val lbl = Vector.sub (front, i)
+                                      val nr = #res lbl + wR
+                                    in
+                                      if nr <= maxAllowed then
+                                        pushLbl (i + 1, {
+                                          res = nr,
+                                          cost = #cost lbl + wC,
+                                          prevNode = u,
+                                          prevEdge = e,
+                                          prevIdx = i
+                                        } :: acc)
+                                      else
+                                        (* Frontier is sorted ascending by res: break early *)
+                                        acc
+                                    end
+                                val pushed = pushLbl (0, Array.sub (cands, v))
+                              in
+                                Array.update (cands, v, pushed)
+                              end
+                          end) () (graph, u)
+                    end
+                end) ord
+
+              val sinkFront = Array.sub (frontiers, sink)
+              val sLen = Vector.length sinkFront
+            in
+              if sLen = 0 then NONE
+              else
+                let
+                  val bestLbl = Vector.sub (sinkFront, sLen - 1)
+                  fun reconstruct (curNode, lbl : rcsp_label, ns, es) =
+                    if curNode = source then
+                      SOME {nodes = source :: ns, edges = es, cost = #cost bestLbl}
+                    else
+                      let
+                        val pn = #prevNode lbl
+                        val pe = #prevEdge lbl
+                        val pi = #prevIdx lbl
+                        val pLbl = Vector.sub (Array.sub (frontiers, pn), pi)
+                      in
+                        reconstruct (pn, pLbl, curNode :: ns, pe :: es)
+                      end
+                in
+                  reconstruct (sink, bestLbl, [], [])
+                end
+            end
+        end
+    end
+
+  (* ---- DAG Transitive Reachability via Bitset Propagation ---- *)
+
+  fun dagConnectivity (vw : GraphCsr.view)
+      : {reachable : node_id * node_id -> bool, reachableCount : node_id -> int} =
+    let
+      val ord =
+        case GraphTraverse.topoSort vw of
+          GraphTraverse.TopoOrder xs => xs
+        | GraphTraverse.TopoCycle _ =>
+            GraphError.fail (GraphError.NotDag,
+              "dagConnectivity requires an acyclic directed graph")
+      val n = GraphCsr.viewNodeCount vw
+      val bitsPerWord = Int.min (30, Word.wordSize)
+      val numWords = if n = 0 then 0 else (n + bitsPerWord - 1) div bitsPerWord
+      val bits = Array.array (n * numWords, 0w0 : Word.word)
+
+      fun popcountW (w0 : Word.word) : int =
+        let
+          fun loop (w, acc) =
+            if w = 0w0 then acc
+            else loop (Word.andb (w, w - 0w1), acc + 1)
+        in
+          loop (w0, 0)
+        end
+
+      val () = List.app (fn u =>
+        let
+          val rowU = u * numWords
+          val wi = u div bitsPerWord
+          val bit = Word.<< (0w1, Word.fromInt (u mod bitsPerWord))
+        in
+          Array.update (bits, rowU + wi, Word.orb (Array.sub (bits, rowU + wi), bit));
+          GraphCsr.viewFoldOut (fn (v, _, ()) =>
+            let
+              val rowV = v * numWords
+              fun orWords k =
+                if k >= numWords then ()
+                else
+                  (Array.update (bits, rowU + k,
+                     Word.orb (Array.sub (bits, rowU + k), Array.sub (bits, rowV + k)));
+                   orWords (k + 1))
+            in
+              orWords 0
+            end) () (vw, u)
+        end) (List.rev ord)
+
+      val bitsVec = Array.vector bits
+      val countsVec = Vector.tabulate (n, fn u =>
+        let
+          val rowU = u * numWords
+          fun sumW (k, acc) =
+            if k >= numWords then acc
+            else sumW (k + 1, acc + popcountW (Vector.sub (bitsVec, rowU + k)))
+        in
+          sumW (0, 0)
+        end)
+
+      fun reachable (u : node_id, v : node_id) : bool =
+        (checkNodeInRange (n, u);
+         checkNodeInRange (n, v);
+         let
+           val wi = v div bitsPerWord
+           val bit = Word.<< (0w1, Word.fromInt (v mod bitsPerWord))
+         in
+           Word.andb (Vector.sub (bitsVec, u * numWords + wi), bit) <> 0w0
+         end)
+
+      fun reachableCount (u : node_id) : int =
+        (checkNodeInRange (n, u);
+         Vector.sub (countsVec, u))
+    in
+      {reachable = reachable, reachableCount = reachableCount}
+    end
+
+  (* ---- Eulerian Path & Tour (delegates to GraphTraverse Hierholzer) ---- *)
+
+  fun eulerianPath (vw : GraphCsr.view) : {nodes : node_id list, edges : edge_id list} option =
+    GraphTraverse.eulerianTrail vw
+
+  fun eulerianTour (vw : GraphCsr.view) : {nodes : node_id list, edges : edge_id list} option =
+    GraphTraverse.eulerianCircuit vw
 end

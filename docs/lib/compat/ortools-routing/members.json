@@ -1,0 +1,363 @@
+{
+ "signatures": {
+  "ORTOOLS_ROUTING": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 vehicle routing facade.\n\nProvides pure immutable handle-passing adapters mirroring OR-Tools\n`RoutingIndexManager`, `RoutingModel`, `RoutingSearchParameters`,\n`DefaultRoutingSearchParameters`, `SolveWithParameters`, and `Assignment`,\ndelegating 100% of search and serialization to `lib/math/routing`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/routing.h`,\n`ortools.constraint_solver.pywrapcp` (`RoutingIndexManager`, `RoutingModel`,\n`DefaultRoutingSearchParameters`).\n\n**See also** `ROUTING_INDEX`, `ROUTING_MODEL`, `ROUTING_SOLVER`, `ROUTING_PROTO`\n\n",
+   "page": "sig/ORTOOLS_ROUTING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "index_manager",
+     "spec": "type index_manager = RoutingIndex.t",
+     "doc": "Multi-depot node-to-index manager aliasing `RoutingIndex.t`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-index_manager"
+    },
+    {
+     "kind": "type",
+     "name": "routing_model",
+     "spec": "type routing_model",
+     "doc": "Pure immutable OR-Tools routing model handle carrying registered transit callbacks.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-routing_model"
+    },
+    {
+     "kind": "eqtype",
+     "name": "transit_callback_id",
+     "spec": "eqtype transit_callback_id",
+     "doc": "Opaque handle identifying a transit callback registered on a `routing_model`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-transit_callback_id"
+    },
+    {
+     "kind": "type",
+     "name": "search_parameters",
+     "spec": "type search_parameters = RoutingSolver.search_parameters",
+     "doc": "Search parameters aliasing `RoutingSolver.search_parameters`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-search_parameters"
+    },
+    {
+     "kind": "type",
+     "name": "assignment",
+     "spec": "type assignment",
+     "doc": "Solved routing assignment handle mirroring OR-Tools `Assignment`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-assignment"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype RoutingSolver.status",
+     "doc": "Search termination outcome replicated from `RoutingSolver.status`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "first_solution_strategy",
+     "spec": "datatype first_solution_strategy = datatype RoutingSolver.first_solution_strategy",
+     "doc": "First-solution heuristic replicated from `RoutingSolver.first_solution_strategy`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-first_solution_strategy"
+    },
+    {
+     "kind": "datatype",
+     "name": "local_search_metaheuristic",
+     "spec": "datatype local_search_metaheuristic = datatype RoutingSolver.metaheuristic",
+     "doc": "Local search metaheuristic replicated from `RoutingSolver.metaheuristic`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-local_search_metaheuristic"
+    },
+    {
+     "kind": "datatype",
+     "name": "pickup_and_delivery_policy",
+     "spec": "datatype pickup_and_delivery_policy = datatype RoutingModel.pd_policy",
+     "doc": "Pickup-and-delivery ordering policy replicated from `RoutingModel.pd_policy`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#type-pickup_and_delivery_policy"
+    },
+    {
+     "kind": "val",
+     "name": "createIndexManager",
+     "spec": "val createIndexManager : {numNodes : int, numVehicles : int, depot : int} -> index_manager",
+     "doc": "`createIndexManager {numNodes, numVehicles, depot}` builds a single-depot `RoutingIndexManager`.\n\n**Raises** `RoutingError.Error` on invalid node/vehicle counts or out-of-range depot.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-createindexmanager"
+    },
+    {
+     "kind": "val",
+     "name": "createIndexManagerWithDepots",
+     "spec": "val createIndexManagerWithDepots : {\n  numNodes : int,\n  numVehicles : int,\n  starts : int vector,\n  ends : int vector\n} -> index_manager",
+     "doc": "`createIndexManagerWithDepots spec` builds a multi-depot `RoutingIndexManager`.\n\n**Raises** `RoutingError.Error` on invalid counts or out-of-range start/end depots.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-createindexmanagerwithdepots"
+    },
+    {
+     "kind": "val",
+     "name": "nodeToIndex",
+     "spec": "val nodeToIndex : index_manager * int -> int option",
+     "doc": "`nodeToIndex (mgr, node)` maps user node `node` to its internal variable index, if any.\n\n**Raises** `RoutingError.Error` if `node` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-nodetoindex"
+    },
+    {
+     "kind": "val",
+     "name": "indexToNode",
+     "spec": "val indexToNode : index_manager * int -> int",
+     "doc": "`indexToNode (mgr, idx)` maps internal variable index `idx` back to its user node.\n\n**Raises** `RoutingError.Error` if `idx` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-indextonode"
+    },
+    {
+     "kind": "val",
+     "name": "startOfVehicle",
+     "spec": "val startOfVehicle : index_manager * int -> int",
+     "doc": "`startOfVehicle (mgr, v)` returns the start variable index of vehicle `v`.\n\n**Raises** `RoutingError.Error` if `v` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-startofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "endOfVehicle",
+     "spec": "val endOfVehicle : index_manager * int -> int",
+     "doc": "`endOfVehicle (mgr, v)` returns the end variable index of vehicle `v`.\n\n**Raises** `RoutingError.Error` if `v` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-endofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "createModel",
+     "spec": "val createModel : index_manager -> routing_model",
+     "doc": "`createModel mgr` constructs a fresh immutable `RoutingModel` over `mgr`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-createmodel"
+    },
+    {
+     "kind": "val",
+     "name": "registerTransitCallback",
+     "spec": "val registerTransitCallback : (int * int -> IntInf.int) -> routing_model -> transit_callback_id * routing_model",
+     "doc": "`registerTransitCallback f m` registers arc transit callback `f` and returns `(id, m')`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-registertransitcallback"
+    },
+    {
+     "kind": "val",
+     "name": "registerUnaryTransitCallback",
+     "spec": "val registerUnaryTransitCallback : (int -> IntInf.int) -> routing_model -> transit_callback_id * routing_model",
+     "doc": "`registerUnaryTransitCallback f m` registers unary node transit callback `f` and returns `(id, m')`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-registerunarytransitcallback"
+    },
+    {
+     "kind": "val",
+     "name": "setArcCostEvaluatorOfAllVehicles",
+     "spec": "val setArcCostEvaluatorOfAllVehicles : transit_callback_id -> routing_model -> routing_model",
+     "doc": "`setArcCostEvaluatorOfAllVehicles cb m` sets registered callback `cb` as arc cost for all vehicles.\n\n**Raises** `RoutingError.Error` with `InvalidModel` if `cb` is not registered on `m`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setarccostevaluatorofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setArcCostEvaluatorOfVehicle",
+     "spec": "val setArcCostEvaluatorOfVehicle : transit_callback_id * int -> routing_model -> routing_model",
+     "doc": "`setArcCostEvaluatorOfVehicle (cb, v) m` sets registered callback `cb` as arc cost for vehicle `v`.\n\n**Raises** `RoutingError.Error` on unknown `cb` or out-of-range `v`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setarccostevaluatorofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setFixedCostOfAllVehicles",
+     "spec": "val setFixedCostOfAllVehicles : IntInf.int -> routing_model -> routing_model",
+     "doc": "`setFixedCostOfAllVehicles cost m` sets the fixed activation cost of every vehicle in `m`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setfixedcostofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setFixedCostOfVehicle",
+     "spec": "val setFixedCostOfVehicle : IntInf.int * int -> routing_model -> routing_model",
+     "doc": "`setFixedCostOfVehicle (cost, v) m` sets the fixed activation cost of vehicle `v` in `m`.\n\n**Raises** `RoutingError.Error` if `v` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setfixedcostofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "addDimension",
+     "spec": "val addDimension : {\n  callback : transit_callback_id,\n  slackMax : IntInf.int,\n  capacity : IntInf.int,\n  fixStartCumulToZero : bool,\n  name : string\n} -> routing_model -> routing_model",
+     "doc": "`addDimension spec m` adds a homogeneous cumulative dimension backed by registered callback `callback`.\n\n**Raises** `RoutingError.Error` on unknown callback, duplicate dimension name, or invalid bounds.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-adddimension"
+    },
+    {
+     "kind": "val",
+     "name": "addDimensionWithVehicleCapacity",
+     "spec": "val addDimensionWithVehicleCapacity : {\n  callback : transit_callback_id,\n  slackMax : IntInf.int,\n  capacities : IntInf.int vector,\n  fixStartCumulToZero : bool,\n  name : string\n} -> routing_model -> routing_model",
+     "doc": "`addDimensionWithVehicleCapacity spec m` adds a dimension with per-vehicle capacity vector.\n\n**Raises** `RoutingError.Error` on unknown callback, duplicate name, or invalid capacities.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-adddimensionwithvehiclecapacity"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulRange",
+     "spec": "val setCumulRange : string * int * IntInf.int * IntInf.int -> routing_model -> routing_model",
+     "doc": "`setCumulRange (dimName, idx, lo, hi) m` tightens the cumulative window `[lo, hi]` at `idx`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or `lo > hi`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setcumulrange"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulSoftLowerBound",
+     "spec": "val setCumulSoftLowerBound : string * int * IntInf.int * IntInf.int -> routing_model -> routing_model",
+     "doc": "`setCumulSoftLowerBound (dimName, idx, bound, coeff) m` sets a soft lower bound on `dimName`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or negative `coeff`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setcumulsoftlowerbound"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulSoftUpperBound",
+     "spec": "val setCumulSoftUpperBound : string * int * IntInf.int * IntInf.int -> routing_model -> routing_model",
+     "doc": "`setCumulSoftUpperBound (dimName, idx, bound, coeff) m` sets a soft upper bound on `dimName`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or negative `coeff`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setcumulsoftupperbound"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanUpperBoundForVehicle",
+     "spec": "val setSpanUpperBoundForVehicle : string * IntInf.int * int -> routing_model -> routing_model",
+     "doc": "`setSpanUpperBoundForVehicle (dimName, ub, v) m` caps vehicle `v`'s span on `dimName` at `ub`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or negative `ub`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setspanupperboundforvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanCostCoefficientForVehicle",
+     "spec": "val setSpanCostCoefficientForVehicle : string * IntInf.int * int -> routing_model -> routing_model",
+     "doc": "`setSpanCostCoefficientForVehicle (dimName, coeff, v) m` sets vehicle `v`'s span cost coefficient.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or negative `coeff`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setspancostcoefficientforvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanCostCoefficientForAllVehicles",
+     "spec": "val setSpanCostCoefficientForAllVehicles : string * IntInf.int -> routing_model -> routing_model",
+     "doc": "`setSpanCostCoefficientForAllVehicles (dimName, coeff) m` sets the span cost coefficient for all vehicles.\n\n**Raises** `RoutingError.Error` on unknown dimension or negative `coeff`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setspancostcoefficientforallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setGlobalSpanCostCoefficient",
+     "spec": "val setGlobalSpanCostCoefficient : string * IntInf.int -> routing_model -> routing_model",
+     "doc": "`setGlobalSpanCostCoefficient (dimName, coeff) m` sets the global span cost coefficient on `dimName`.\n\n**Raises** `RoutingError.Error` on unknown dimension or negative `coeff`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setglobalspancostcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setBreakIntervalsOfVehicle",
+     "spec": "val setBreakIntervalsOfVehicle : string * RoutingModel.break_interval list * int -> routing_model -> routing_model",
+     "doc": "`setBreakIntervalsOfVehicle (dimName, breaks, v) m` attaches driver breaks for vehicle `v`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or malformed break interval.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setbreakintervalsofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "addPickupAndDelivery",
+     "spec": "val addPickupAndDelivery : int * int -> routing_model -> routing_model",
+     "doc": "`addPickupAndDelivery (pickup, delivery) m` posts a same-vehicle pickup-before-delivery constraint.\n\n**Raises** `RoutingError.Error` if indices are not distinct visit indices.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-addpickupanddelivery"
+    },
+    {
+     "kind": "val",
+     "name": "setPickupAndDeliveryPolicyOfAllVehicles",
+     "spec": "val setPickupAndDeliveryPolicyOfAllVehicles : pickup_and_delivery_policy -> routing_model -> routing_model",
+     "doc": "`setPickupAndDeliveryPolicyOfAllVehicles policy m` sets the P&amp;D ordering policy on all vehicles.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setpickupanddeliverypolicyofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "addDisjunction",
+     "spec": "val addDisjunction : {\n  indices : int list,\n  penalty : IntInf.int option,\n  maxCardinality : int\n} -> routing_model -> routing_model",
+     "doc": "`addDisjunction spec m` posts an optional or cardinality-bounded disjunction constraint on `m`.\n\n**Raises** `RoutingError.Error` on malformed disjunction parameters.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-adddisjunction"
+    },
+    {
+     "kind": "val",
+     "name": "setAllowedVehiclesForIndex",
+     "spec": "val setAllowedVehiclesForIndex : int list * int -> routing_model -> routing_model",
+     "doc": "`setAllowedVehiclesForIndex (vehicles, idx) m` restricts visit `idx` to vehicles in `vehicles`.\n\n**Raises** `RoutingError.Error` on invalid index, empty list, or out-of-range vehicle.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-setallowedvehiclesforindex"
+    },
+    {
+     "kind": "val",
+     "name": "underlyingModel",
+     "spec": "val underlyingModel : routing_model -> RoutingModel.t",
+     "doc": "`underlyingModel m` extracts the Layer 1 `RoutingModel.t` backed by `m`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-underlyingmodel"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRoutingSearchParameters",
+     "spec": "val defaultRoutingSearchParameters : unit -> search_parameters",
+     "doc": "`defaultRoutingSearchParameters ()` returns OR-Tools default search parameters.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-defaultroutingsearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithParameters",
+     "spec": "val solveWithParameters : search_parameters -> routing_model -> assignment",
+     "doc": "`solveWithParameters params m` solves `m` under `params` by delegating to `RoutingSolver.solve`.\n\n**Raises** `RoutingError.Error` on invalid parameter limits.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-solvewithparameters"
+    },
+    {
+     "kind": "val",
+     "name": "solveFromRoutesWithParameters",
+     "spec": "val solveFromRoutesWithParameters : search_parameters -> routing_model * int list vector -> assignment",
+     "doc": "`solveFromRoutesWithParameters params (m, initRoutes)` improves `initRoutes` via `RoutingSolver.solveFromRoutes`.\n\n**Raises** `RoutingError.Error` on invalid parameter limits.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-solvefromrouteswithparameters"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSearchParameters",
+     "spec": "val encodeSearchParameters : search_parameters -> Word8Vector.vector",
+     "doc": "`encodeSearchParameters params` encodes `params` to OR-Tools Protobuf wire bytes via `RoutingProto`.\n\n**Raises** `RoutingError.Error` on codec or limit errors.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-encodesearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSearchParameters",
+     "spec": "val decodeSearchParameters : Word8Vector.vector -> search_parameters",
+     "doc": "`decodeSearchParameters bytes` decodes OR-Tools Protobuf `RoutingSearchParameters` under default limits.\n\n**Raises** `RoutingError.Error` on codec or limit errors.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-decodesearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "status",
+     "spec": "val status : assignment -> status",
+     "doc": "`status a` returns the solver termination status of assignment `a`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-status"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : assignment -> IntInf.int",
+     "doc": "`objectiveValue a` returns the exact total objective value of assignment `a`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "isEnd",
+     "spec": "val isEnd : assignment * int -> bool",
+     "doc": "`isEnd (a, idx)` returns `true` iff internal index `idx` is a vehicle end index.\n\n**Raises** `RoutingError.Error` if `idx` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-isend"
+    },
+    {
+     "kind": "val",
+     "name": "nextVarValue",
+     "spec": "val nextVarValue : assignment * int -> int",
+     "doc": "`nextVarValue (a, idx)` returns `NextVar(idx)` in `a` (next index on route, or `idx` if unperformed/end).\n\n**Raises** `RoutingError.Error` if `idx` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-nextvarvalue"
+    },
+    {
+     "kind": "val",
+     "name": "routes",
+     "spec": "val routes : assignment -> int list vector",
+     "doc": "`routes a` returns the per-vehicle visit index lists of assignment `a`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-routes"
+    },
+    {
+     "kind": "val",
+     "name": "routeNodes",
+     "spec": "val routeNodes : assignment * int -> int list",
+     "doc": "`routeNodes (a, v)` returns the full user-node sequence `[startNode, ..., endNode]` of vehicle `v`.\n\n**Raises** `RoutingError.Error` if `v` is out of range.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-routenodes"
+    },
+    {
+     "kind": "val",
+     "name": "unperformed",
+     "spec": "val unperformed : assignment -> int list",
+     "doc": "`unperformed a` returns the sorted list of unperformed visit indices in assignment `a`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-unperformed"
+    },
+    {
+     "kind": "val",
+     "name": "underlyingSolution",
+     "spec": "val underlyingSolution : assignment -> RoutingSolver.solution",
+     "doc": "`underlyingSolution a` extracts the underlying Layer 1 `RoutingSolver.solution`.\n\n",
+     "page": "sig/ORTOOLS_ROUTING.md#val-underlyingsolution"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsRouting": "ORTOOLS_ROUTING"
+ }
+}

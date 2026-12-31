@@ -5,8 +5,8 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `BudgetExceeded`: [`propagate`](sig/FD_SOLVER.md#val-propagate) of FD_SOLVER
-- `Domain`: [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`propagateWithBudget`](sig/FD_SOLVER.md#val-propagatewithbudget) of FD_SOLVER, [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER, [`labelWithBudget`](sig/FD_SOLVER.md#val-labelwithbudget) of FD_SOLVER
-- `Subscript`: [`domain`](sig/FD_SOLVER.md#val-domain) of FD_SOLVER, [`degree`](sig/FD_SOLVER.md#val-degree) of FD_SOLVER, [`constrainDomain`](sig/FD_SOLVER.md#val-constraindomain) of FD_SOLVER
+- `Domain`: [`tryAdd`](sig/AFFINE_RELATION.md#val-tryadd) of AFFINE_RELATION, [`get`](sig/AFFINE_RELATION.md#val-get) of AFFINE_RELATION, [`classSize`](sig/AFFINE_RELATION.md#val-classsize) of AFFINE_RELATION, [`ignoreFromClassSize`](sig/AFFINE_RELATION.md#val-ignorefromclasssize) of AFFINE_RELATION, [`fromFlatIntervals`](sig/FD_DOMAIN.md#val-fromflatintervals) of FD_DOMAIN, [`relaxMaxIntervals`](sig/FD_DOMAIN.md#val-relaxmaxintervals) of FD_DOMAIN, [`inverseMul`](sig/FD_DOMAIN.md#val-inversemul) of FD_DOMAIN, [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`propagateWithBudget`](sig/FD_SOLVER.md#val-propagatewithbudget) of FD_SOLVER, [`pack`](sig/FD_SOLVER.md#val-pack) of FD_SOLVER, [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER, [`labelWithBudget`](sig/FD_SOLVER.md#val-labelwithbudget) of FD_SOLVER, [`localSearch`](sig/FD_SOLVER.md#val-localsearch) of FD_SOLVER
+- `Subscript`: [`domain`](sig/FD_SOLVER.md#val-domain) of FD_SOLVER, [`degree`](sig/FD_SOLVER.md#val-degree) of FD_SOLVER, [`constrainDomain`](sig/FD_SOLVER.md#val-constraindomain) of FD_SOLVER, [`localSearch`](sig/FD_SOLVER.md#val-localsearch) of FD_SOLVER
 
 ---
 

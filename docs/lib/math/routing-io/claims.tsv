@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+ROUTING_IO	signature			required	declared	lib/math/routing/io/routing_io_sig.sml
+ROUTING_PROTO	signature			required	declared	lib/math/routing/io/routing_proto_sig.sml
+RoutingIo	structure	ROUTING_IO		required	claimed	lib/math/routing/io/routing_io.sml
+RoutingProto	structure	ROUTING_PROTO		required	claimed	lib/math/routing/io/routing_proto.sml

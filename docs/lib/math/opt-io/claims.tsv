@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 OPT_IO	signature			required	declared	lib/math/opt/io/opt_io_sig.sml
+OPT_PROTO	signature			required	declared	lib/math/opt/io/opt_proto_sig.sml
 OptIo	structure	OPT_IO		required	claimed	lib/math/opt/io/opt_io.sml
+OptProto	structure	OPT_PROTO		required	claimed	lib/math/opt/io/opt_proto.sml

@@ -1,0 +1,43 @@
+(* Vehicle routing and local search metaheuristics: multi-depot index manager,
+   immutable exact-IntInf RoutingModel, independent RoutingChecker, exact
+   route and LP scheduling, 16 first-solution strategies, 26 local search
+   operators, Greedy/GLS/SA/Tabu/ILS metaheuristics, exact CP-SAT routing
+   subsolver (RoutingSat), pure TSPLIB/CVRPLIB/Solomon/Li-Lim/TSPTW/PDTSP/CARP
+   codecs, and pretty/REPL support (docs/plans/math/or-tools/routing.md). *)
+requires collections random fd graph graph/exact math/opt math/cpsat pretty pretty/repl end
+exports (signature ROUTING_ERROR, structure RoutingError,
+         signature ROUTING_LIMITS, structure RoutingLimits,
+         signature ROUTING_INDEX, structure RoutingIndex,
+         signature ROUTING_MODEL, structure RoutingModel,
+         signature ROUTING_CHECKER, structure RoutingChecker,
+         signature ROUTING_SOLVER, structure RoutingSolver,
+         signature ROUTING_SAT, structure RoutingSat,
+         signature ROUTING_CODEC, structure RoutingCodec,
+         signature ROUTING_PRETTY, structure RoutingPretty,
+         signature ROUTING_REPL, structure RoutingRepl)
+annotate "demand" in
+  routing_error_sig.sml
+  routing_error.sml
+  routing_limits_sig.sml
+  routing_limits.sml
+  routing_index_sig.sml
+  routing_index.sml
+  routing_model_sig.sml
+  routing_model.sml
+  routing_sched.sml
+  routing_checker_sig.sml
+  routing_checker.sml
+  routing_first_sol.sml
+  routing_ls.sml
+  routing_ils.sml
+  routing_solver_sig.sml
+  routing_solver.sml
+  routing_sat_sig.sml
+  routing_sat.sml
+  routing_codec_sig.sml
+  routing_codec.sml
+  routing_pretty_sig.sml
+  routing_pretty.sml
+  routing_repl_sig.sml
+  routing_repl.sml
+end

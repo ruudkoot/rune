@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`OPT_IO`](sig/OPT_IO.md) | 9 | 9 | 100% | 9 | 9 |
-| **all** | 9 | 9 | 100% | 9 | 9 |
+| [`OPT_IO`](sig/OPT_IO.md) | 19 | 19 | 100% | 19 | 19 |
+| [`OPT_PROTO`](sig/OPT_PROTO.md) | 43 | 43 | 100% | 25 | 25 |
+| **all** | 62 | 62 | 100% | 44 | 44 |
 
 ## Members a signature describes
 
@@ -16,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 9 members, of which 9 (100%) are described by a signature.
+2 structures have a page, with 62 members, of which 62 (100%) are described by a signature.
 
 ---
 

@@ -1,9 +1,13 @@
-(* Strict file and Gzip I/O boundary for MPS, QPS, SDPA, and binary OptModel
-   snapshots, delegating all parsing and serialization to OptCodec
-   (docs/plans/math/nag/opt-or.md). *)
-requires io compress math/opt end
-exports (signature OPT_IO, structure OptIo)
+(* Strict file, Gzip, and binary Protobuf wire boundary for MPS, QPS, CPLEX
+   .lp/.sol, SDPA, compact binary OptModel snapshots, and Google OR-Tools
+   MPModelProto/ModelProto/Solution/IIS Protobuf messages
+   (docs/plans/math/nag/opt-or.md, docs/plans/math/or-tools/glop-pdlp.md). *)
+requires binary collections io compress protobuf tensor sparse math/opt end
+exports (signature OPT_IO, structure OptIo,
+         signature OPT_PROTO, structure OptProto)
 annotate "demand" in
+  opt_proto_sig.sml
+  opt_proto.sml
   opt_io_sig.sml
   opt_io.sml
 end

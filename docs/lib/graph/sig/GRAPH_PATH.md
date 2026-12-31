@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 41 of 41 entries documented |
 | Tests | not listed |
 | Source | [lib/graph/graph\_path\_sig.sml](../../../../lib/graph/graph_path_sig.sml) |
 
@@ -102,6 +102,22 @@ sig
   val <a href="#val-mstboruvka">mstBoruvka</a> : GraphCsr.view -&gt; mst_result
   val <a href="#val-edmondsarborescence">edmondsArborescence</a> : GraphCsr.view * node_id -&gt; arborescence_result option
   val <a href="#val-steinertree2approx">steinerTree2Approx</a> : GraphCsr.view * node_id list -&gt; steiner_result option
+  val <a href="#val-boundeddijkstra">boundedDijkstra</a> : GraphCsr.view * node_id * real -&gt; sssp_result
+  val <a href="#val-bidirdijkstra">bidirDijkstra</a> : GraphCsr.view * node_id * node_id -&gt; path option
+  val <a href="#val-multidijkstra">multiDijkstra</a> : GraphCsr.view * (node_id * real) list -&gt; sssp_result
+  val <a href="#val-dagconstrainedshortestpath">dagConstrainedShortestPath</a> : {
+    <a href="#fld-dagconstrainedshortestpath.graph">graph</a> : GraphCsr.view,
+    <a href="#fld-dagconstrainedshortestpath.source">source</a> : node_id,
+    <a href="#fld-dagconstrainedshortestpath.sink">sink</a> : node_id,
+    <a href="#fld-dagconstrainedshortestpath.resourcecost">resourceCost</a> : real vector,
+    <a href="#fld-dagconstrainedshortestpath.maxresource">maxResource</a> : real
+  } -&gt; path option
+  val <a href="#val-dagconnectivity">dagConnectivity</a> : GraphCsr.view -&gt; {
+    <a href="#fld-dagconnectivity.reachable">reachable</a> : node_id * node_id -&gt; bool,
+    <a href="#fld-dagconnectivity.reachablecount">reachableCount</a> : node_id -&gt; int
+  }
+  val <a href="#val-eulerianpath">eulerianPath</a> : GraphCsr.view -&gt; {<a href="#fld-eulerianpath.nodes">nodes</a> : node_id list, <a href="#fld-eulerianpath.edges">edges</a> : edge_id list} option
+  val <a href="#val-euleriantour">eulerianTour</a> : GraphCsr.view -&gt; {<a href="#fld-euleriantour.nodes">nodes</a> : node_id list, <a href="#fld-euleriantour.edges">edges</a> : edge_id list} option
 end
 </pre>
 
@@ -557,6 +573,132 @@ Returns `NONE` if `terminals` do not lie in a single connected component.
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) on invalid terminal vertices or negative/non-finite weights.
 
 **Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (1, 3)]} in case steinerTree2Approx (GraphCsr.fullView g, [0, 2, 3]) of SOME s => Real.== (#totalWeight s, 3.0) | NONE => false end`
+
+### <a name="val-boundeddijkstra"></a>`boundedDijkstra`
+
+```sml
+val boundedDijkstra : GraphCsr.view * node_id * real -> sssp_result
+```
+
+`boundedDijkstra (vw, src, limit)` computes shortest paths from `src`, stopping beyond distance `limit`.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (`BoundedDijkstraWrapper`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) on invalid `src`, negative/NaN `limit`, or negative/non-finite edge weights.
+
+### <a name="val-bidirdijkstra"></a>`bidirDijkstra`
+
+```sml
+val bidirDijkstra : GraphCsr.view * node_id * node_id -> path option
+```
+
+`bidirDijkstra (vw, src, dst)` finds a shortest path from `src` to `dst` using bidirectional Dijkstra.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/bidirectional_dijkstra.h` (`BidirectionalDijkstra`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) on invalid endpoints or negative/non-finite edge weights.
+
+### <a name="val-multidijkstra"></a>`multiDijkstra`
+
+```sml
+val multiDijkstra : GraphCsr.view * (node_id * real) list -> sssp_result
+```
+
+`multiDijkstra (vw, sources)` computes shortest paths from multiple weighted `(node, initDist)` sources.
+
+The `#source` field records the first source with minimum initial distance (or `~1` if `sources` is empty).
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (multi-source Dijkstra).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) on invalid source nodes, non-finite initial distances, or negative/non-finite edge weights.
+
+### <a name="val-dagconstrainedshortestpath"></a>`dagConstrainedShortestPath`
+
+```sml
+val dagConstrainedShortestPath : {
+  graph : GraphCsr.view,
+  source : node_id,
+  sink : node_id,
+  resourceCost : real vector,
+  maxResource : real
+} -> path option
+```
+
+`dagConstrainedShortestPath spec` finds a minimum-cost DAG path whose resource sum stays within `maxResource`.
+
+Uses topological dynamic programming with Pareto-frontier dominance pruning.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/dag_constrained_shortest_path.h` (`ConstrainedShortestPathsOnDagWrapper`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) on invalid nodes, length mismatches, non-finite weights/resources, undirected edges, or cycles (`NotDag`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-dagconstrainedshortestpath.graph"></a>`graph` | `GraphCsr.view` |  |
+| <a name="fld-dagconstrainedshortestpath.source"></a>`source` | `node_id` |  |
+| <a name="fld-dagconstrainedshortestpath.sink"></a>`sink` | `node_id` |  |
+| <a name="fld-dagconstrainedshortestpath.resourcecost"></a>`resourceCost` | `real vector` |  |
+| <a name="fld-dagconstrainedshortestpath.maxresource"></a>`maxResource` | `real` |  |
+
+### <a name="val-dagconnectivity"></a>`dagConnectivity`
+
+```sml
+val dagConnectivity : GraphCsr.view -> {
+  reachable : node_id * node_id -> bool,
+  reachableCount : node_id -> int
+}
+```
+
+`dagConnectivity vw` precomputes O(1) transitive reachability queries on a DAG via bitset propagation.
+
+Every visible vertex is reachable from itself (`reachable (u, u) = true`); filtered-out vertices reach nothing.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/dag_connectivity.h` (`ComputeReachability`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) if `vw` contains undirected edges (`InvalidArgument`) or a cycle (`NotDag`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-dagconnectivity.reachable"></a>`reachable` | `node_id * node_id -> bool` |  |
+| <a name="fld-dagconnectivity.reachablecount"></a>`reachableCount` | `node_id -> int` |  |
+
+### <a name="val-eulerianpath"></a>`eulerianPath`
+
+```sml
+val eulerianPath : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option
+```
+
+`eulerianPath vw` finds an Eulerian path or tour traversing every visible edge once via Hierholzer's algorithm.
+
+Supports both directed and undirected views; delegates to [`GraphTraverse.eulerianTrail`](../sig/GRAPH_TRAVERSE.md#val-euleriantrail).
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianPath`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if visible directed and undirected edges are mixed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-eulerianpath.nodes"></a>`nodes` | `node_id list` |  |
+| <a name="fld-eulerianpath.edges"></a>`edges` | `edge_id list` |  |
+
+### <a name="val-euleriantour"></a>`eulerianTour`
+
+```sml
+val eulerianTour : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option
+```
+
+`eulerianTour vw` finds a closed Eulerian tour traversing every visible edge once via Hierholzer's algorithm.
+
+Supports both directed and undirected views; delegates to [`GraphTraverse.eulerianCircuit`](../sig/GRAPH_TRAVERSE.md#val-euleriancircuit).
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianTour`).
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if visible directed and undirected edges are mixed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-euleriantour.nodes"></a>`nodes` | `node_id list` |  |
+| <a name="fld-euleriantour.edges"></a>`edges` | `edge_id list` |  |
 
 ---
 

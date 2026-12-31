@@ -1,13 +1,13 @@
 # What depends on what
 
-[Optimization Problem File I/O](README.md)
+[Optimization Problem File I/O and Protobuf Codecs](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 1 requirements across 2 files become 1 nodes and 0 arrows.
+that what is left is the shape of the library and not a wall of lines: the 4 requirements across 4 files become 2 nodes and 1 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,14 +23,16 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics<br>(1)"]
+  a0["Mathematics<br>(2)"]
 ```
 
 ## Mathematics
 
 ```mermaid
 flowchart TD
-  n0["OptIo : OPT_IO"]
+  n0["OptProto : OPT_PROTO"]
+  n1["OptIo : OPT_IO"]
+  n1 --> n0
 ```
 
 ---

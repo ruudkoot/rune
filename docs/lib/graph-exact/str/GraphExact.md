@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GRAPH_EXACT`](../sig/GRAPH_EXACT.md) |
 | Status | required |
-| Members | 10 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/graph/exact/graph\_exact.sml](../../../../lib/graph/exact/graph_exact.sml) |
 
@@ -29,12 +29,19 @@ What each means is on [`GRAPH_EXACT`](../sig/GRAPH_EXACT.md); the types are this
 | type | [`coloring_result`](../sig/GRAPH_EXACT.md#type-coloring_result) | `{colors : int vector, numColors : int}` |
 | type | [`edge_id`](../sig/GRAPH_EXACT.md#type-edge_id) | `int` |
 | type | [`fas_result`](../sig/GRAPH_EXACT.md#type-fas_result) | `{order : int list, removedEdges : int list, removedWeight : real}` |
+| type | [`ham_path_result`](../sig/GRAPH_EXACT.md#type-ham_path_result) | `{cost : real, edges : int list, path : int list}` |
 | type | [`node_id`](../sig/GRAPH_EXACT.md#type-node_id) | `int` |
+| type | [`one_tree_result`](../sig/GRAPH_EXACT.md#type-one_tree_result) | `{iterations : int, lowerBound : real, potentials : real vector}` |
 | type | [`tsp_result`](../sig/GRAPH_EXACT.md#type-tsp_result) | `{cost : real, edges : int list, tour : int list}` |
+| type | [`vertex_cover_result`](../sig/GRAPH_EXACT.md#type-vertex_cover_result) | `{nodes : int list, size : int}` |
+| val | [`christofides`](../sig/GRAPH_EXACT.md#val-christofides) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> {useMinMatching : bool} -> int * (int * int -> real) -> {cost : real, tour : int list}` |
 | val | [`exactColoring`](../sig/GRAPH_EXACT.md#val-exactcoloring) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view -> coloring_result` |
+| val | [`exactHamiltonianPath`](../sig/GRAPH_EXACT.md#val-exacthamiltonianpath) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view * int option * int option -> ham_path_result option` |
 | val | [`exactMinFas`](../sig/GRAPH_EXACT.md#val-exactminfas) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view -> fas_result` |
+| val | [`exactMinVertexCover`](../sig/GRAPH_EXACT.md#val-exactminvertexcover) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view -> clique_result` |
 | val | [`exactTsp`](../sig/GRAPH_EXACT.md#val-exacttsp) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view -> tsp_result option` |
 | val | [`maxClique`](../sig/GRAPH_EXACT.md#val-maxclique) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> GraphCsr.view -> clique_result` |
+| val | [`oneTreeLowerBound`](../sig/GRAPH_EXACT.md#val-onetreelowerbound) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int} -> {maxIter : int} -> int * (int * int -> real) -> one_tree_result` |
 
 ---
 

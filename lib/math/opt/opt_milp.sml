@@ -63,6 +63,40 @@ struct
     lpIterations : int
   }
 
+  type lin_con = {
+    name : string,
+    coeffs : (int * real) list,
+    lower : real,
+    upper : real
+  }
+
+  type indicator_con = {
+    name : string,
+    indicatorVar : int,
+    activateOnZero : bool,
+    coeffs : (int * real) list,
+    lower : real,
+    upper : real
+  }
+
+  type sos_con = {
+    name : string,
+    vars : int vector,
+    weights : real vector
+  }
+
+  datatype callback_event =
+      MipSolution of {x : RealVector.vector, objVal : real}
+    | MipNode of {xRelax : RealVector.vector, bound : real, depth : int}
+    | SolverMessage of string
+
+  datatype callback_action =
+      Continue
+    | AddLazyConstraints of lin_con list
+    | AddUserCuts of lin_con list
+    | AddHint of RealVector.vector
+    | Terminate
+
   val defaultOptions : options = {
     branchRule = PseudocostStrong,
     enableCuts = true,
@@ -617,7 +651,8 @@ struct
     bound : real,
     depth : int,
     colLo : RealVector.vector,
-    colHi : RealVector.vector
+    colHi : RealVector.vector,
+    activeInds : int list
   }
 
   (* Leftist min-heap ordered by #bound *)
@@ -647,10 +682,272 @@ struct
     | hPeekBound (HNode (_, x, _, _)) = SOME (#bound x)
 
   (* ================================================================
-     Main Branch-and-Cut MILP Solver
+     Extended Constraint Normalization Helpers (Indicators, SOS1/2)
      ================================================================ *)
 
-  fun solve (opts : options) (prob : problem) : solution =
+  type norm_ind = {
+    name : string,
+    z : int,
+    actVal : real,
+    inactVal : real,
+    terms : (int * real) list,
+    lower : real,
+    upper : real
+  }
+
+  type norm_sos = {
+    name : string,
+    isSos2 : bool,
+    items : (int * real) vector
+  }
+
+  fun coalesceTerms (label : string, n : int, terms : (int * real) list) : (int * real) list =
+    let
+      val mp = List.foldl (fn ((j, v), acc) =>
+        if j < 0 orelse j >= n then E.fail (E.ShapeMismatch, label ^ " variable index out of range")
+        else
+          (C.checkFinite (label ^ " coeff", v);
+           IntMap.insertWith (op +) (acc, j, v))) IntMap.empty terms
+    in
+      List.filter (fn (_, v) => Real.abs v > 0.0) (IntMap.toList mp)
+    end
+
+  fun evalTerms (terms : (int * real) list, x : RealVector.vector) : real =
+    List.foldl (fn ((j, v), acc) => acc + v * RealVector.sub (x, j)) 0.0 terms
+
+  fun rangeViolation (lo : real, hi : real, v : real) : real =
+    let
+      val d1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
+      val d2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
+    in Real.max (d1, d2) end
+
+  fun addTermToList (terms : (int * real) list, jAdd : int, vAdd : real) : (int * real) list =
+    let
+      val mp = List.foldl (fn ((j, v), acc) => IntMap.insertWith (op +) (acc, j, v)) IntMap.empty terms
+      val mp2 = IntMap.insertWith (op +) (mp, jAdd, vAdd)
+    in
+      List.filter (fn (_, v) => Real.abs v > 0.0) (IntMap.toList mp2)
+    end
+
+  fun normalizeSos (n : int, isSos2 : bool, sc : sos_con) : norm_sos option =
+    let
+      val vars = #vars sc
+      val wts = #weights sc
+      val k = Vector.length vars
+      val kw = Vector.length wts
+      val () =
+        if kw <> 0 andalso kw <> k then
+          E.fail (E.ShapeMismatch, "SOS " ^ #name sc ^ " weights length must be 0 or match vars length")
+        else ()
+      val pairs = List.tabulate (k, fn i =>
+        let
+          val j = Vector.sub (vars, i)
+          val w = if kw = 0 then Real.fromInt (i + 1) else Vector.sub (wts, i)
+        in
+          if j < 0 orelse j >= n then E.fail (E.ShapeMismatch, "SOS " ^ #name sc ^ " variable index out of range")
+          else (C.checkFinite ("SOS " ^ #name sc ^ " weight", w); (j, w))
+        end)
+      val sorted = ListSort.sort (fn ((_, w1), (_, w2)) => Real.compare (w1, w2)) pairs
+      fun chkDistinct [] = ()
+        | chkDistinct [_] = ()
+        | chkDistinct ((_, w1) :: (rest as (_, w2) :: _)) =
+            if Real.<= (w2, w1) then
+              E.fail (E.InvalidModel, "SOS " ^ #name sc ^ " weights must be distinct")
+            else chkDistinct rest
+      val () = chkDistinct sorted
+      val minNeed = if isSos2 then 3 else 2
+    in
+      if k < minNeed then NONE
+      else SOME {name = #name sc, isSos2 = isSos2, items = Vector.fromList sorted}
+    end
+
+  fun sosViolation (sc : norm_sos, x : RealVector.vector, tolSos : real) : real =
+    let
+      val items = #items sc
+      val k = Vector.length items
+      fun collect (i, acc) =
+        if i >= k then List.rev acc
+        else
+          let val (j, _) = Vector.sub (items, i)
+              val av = Real.abs (RealVector.sub (x, j))
+          in if av > tolSos then collect (i + 1, (i, av) :: acc) else collect (i + 1, acc) end
+      val nz = collect (0, [])
+    in
+      case nz of
+        [] => 0.0
+      | [_] => 0.0
+      | _ =>
+          if not (#isSos2 sc) then
+            (* Second largest |x_j| among active SOS1 members *)
+            let
+              val sortedVals = ListSort.sort (fn ((_, a), (_, b)) => Real.compare (b, a)) nz
+            in #2 (List.nth (sortedVals, 1)) end
+          else
+            (* Max over non-adjacent active pairs (i1, i2) with i2 >= i1 + 2 of min(|x_{i1}|, |x_{i2}|) *)
+            let
+              fun maxPair ([], mx) = mx
+                | maxPair ((i1, v1) :: rest, mx) =
+                    let
+                      val mx2 = List.foldl (fn ((i2, v2), m) =>
+                        if i2 >= i1 + 2 then Real.max (m, Real.min (v1, v2)) else m) mx rest
+                    in maxPair (rest, mx2) end
+            in maxPair (nz, 0.0) end
+    end
+
+  (* Compute weighted-average split point for a violated SOS1/SOS2 constraint.
+     Returns SOME (leftFixVars, rightFixVars) where left/right children fix those variables to 0.0. *)
+  fun findSosBranch (allSos : norm_sos list, x : RealVector.vector, tolSos : real)
+      : (int list * int list) option =
+    let
+      fun findWorst ([], best) = best
+        | findWorst (sc :: rest, best) =
+            let val v = sosViolation (sc, x, tolSos)
+            in
+              if v > tolSos then
+                case best of
+                  NONE => findWorst (rest, SOME (sc, v))
+                | SOME (_, bv) => if v > bv then findWorst (rest, SOME (sc, v)) else findWorst (rest, best)
+              else findWorst (rest, best)
+            end
+    in
+      case findWorst (allSos, NONE) of
+        NONE => NONE
+      | SOME (sc, _) =>
+          let
+            val items = #items sc
+            val k = Vector.length items
+            fun collect (i, acc, sumV, sumWV) =
+              if i >= k then (List.rev acc, sumV, sumWV)
+              else
+                let val (j, w) = Vector.sub (items, i)
+                    val av = Real.abs (RealVector.sub (x, j))
+                in
+                  if av > tolSos then collect (i + 1, i :: acc, sumV + av, sumWV + w * av)
+                  else collect (i + 1, acc, sumV, sumWV)
+                end
+            val (nz, sumV, sumWV) = collect (0, [], 0.0, 0.0)
+            val iFirst = hd nz
+            val iLast = List.last nz
+            val wAvg = if sumV > 0.0 then sumWV / sumV else #2 (Vector.sub (items, iFirst))
+          in
+            if not (#isSos2 sc) then
+              let
+                (* Pick split r in [iFirst, iLast - 1] with w_r <= wAvg < w_{r+1} *)
+                fun findR (i, bestR) =
+                  if i >= iLast then bestR
+                  else if #2 (Vector.sub (items, i)) <= wAvg then findR (i + 1, i)
+                  else bestR
+                val r = findR (iFirst, iFirst)
+                val leftFix = List.tabulate (k - 1 - r, fn t => #1 (Vector.sub (items, r + 1 + t)))
+                val rightFix = List.tabulate (r + 1, fn t => #1 (Vector.sub (items, t)))
+              in
+                SOME (leftFix, rightFix)
+              end
+            else
+              let
+                (* SOS2 Beale-Tomlin split: pick r strictly in [iFirst + 1, iLast - 1] closest to wAvg *)
+                fun findR (i, bestR, bestDist) =
+                  if i >= iLast then bestR
+                  else
+                    let val d = Real.abs (#2 (Vector.sub (items, i)) - wAvg)
+                    in if d < bestDist then findR (i + 1, i, d) else findR (i + 1, bestR, bestDist) end
+                val rInit = iFirst + 1
+                val dInit = Real.abs (#2 (Vector.sub (items, rInit)) - wAvg)
+                val r = findR (rInit + 1, rInit, dInit)
+                (* Left child allows {0..r} -> fixes {r+1..k-1} to 0;
+                   Right child allows {r..k-1} -> fixes {0..r-1} to 0 *)
+                val leftFix = List.tabulate (k - 1 - r, fn t => #1 (Vector.sub (items, r + 1 + t)))
+                val rightFix = List.tabulate (r, fn t => #1 (Vector.sub (items, t)))
+              in
+                SOME (leftFix, rightFix)
+              end
+          end
+    end
+
+  fun listContains (xs : int list, target : int) : bool =
+    List.exists (fn y => y = target) xs
+
+  (* ================================================================
+     Main Branch-and-Cut Extended MILP Solver
+     ================================================================ *)
+
+  datatype inc_result =
+      IncAccepted
+    | IncNoImprove
+    | IncRejectedLazy
+
+  datatype node_outcome =
+      NodePruned
+    | NodeUnbounded
+    | NodeBranchIndicator of {
+        indIdx : int,
+        bound : real,
+        depth : int,
+        colLo : RealVector.vector,
+        colHi : RealVector.vector,
+        activeInds : int list,
+        ver : int
+      }
+    | NodeBranchSos of {
+        leftFix : int list,
+        rightFix : int list,
+        bound : real,
+        depth : int,
+        colLo : RealVector.vector,
+        colHi : RealVector.vector,
+        activeInds : int list,
+        ver : int
+      }
+    | NodeBranchVar of {
+        sol : OptLp.solution,
+        bound : real,
+        depth : int,
+        colLo : RealVector.vector,
+        colHi : RealVector.vector,
+        activeInds : int list,
+        ver : int
+      }
+
+  fun outcomeBound out =
+    case out of
+      NodeBranchIndicator r => #bound r
+    | NodeBranchSos r => #bound r
+    | NodeBranchVar r => #bound r
+    | _ => Real.posInf
+
+  fun outcomeVer out =
+    case out of
+      NodeBranchIndicator r => #ver r
+    | NodeBranchSos r => #ver r
+    | NodeBranchVar r => #ver r
+    | _ => ~1
+
+  fun outcomeToBbNode out : bb_node =
+    case out of
+      NodeBranchIndicator r =>
+        {bound = #bound r, depth = #depth r, colLo = #colLo r, colHi = #colHi r, activeInds = #activeInds r}
+    | NodeBranchSos r =>
+        {bound = #bound r, depth = #depth r, colLo = #colLo r, colHi = #colHi r, activeInds = #activeInds r}
+    | NodeBranchVar r =>
+        {bound = #bound r, depth = #depth r, colLo = #colLo r, colHi = #colHi r, activeInds = #activeInds r}
+    | _ =>
+        {bound = Real.posInf, depth = 0, colLo = C.zerosVec 0, colHi = C.zerosVec 0, activeInds = []}
+
+  fun solveExtended (opts : options) ({
+        base = prob,
+        indicators = indicatorsIn,
+        sos1 = sos1In,
+        sos2 = sos2In,
+        hint = hintOpt,
+        callback = cbOpt
+      } : {
+        base : problem,
+        indicators : indicator_con list,
+        sos1 : sos_con list,
+        sos2 : sos_con list,
+        hint : RealVector.vector option,
+        callback : (callback_event -> callback_action) option
+      }) : solution =
     let
       val () = validateOptions opts
       val lim = #limits opts
@@ -666,6 +963,12 @@ struct
               C.checkFiniteSparse ("a", #a prob);
               C.checkBoundVecs ("row", #rowLower prob, #rowUpper prob, mOrig);
               C.checkBoundVecs ("col", #colLower prob, #colUpper prob, n))
+      val () =
+        case hintOpt of
+          NONE => ()
+        | SOME hv =>
+            if RealVector.length hv <> n then E.fail (E.ShapeMismatch, "hint length must equal numVars")
+            else C.checkFiniteVec ("hint", hv)
 
       val sign = case #sense prob of Minimize => 1.0 | Maximize => ~1.0
       val cMin = if Real.== (sign, 1.0) then #c prob else RealVector.map (fn v => ~v) (#c prob)
@@ -673,7 +976,42 @@ struct
       val kinds = #varKinds prob
       val tolInt = #tolInt opts
       val tolFeas = #tolFeas opts
+      val tolSos = Real.max (tolInt, tolFeas)
       val maxNodes = Int.min (#maxNodes opts, #maxBbNodes lim)
+
+      (* Validate and normalize indicator constraints *)
+      val allInds : norm_ind list = List.map (fn ic =>
+        let
+          val z = #indicatorVar ic
+          val () =
+            if z < 0 orelse z >= n then
+              E.fail (E.ShapeMismatch, "indicator " ^ #name ic ^ " variable index out of range")
+            else
+              case Vector.sub (kinds, z) of
+                Continuous =>
+                  E.fail (E.InvalidModel, "indicator " ^ #name ic ^ " variable must be binary/integer")
+              | Binary => ()
+              | Integer =>
+                  let val lz = RealVector.sub (#colLower prob, z)
+                      val uz = RealVector.sub (#colUpper prob, z)
+                  in
+                    if lz < ~tolFeas orelse uz > 1.0 + tolFeas then
+                      E.fail (E.InvalidModel, "indicator " ^ #name ic ^ " variable must have bounds within [0, 1]")
+                    else ()
+                  end
+          val () = C.checkBoundPair ("indicator " ^ #name ic, #lower ic, #upper ic)
+          val terms = coalesceTerms ("indicator " ^ #name ic, n, #coeffs ic)
+          val actVal = if #activateOnZero ic then 0.0 else 1.0
+          val inactVal = if #activateOnZero ic then 1.0 else 0.0
+        in
+          {name = #name ic, z = z, actVal = actVal, inactVal = inactVal,
+           terms = terms, lower = #lower ic, upper = #upper ic}
+        end) indicatorsIn
+
+      (* Validate and normalize SOS1 and SOS2 constraints *)
+      val allSos : norm_sos list =
+        List.mapPartial (fn sc => normalizeSos (n, false, sc)) sos1In @
+        List.mapPartial (fn sc => normalizeSos (n, true, sc)) sos2In
 
       val lpIterTotal = ref 0
 
@@ -710,30 +1048,6 @@ struct
           val () = lpIterTotal := !lpIterTotal + #iterations sol
         in sol end
 
-      fun evalOrigPrimalRes (x : RealVector.vector, cLo : RealVector.vector, cHi : RealVector.vector) : real =
-        let
-          val ax = C.spmvSafe (#a prob, x)
-          fun vR (i, mx) =
-            if i >= mOrig then mx
-            else
-              let val v = RealVector.sub (ax, i)
-                  val lo = RealVector.sub (#rowLower prob, i)
-                  val hi = RealVector.sub (#rowUpper prob, i)
-                  val d1 = if Real.isFinite lo then Real.max (0.0, lo - v) else 0.0
-                  val d2 = if Real.isFinite hi then Real.max (0.0, v - hi) else 0.0
-              in vR (i + 1, Real.max (mx, Real.max (d1, d2))) end
-          fun vC (j, mx) =
-            if j >= n then mx
-            else
-              let val xj = RealVector.sub (x, j)
-                  val lo = RealVector.sub (cLo, j)
-                  val hi = RealVector.sub (cHi, j)
-                  val d1 = if Real.isFinite lo then Real.max (0.0, lo - xj) else 0.0
-                  val d2 = if Real.isFinite hi then Real.max (0.0, xj - hi) else 0.0
-                  val di = if isDiscrete (Vector.sub (kinds, j)) then intViolation xj else 0.0
-              in vC (j + 1, Real.max (mx, Real.max (di, Real.max (d1, d2)))) end
-        in vC (0, vR (0, 0.0)) end
-
       fun fractionalVars (x : RealVector.vector) : (int * real) list =
         let
           fun go (j, acc) =
@@ -760,8 +1074,21 @@ struct
       val aOrigCsr = SparseMat.toCsr (#a prob)
     in
       if n = 0 then
-        {status = Optimal, bestObj = #objOffset prob, bestBound = #objOffset prob, gap = 0.0,
-         x = C.zerosVec 0, primalRes = 0.0, nodesExplored = 1, cutsAdded = 0, lpIterations = 0}
+        let
+          fun rowsOk i =
+            if i >= mOrig then true
+            else if rangeViolation (RealVector.sub (#rowLower prob, i),
+                                    RealVector.sub (#rowUpper prob, i), 0.0) > tolFeas then false
+            else rowsOk (i + 1)
+        in
+          if rowsOk 0 then
+            {status = Optimal, bestObj = #objOffset prob, bestBound = #objOffset prob, gap = 0.0,
+             x = C.zerosVec 0, primalRes = 0.0, nodesExplored = 1, cutsAdded = 0, lpIterations = 0}
+          else
+            {status = Infeasible, bestObj = sign * Real.posInf, bestBound = sign * Real.posInf,
+             gap = Real.posInf, x = C.zerosVec 0, primalRes = 1.0,
+             nodesExplored = 1, cutsAdded = 0, lpIterations = 0}
+        end
       else
         case tightenBounds (n, mOrig, aOrigCsr, #rowLower prob, #rowUpper prob,
                             #colLower prob, #colUpper prob, kinds, tolFeas) of
@@ -769,442 +1096,1058 @@ struct
             {status = Infeasible, bestObj = sign * Real.posInf, bestBound = sign * Real.posInf,
              gap = Real.posInf, x = C.zerosVec n, primalRes = 1.0,
              nodesExplored = 1, cutsAdded = 0, lpIterations = 0}
-        | SOME (rootLo, rootHi) =>
+        | SOME (rootLo0, rootHi0) =>
             let
-              val bestIncObj = ref Real.posInf
-              val bestIncX = ref (NONE : RealVector.vector option)
+              (* Classify indicator constraints: unconditionally active, tight big-M, or direct branching *)
+              val rootLoArr = C.vecToArr rootLo0
+              val rootHiArr = C.vecToArr rootHi0
+              val indInfeas = ref false
+              val extraRowsRev = ref ([] : ((int * real) list * real * real) list)
+              val branchIndsRev = ref ([] : norm_ind list)
 
-              fun tryRecordIncumbent (xCand : RealVector.vector) : bool =
+              val bigMThreshold = 1.0e5
+
+              fun computeActBounds (terms : (int * real) list) : real option * real option =
                 let
-                  val xs = snapIntegers xCand
-                  val viol = evalOrigPrimalRes (xs, rootLo, rootHi)
-                in
-                  if viol <= tolFeas * 10.0 then
-                    let val obj = C.dot (cMin, xs) + offMin
-                    in
-                      if obj < !bestIncObj - 1.0e~10 then
-                        (bestIncObj := obj; bestIncX := SOME xs; true)
-                      else false
-                    end
-                  else false
-                end
-
-              (* Primal heuristic: rounding + fix integers and solve continuous LP *)
-              fun tryRoundingHeuristic (aMat : SparseMat.f64, rLo : RealVector.vector, rHi : RealVector.vector,
-                                        cLo : RealVector.vector, cHi : RealVector.vector, xLp : RealVector.vector) : unit =
-                let
-                  val hasCont = Vector.exists (fn k => k = Continuous) kinds
-                  fun testRounded (xRound : RealVector.vector) : unit =
-                    if tryRecordIncumbent xRound then ()
-                    else if hasCont then
-                      let
-                        val fixLo = RealVector.tabulate (n, fn j =>
-                          if isDiscrete (Vector.sub (kinds, j)) then nearestInt (RealVector.sub (xRound, j))
-                          else RealVector.sub (cLo, j))
-                        val fixHi = RealVector.tabulate (n, fn j =>
-                          if isDiscrete (Vector.sub (kinds, j)) then nearestInt (RealVector.sub (xRound, j))
-                          else RealVector.sub (cHi, j))
-                        val sol = runLp (aMat, rLo, rHi, fixLo, fixHi, cMin, SOME 200)
-                      in
-                        if #status sol = Optimal then ignore (tryRecordIncumbent (#x sol)) else ()
-                      end
-                    else ()
-                  val xNear = RealVector.tabulate (n, fn j =>
-                    if isDiscrete (Vector.sub (kinds, j)) then
-                      C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), nearestInt (RealVector.sub (xLp, j)))
-                    else RealVector.sub (xLp, j))
-                  val xFloor = RealVector.tabulate (n, fn j =>
-                    if isDiscrete (Vector.sub (kinds, j)) then
-                      C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), Real.realFloor (RealVector.sub (xLp, j)))
-                    else RealVector.sub (xLp, j))
-                  val xCeil = RealVector.tabulate (n, fn j =>
-                    if isDiscrete (Vector.sub (kinds, j)) then
-                      C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), Real.realCeil (RealVector.sub (xLp, j)))
-                    else RealVector.sub (xLp, j))
-                in
-                  testRounded xNear;
-                  testRounded xFloor;
-                  testRounded xCeil
-                end
-
-              (* Feasibility pump heuristic on root LP (small bounded iterations) *)
-              fun tryFeasibilityPump (aMat : SparseMat.f64, rLo : RealVector.vector, rHi : RealVector.vector,
-                                      cLo : RealVector.vector, cHi : RealVector.vector, x0 : RealVector.vector) : unit =
-                let
-                  val nDisc = Vector.foldl (fn (k, a) => if isDiscrete k then a + 1 else a) 0 kinds
-                in
-                  if nDisc = 0 orelse nDisc > 100 then ()
-                  else
-                    let
-                      fun fpStep (it : int, xCur : RealVector.vector) : unit =
-                        if it >= 6 orelse isSome (!bestIncX) then ()
-                        else
-                          let
-                            val xTilde = RealVector.tabulate (n, fn j =>
-                              if isDiscrete (Vector.sub (kinds, j)) then
-                                C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), nearestInt (RealVector.sub (xCur, j)))
-                              else RealVector.sub (xCur, j))
-                          in
-                            if tryRecordIncumbent xTilde then ()
-                            else
-                              (* Minimize sum_{j in I, xTilde=lo} x_j - sum_{j in I, xTilde=hi} x_j *)
-                              let
-                                val cDist = RealVector.tabulate (n, fn j =>
-                                  if not (isDiscrete (Vector.sub (kinds, j))) then 0.0
-                                  else
-                                    let val xtj = RealVector.sub (xTilde, j)
-                                        val lj = RealVector.sub (cLo, j)
-                                        val uj = RealVector.sub (cHi, j)
-                                    in
-                                      if Real.abs (xtj - lj) <= 1.0e~6 then 1.0
-                                      else if Real.abs (xtj - uj) <= 1.0e~6 then ~1.0
-                                      else if RealVector.sub (xCur, j) < xtj then ~1.0 else 1.0
-                                    end)
-                                val sol = runLp (aMat, rLo, rHi, cLo, cHi, cDist, SOME 200)
-                              in
-                                if #status sol = Optimal then
-                                  if List.null (fractionalVars (#x sol)) then ignore (tryRecordIncumbent (#x sol))
-                                  else fpStep (it + 1, #x sol)
-                                else ()
-                              end
-                          end
-                    in fpStep (0, x0) end
-                end
-
-              (* Root LP + Cutting Plane Loop *)
-              val origTrips = C.sparseToTriplets aOrigCsr
-              val cutsAddedRef = ref 0
-
-              fun rootCutLoop (round : int, curA : SparseMat.f64,
-                               curRLo : RealVector.vector, curRHi : RealVector.vector,
-                               allTrips : (int * int * real) list, curM : int)
-                  : OptLp.solution * SparseMat.f64 * RealVector.vector * RealVector.vector =
-                let
-                  val sol = runLp (curA, curRLo, curRHi, rootLo, rootHi, cMin, NONE)
-                in
-                  if #status sol <> Optimal then (sol, curA, curRLo, curRHi)
-                  else
-                    let
-                      val fracs = fractionalVars (#x sol)
-                    in
-                      if List.null fracs then
-                        (ignore (tryRecordIncumbent (#x sol)); (sol, curA, curRLo, curRHi))
-                      else if not (#enableCuts opts) orelse round >= #maxCutRounds opts orelse curM + 16 > #maxCons lim then
-                        (sol, curA, curRLo, curRHi)
-                      else
+                  fun go ([], mn, mx, okMn, okMx) =
+                        (if okMn then SOME mn else NONE, if okMx then SOME mx else NONE)
+                    | go ((j, aij) :: rest, mn, mx, okMn, okMx) =
                         let
-                          val curACsr = SparseMat.toCsr curA
-                          val gmiCuts = generateGmiCuts (n, curM, curACsr, curRLo, curRHi, rootLo, rootHi, kinds, sol, tolInt)
-                          val covMirCuts =
-                            if round = 0 then
-                              generateCoverAndMirCuts (n, mOrig, aOrigCsr, #rowLower prob, #rowUpper prob, rootLo, rootHi, kinds, #x sol)
-                            else []
-                          val newCuts = gmiCuts @ covMirCuts
-                          val nNew = List.length newCuts
+                          val lj = RealArray.sub (rootLoArr, j)
+                          val uj = RealArray.sub (rootHiArr, j)
                         in
-                          if nNew = 0 orelse curM + nNew > #maxCons lim then (sol, curA, curRLo, curRHi)
+                          if aij > 0.0 then
+                            go (rest,
+                                if okMn andalso Real.isFinite lj then mn + aij * lj else mn,
+                                if okMx andalso Real.isFinite uj then mx + aij * uj else mx,
+                                okMn andalso Real.isFinite lj,
+                                okMx andalso Real.isFinite uj)
                           else
-                            let
-                              val addedTrips = ref allTrips
-                              val rLoNew = RealArray.array (curM + nNew, Real.negInf)
-                              val rHiNew = RealArray.array (curM + nNew, Real.posInf)
-                              val () =
-                                let fun cp i = if i >= curM then () else
-                                      (RealArray.update (rLoNew, i, RealVector.sub (curRLo, i));
-                                       RealArray.update (rHiNew, i, RealVector.sub (curRHi, i)); cp (i + 1))
-                                in cp 0 end
-                              val () = C.listAppi (fn (idx, (coeffs, rhs)) =>
-                                let val r = curM + idx
-                                in
-                                  List.app (fn (j, v) => addedTrips := (r, j, v) :: !addedTrips) coeffs;
-                                  RealArray.update (rLoNew, r, rhs);
-                                  RealArray.update (rHiNew, r, Real.posInf)
-                                end) newCuts
-                              val aNext = SparseMat.fromTriplets TensorDtype.f64 {
-                                rows = curM + nNew, cols = n, entries = !addedTrips
-                              }
-                              val () = cutsAddedRef := !cutsAddedRef + nNew
-                            in
-                              rootCutLoop (round + 1, aNext, RealArray.vector rLoNew, RealArray.vector rHiNew,
-                                           !addedTrips, curM + nNew)
-                            end
+                            go (rest,
+                                if okMn andalso Real.isFinite uj then mn + aij * uj else mn,
+                                if okMx andalso Real.isFinite lj then mx + aij * lj else mx,
+                                okMn andalso Real.isFinite uj,
+                                okMx andalso Real.isFinite lj)
                         end
-                    end
-                end
+                in go (terms, 0.0, 0.0, true, true) end
 
-              val (rootSol, workA, workRLo, workRHi) =
-                rootCutLoop (0, aOrigCsr, #rowLower prob, #rowUpper prob, origTrips, mOrig)
-              val workACsr = SparseMat.toCsr workA
-              val workM = SparseMat.rows workACsr
-            in
-              case #status rootSol of
-                Infeasible =>
-                  {status = Infeasible, bestObj = sign * Real.posInf, bestBound = sign * Real.posInf,
-                   gap = Real.posInf, x = C.zerosVec n, primalRes = 1.0,
-                   nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
-              | Unbounded =>
-                  {status = Unbounded, bestObj = sign * Real.negInf, bestBound = sign * Real.negInf,
-                   gap = Real.posInf, x = C.zerosVec n, primalRes = 0.0,
-                   nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
-              | InfeasibleOrUnbounded =>
-                  {status = InfeasibleOrUnbounded, bestObj = sign * Real.posInf, bestBound = sign * Real.negInf,
-                   gap = Real.posInf, x = C.zerosVec n, primalRes = 1.0,
-                   nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
-              | _ =>
+              val () = List.app (fn ic =>
+                if !indInfeas then ()
+                else
                   let
-                    val rootFracs = fractionalVars (#x rootSol)
-                    val rootBound = #objVal rootSol
+                    val z = #z ic
+                    val actVal = #actVal ic
+                    val inactVal = #inactVal ic
+                    val lz = RealArray.sub (rootLoArr, z)
+                    val uz = RealArray.sub (rootHiArr, z)
+                    val zFixedAct = Real.abs (lz - actVal) <= tolInt andalso Real.abs (uz - actVal) <= tolInt
+                    val zFixedInact = Real.abs (lz - inactVal) <= tolInt andalso Real.abs (uz - inactVal) <= tolInt
+                    val lo = #lower ic
+                    val hi = #upper ic
+                    val impossible =
+                      (Real.isFinite lo andalso Real.isFinite hi andalso lo > hi + tolFeas) orelse
+                      (List.null (#terms ic) andalso rangeViolation (lo, hi, 0.0) > tolFeas)
                   in
-                    if List.null rootFracs then
+                    if zFixedInact then ()
+                    else if impossible then
                       let
-                        val () = ignore (tryRecordIncumbent (#x rootSol))
-                        val xOut = Option.getOpt (!bestIncX, snapIntegers (#x rootSol))
-                        val objOut = sign * (C.dot (cMin, xOut) + offMin)
+                        val nl = Real.max (lz, inactVal)
+                        val nu = Real.min (uz, inactVal)
                       in
-                        {status = Optimal, bestObj = objOut, bestBound = objOut, gap = 0.0,
-                         x = xOut, primalRes = evalOrigPrimalRes (xOut, rootLo, rootHi),
-                         nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
+                        if nl > nu + tolFeas then indInfeas := true
+                        else (RealArray.update (rootLoArr, z, nl); RealArray.update (rootHiArr, z, nu))
                       end
+                    else if List.null (#terms ic) then ()
+                    else if zFixedAct then
+                      extraRowsRev := (#terms ic, lo, hi) :: !extraRowsRev
                     else
                       let
+                        val (minActOpt, maxActOpt) = computeActBounds (#terms ic)
+                        val actOnZero = Real.== (actVal, 0.0)
+                        val needBranch = ref false
                         val () =
-                          if #enableHeuristics opts then
-                            (tryRoundingHeuristic (workA, workRLo, workRHi, rootLo, rootHi, #x rootSol);
-                             if not (isSome (!bestIncX)) then
-                               tryFeasibilityPump (workA, workRLo, workRHi, rootLo, rootHi, #x rootSol)
-                             else ())
-                          else ()
-
-                        (* Pseudocost tables for down/up branching *)
-                        val pcDownSum = RealArray.array (n, 0.0)
-                        val pcDownCnt = Array.array (n, 0)
-                        val pcUpSum = RealArray.array (n, 0.0)
-                        val pcUpCnt = Array.array (n, 0)
-
-                        fun avgPc (sumA, cntA, j) =
-                          let val c = Array.sub (cntA, j)
-                          in if c = 0 then 1.0 else RealArray.sub (sumA, j) / Real.fromInt c end
-
-                        fun updatePc (j : int, isDown : bool, frac : real, deltaObj : real) : unit =
-                          let val gain = Real.max (0.0, deltaObj) / Real.max (1.0e~6, frac)
-                          in
-                            if isDown then
-                              (RealArray.update (pcDownSum, j, RealArray.sub (pcDownSum, j) + gain);
-                               Array.update (pcDownCnt, j, Array.sub (pcDownCnt, j) + 1))
-                            else
-                              (RealArray.update (pcUpSum, j, RealArray.sub (pcUpSum, j) + gain);
-                               Array.update (pcUpCnt, j, Array.sub (pcUpCnt, j) + 1))
-                          end
-
-                        fun setVecIdx (v : RealVector.vector, idx : int, value : real) : RealVector.vector =
-                          RealVector.tabulate (RealVector.length v, fn i => if i = idx then value else RealVector.sub (v, i))
-
-                        (* Choose branching variable using PseudocostStrong / StrongBranch / MostFractional *)
-                        fun chooseBranchVar (nodeLo : RealVector.vector, nodeHi : RealVector.vector,
-                                             xLp : RealVector.vector, parentObj : real,
-                                             fracs : (int * real) list, depth : int) : int =
-                          let
-                            val byFrac = ListSort.sort (fn ((_, f1), (_, f2)) => Real.compare (f2, f1)) fracs
-                            fun prodScore (dDown, dUp) =
-                              Real.max (dDown, 1.0e~6) * Real.max (dUp, 1.0e~6)
-                          in
-                            case #branchRule opts of
-                              MostFractional => #1 (hd byFrac)
-                            | rule =>
-                                let
-                                  val doStrong =
-                                    (rule = StrongBranch) orelse
-                                    (depth <= 3 andalso List.exists (fn (j, _) => Array.sub (pcDownCnt, j) = 0 orelse Array.sub (pcUpCnt, j) = 0) byFrac)
+                          if Real.isFinite hi then
+                            case maxActOpt of
+                              SOME maxAct =>
+                                let val mu = maxAct - hi
                                 in
-                                  if doStrong then
-                                    let
-                                      val cands = List.take (byFrac, Int.min (5, List.length byFrac))
-                                      fun evalCand (j, _) =
-                                        let
-                                          val xj = RealVector.sub (xLp, j)
-                                          val fl = Real.realFloor xj
-                                          val cl = Real.realCeil xj
-                                          val fDown = xj - fl
-                                          val fUp = cl - xj
-                                          val sDown = runLp (workA, workRLo, workRHi, nodeLo, setVecIdx (nodeHi, j, fl), cMin, SOME 60)
-                                          val sUp = runLp (workA, workRLo, workRHi, setVecIdx (nodeLo, j, cl), nodeHi, cMin, SOME 60)
-                                          val dDown = if #status sDown = Infeasible then 1.0e6 else Real.max (0.0, #objVal sDown - parentObj)
-                                          val dUp = if #status sUp = Infeasible then 1.0e6 else Real.max (0.0, #objVal sUp - parentObj)
-                                          val () =
-                                            if #status sDown = Optimal then updatePc (j, true, fDown, dDown) else ()
-                                          val () =
-                                            if #status sUp = Optimal then updatePc (j, false, fUp, dUp) else ()
-                                        in (j, prodScore (dDown, dUp)) end
-                                      val scored = List.map evalCand cands
-                                      val best = List.foldl (fn ((j, s), (bj, bs)) => if s > bs then (j, s) else (bj, bs)) (hd scored) (tl scored)
-                                    in #1 best end
+                                  if mu <= 0.0 then ()
+                                  else if mu <= bigMThreshold then
+                                    if actOnZero then
+                                      extraRowsRev := (addTermToList (#terms ic, z, ~mu), Real.negInf, hi) :: !extraRowsRev
+                                    else
+                                      extraRowsRev := (addTermToList (#terms ic, z, mu), Real.negInf, hi + mu) :: !extraRowsRev
+                                  else needBranch := true
+                                end
+                            | NONE => needBranch := true
+                          else ()
+                        val () =
+                          if Real.isFinite lo then
+                            case minActOpt of
+                              SOME minAct =>
+                                let val ml = lo - minAct
+                                in
+                                  if ml <= 0.0 then ()
+                                  else if ml <= bigMThreshold then
+                                    if actOnZero then
+                                      extraRowsRev := (addTermToList (#terms ic, z, ml), lo, Real.posInf) :: !extraRowsRev
+                                    else
+                                      extraRowsRev := (addTermToList (#terms ic, z, ~ml), lo - ml, Real.posInf) :: !extraRowsRev
+                                  else needBranch := true
+                                end
+                            | NONE => needBranch := true
+                          else ()
+                      in
+                        if !needBranch then branchIndsRev := ic :: !branchIndsRev else ()
+                      end
+                  end) allInds
+
+              val branchInds = Vector.fromList (List.rev (!branchIndsRev))
+              val numBranchInds = Vector.length branchInds
+              val extraRows = List.rev (!extraRowsRev)
+              val nExtra = List.length extraRows
+              val mInit = mOrig + nExtra
+              val () =
+                if mInit > #maxCons lim then
+                  E.fail (E.LimitExceeded, "MILP constraints with indicators exceed maxCons")
+                else ()
+
+              val initTripsRef = ref (C.sparseToTriplets aOrigCsr)
+              val initRLoArr = RealArray.array (mInit, Real.negInf)
+              val initRHiArr = RealArray.array (mInit, Real.posInf)
+              val () =
+                let fun cp i = if i >= mOrig then () else
+                      (RealArray.update (initRLoArr, i, RealVector.sub (#rowLower prob, i));
+                       RealArray.update (initRHiArr, i, RealVector.sub (#rowUpper prob, i));
+                       cp (i + 1))
+                in cp 0 end
+              val () = C.listAppi (fn (idx, (terms, lo, hi)) =>
+                let val r = mOrig + idx
+                in
+                  List.app (fn (j, v) => initTripsRef := (r, j, v) :: !initTripsRef) terms;
+                  RealArray.update (initRLoArr, r, lo);
+                  RealArray.update (initRHiArr, r, hi)
+                end) extraRows
+
+              val initA = SparseMat.toCsr (SparseMat.fromTriplets TensorDtype.f64 {
+                rows = mInit, cols = n, entries = !initTripsRef
+              })
+              val initRLo = RealArray.vector initRLoArr
+              val initRHi = RealArray.vector initRHiArr
+              val tightened2 =
+                if !indInfeas then NONE
+                else tightenBounds (n, mInit, initA, initRLo, initRHi,
+                                    RealArray.vector rootLoArr, RealArray.vector rootHiArr, kinds, tolFeas)
+            in
+              case tightened2 of
+                NONE =>
+                  {status = Infeasible, bestObj = sign * Real.posInf, bestBound = sign * Real.posInf,
+                   gap = Real.posInf, x = C.zerosVec n, primalRes = 1.0,
+                   nodesExplored = 1, cutsAdded = 0, lpIterations = 0}
+              | SOME (rootLo, rootHi) =>
+                  let
+                    val bestIncObj = ref Real.posInf
+                    val bestIncX = ref (NONE : RealVector.vector option)
+                    val terminatedRef = ref false
+                    val cutsAddedRef = ref 0
+                    val globalVer = ref 0
+                    val lazyConsRevRef = ref ([] : ((int * real) list * real * real) list)
+
+                    val workARef = ref initA
+                    val workRLoRef = ref initRLo
+                    val workRHiRef = ref initRHi
+                    val workTripsRef = ref (!initTripsRef)
+                    val workMRef = ref mInit
+
+                    fun evalFullPrimalRes (x : RealVector.vector, cLo : RealVector.vector, cHi : RealVector.vector) : real =
+                      let
+                        val ax = C.spmvSafe (#a prob, x)
+                        fun vR (i, mx) =
+                          if i >= mOrig then mx
+                          else
+                            let val v = RealVector.sub (ax, i)
+                                val lo = RealVector.sub (#rowLower prob, i)
+                                val hi = RealVector.sub (#rowUpper prob, i)
+                            in vR (i + 1, Real.max (mx, rangeViolation (lo, hi, v))) end
+                        fun vC (j, mx) =
+                          if j >= n then mx
+                          else
+                            let val xj = RealVector.sub (x, j)
+                                val lo = RealVector.sub (cLo, j)
+                                val hi = RealVector.sub (cHi, j)
+                                val di = if isDiscrete (Vector.sub (kinds, j)) then intViolation xj else 0.0
+                            in vC (j + 1, Real.max (mx, Real.max (di, rangeViolation (lo, hi, xj)))) end
+                        val vLazy = List.foldl (fn ((terms, lo, hi), mx) =>
+                          Real.max (mx, rangeViolation (lo, hi, evalTerms (terms, x)))) 0.0 (!lazyConsRevRef)
+                        val vInd = List.foldl (fn (ic, mx) =>
+                          let val xz = RealVector.sub (x, #z ic)
+                          in
+                            if Real.abs (xz - #actVal ic) < 0.5 then
+                              Real.max (mx, rangeViolation (#lower ic, #upper ic, evalTerms (#terms ic, x)))
+                            else mx
+                          end) 0.0 allInds
+                        val vSos = List.foldl (fn (sc, mx) =>
+                          Real.max (mx, sosViolation (sc, x, tolSos))) 0.0 allSos
+                      in
+                        Real.max (Real.max (vC (0, vR (0, 0.0)), vLazy), Real.max (vInd, vSos))
+                      end
+
+                    fun anyLinConViolated (cons : lin_con list, x : RealVector.vector) : bool =
+                      List.exists (fn con =>
+                        let val terms = coalesceTerms ("callback con", n, #coeffs con)
+                        in rangeViolation (#lower con, #upper con, evalTerms (terms, x)) > tolFeas end) cons
+
+                    (* Append globally valid linear constraints (lazy or user cuts) *)
+                    fun addGlobalConstraints (isLazy : bool, cons : lin_con list) : bool =
+                      if List.null cons then false
+                      else
+                        let
+                          val nAdd = List.length cons
+                          val curM = !workMRef
+                          val () =
+                            if curM + nAdd > #maxCons lim then
+                              E.fail (E.LimitExceeded, "dynamic callback constraints exceed maxCons")
+                            else ()
+                          val parsed = List.map (fn con =>
+                            let
+                              val () = C.checkBoundPair ("callback " ^ #name con, #lower con, #upper con)
+                              val terms = coalesceTerms ("callback " ^ #name con, n, #coeffs con)
+                            in (terms, #lower con, #upper con) end) cons
+                          val newRLo = RealArray.array (curM + nAdd, Real.negInf)
+                          val newRHi = RealArray.array (curM + nAdd, Real.posInf)
+                          val curRLo = !workRLoRef
+                          val curRHi = !workRHiRef
+                          val () =
+                            let fun cp i = if i >= curM then () else
+                                  (RealArray.update (newRLo, i, RealVector.sub (curRLo, i));
+                                   RealArray.update (newRHi, i, RealVector.sub (curRHi, i));
+                                   cp (i + 1))
+                            in cp 0 end
+                          val trips = ref (!workTripsRef)
+                          val () = C.listAppi (fn (idx, (terms, lo, hi)) =>
+                            let val r = curM + idx
+                            in
+                              List.app (fn (j, v) => trips := (r, j, v) :: !trips) terms;
+                              RealArray.update (newRLo, r, lo);
+                              RealArray.update (newRHi, r, hi)
+                            end) parsed
+                          val newA = SparseMat.toCsr (SparseMat.fromTriplets TensorDtype.f64 {
+                            rows = curM + nAdd, cols = n, entries = !trips
+                          })
+                          val () = (
+                            workARef := newA;
+                            workRLoRef := RealArray.vector newRLo;
+                            workRHiRef := RealArray.vector newRHi;
+                            workTripsRef := !trips;
+                            workMRef := curM + nAdd;
+                            cutsAddedRef := !cutsAddedRef + nAdd;
+                            globalVer := !globalVer + 1
+                          )
+                          val () =
+                            if isLazy then
+                              (lazyConsRevRef := parsed @ !lazyConsRevRef;
+                               case !bestIncX of
+                                 NONE => ()
+                               | SOME xOld =>
+                                   if anyLinConViolated (cons, xOld) then
+                                     (bestIncX := NONE; bestIncObj := Real.posInf)
+                                   else ())
+                            else ()
+                        in true end
+
+                    fun emitIncumbentMessage (objUser : real) : unit =
+                      case cbOpt of
+                        NONE => ()
+                      | SOME cb =>
+                          (case cb (SolverMessage ("incumbent " ^ Real.toString objUser)) of
+                             Terminate => terminatedRef := true
+                           | _ => ())
+
+                    fun handleFeasibleCandidate (xCand : RealVector.vector, allowCallback : bool, allowHintDepth : int)
+                        : inc_result =
+                      let
+                        val xs = snapIntegers xCand
+                        val viol = evalFullPrimalRes (xs, rootLo, rootHi)
+                      in
+                        if viol > tolFeas * 10.0 then IncNoImprove
+                        else
+                          let
+                            val objMin = C.dot (cMin, xs) + offMin
+                            val objUser = sign * objMin
+                          in
+                            if objMin >= !bestIncObj - 1.0e~10 then IncNoImprove
+                            else
+                              case (allowCallback, cbOpt) of
+                                (true, SOME cb) =>
+                                  (case cb (MipSolution {x = xs, objVal = objUser}) of
+                                     Continue =>
+                                       (bestIncObj := objMin; bestIncX := SOME xs;
+                                        emitIncumbentMessage objUser; IncAccepted)
+                                   | Terminate =>
+                                       (bestIncObj := objMin; bestIncX := SOME xs;
+                                        terminatedRef := true; IncAccepted)
+                                   | AddHint h =>
+                                       (bestIncObj := objMin; bestIncX := SOME xs;
+                                        emitIncumbentMessage objUser;
+                                        if allowHintDepth > 0 andalso RealVector.length h = n then
+                                          ignore (handleFeasibleCandidate (h, true, allowHintDepth - 1))
+                                        else ();
+                                        IncAccepted)
+                                   | AddUserCuts cons =>
+                                       let
+                                         val _ = addGlobalConstraints (false, cons)
+                                       in
+                                         if anyLinConViolated (cons, xs) then IncRejectedLazy
+                                         else (bestIncObj := objMin; bestIncX := SOME xs;
+                                               emitIncumbentMessage objUser; IncAccepted)
+                                       end
+                                   | AddLazyConstraints cons =>
+                                       let
+                                         val _ = addGlobalConstraints (true, cons)
+                                       in
+                                         if anyLinConViolated (cons, xs) then IncRejectedLazy
+                                         else (bestIncObj := objMin; bestIncX := SOME xs;
+                                               emitIncumbentMessage objUser; IncAccepted)
+                                       end)
+                              | _ =>
+                                  (bestIncObj := objMin; bestIncX := SOME xs; IncAccepted)
+                          end
+                      end
+
+                    fun tryRecordIncumbent (xCand : RealVector.vector) : bool =
+                      case handleFeasibleCandidate (xCand, true, 1) of
+                        IncAccepted => true
+                      | _ => false
+
+                    fun tryHintWithRepair (xHint : RealVector.vector, aMat : SparseMat.f64,
+                                           rLo : RealVector.vector, rHi : RealVector.vector,
+                                           cLo : RealVector.vector, cHi : RealVector.vector) : unit =
+                      if RealVector.length xHint <> n then ()
+                      else
+                        let
+                          fun allFin i =
+                            if i >= n then true
+                            else if Real.isFinite (RealVector.sub (xHint, i)) then allFin (i + 1)
+                            else false
+                        in
+                          if not (allFin 0) then ()
+                          else if tryRecordIncumbent xHint then ()
+                          else if Vector.exists (fn k => k = Continuous) kinds then
+                            let
+                              val fixLo = RealVector.tabulate (n, fn j =>
+                                if isDiscrete (Vector.sub (kinds, j)) then
+                                  C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j),
+                                           nearestInt (RealVector.sub (xHint, j)))
+                                else RealVector.sub (cLo, j))
+                              val fixHi = RealVector.tabulate (n, fn j =>
+                                if isDiscrete (Vector.sub (kinds, j)) then
+                                  C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j),
+                                           nearestInt (RealVector.sub (xHint, j)))
+                                else RealVector.sub (cHi, j))
+                              val sol = runLp (aMat, rLo, rHi, fixLo, fixHi, cMin, SOME 200)
+                            in
+                              if #status sol = Optimal then ignore (tryRecordIncumbent (#x sol)) else ()
+                            end
+                          else ()
+                        end
+
+                    (* Primal heuristic: rounding + fix integers and solve continuous LP *)
+                    fun tryRoundingHeuristic (aMat : SparseMat.f64, rLo : RealVector.vector, rHi : RealVector.vector,
+                                              cLo : RealVector.vector, cHi : RealVector.vector, xLp : RealVector.vector) : unit =
+                      if !terminatedRef then ()
+                      else
+                        let
+                          val hasCont = Vector.exists (fn k => k = Continuous) kinds
+                          fun testRounded (xRound : RealVector.vector) : unit =
+                            if !terminatedRef then ()
+                            else if tryRecordIncumbent xRound then ()
+                            else if hasCont then
+                              let
+                                val fixLo = RealVector.tabulate (n, fn j =>
+                                  if isDiscrete (Vector.sub (kinds, j)) then nearestInt (RealVector.sub (xRound, j))
+                                  else RealVector.sub (cLo, j))
+                                val fixHi = RealVector.tabulate (n, fn j =>
+                                  if isDiscrete (Vector.sub (kinds, j)) then nearestInt (RealVector.sub (xRound, j))
+                                  else RealVector.sub (cHi, j))
+                                val sol = runLp (aMat, rLo, rHi, fixLo, fixHi, cMin, SOME 200)
+                              in
+                                if #status sol = Optimal then ignore (tryRecordIncumbent (#x sol)) else ()
+                              end
+                            else ()
+                          val xNear = RealVector.tabulate (n, fn j =>
+                            if isDiscrete (Vector.sub (kinds, j)) then
+                              C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), nearestInt (RealVector.sub (xLp, j)))
+                            else RealVector.sub (xLp, j))
+                          val xFloor = RealVector.tabulate (n, fn j =>
+                            if isDiscrete (Vector.sub (kinds, j)) then
+                              C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), Real.realFloor (RealVector.sub (xLp, j)))
+                            else RealVector.sub (xLp, j))
+                          val xCeil = RealVector.tabulate (n, fn j =>
+                            if isDiscrete (Vector.sub (kinds, j)) then
+                              C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), Real.realCeil (RealVector.sub (xLp, j)))
+                            else RealVector.sub (xLp, j))
+                        in
+                          testRounded xNear;
+                          testRounded xFloor;
+                          testRounded xCeil
+                        end
+
+                    (* Feasibility pump heuristic on root LP (small bounded iterations) *)
+                    fun tryFeasibilityPump (aMat : SparseMat.f64, rLo : RealVector.vector, rHi : RealVector.vector,
+                                            cLo : RealVector.vector, cHi : RealVector.vector, x0 : RealVector.vector) : unit =
+                      let
+                        val nDisc = Vector.foldl (fn (k, a) => if isDiscrete k then a + 1 else a) 0 kinds
+                      in
+                        if !terminatedRef orelse nDisc = 0 orelse nDisc > 100 then ()
+                        else
+                          let
+                            fun fpStep (it : int, xCur : RealVector.vector) : unit =
+                              if it >= 6 orelse isSome (!bestIncX) orelse !terminatedRef then ()
+                              else
+                                let
+                                  val xTilde = RealVector.tabulate (n, fn j =>
+                                    if isDiscrete (Vector.sub (kinds, j)) then
+                                      C.clamp (RealVector.sub (cLo, j), RealVector.sub (cHi, j), nearestInt (RealVector.sub (xCur, j)))
+                                    else RealVector.sub (xCur, j))
+                                in
+                                  if tryRecordIncumbent xTilde then ()
                                   else
                                     let
-                                      fun scorePc (j, _) =
-                                        let
-                                          val xj = RealVector.sub (xLp, j)
-                                          val fDown = xj - Real.realFloor xj
-                                          val fUp = Real.realCeil xj - xj
-                                          val estDown = fDown * avgPc (pcDownSum, pcDownCnt, j)
-                                          val estUp = fUp * avgPc (pcUpSum, pcUpCnt, j)
-                                        in (j, prodScore (estDown, estUp)) end
-                                      val scored = List.map scorePc fracs
-                                      val best = List.foldl (fn ((j, s), (bj, bs)) => if s > bs then (j, s) else (bj, bs)) (hd scored) (tl scored)
-                                    in #1 best end
-                                end
-                          end
-
-                        (* Solve a child node created by branching on j *)
-                        fun evalChild (parentObj : real, depth : int, j : int, isDown : bool, frac : real,
-                                       cLo0 : RealVector.vector, cHi0 : RealVector.vector)
-                            : (bb_node * OptLp.solution) option =
-                          case tightenBounds (n, workM, workACsr, workRLo, workRHi, cLo0, cHi0, kinds, tolFeas) of
-                            NONE => NONE
-                          | SOME (cLo, cHi) =>
-                              let
-                                val sol = runLp (workA, workRLo, workRHi, cLo, cHi, cMin, NONE)
-                              in
-                                case #status sol of
-                                  Optimal =>
-                                    let
-                                      val bnd = #objVal sol
-                                      val () = updatePc (j, isDown, frac, bnd - parentObj)
-                                      val fracs = fractionalVars (#x sol)
+                                      val cDist = RealVector.tabulate (n, fn j =>
+                                        if not (isDiscrete (Vector.sub (kinds, j))) then 0.0
+                                        else
+                                          let val xtj = RealVector.sub (xTilde, j)
+                                              val lj = RealVector.sub (cLo, j)
+                                              val uj = RealVector.sub (cHi, j)
+                                          in
+                                            if Real.abs (xtj - lj) <= 1.0e~6 then 1.0
+                                            else if Real.abs (xtj - uj) <= 1.0e~6 then ~1.0
+                                            else if RealVector.sub (xCur, j) < xtj then ~1.0 else 1.0
+                                          end)
+                                      val sol = runLp (aMat, rLo, rHi, cLo, cHi, cDist, SOME 200)
                                     in
-                                      if List.null fracs then
-                                        (ignore (tryRecordIncumbent (#x sol)); NONE)
-                                      else if bnd >= !bestIncObj - #tolAbsGap opts
-                                              orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, bnd) <= #tolGap opts) then
-                                        NONE
-                                      else
-                                        (if #enableHeuristics opts andalso depth <= 4 andalso not (isSome (!bestIncX)) then
-                                           tryRoundingHeuristic (workA, workRLo, workRHi, cLo, cHi, #x sol)
-                                         else ();
-                                         SOME ({bound = bnd, depth = depth, colLo = cLo, colHi = cHi}, sol))
+                                      if #status sol = Optimal then
+                                        if List.null (fractionalVars (#x sol)) then ignore (tryRecordIncumbent (#x sol))
+                                        else fpStep (it + 1, #x sol)
+                                      else ()
                                     end
-                                | _ => NONE
-                              end
+                                end
+                          in fpStep (0, x0) end
+                      end
 
-                        val nodesExplored = ref 1
-                        val rootNode : bb_node = {bound = rootBound, depth = 0, colLo = rootLo, colHi = rootHi}
+                    (* Build node LP matrix by appending active branching indicator rows to global workA *)
+                    fun buildNodeLp (activeInds : int list) : SparseMat.f64 * RealVector.vector * RealVector.vector =
+                      if List.null activeInds then (!workARef, !workRLoRef, !workRHiRef)
+                      else
+                        let
+                          val baseM = !workMRef
+                          val nAct = List.length activeInds
+                          val rLoArr = RealArray.array (baseM + nAct, Real.negInf)
+                          val rHiArr = RealArray.array (baseM + nAct, Real.posInf)
+                          val curRLo = !workRLoRef
+                          val curRHi = !workRHiRef
+                          val () =
+                            let fun cp i = if i >= baseM then () else
+                                  (RealArray.update (rLoArr, i, RealVector.sub (curRLo, i));
+                                   RealArray.update (rHiArr, i, RealVector.sub (curRHi, i));
+                                   cp (i + 1))
+                            in cp 0 end
+                          val trips = ref (!workTripsRef)
+                          val () = C.listAppi (fn (idx, indIdx) =>
+                            let val ic = Vector.sub (branchInds, indIdx)
+                                val r = baseM + idx
+                            in
+                              List.app (fn (j, v) => trips := (r, j, v) :: !trips) (#terms ic);
+                              RealArray.update (rLoArr, r, #lower ic);
+                              RealArray.update (rHiArr, r, #upper ic)
+                            end) activeInds
+                          val aMat = SparseMat.toCsr (SparseMat.fromTriplets TensorDtype.f64 {
+                            rows = baseM + nAct, cols = n, entries = !trips
+                          })
+                        in
+                          (aMat, RealArray.vector rLoArr, RealArray.vector rHiArr)
+                        end
 
-                        (* Branch-and-bound main loop: best-bound heap + short diving *)
-                        fun bbLoop (pq : heap, diveOpt : (bb_node * OptLp.solution * int) option) : status * real =
-                          if gapClosed (!bestIncObj, Option.getOpt (hPeekBound pq, !bestIncObj))
-                             andalso not (isSome diveOpt) then
-                            (Optimal, !bestIncObj)
-                          else if !nodesExplored >= maxNodes then
-                            let
-                              val curBnd =
-                                case (hPeekBound pq, diveOpt) of
-                                  (SOME b1, SOME (nd, _, _)) => Real.min (b1, #bound nd)
-                                | (SOME b1, NONE) => b1
-                                | (NONE, SOME (nd, _, _)) => #bound nd
-                                | (NONE, NONE) => if Real.isFinite (!bestIncObj) then !bestIncObj else rootBound
-                            in (MaxNodes, curBnd) end
+                    (* Auto-activate any branching indicators whose indicator variable is already fixed to actVal *)
+                    fun activateFixedIndicators (cLo : RealVector.vector, cHi : RealVector.vector,
+                                                 activeInds : int list) : int list * bool =
+                      let
+                        fun loop (k, acc, added) =
+                          if k >= numBranchInds then (acc, added)
+                          else if listContains (acc, k) then loop (k + 1, acc, added)
                           else
                             let
-                              (* Select next node: continue dive if under dive limit, else pop best-bound from heap *)
-                              val nextStep : (bb_node * OptLp.solution * heap * int) option =
-                                case diveOpt of
-                                  SOME (nd, sol, dRem) =>
-                                    if #bound nd >= !bestIncObj - #tolAbsGap opts then
-                                      (case hPop pq of
-                                         NONE => NONE
-                                       | SOME (topNd, pq') =>
-                                           if #bound topNd >= !bestIncObj - #tolAbsGap opts then NONE
-                                           else
-                                             let val s = runLp (workA, workRLo, workRHi, #colLo topNd, #colHi topNd, cMin, NONE)
-                                             in if #status s = Optimal then SOME (topNd, s, pq', 4) else NONE end)
-                                    else SOME (nd, sol, pq, dRem)
-                                | NONE =>
-                                    let
-                                      fun popValid q =
-                                        case hPop q of
-                                          NONE => NONE
-                                        | SOME (topNd, q') =>
-                                            if #bound topNd >= !bestIncObj - #tolAbsGap opts
-                                               orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, #bound topNd) <= #tolGap opts) then
-                                              (* Since heap is min-ordered by bound, all remaining nodes are also pruned! *)
-                                              NONE
-                                            else
-                                              let val s = runLp (workA, workRLo, workRHi, #colLo topNd, #colHi topNd, cMin, NONE)
-                                              in
-                                                if #status s <> Optimal then popValid q'
-                                                else if List.null (fractionalVars (#x s)) then
-                                                  (ignore (tryRecordIncumbent (#x s)); popValid q')
-                                                else SOME (topNd, s, q', 4)
-                                              end
-                                    in popValid pq end
+                              val ic = Vector.sub (branchInds, k)
+                              val z = #z ic
+                              val actVal = #actVal ic
+                              val lz = RealVector.sub (cLo, z)
+                              val uz = RealVector.sub (cHi, z)
                             in
-                              case nextStep of
-                                NONE =>
-                                  if isSome (!bestIncX) then (Optimal, !bestIncObj)
-                                  else (Infeasible, Real.posInf)
-                              | SOME (nd, ndSol, pqRest, diveRem) =>
+                              if Real.abs (lz - actVal) <= tolInt andalso Real.abs (uz - actVal) <= tolInt then
+                                loop (k + 1, k :: acc, true)
+                              else loop (k + 1, acc, added)
+                            end
+                      in loop (0, activeInds, false) end
+
+                    fun tightenNode (cLo0 : RealVector.vector, cHi0 : RealVector.vector,
+                                     activeInds0 : int list, pass : int)
+                        : (RealVector.vector * RealVector.vector * int list) option =
+                      let
+                        val (act1, _) = activateFixedIndicators (cLo0, cHi0, activeInds0)
+                        val (nodeA, nodeRLo, nodeRHi) = buildNodeLp act1
+                        val nodeM = SparseMat.rows nodeA
+                      in
+                        case tightenBounds (n, nodeM, nodeA, nodeRLo, nodeRHi, cLo0, cHi0, kinds, tolFeas) of
+                          NONE => NONE
+                        | SOME (cLo1, cHi1) =>
+                            let val (act2, added) = activateFixedIndicators (cLo1, cHi1, act1)
+                            in
+                              if added andalso pass < 4 then tightenNode (cLo1, cHi1, act2, pass + 1)
+                              else SOME (cLo1, cHi1, act2)
+                            end
+                      end
+
+                    (* Find first unactivated branching indicator violated at x *)
+                    fun findViolatedIndicator (x : RealVector.vector, activeInds : int list) : int option =
+                      let
+                        fun loop k =
+                          if k >= numBranchInds then NONE
+                          else if listContains (activeInds, k) then loop (k + 1)
+                          else
+                            let
+                              val ic = Vector.sub (branchInds, k)
+                              val xz = RealVector.sub (x, #z ic)
+                            in
+                              if Real.abs (xz - #actVal ic) <= tolInt andalso
+                                 rangeViolation (#lower ic, #upper ic, evalTerms (#terms ic, x)) > tolFeas then
+                                SOME k
+                              else loop (k + 1)
+                            end
+                      in loop 0 end
+
+                    (* Find any unfixed branching indicator (used when LP is Unbounded/InfeasibleOrUnbounded) *)
+                    fun findUnfixedIndicator (cLo : RealVector.vector, cHi : RealVector.vector,
+                                              activeInds : int list) : int option =
+                      let
+                        fun loop k =
+                          if k >= numBranchInds then NONE
+                          else if listContains (activeInds, k) then loop (k + 1)
+                          else
+                            let
+                              val ic = Vector.sub (branchInds, k)
+                              val z = #z ic
+                              val lz = RealVector.sub (cLo, z)
+                              val uz = RealVector.sub (cHi, z)
+                            in
+                              if uz - lz > tolInt then SOME k else loop (k + 1)
+                            end
+                      in loop 0 end
+
+                    (* Root Cutting Plane Loop (GMI, MIR, Knapsack Cover) *)
+                    fun rootCutLoop (round : int) : unit =
+                      let
+                        val curA = !workARef
+                        val curRLo = !workRLoRef
+                        val curRHi = !workRHiRef
+                        val curM = !workMRef
+                        val sol = runLp (curA, curRLo, curRHi, rootLo, rootHi, cMin, NONE)
+                      in
+                        if #status sol <> Optimal then ()
+                        else
+                          let
+                            val fracs = fractionalVars (#x sol)
+                          in
+                            if List.null fracs orelse not (#enableCuts opts)
+                               orelse round >= #maxCutRounds opts orelse curM + 16 > #maxCons lim then ()
+                            else
+                              let
+                                val curACsr = SparseMat.toCsr curA
+                                val gmiCuts = generateGmiCuts (n, curM, curACsr, curRLo, curRHi, rootLo, rootHi, kinds, sol, tolInt)
+                                val covMirCuts =
+                                  if round = 0 then
+                                    generateCoverAndMirCuts (n, mOrig, aOrigCsr, #rowLower prob, #rowUpper prob, rootLo, rootHi, kinds, #x sol)
+                                  else []
+                                val newCuts = gmiCuts @ covMirCuts
+                                val nNew = List.length newCuts
+                              in
+                                if nNew = 0 orelse curM + nNew > #maxCons lim then ()
+                                else
                                   let
-                                    val fracs = fractionalVars (#x ndSol)
+                                    val addedTrips = ref (!workTripsRef)
+                                    val rLoNew = RealArray.array (curM + nNew, Real.negInf)
+                                    val rHiNew = RealArray.array (curM + nNew, Real.posInf)
+                                    val () =
+                                      let fun cp i = if i >= curM then () else
+                                            (RealArray.update (rLoNew, i, RealVector.sub (curRLo, i));
+                                             RealArray.update (rHiNew, i, RealVector.sub (curRHi, i)); cp (i + 1))
+                                      in cp 0 end
+                                    val () = C.listAppi (fn (idx, (coeffs, rhs)) =>
+                                      let val r = curM + idx
+                                      in
+                                        List.app (fn (j, v) => addedTrips := (r, j, v) :: !addedTrips) coeffs;
+                                        RealArray.update (rLoNew, r, rhs);
+                                        RealArray.update (rHiNew, r, Real.posInf)
+                                      end) newCuts
+                                    val aNext = SparseMat.toCsr (SparseMat.fromTriplets TensorDtype.f64 {
+                                      rows = curM + nNew, cols = n, entries = !addedTrips
+                                    })
+                                    val () = (
+                                      workARef := aNext;
+                                      workRLoRef := RealArray.vector rLoNew;
+                                      workRHiRef := RealArray.vector rHiNew;
+                                      workTripsRef := !addedTrips;
+                                      workMRef := curM + nNew;
+                                      cutsAddedRef := !cutsAddedRef + nNew;
+                                      globalVer := !globalVer + 1
+                                    )
                                   in
-                                    if List.null fracs then
-                                      (ignore (tryRecordIncumbent (#x ndSol));
-                                       bbLoop (pqRest, NONE))
+                                    rootCutLoop (round + 1)
+                                  end
+                              end
+                          end
+                      end
+
+                    (* Run root cutting planes if discrete vars present and cuts enabled *)
+                    val () =
+                      if #enableCuts opts andalso #maxCutRounds opts > 0 andalso Vector.exists isDiscrete kinds then
+                        rootCutLoop 0
+                      else ()
+
+                    (* Test user primal hint at root if provided *)
+                    val () =
+                      case hintOpt of
+                        NONE => ()
+                      | SOME xh => tryHintWithRepair (xh, !workARef, !workRLoRef, !workRHiRef, rootLo, rootHi)
+
+                    (* Unified node LP evaluation with callbacks, lazy re-solve, indicators, and SOS *)
+                    fun solveNodeWithCallbacks (cLo0 : RealVector.vector, cHi0 : RealVector.vector,
+                                                activeInds0 : int list, depth : int, cutRound : int)
+                        : node_outcome =
+                      if !terminatedRef then NodePruned
+                      else
+                        case tightenNode (cLo0, cHi0, activeInds0, 0) of
+                          NONE => NodePruned
+                        | SOME (cLo, cHi, actInds) =>
+                            let
+                              val (nodeA, nodeRLo, nodeRHi) = buildNodeLp actInds
+                              val sol = runLp (nodeA, nodeRLo, nodeRHi, cLo, cHi, cMin, NONE)
+                            in
+                              case #status sol of
+                                Infeasible => NodePruned
+                              | Unbounded =>
+                                  (case findUnfixedIndicator (cLo, cHi, actInds) of
+                                     SOME k =>
+                                       NodeBranchIndicator {
+                                         indIdx = k, bound = Real.negInf, depth = depth,
+                                         colLo = cLo, colHi = cHi, activeInds = actInds, ver = !globalVer
+                                       }
+                                   | NONE => NodeUnbounded)
+                              | InfeasibleOrUnbounded =>
+                                  (case findUnfixedIndicator (cLo, cHi, actInds) of
+                                     SOME k =>
+                                       NodeBranchIndicator {
+                                         indIdx = k, bound = Real.negInf, depth = depth,
+                                         colLo = cLo, colHi = cHi, activeInds = actInds, ver = !globalVer
+                                       }
+                                   | NONE =>
+                                       let
+                                         val fSol = runLp (nodeA, nodeRLo, nodeRHi, cLo, cHi, C.zerosVec n, NONE)
+                                       in
+                                         if #status fSol = Optimal then NodeUnbounded else NodePruned
+                                       end)
+                              | Optimal =>
+                                  let
+                                    val bnd = #objVal sol
+                                  in
+                                    if bnd >= !bestIncObj - #tolAbsGap opts
+                                       orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, bnd) <= #tolGap opts) then
+                                      NodePruned
                                     else
                                       let
-                                        val jBr = chooseBranchVar (#colLo nd, #colHi nd, #x ndSol, #objVal ndSol, fracs, #depth nd)
-                                        val xj = RealVector.sub (#x ndSol, jBr)
-                                        val fl = Real.realFloor xj
-                                        val cl = Real.realCeil xj
-                                        val () = nodesExplored := !nodesExplored + 1
-                                        val childDown = evalChild (#objVal ndSol, #depth nd + 1, jBr, true, xj - fl,
-                                                                   #colLo nd, setVecIdx (#colHi nd, jBr, fl))
-                                        val childUp =
-                                          if !nodesExplored < maxNodes then
-                                            (nodesExplored := !nodesExplored + 1;
-                                             evalChild (#objVal ndSol, #depth nd + 1, jBr, false, cl - xj,
-                                                        setVecIdx (#colLo nd, jBr, cl), #colHi nd))
-                                          else NONE
+                                        (* Invoke MipNode callback if registered *)
+                                        val reSolveFromNode = ref false
+                                        val () =
+                                          case cbOpt of
+                                            NONE => ()
+                                          | SOME cb =>
+                                              (case cb (MipNode {xRelax = #x sol, bound = sign * bnd, depth = depth}) of
+                                                 Continue => ()
+                                               | Terminate => terminatedRef := true
+                                               | AddHint h =>
+                                                   tryHintWithRepair (h, nodeA, nodeRLo, nodeRHi, cLo, cHi)
+                                               | AddUserCuts cons =>
+                                                   if addGlobalConstraints (false, cons)
+                                                      andalso anyLinConViolated (cons, #x sol)
+                                                      andalso cutRound < 32 then
+                                                     reSolveFromNode := true
+                                                   else ()
+                                               | AddLazyConstraints cons =>
+                                                   if addGlobalConstraints (true, cons)
+                                                      andalso anyLinConViolated (cons, #x sol)
+                                                      andalso cutRound < 32 then
+                                                     reSolveFromNode := true
+                                                   else ())
                                       in
-                                        case (childDown, childUp) of
-                                          (NONE, NONE) => bbLoop (pqRest, NONE)
-                                        | (SOME (n1, s1), NONE) =>
-                                            if diveRem > 0 then bbLoop (pqRest, SOME (n1, s1, diveRem - 1))
-                                            else bbLoop (hPush (n1, pqRest), NONE)
-                                        | (NONE, SOME (n2, s2)) =>
-                                            if diveRem > 0 then bbLoop (pqRest, SOME (n2, s2, diveRem - 1))
-                                            else bbLoop (hPush (n2, pqRest), NONE)
-                                        | (SOME (n1, s1), SOME (n2, s2)) =>
-                                            if diveRem > 0 then
-                                              if #bound n1 <= #bound n2 then
-                                                bbLoop (hPush (n2, pqRest), SOME (n1, s1, diveRem - 1))
-                                              else
-                                                bbLoop (hPush (n1, pqRest), SOME (n2, s2, diveRem - 1))
-                                            else
-                                              bbLoop (hPush (n1, hPush (n2, pqRest)), NONE)
+                                        if !terminatedRef then NodePruned
+                                        else if !reSolveFromNode then
+                                          solveNodeWithCallbacks (cLo, cHi, actInds, depth, cutRound + 1)
+                                        else if bnd >= !bestIncObj - #tolAbsGap opts
+                                                orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, bnd) <= #tolGap opts) then
+                                          NodePruned
+                                        else
+                                          case findViolatedIndicator (#x sol, actInds) of
+                                            SOME k =>
+                                              NodeBranchIndicator {
+                                                indIdx = k, bound = bnd, depth = depth,
+                                                colLo = cLo, colHi = cHi, activeInds = actInds, ver = !globalVer
+                                              }
+                                          | NONE =>
+                                              (case findSosBranch (allSos, #x sol, tolSos) of
+                                                 SOME (lFix, rFix) =>
+                                                   NodeBranchSos {
+                                                     leftFix = lFix, rightFix = rFix, bound = bnd, depth = depth,
+                                                     colLo = cLo, colHi = cHi, activeInds = actInds, ver = !globalVer
+                                                   }
+                                               | NONE =>
+                                                   let val fracs = fractionalVars (#x sol)
+                                                   in
+                                                     if List.null fracs then
+                                                       (case handleFeasibleCandidate (#x sol, true, 1) of
+                                                          IncRejectedLazy =>
+                                                            if cutRound < 64 then
+                                                              solveNodeWithCallbacks (cLo, cHi, actInds, depth, cutRound + 1)
+                                                            else NodePruned
+                                                        | _ => NodePruned)
+                                                     else
+                                                       (if #enableHeuristics opts andalso depth <= 4 andalso not (isSome (!bestIncX)) then
+                                                          tryRoundingHeuristic (nodeA, nodeRLo, nodeRHi, cLo, cHi, #x sol)
+                                                        else ();
+                                                        if !terminatedRef
+                                                           orelse bnd >= !bestIncObj - #tolAbsGap opts
+                                                           orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, bnd) <= #tolGap opts) then
+                                                          NodePruned
+                                                        else
+                                                          NodeBranchVar {
+                                                            sol = sol, bound = bnd, depth = depth,
+                                                            colLo = cLo, colHi = cHi, activeInds = actInds, ver = !globalVer
+                                                          })
+                                                   end)
                                       end
+                                  end
+                              | _ => NodePruned
+                            end
+
+                    val rootOutcome = solveNodeWithCallbacks (rootLo, rootHi, [], 0, 0)
+                  in
+                    case rootOutcome of
+                      NodeUnbounded =>
+                        {status = Unbounded, bestObj = sign * Real.negInf, bestBound = sign * Real.negInf,
+                         gap = Real.posInf, x = C.zerosVec n, primalRes = 0.0,
+                         nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
+                    | NodePruned =>
+                        (case !bestIncX of
+                           SOME xOut =>
+                             let
+                               val objOut = sign * (!bestIncObj)
+                               val st = if !terminatedRef then Suboptimal else Optimal
+                             in
+                               {status = st, bestObj = objOut, bestBound = objOut, gap = 0.0,
+                                x = xOut, primalRes = evalFullPrimalRes (xOut, rootLo, rootHi),
+                                nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
+                             end
+                         | NONE =>
+                             let val st = if !terminatedRef then MaxNodes else Infeasible
+                             in
+                               {status = st, bestObj = sign * Real.posInf, bestBound = sign * Real.posInf,
+                                gap = Real.posInf, x = C.zerosVec n, primalRes = 1.0,
+                                nodesExplored = 1, cutsAdded = !cutsAddedRef, lpIterations = !lpIterTotal}
+                             end)
+                    | _ =>
+                        let
+                          val rootBound = outcomeBound rootOutcome
+                          val () =
+                            if #enableHeuristics opts andalso not (isSome (!bestIncX)) andalso not (!terminatedRef) then
+                              (case rootOutcome of
+                                 NodeBranchVar r =>
+                                   let val (nA, nRL, nRH) = buildNodeLp (#activeInds r)
+                                   in tryFeasibilityPump (nA, nRL, nRH, #colLo r, #colHi r, #x (#sol r)) end
+                               | _ => ())
+                            else ()
+
+                          (* Pseudocost tables for down/up branching *)
+                          val pcDownSum = RealArray.array (n, 0.0)
+                          val pcDownCnt = Array.array (n, 0)
+                          val pcUpSum = RealArray.array (n, 0.0)
+                          val pcUpCnt = Array.array (n, 0)
+
+                          fun avgPc (sumA, cntA, j) =
+                            let val c = Array.sub (cntA, j)
+                            in if c = 0 then 1.0 else RealArray.sub (sumA, j) / Real.fromInt c end
+
+                          fun updatePc (j : int, isDown : bool, frac : real, deltaObj : real) : unit =
+                            let val gain = Real.max (0.0, deltaObj) / Real.max (1.0e~6, frac)
+                            in
+                              if isDown then
+                                (RealArray.update (pcDownSum, j, RealArray.sub (pcDownSum, j) + gain);
+                                 Array.update (pcDownCnt, j, Array.sub (pcDownCnt, j) + 1))
+                              else
+                                (RealArray.update (pcUpSum, j, RealArray.sub (pcUpSum, j) + gain);
+                                 Array.update (pcUpCnt, j, Array.sub (pcUpCnt, j) + 1))
+                            end
+
+                          fun setVecIdx (v : RealVector.vector, idx : int, value : real) : RealVector.vector =
+                            RealVector.tabulate (RealVector.length v, fn i => if i = idx then value else RealVector.sub (v, i))
+
+                          fun fixVarsToZero (cLo : RealVector.vector, cHi : RealVector.vector, vars : int list)
+                              : RealVector.vector * RealVector.vector =
+                            let
+                              val loA = C.vecToArr cLo
+                              val hiA = C.vecToArr cHi
+                              val () = List.app (fn j =>
+                                (RealArray.update (loA, j, Real.max (RealArray.sub (loA, j), 0.0));
+                                 RealArray.update (hiA, j, Real.min (RealArray.sub (hiA, j), 0.0)))) vars
+                            in (RealArray.vector loA, RealArray.vector hiA) end
+
+                          (* Choose branching variable using PseudocostStrong / StrongBranch / MostFractional *)
+                          fun chooseBranchVar (nodeA : SparseMat.f64, nodeRLo : RealVector.vector, nodeRHi : RealVector.vector,
+                                               nodeLo : RealVector.vector, nodeHi : RealVector.vector,
+                                               xLp : RealVector.vector, parentObj : real,
+                                               fracs : (int * real) list, depth : int) : int =
+                            let
+                              val byFrac = ListSort.sort (fn ((_, f1), (_, f2)) => Real.compare (f2, f1)) fracs
+                              fun prodScore (dDown, dUp) =
+                                Real.max (dDown, 1.0e~6) * Real.max (dUp, 1.0e~6)
+                            in
+                              case #branchRule opts of
+                                MostFractional => #1 (hd byFrac)
+                              | rule =>
+                                  let
+                                    val doStrong =
+                                      (rule = StrongBranch) orelse
+                                      (depth <= 3 andalso List.exists (fn (j, _) => Array.sub (pcDownCnt, j) = 0 orelse Array.sub (pcUpCnt, j) = 0) byFrac)
+                                  in
+                                    if doStrong then
+                                      let
+                                        val cands = List.take (byFrac, Int.min (5, List.length byFrac))
+                                        fun evalCand (j, _) =
+                                          let
+                                            val xj = RealVector.sub (xLp, j)
+                                            val fl = Real.realFloor xj
+                                            val cl = Real.realCeil xj
+                                            val fDown = xj - fl
+                                            val fUp = cl - xj
+                                            val sDown = runLp (nodeA, nodeRLo, nodeRHi, nodeLo, setVecIdx (nodeHi, j, fl), cMin, SOME 60)
+                                            val sUp = runLp (nodeA, nodeRLo, nodeRHi, setVecIdx (nodeLo, j, cl), nodeHi, cMin, SOME 60)
+                                            val dDown = if #status sDown = Infeasible then 1.0e6 else Real.max (0.0, #objVal sDown - parentObj)
+                                            val dUp = if #status sUp = Infeasible then 1.0e6 else Real.max (0.0, #objVal sUp - parentObj)
+                                            val () =
+                                              if #status sDown = Optimal then updatePc (j, true, fDown, dDown) else ()
+                                            val () =
+                                              if #status sUp = Optimal then updatePc (j, false, fUp, dUp) else ()
+                                          in (j, prodScore (dDown, dUp)) end
+                                        val scored = List.map evalCand cands
+                                        val best = List.foldl (fn ((j, s), (bj, bs)) => if s > bs then (j, s) else (bj, bs)) (hd scored) (tl scored)
+                                      in #1 best end
+                                    else
+                                      let
+                                        fun scorePc (j, _) =
+                                          let
+                                            val xj = RealVector.sub (xLp, j)
+                                            val fDown = xj - Real.realFloor xj
+                                            val fUp = Real.realCeil xj - xj
+                                            val estDown = fDown * avgPc (pcDownSum, pcDownCnt, j)
+                                            val estUp = fUp * avgPc (pcUpSum, pcUpCnt, j)
+                                          in (j, prodScore (estDown, estUp)) end
+                                        val scored = List.map scorePc fracs
+                                        val best = List.foldl (fn ((j, s), (bj, bs)) => if s > bs then (j, s) else (bj, bs)) (hd scored) (tl scored)
+                                      in #1 best end
                                   end
                             end
 
-                        val (st, finalBndMin) =
-                          if gapClosed (!bestIncObj, rootBound) then (Optimal, !bestIncObj)
-                          else bbLoop (HEmpty, SOME (rootNode, rootSol, 4))
+                          val nodesExplored = ref 1
 
-                        val (xFinal, bestObjMin, pRes) =
-                          case !bestIncX of
-                            SOME x => (x, !bestIncObj, evalOrigPrimalRes (x, rootLo, rootHi))
-                          | NONE => (C.zerosVec n, Real.posInf, 1.0)
-                        val gOut = relGap (bestObjMin, finalBndMin)
-                      in
-                        {status = st,
-                         bestObj = if Real.isFinite bestObjMin then sign * bestObjMin else sign * Real.posInf,
-                         bestBound = if Real.isFinite finalBndMin then sign * finalBndMin else sign * Real.posInf,
-                         gap = if st = Optimal then 0.0 else gOut,
-                         x = xFinal,
-                         primalRes = pRes,
-                         nodesExplored = !nodesExplored,
-                         cutsAdded = !cutsAddedRef,
-                         lpIterations = !lpIterTotal}
-                      end
+                          fun curTreeBound (pq : heap, diveOpt : (node_outcome * int) option) : real =
+                            case (hPeekBound pq, diveOpt) of
+                              (SOME b1, SOME (out, _)) => Real.min (b1, outcomeBound out)
+                            | (SOME b1, NONE) => b1
+                            | (NONE, SOME (out, _)) => outcomeBound out
+                            | (NONE, NONE) => if Real.isFinite (!bestIncObj) then !bestIncObj else rootBound
+
+                          (* Branch-and-bound main loop: best-bound heap + short diving *)
+                          fun bbLoop (pq : heap, diveOpt : (node_outcome * int) option) : status * real =
+                            if !terminatedRef then
+                              let val cb = curTreeBound (pq, diveOpt)
+                              in
+                                if gapClosed (!bestIncObj, cb) then (Optimal, !bestIncObj)
+                                else if isSome (!bestIncX) then (Suboptimal, cb)
+                                else (MaxNodes, cb)
+                              end
+                            else if gapClosed (!bestIncObj, Option.getOpt (hPeekBound pq, !bestIncObj))
+                                    andalso not (isSome diveOpt) then
+                              (Optimal, !bestIncObj)
+                            else if !nodesExplored >= maxNodes then
+                              (MaxNodes, curTreeBound (pq, diveOpt))
+                            else
+                              let
+                                fun popNext q =
+                                  case hPop q of
+                                    NONE => NONE
+                                  | SOME (topNd, q') =>
+                                      if #bound topNd >= !bestIncObj - #tolAbsGap opts
+                                         orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, #bound topNd) <= #tolGap opts) then
+                                        NONE
+                                      else
+                                        (case solveNodeWithCallbacks (#colLo topNd, #colHi topNd, #activeInds topNd, #depth topNd, 0) of
+                                           NodePruned => if !terminatedRef then NONE else popNext q'
+                                         | NodeUnbounded => SOME (NodeUnbounded, q', 0)
+                                         | out => SOME (out, q', 4))
+
+                                val nextStep : (node_outcome * heap * int) option =
+                                  case diveOpt of
+                                    SOME (out, dRem) =>
+                                      let val bnd = outcomeBound out
+                                      in
+                                        if bnd >= !bestIncObj - #tolAbsGap opts
+                                           orelse (Real.isFinite (!bestIncObj) andalso relGap (!bestIncObj, bnd) <= #tolGap opts) then
+                                          popNext pq
+                                        else if outcomeVer out <> !globalVer then
+                                          let val nd = outcomeToBbNode out
+                                          in
+                                            case solveNodeWithCallbacks (#colLo nd, #colHi nd, #activeInds nd, #depth nd, 0) of
+                                              NodePruned => if !terminatedRef then NONE else popNext pq
+                                            | NodeUnbounded => SOME (NodeUnbounded, pq, 0)
+                                            | out' => SOME (out', pq, dRem)
+                                          end
+                                        else SOME (out, pq, dRem)
+                                      end
+                                  | NONE => popNext pq
+                              in
+                                case nextStep of
+                                  NONE =>
+                                    if !terminatedRef then
+                                      let val cb = curTreeBound (pq, NONE)
+                                      in if isSome (!bestIncX) then (Suboptimal, cb) else (MaxNodes, cb) end
+                                    else if isSome (!bestIncX) then (Optimal, !bestIncObj)
+                                    else (Infeasible, Real.posInf)
+                                | SOME (NodeUnbounded, _, _) => (Unbounded, Real.negInf)
+                                | SOME (NodePruned, pqRest, _) => bbLoop (pqRest, NONE)
+                                | SOME (out, pqRest, diveRem) =>
+                                    let
+                                      val (c1Spec, c2Spec) =
+                                        case out of
+                                          NodeBranchIndicator r =>
+                                            let
+                                              val ic = Vector.sub (branchInds, #indIdx r)
+                                              val z = #z ic
+                                              val act = #actVal ic
+                                              val inact = #inactVal ic
+                                              val d1 = #depth r + 1
+                                            in
+                                              ((setVecIdx (#colLo r, z, act), setVecIdx (#colHi r, z, act),
+                                                #indIdx r :: #activeInds r, d1, NONE),
+                                               (setVecIdx (#colLo r, z, inact), setVecIdx (#colHi r, z, inact),
+                                                #activeInds r, d1, NONE))
+                                            end
+                                        | NodeBranchSos r =>
+                                            let
+                                              val (lo1, hi1) = fixVarsToZero (#colLo r, #colHi r, #leftFix r)
+                                              val (lo2, hi2) = fixVarsToZero (#colLo r, #colHi r, #rightFix r)
+                                              val d1 = #depth r + 1
+                                            in
+                                              ((lo1, hi1, #activeInds r, d1, NONE),
+                                               (lo2, hi2, #activeInds r, d1, NONE))
+                                            end
+                                        | NodeBranchVar r =>
+                                            let
+                                              val (nA, nRL, nRH) = buildNodeLp (#activeInds r)
+                                              val fracs = fractionalVars (#x (#sol r))
+                                              val jBr = chooseBranchVar (nA, nRL, nRH, #colLo r, #colHi r,
+                                                                         #x (#sol r), #bound r, fracs, #depth r)
+                                              val xj = RealVector.sub (#x (#sol r), jBr)
+                                              val fl = Real.realFloor xj
+                                              val cl = Real.realCeil xj
+                                              val d1 = #depth r + 1
+                                            in
+                                              ((#colLo r, setVecIdx (#colHi r, jBr, fl), #activeInds r, d1,
+                                                SOME (jBr, true, xj - fl, #bound r)),
+                                               (setVecIdx (#colLo r, jBr, cl), #colHi r, #activeInds r, d1,
+                                                SOME (jBr, false, cl - xj, #bound r)))
+                                            end
+                                        | _ =>
+                                            ((rootLo, rootHi, [], 1, NONE), (rootLo, rootHi, [], 1, NONE))
+
+                                      fun evalChildSpec (cLo, cHi, actInds, dep, pcOpt) : node_outcome =
+                                        let
+                                          val () = nodesExplored := !nodesExplored + 1
+                                          val res = solveNodeWithCallbacks (cLo, cHi, actInds, dep, 0)
+                                          val () =
+                                            case (pcOpt, res) of
+                                              (SOME (j, isDown, frac, parentObj), NodeBranchVar r) =>
+                                                updatePc (j, isDown, frac, #bound r - parentObj)
+                                            | _ => ()
+                                        in res end
+
+                                      val res1 = evalChildSpec c1Spec
+                                      val res2 =
+                                        if !terminatedRef orelse !nodesExplored >= maxNodes then NodePruned
+                                        else evalChildSpec c2Spec
+                                    in
+                                      case (res1, res2) of
+                                        (NodeUnbounded, _) => (Unbounded, Real.negInf)
+                                      | (_, NodeUnbounded) => (Unbounded, Real.negInf)
+                                      | (NodePruned, NodePruned) => bbLoop (pqRest, NONE)
+                                      | (o1, NodePruned) =>
+                                          if diveRem > 0 then bbLoop (pqRest, SOME (o1, diveRem - 1))
+                                          else bbLoop (hPush (outcomeToBbNode o1, pqRest), NONE)
+                                      | (NodePruned, o2) =>
+                                          if diveRem > 0 then bbLoop (pqRest, SOME (o2, diveRem - 1))
+                                          else bbLoop (hPush (outcomeToBbNode o2, pqRest), NONE)
+                                      | (o1, o2) =>
+                                          if diveRem > 0 then
+                                            if outcomeBound o1 <= outcomeBound o2 then
+                                              bbLoop (hPush (outcomeToBbNode o2, pqRest), SOME (o1, diveRem - 1))
+                                            else
+                                              bbLoop (hPush (outcomeToBbNode o1, pqRest), SOME (o2, diveRem - 1))
+                                          else
+                                            bbLoop (hPush (outcomeToBbNode o1, hPush (outcomeToBbNode o2, pqRest)), NONE)
+                                    end
+                              end
+
+                          val (st, finalBndMin) =
+                            if !terminatedRef then
+                              if gapClosed (!bestIncObj, rootBound) then (Optimal, !bestIncObj)
+                              else if isSome (!bestIncX) then (Suboptimal, rootBound)
+                              else (MaxNodes, rootBound)
+                            else if gapClosed (!bestIncObj, rootBound) then (Optimal, !bestIncObj)
+                            else bbLoop (HEmpty, SOME (rootOutcome, 4))
+
+                          val (xFinal, bestObjMin, pRes) =
+                            case !bestIncX of
+                              SOME x => (x, !bestIncObj, evalFullPrimalRes (x, rootLo, rootHi))
+                            | NONE => (C.zerosVec n, Real.posInf, 1.0)
+                          val gOut = relGap (bestObjMin, finalBndMin)
+                        in
+                          {status = st,
+                           bestObj = if Real.isFinite bestObjMin then sign * bestObjMin else sign * Real.posInf,
+                           bestBound = if Real.isFinite finalBndMin then sign * finalBndMin else sign * Real.posInf,
+                           gap = if st = Optimal then 0.0 else gOut,
+                           x = xFinal,
+                           primalRes = pRes,
+                           nodesExplored = !nodesExplored,
+                           cutsAdded = !cutsAddedRef,
+                           lpIterations = !lpIterTotal}
+                        end
                   end
             end
     end
+
+  fun solve (opts : options) (prob : problem) : solution =
+    solveExtended opts {
+      base = prob,
+      indicators = [],
+      sos1 = [],
+      sos2 = [],
+      hint = NONE,
+      callback = NONE
+    }
 end

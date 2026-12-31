@@ -19,7 +19,10 @@ exports (signature ORD_KEY, signature ORD_MAP, signature ORD_SET,
          signature VECTOR_SORT, structure VectorSort,
          signature BINARY_SEARCH, structure BinarySearch,
          signature DIGRAPH_ORDER, structure DigraphOrder,
-         signature RANK, structure Rank)
+         signature RANK, structure Rank,
+         signature FENWICK_TREE, structure FenwickTree,
+         signature SEGMENT_TREE, structure SegmentTree,
+         signature SPARSE_TABLE, structure SparseTable)
 annotate "demand" in
   ord_key_sig.sml
   ord_map_sig.sml
@@ -57,4 +60,10 @@ annotate "demand" in
   digraph_order.sml
   rank_sig.sml
   rank.sml
+  fenwick_tree_sig.sml
+  fenwick_tree.sml
+  segment_tree_sig.sml
+  segment_tree.sml
+  sparse_table_sig.sml
+  sparse_table.sml
 end

@@ -401,6 +401,61 @@
     }
    ]
   },
+  "FENWICK_TREE": {
+   "doc": "Tier-A portable 0-based Fenwick Tree (Binary Indexed Tree) supporting\nO(log n) point updates and prefix-sum queries over arbitrary commutative\ngroups.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/algorithms/binary_indexed_tree.h`\n(`BinaryIndexedTree`).\n\n**See also** `SEGMENT_TREE`, `SPARSE_TABLE`\n\n",
+   "page": "sig/FENWICK_TREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Mutable 0-based Binary Indexed Tree storing elements of type `'a`.\n\n",
+     "page": "sig/FENWICK_TREE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {size : int, zero : 'a, add : 'a * 'a -> 'a} -> 'a t",
+     "doc": "`create {size, zero, add}` allocates a zero-initialized Fenwick tree of length `size`.\n\n**Raises** `Size` if `size < 0`.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : {zero : 'a, add : 'a * 'a -> 'a} -> 'a vector -> 'a t",
+     "doc": "`fromVector {zero, add} v` constructs a Fenwick tree initialized from `v` in O(n) time.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : 'a t -> int",
+     "doc": "`length tree` returns the number of elements in `tree`.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "addAt",
+     "spec": "val addAt : 'a t * int * 'a -> unit",
+     "doc": "`addAt (tree, idx, delta)` adds `delta` to index `idx` in O(log n) time.\n\n**Raises** `Subscript` if `idx < 0` or `idx >= length tree`.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-addat"
+    },
+    {
+     "kind": "val",
+     "name": "prefixSum",
+     "spec": "val prefixSum : 'a t * int -> 'a",
+     "doc": "`prefixSum (tree, idx)` returns the sum of entries `0 .. idx` inclusive (or `zero` if `idx < 0`).\n\n**Raises** `Subscript` if `idx >= length tree`.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-prefixsum"
+    },
+    {
+     "kind": "val",
+     "name": "rangeSum",
+     "spec": "val rangeSum : ('a * 'a -> 'a) -> 'a t * int * int -> 'a",
+     "doc": "`rangeSum sub (tree, lo, hi)` returns the sum of entries `lo .. hi` inclusive using group subtraction `sub`.\n\nReturns `zero` when `lo > hi`.\n\n**Raises** `Subscript` if `lo < 0` or `hi >= length tree` when `lo <= hi`.\n\n",
+     "page": "sig/FENWICK_TREE.md#val-rangesum"
+    }
+   ]
+  },
   "GLOB": {
    "doc": "Linear-time O(n \\* m) worst-case glob pattern matching supporting `*`, `?`,\nand `[...]` / `[!...]` / `[^...]` character classes (`lib/collections`).\n\nReplaces the exponential matcher in `lib/test/unit/filter.sml` and duplicates\nin `lib/test/runner/expectations.sml` and `lib/sqlite`.\n\n",
    "page": "sig/GLOB.md",
@@ -1648,6 +1703,116 @@
     }
    ]
   },
+  "SEGMENT_TREE": {
+   "doc": "Tier-A portable generic associative-monoid Segment Tree supporting O(log n)\npoint updates and arbitrary `[lo, hi]` range fold queries.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/monoid_operation_tree.h`\n(`MonoidOperationTree`).\n\n**See also** `FENWICK_TREE`, `SPARSE_TABLE`\n\n",
+   "page": "sig/SEGMENT_TREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Mutable 0-based segment tree maintaining monoid products over `'a`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {size : int, identity : 'a, combine : 'a * 'a -> 'a} -> 'a t",
+     "doc": "`create {size, identity, combine}` allocates a segment tree of length `size` filled with `identity`.\n\n**Raises** `Size` if `size < 0`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : {identity : 'a, combine : 'a * 'a -> 'a} -> 'a vector -> 'a t",
+     "doc": "`fromVector {identity, combine} v` builds a segment tree from `v` in O(n) time.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : 'a t -> int",
+     "doc": "`length tree` returns the number of leaf elements in `tree`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * int -> 'a",
+     "doc": "`sub (tree, idx)` returns the leaf value at index `idx` in O(1) time.\n\n**Raises** `Subscript` if `idx < 0` or `idx >= length tree`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : 'a t * int * 'a -> unit",
+     "doc": "`update (tree, idx, value)` sets index `idx` to `value` and recomputes ancestors in O(log n) time.\n\n**Raises** `Subscript` if `idx < 0` or `idx >= length tree`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : 'a t * int * int -> 'a",
+     "doc": "`query (tree, lo, hi)` folds `combine` over `[lo, hi]` inclusive in O(log n) time (`identity` if `lo > hi`).\n\n**Raises** `Subscript` if `lo < 0` or `hi >= length tree` when `lo <= hi`.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "result",
+     "spec": "val result : 'a t -> 'a",
+     "doc": "`result tree` returns the root monoid fold over all elements in O(1) time.\n\n",
+     "page": "sig/SEGMENT_TREE.md#val-result"
+    }
+   ]
+  },
+  "SPARSE_TABLE": {
+   "doc": "Tier-A portable immutable Sparse Table for O(1) idempotent range queries.\n\nPreprocesses a static vector in O(n log n) time to answer minimum, maximum,\nGCD, or any associative idempotent range query in O(1).\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/range_minimum_query.h`\n(`RangeMinimumQuery`, `RangeMinimumIndexQuery`).\n\n**See also** `SEGMENT_TREE`, `FENWICK_TREE`\n\n",
+   "page": "sig/SPARSE_TABLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable sparse table for O(1) idempotent range queries over `'a`.\n\n",
+     "page": "sig/SPARSE_TABLE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : ('a * 'a -> 'a) -> 'a vector -> 'a t",
+     "doc": "`build combine v` preprocesses vector `v` using associative idempotent `combine` in O(n log n).\n\n",
+     "page": "sig/SPARSE_TABLE.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : 'a t -> int",
+     "doc": "`length tbl` returns the number of elements covered by `tbl`.\n\n",
+     "page": "sig/SPARSE_TABLE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : 'a t * int * int -> 'a",
+     "doc": "`query (tbl, lo, hi)` evaluates `combine` over `[lo, hi]` inclusive in O(1) time.\n\n**Raises** `Subscript` if `lo < 0`, `hi >= length tbl`, or `lo > hi`.\n\n",
+     "page": "sig/SPARSE_TABLE.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "buildArgMin",
+     "spec": "val buildArgMin : ('a * 'a -> order) -> 'a vector -> int t",
+     "doc": "`buildArgMin cmp v` builds a sparse table returning the leftmost index minimizing `v` under `cmp`.\n\n",
+     "page": "sig/SPARSE_TABLE.md#val-buildargmin"
+    },
+    {
+     "kind": "val",
+     "name": "buildArgMax",
+     "spec": "val buildArgMax : ('a * 'a -> order) -> 'a vector -> int t",
+     "doc": "`buildArgMax cmp v` builds a sparse table returning the leftmost index maximizing `v` under `cmp`.\n\n",
+     "page": "sig/SPARSE_TABLE.md#val-buildargmax"
+    }
+   ]
+  },
   "VECTOR_SORT": {
    "doc": "Stable sorting and deduplication for immutable `'a vector`.\n\n",
    "page": "sig/VECTOR_SORT.md",
@@ -1682,6 +1847,7 @@
   "CharBuf": "CHAR_BUF",
   "DigraphOrder": "DIGRAPH_ORDER",
   "DynArray": "DYN_ARRAY",
+  "FenwickTree": "FENWICK_TREE",
   "Glob": "GLOB",
   "Hash": "HASH",
   "HashTableFn": "HASH_TABLE",
@@ -1696,6 +1862,8 @@
   "PriorityQueue": "PRIORITY_QUEUE",
   "Queue": "QUEUE",
   "Rank": "RANK",
+  "SegmentTree": "SEGMENT_TREE",
+  "SparseTable": "SPARSE_TABLE",
   "StringIntern": "INTERN_TABLE",
   "StringMap": "ORD_MAP",
   "StringSet": "ORD_SET",

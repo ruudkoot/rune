@@ -14,7 +14,9 @@ exports (signature GRAPH_ERROR, structure GraphError,
          signature GRAPH_TRAVERSE, structure GraphTraverse,
          signature GRAPH_PATH, structure GraphPath,
          signature GRAPH_FLOW, structure GraphFlow,
+         signature GRAPH_FLOW_INT, structure GraphFlowInt,
          signature GRAPH_MATCH, structure GraphMatch,
+         signature GRAPH_MATCH_INT, structure GraphMatchInt,
          signature GRAPH_PLANAR, structure GraphPlanar,
          signature GRAPH_STRUCT, structure GraphStruct,
          signature GRAPH_CENTRALITY, structure GraphCentrality,
@@ -47,8 +49,12 @@ annotate "demand" in
   graph_path.sml
   graph_flow_sig.sml
   graph_flow.sml
+  graph_flow_int_sig.sml
+  graph_flow_int.sml
   graph_match_sig.sml
   graph_match.sml
+  graph_match_int_sig.sml
+  graph_match_int.sml
   graph_planar_sig.sml
   graph_planar.sml
   graph_struct_sig.sml

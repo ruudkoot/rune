@@ -1,5 +1,7 @@
 name	kind	signature	realisations	status	origin	source
+AFFINE_RELATION	signature			required	declared	lib/fd/affine_relation_sig.sml
 FD_DOMAIN	signature			required	declared	lib/fd/fd_domain_sig.sml
 FD_SOLVER	signature			required	declared	lib/fd/fd_solver_sig.sml
+AffineRelation	structure	AFFINE_RELATION		required	claimed	lib/fd/affine_relation.sml
 FdDomain	structure	FD_DOMAIN		required	claimed	lib/fd/fd_domain.sml
 FdSolver	structure	FD_SOLVER		required	claimed	lib/fd/fd_solver.sml
