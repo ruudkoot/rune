@@ -29,7 +29,9 @@ buffer, which the generated sequences ([`NativeSequences`](../str/NativeSequence
 of the back end are written in (docs/plans/performance/ir-and-optimization.md,
 M13, D24). What an operation promises is asm.h's: add, sub, cmp, test and
 neg set the flags a following [`jcc`](#val-jcc) or [`setcc`](#val-setcc) reads, the others leave
-them undefined; a displacement is 32 bits; an immediate of the
+them undefined; after an addition [`Below`](#con-below), [`AboveEq`](#con-aboveeq), [`BelowEq`](#con-beloweq) and
+[`Above`](#con-above) are not to be read, since x86-64 says [`Below`](#con-below) where the sum is
+past 64 bits and AArch64 where it is not; a displacement is 32 bits; an immediate of the
 arithmetic is 32 bits, signed, and of [`movRI`](#val-movri) 64\. Registers are the
 target's numbers; [`vm`](#val-vm), [`heap`](#val-heap) and [`base`](#val-base) are those the code keeps.
 Area: Compiler and languages
@@ -641,7 +643,7 @@ val cmpMI : t * reg * int * int -> unit
 val cmp8MI : t * reg * int * int -> unit
 ```
 
-`cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`.
+`cmp8MI (a, b, k, n)` sets the flags [`Equal`](#con-equal), [`NotEqual`](#con-notequal) and the unsigned conditions read of the byte at `b + k` less `n`, which is 0 to 127.
 
 ### <a name="val-cmp32mi"></a>`cmp32MI`
 

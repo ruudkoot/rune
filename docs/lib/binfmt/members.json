@@ -64,7 +64,7 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : {variant : variant, members : (string * Word8Vector.vector) list} -> Word8Vector.vector",
-     "doc": "`encode {variant, members}` packs object members into a linkable `.a` / `.lib` archive.\n\nAutomatically scans ELF, COFF, and Mach-O member object files to build the\nGNU `/` or BSD `__.SYMDEF` symbol index so `ld`/`gcc`/`llvm-ar` link it\ndirectly.\n\n",
+     "doc": "`encode {variant, members}` packs object members into a linkable `.a` / `.lib` archive.\n\nAutomatically scans ELF, COFF, and Mach-O member object files to build the\nGNU `/` or BSD `__.SYMDEF` symbol index so `ld`/`gcc`/`llvm-ar` link it\ndirectly, or both of a COFF library's linker members, which it has where\nno member defines a symbol too: `parse` tells such a library by the second.\n\n**Raises** `BinfmtError.Error` (`LimitExceeded`) of a COFF library of more than 65,535 members.\n\n",
      "page": "sig/BINFMT_AR.md#val-encode"
     }
    ]
@@ -1300,7 +1300,7 @@
      "kind": "val",
      "name": "encodeNote",
      "spec": "val encodeNote : note -> Word8Vector.vector",
-     "doc": "`encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record.\n\n",
+     "doc": "`encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record, in little-endian order.\n\n",
      "page": "sig/BINFMT_ELF.md#val-encodenote"
     },
     {
@@ -1842,7 +1842,7 @@
      "kind": "type",
      "name": "object_reloc",
      "spec": "type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}",
-     "doc": "Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.\n\nThe addend is written over the field, of eight bytes for\n`IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for\nthe others.\n\n",
+     "doc": "Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.\n\nThe addend is written over the field, of eight bytes for\n`IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for\nthe others; one that the field does not hold, signed or not, is refused\n(`RelocationOverflow`), and one from 2^31 on where the field is a\ndistance, `IMAGE_REL_AMD64_REL32` to `REL32_5`.\n\n",
      "page": "sig/BINFMT_PE.md#type-object_reloc"
     },
     {

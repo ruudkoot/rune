@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `BinfmtError.Error`: [`applyRelocation`](sig/BINFMT_ARCH.md#val-applyrelocation) of BINFMT_ARCH
+- `BinfmtError.Error`: [`encode`](sig/BINFMT_AR.md#val-encode) of BINFMT_AR, [`applyRelocation`](sig/BINFMT_ARCH.md#val-applyrelocation) of BINFMT_ARCH
 
 ---
 

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "NATIVE_ASM": {
-   "doc": "The neutral level of the native back end: the operations of the JIT's\nportable assembler (runtime/register/jit/asm.h), in SML, over a code\nbuffer, which the generated sequences (`NativeSequences`) and the items\nof the back end are written in (docs/plans/performance/ir-and-optimization.md,\nM13, D24). What an operation promises is asm.h's: add, sub, cmp, test and\nneg set the flags a following `jcc` or `setcc` reads, the others leave\nthem undefined; a displacement is 32 bits; an immediate of the\narithmetic is 32 bits, signed, and of `movRI` 64\\. Registers are the\ntarget's numbers; `vm`, `heap` and `base` are those the code keeps.\nArea: Compiler and languages\n\n",
+   "doc": "The neutral level of the native back end: the operations of the JIT's\nportable assembler (runtime/register/jit/asm.h), in SML, over a code\nbuffer, which the generated sequences (`NativeSequences`) and the items\nof the back end are written in (docs/plans/performance/ir-and-optimization.md,\nM13, D24). What an operation promises is asm.h's: add, sub, cmp, test and\nneg set the flags a following `jcc` or `setcc` reads, the others leave\nthem undefined; after an addition `Below`, `AboveEq`, `BelowEq` and\n`Above` are not to be read, since x86-64 says `Below` where the sum is\npast 64 bits and AArch64 where it is not; a displacement is 32 bits; an immediate of the\narithmetic is 32 bits, signed, and of `movRI` 64\\. Registers are the\ntarget's numbers; `vm`, `heap` and `base` are those the code keeps.\nArea: Compiler and languages\n\n",
    "page": "sig/NATIVE_ASM.md",
    "members": [
     {
@@ -435,7 +435,7 @@
      "kind": "val",
      "name": "cmp8MI",
      "spec": "val cmp8MI : t * reg * int * int -> unit",
-     "doc": "`cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`.\n\n",
+     "doc": "`cmp8MI (a, b, k, n)` sets the flags `Equal`, `NotEqual` and the unsigned conditions read of the byte at `b + k` less `n`, which is 0 to 127.\n\n",
      "page": "sig/NATIVE_ASM.md#val-cmp8mi"
     },
     {
