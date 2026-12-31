@@ -202,7 +202,9 @@ struct
                       val result=compile (Loaded artifact,state)
                     in cacheHits:= !cacheHits+1;result end)
                    handle UnitFile.Bad _ => raise CachedLoad | Pickle.Bad _ => raise CachedLoad | UnitBasis.Missing _ => raise CachedLoad
-                        | UnitBasis.SchemeChanged _ => raise CachedLoad)
+                        | UnitBasis.SchemeChanged _ => raise CachedLoad
+                        (* linked against the units here (compile): made for another instruction set, or of others *)
+                        | Fail _ => raise CachedLoad)
             end
           fun units (entries,state)=List.foldl libraryUnit state entries
           val base=LibraryScope.libraries (walk,#groups plan,units,[])
