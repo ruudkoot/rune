@@ -1087,6 +1087,19 @@ struct
              check ("the comment of a declaration",A.documentationAt (snapshot,{file="uses.sml",start=at,stop=at+6})=SOME "the answer");
              A.close context end
     in List.app run [NONE,SOME ["last.sml"]];C.close parent end
+  (* Two units edited together, of which one keeps its identity: each is
+     checked or reused, and counted once *)
+  fun countedOnce () =
+    let val parent=compiler ()
+        val context=A.create (parent,{context="counted-once"})
+        val a=input ("a.sml","structure A=struct val x=1 end\n","1")
+        val b=input ("b.sml","structure B=struct val y=A.x end\n","1")
+        val c=input ("c.sml","val z=B.y\n","1")
+        val _=analyze (context,[a,b,c])
+        val after=analyze (context,[edited (a,"(* said *)\nstructure A=struct val x=1 end\n"),edited (b,"structure B=struct val y=A.x val w=2 end\n"),c])
+        val {checked,reused,...}=A.work after
+    in check ("a walk was needed",#walked (A.route after));
+       check ("each unit is checked or reused",checked=2 andalso reused=1);A.close context;C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
@@ -1147,6 +1160,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
-     Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation]
+     Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
+     Test.it "counted-once" CompilerAnalysisTests.countedOnce]
 end)
 val ()=CompilerAnalysisTestMain.main ()

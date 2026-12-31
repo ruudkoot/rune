@@ -565,6 +565,9 @@ struct
         val dirty=ref false
         val moved=ref false
         val walked=ref 0
+        (* those elaborated at their places before a walk was needed, which
+           it takes: checked, and not reused *)
+        val quick=ref StringMap.empty : kept StringMap.map ref
         val rebound=ref 0
         val loaded=ref 0
         val cutoff=ref 0
@@ -1198,8 +1201,9 @@ struct
                    | NONE => (moved:=true;fresh ()) end
               fun taken (k:kept)=
                 let val entry= #entry k
+                    val again=if StringMap.member (!quick,name) then 0 else 1
                 in if not (!dirty) then
-                     (reused:= !reused+1;rebound:= !rebound+1;UnitBasis.rebind (#bindings (liveOf k));
+                     (reused:= !reused+again;rebound:= !rebound+1;UnitBasis.rebind (#bindings (liveOf k));
                       SOME (entry,identityOf k,ref (SOME {result= #result (liveOf k),bindings= #bindings (liveOf k),position=here,light= #light (liveOf k)}),
                         usagesOf k,#defined k,#keys k,#binds k,#paths k,false))
                    else
@@ -1217,7 +1221,7 @@ struct
                                      UnitBasis.remappingBasis (#pickle entry,fn identity => StringMap.find (!paths,UnitBasis.canonical identity))))))
                            handle UnitBasis.Missing _ => (UnitBasis.abandon at;NONE) | Pickle.Bad _ => (UnitBasis.abandon at;NONE)
                      in exposed:=false;case tried of
-                          SOME result => (reused:= !reused+1;loaded:= !loaded+1;
+                          SOME result => (reused:= !reused+again;loaded:= !loaded+1;
                             Option.app (fn own => UnitBasis.alias (own,identityOf k))
                               (case taking of SOME taking => #own taking | NONE => ownOf (#pickle entry));
                             if light then byNeed:= !byNeed+1 else ();
@@ -1430,6 +1434,7 @@ struct
           let val ()=(Env.currentUnit:="";env:=Env.initial;fixity:=Fixity.initial;Elaborate.sigs:=baseSigs;Elaborate.funs:=baseFuns;
                 Overload.table:=baseOverloads;UnitBasis.binders:=StringMap.empty;UnitBasis.bindLog:=[];walked:=0;envWhole:=true)
               val ()=staged:=[]
+              val ()=quick:= !next
               (* each unit as it was kept holds against those before it: the
                  last walk's, with the plan and libraries it had *)
               val ()=(aligned:=placedBy (#aligned old);ahead:= #order old;changedKeys:=[];rerouted:=StringMap.empty;
