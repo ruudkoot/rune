@@ -5094,7 +5094,7 @@ struct
       NONE => NONE
     | SOME b =>
         (materialise [b];
-         case StringMap.find (!lazyUnits, b) of
+         case StringMap.find (!lazyUnits, canonical b) of
            SOME (Materialised {delta, ...}) => StringMap.find (Env.tys delta, n)
          | _ => NONE)
 
