@@ -554,10 +554,12 @@ struct
 
   fun checkDupLabels (fields : (string * 'a * span) list, sp) =
     let
-      fun go [] = ()
-        | go ((l, _, _) :: rest) =
-          if List.exists (fn (l2, _, _) => l2 = l) rest then err (sp, "duplicate record label '" ^ l ^ "'") else go rest
-    in go fields end
+      (* the first that comes again *)
+      val (_, twice) =
+        List.foldr (fn ((l, _, _), (after, twice)) =>
+                       if StringMap.member (after, l) then (after, SOME l) else (StringMap.insert (after, l, ()), twice))
+                   (StringMap.empty, NONE) fields
+    in case twice of SOME l => err (sp, "duplicate record label '" ^ l ^ "'") | NONE => () end
 
   (* The type of a special constant. An int, word or real constant is
      overloaded over the types of its kind (Appendix E: the classes Int, Word
