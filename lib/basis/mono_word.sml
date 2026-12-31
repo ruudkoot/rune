@@ -1,9 +1,8 @@
 (* WordVector: immutable vectors of words.
 
    The monomorphic vectors and arrays of word, their slices and the
-   two-dimensional arrays (optional in the specification). LargeWordVector,
-   Word64Vector and the rest of those families are these (mono_largeword.sml,
-   mono_word64.sml).
+   two-dimensional arrays (optional in the specification). Those of Word64,
+   which are also LargeWord's, are in mono_word64.sml and mono_largeword.sml.
 
    Implements: MONO_VECTOR where type elem = word
 
