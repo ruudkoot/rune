@@ -31,6 +31,7 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
 
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
     time_t t = (time_t)seconds;
+    if ((int64_t)t != seconds) { errno = ERANGE; return -1; }
     struct tm *tm = local ? localtime(&t) : gmtime(&t);
     if (tm == NULL) return -1;
     parts[0] = tm->tm_sec;  parts[1] = tm->tm_min;   parts[2] = tm->tm_hour;
@@ -41,8 +42,8 @@ int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
 int64_t sys_date_seconds(int32_t parts[9], int local) { (void)parts; (void)local; fail(); return INT64_MIN; }
 int sys_date_offset(int64_t seconds, int32_t *offset) { (void)seconds; (void)offset; return fail(); }
 int sys_date_format(const char *format, const int32_t parts[9], int local, char *out, size_t n) {
-    (void)format; (void)parts; (void)local; (void)n;
-    out[0] = 0;
+    (void)format; (void)parts; (void)local;
+    if (n > 0) out[0] = 0;
     return fail();
 }
 
@@ -55,8 +56,9 @@ int sys_mkdir_mode(const char *path, int mode) { (void)path; (void)mode; return 
 int sys_rmdir(const char *path) { (void)path; return fail(); }
 int sys_chdir(const char *path) { (void)path; return fail(); }
 char *sys_getcwd(void) { fail(); return NULL; }
-int sys_remove(const char *path) { return remove(path) == 0 ? 0 : fail(); }
-int sys_rename(const char *from, const char *to) { return rename(from, to) == 0 ? 0 : fail(); }
+/* ISO C has these two; it need not say in errno why one fails. */
+int sys_remove(const char *path) { errno = 0; return remove(path) == 0 ? 0 : errno != 0 ? -1 : fail(); }
+int sys_rename(const char *from, const char *to) { errno = 0; return rename(from, to) == 0 ? 0 : errno != 0 ? -1 : fail(); }
 int sys_access(const char *path, int read, int write, int exec) {
     (void)path; (void)read; (void)write; (void)exec; return fail();
 }
