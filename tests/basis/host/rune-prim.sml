@@ -1116,7 +1116,7 @@ struct
         val t = Posix.FileSys.ST.mtime (Posix.FileSys.stat path)
                 handle e as OS.SysErr (_, SOME err) =>
                   if err = Posix.Error.nosys then OS.FileSys.modTime path else raise e
-      in Int.fromLarge (Time.toSeconds t) end, ~1)
+      in Int.fromLarge (Time.toSeconds t) end, valOf Int.minInt)
   fun os_set_time (path, seconds, now) =
     noted (fn () =>
       Posix.FileSys.utime (path, if now = 1 then NONE

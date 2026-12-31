@@ -271,6 +271,11 @@ struct
                      fn () => (OS.FileSys.setTime (p "a.txt", SOME (t2001 ())); OS.FileSys.modTime (p "a.txt")))
   val () = eqTimeOf ("OS.FileSys.setTime/SOME-again", t2009,
                      fn () => (OS.FileSys.setTime (p "a.txt", SOME (t2009 ())); OS.FileSys.modTime (p "a.txt")))
+  (* a time before 1970, one second of which is below zero alone *)
+  val () = List.app (fn (name, s) =>
+             eqTimeOf ("OS.FileSys.modTime/" ^ name, fn () => Time.fromSeconds s,
+                       fn () => (OS.FileSys.setTime (p "a.txt", SOME (Time.fromSeconds s)); OS.FileSys.modTime (p "a.txt"))))
+             [("before-1970", ~1000000), ("second-before-1970", ~1), ("1970", 0)]
   val () = eqTimeOf ("OS.FileSys.setTime/directory", t2001,
                      fn () => (OS.FileSys.setTime (p "sub", SOME (t2001 ())); OS.FileSys.modTime (p "sub")))
   (* The file system may keep whole seconds only: a second of slack. *)

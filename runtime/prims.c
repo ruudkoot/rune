@@ -1126,7 +1126,13 @@ PATH_INT(os_remove, sys_remove)
 PATH_INT(os_file_kind, sys_file_kind)
 PATH_INT(os_link_kind, sys_link_kind)
 PATH_INT(os_file_size, sys_file_size)
-PATH_INT(os_mod_time, sys_mod_time)
+/* (a time before 1970 is below 0: the smallest int is the failure) */
+static int p_os_mod_time(VM *vm) {
+    char *path = c_string(vm, ARG(0), "os_mod_time");
+    int64_t r; IN_C_LONG(vm, r = sys_mod_time(path));
+    free(path);
+    return ret(vm, 1, mk_int(r == INT64_MIN ? INT_MIN_VALUE : r));
+}
 
 /* A primitive that takes a path and gives a string, empty on failure. */
 #define PATH_STRING(name, call)                                \

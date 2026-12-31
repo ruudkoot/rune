@@ -62,7 +62,7 @@ int sys_access(const char *path, int read, int write, int exec) {
 int sys_file_kind(const char *path) { (void)path; return fail(); }
 int sys_link_kind(const char *path) { (void)path; return fail(); }
 int64_t sys_file_size(const char *path) { (void)path; return fail(); }
-int64_t sys_mod_time(const char *path) { (void)path; return fail(); }
+int64_t sys_mod_time(const char *path) { (void)path; fail(); return INT64_MIN; }
 int sys_set_time(const char *path, int64_t seconds, int now) {
     (void)path; (void)seconds; (void)now; return fail();
 }

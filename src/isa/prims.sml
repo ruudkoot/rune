@@ -352,7 +352,7 @@ struct
          {name = "os_file_size", arity = 1, ty = "string -> int", effects = anything,
           doc = "The size of a file in bytes; ~1 on failure."},
          {name = "os_mod_time", arity = 1, ty = "string -> int", effects = anything,
-          doc = "When a file was last changed, in seconds since the epoch; ~1 on failure."},
+          doc = "When a file was last changed, in seconds since the epoch, below 0 before it; the smallest int on failure."},
          {name = "os_set_time", arity = 3, ty = "string * int * int -> int", effects = anything,
           doc = "Set that time, or the present when the third argument is 1."},
          {name = "os_read_link", arity = 1, ty = "string -> string", effects = anything,

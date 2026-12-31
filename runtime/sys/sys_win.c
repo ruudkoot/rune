@@ -969,7 +969,7 @@ static int set_file_times(const char *path, int64_t access, int64_t modification
 }
 int64_t sys_mod_time(const char *path) {
     FileInfo fi;
-    if (info_of_path(native(path), 1, &fi) != 0) return -1;
+    if (info_of_path(native(path), 1, &fi) != 0) return INT64_MIN;
     return fi.mtime;
 }
 int sys_set_time(const char *path, int64_t seconds, int now) {

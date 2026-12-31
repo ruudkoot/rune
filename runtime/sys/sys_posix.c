@@ -483,7 +483,7 @@ int64_t sys_file_size(const char *path) {
 
 int64_t sys_mod_time(const char *path) {
     struct stat st;
-    if (stat(path, &st) != 0) return -1;
+    if (stat(path, &st) != 0) return INT64_MIN;
     return (int64_t)st.st_mtime;
 }
 

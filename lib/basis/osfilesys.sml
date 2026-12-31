@@ -54,7 +54,10 @@ struct
       if RunePath.isAbsolute path then fullPath path
       else RunePath.mkRelative {path = fullPath path, relativeTo = fullPath (getDir ())}
 
-    fun modTime path = Time.fromSeconds (IntInf.fromInt (check (modTime' path)))
+    (* a time before 1970 is below 0, so only the smallest int is a failure *)
+    fun modTime path =
+      case modTime' path of
+        r => if SOME r = Int.minInt then raise RuneError.lastError () else Time.fromSeconds (IntInf.fromInt r)
     fun fileSize path = Position.fromInt (check (fileSize' path))
     fun setTime (path, NONE) = checkUnit (setTime' (path, 0, 1))
       | setTime (path, SOME t) = checkUnit (setTime' (path, IntInf.toInt (Time.toSeconds t), 0))
