@@ -82,7 +82,7 @@ struct
        makes (linux ("const char *text(int *length);\n",
          [function ("text", "text", [lent "length" "inout" "'type':'int','output':'length'"],
             "'type':'string','ownership':{'borrowed':'static'},'nullable':false,'encoding':'utf8','terminator':false,'length':'length'", "")]),
-         "public.sml", ["(SOME(IntInf.toInt (IntInf.fromInt (output_length))))"])),
+         "public.sml", ["(SOME(checkedExtent (IntInf.fromInt (output_length))))"])),
      Test.it "a buffer whose length only the call tells" (fn () =>
        refuses (linux ("void fill(unsigned char *buffer, int *length);\n",
          [function ("fill", "fill", [lent "buffer" "out" "'type':{'array':'word8'},'length':'length'",

@@ -66,6 +66,9 @@ resources before changing native state. An owned resource currently requires
 a void destructor taking one pointer; other ownership protocols need an
 explicit adapter. Native error text is copied before other conversion or
 cleanup, and `ForeignFailure` retains the raw status and captured errors.
+A text that is no UTF-8, as C gives one in another locale, is told as its
+bytes. An extent that is negative, or larger than an `int`, raises
+`ForeignMemory.Bounds`.
 
 Call-scoped callbacks support scalar and borrowed pointer arguments, scalar
 results, nested foreign calls and annotated failure values. A callback

@@ -34,6 +34,9 @@ struct
         val ()=check("consumed resource shares closed state",((ignore(GeneratedSafe.raw_memory handleValue);false)handle ForeignOwner.Closed=>true))
         val ()=check("native error capture",((GeneratedSafe.fail session 13;false)handle GeneratedSafe.ForeignFailure{result,text,...}=>
           #number(#error result)=13 andalso text=SOME "fixture error" andalso ForeignBytes.value{signed=true,littleEndian=true,bytes= #bytes result}= ~1))
+        val ()=check("native error survives a text that is no UTF-8",((GeneratedSafe.fail session 14;false)handle GeneratedSafe.ForeignFailure{result,text,...}=>
+          #number(#error result)=14 andalso text=SOME "d\233faut"))
+        val ()=check("negative extent of an output",((ignore(GeneratedSafe.fill session ~1);false)handle ForeignMemory.Bounds=>true))
         val ()=check("floating native failure compares the numeric result",((GeneratedSafe.floatFail session();false)handle GeneratedSafe.ForeignFailure{result,...}=>
           #number(#error result)=13 andalso Real.abs(ForeignBytes.real64Value{littleEndian=true,bytes= #bytes result}+1.25)<0.00001))
         val ()=check("native bool callback arguments and results",not(GeneratedSafe.callBool session not))
