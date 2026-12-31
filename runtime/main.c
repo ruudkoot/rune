@@ -25,7 +25,6 @@
 
 #include <errno.h>
 #ifdef RUNE_EMBEDDED
-#include <fenv.h>
 #endif
 
 #ifdef RUNE_PCCOV
@@ -191,12 +190,7 @@ static int linked_same(const VM *world, const LinkedProgram *lp) {
     vm_init(mine, 1u << 16);
     mine->shared->check_bytecode = world->shared->check_bytecode;
     char err[256];
-    /* the constants as a program starts with them: a real is read by
-       strtod, which rounds as the mode is, and the image has put its own */
-    int mode = fegetround();
-    fesetround(FE_TONEAREST);
     int same = load_program_mem(mine, LINKED_AT(lp, rbc), (size_t)lp->rbc_size, 1, err, sizeof err);
-    fesetround(mode);
     const Program *a = &mine->prog, *b = &world->prog;
     same = same && a->nconsts == b->nconsts && a->nglobals == b->nglobals && a->nfuncs <= b->nfuncs
         && a->code_len == b->code_len && memcmp(a->code, b->code, a->code_len) == 0;
