@@ -62,8 +62,8 @@ struct
        example, one of the file descriptors refers to a closed file": the
        system reports such a descriptor as one that is ready, with an event
        the primitive does not pass on, so each descriptor is looked at
-       first. A time below zero, which would be for ever, is no time to
-       wait. *)
+       first. One that asks for nothing has nothing to wait for. A time
+       below zero, which would be for ever, is no time to wait. *)
     fun poll (descs, timeout) =
       let
         val () =
@@ -71,6 +71,7 @@ struct
             SOME t => if Time.< (t, Time.zeroTime) then raise invalid () else ()
           | NONE => ()
         val () = List.app (fn PollDesc (FD fd, _) => if descKind fd < 0 then raise RuneError.lastError () else ()) descs
+        val descs = List.filter (fn PollDesc (_, e) => e <> 0) descs
         val fds = List.map (fn PollDesc (FD fd, _) => fd) descs
         val events = List.map (fn PollDesc (_, e) => e) descs
         val micros = case timeout of NONE => ~1 | SOME t => Time.micros t

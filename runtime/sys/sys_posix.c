@@ -673,6 +673,15 @@ static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *i
     return r;
 }
 
+/* what has come of what was asked of q. One that is over or has failed is ready
+   for reading and for writing, neither of which waits, whatever else is said
+   of it */
+static int poll_says(const struct pollfd *q) {
+    int r = q->revents;
+    if (r & (POLLHUP | POLLERR)) r |= POLLIN | POLLOUT;
+    r &= q->events;
+    return ((r & POLLIN) ? 1 : 0) | ((r & POLLOUT) ? 2 : 0) | ((r & POLLPRI) ? 4 : 0);
+}
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
@@ -698,19 +707,27 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
             left = left <= 0 ? 0 : (left + 999) / 1000;
             timeout = left > 1000000000 ? 1000000000 : (int)left;
         }
+#if defined(__linux__)
+        if (interrupt && timeout != 0) ready = poll_on(items, (nfds_t)n, timeout, interrupt);
+        else
+#endif
         ready = poll(items, (nfds_t)n, timeout);
-        if (ready > 0) break;
+        if (ready > 0) {
+            ready = 0;
+            for (int i = 0; i < n; i++) {
+                if (poll_says(&items[i]) || (items[i].revents & POLLNVAL)) ready++;
+                else if (items[i].revents) items[i].fd = -1;   /* over, and asked for neither: the others are waited for */
+            }
+            if (ready > 0) break;
+            continue;
+        }
         if (ready == 0) {
             if (deadline < 0 || sys_clock_ns() / 1000 >= deadline) break;
             continue;
         }
         if (errno != EINTR || interrupted(interrupt)) break;
     }
-    if (ready >= 0)
-        for (int i = 0; i < n; i++)
-            events[i] = ((items[i].revents & (POLLIN | POLLHUP)) ? 1 : 0) |
-                        ((items[i].revents & POLLOUT) ? 2 : 0) |
-                        ((items[i].revents & POLLPRI) ? 4 : 0);
+    if (ready >= 0) for (int i = 0; i < n; i++) events[i] = items[i].fd < 0 ? SYS_POLL_OVER : poll_says(&items[i]);
     free(items);
     return ready;
 }

@@ -1310,13 +1310,14 @@ int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, in
     goes(me, FIBER_ASKS);
     one_waits(vm);
     while (q->n < n && !q->over) {
+        if (!events[q->n]) { q->n++; continue; }
         IoOp *op = fiber_op(vm, IO_POLL, 0);
         op->h = h[q->n];
         op->events = events[q->n];
         op->mode = q->n;
         op->how = IO_TRIED;
         op->who = (uint64_t)(uintptr_t)g | 2;
-        if (q->n == 0) op->deadline = deadline;   /* (that of all) */
+        if (q->left == 0) op->deadline = deadline;   /* (that of all) */
         q->of[q->n++] = op;
         if (!submits(vm, op)) { q->left++; continue; }
         group_heard(vm, g, op);

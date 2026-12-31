@@ -401,8 +401,9 @@ int64_t sys_time_sys(void) {
     return of_filetime(kernel);
 }
 void sys_time_sleep(int64_t microseconds) {
-    if (microseconds <= 0) return;
-    Sleep((DWORD)((microseconds + 999) / 1000));
+    /* (a wait's milliseconds fit a DWORD, whose largest is for ever) */
+    for (int64_t ms = microseconds <= 0 ? 0 : (microseconds - 1) / 1000 + 1; ms > 0; ms -= 1000000000)
+        Sleep(ms > 1000000000 ? 1000000000 : (DWORD)ms);
 }
 int64_t sys_clock_ns(void) {
     LARGE_INTEGER now, freq;
@@ -1322,9 +1323,10 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         asked[i] = events[i];
         Sock *s = sock_of(fds[i]);
         if (s) {
+            events[i] = 0;
             items[nsock].fd = s->s;
-            items[nsock].events = (short)(((events[i] & 1) ? POLLRDNORM : 0) | ((events[i] & 2) ? POLLWRNORM : 0) |
-                                          ((events[i] & 4) ? POLLRDBAND : 0));
+            items[nsock].events = (short)(((asked[i] & 1) ? POLLRDNORM : 0) | ((asked[i] & 2) ? POLLWRNORM : 0) |
+                                          ((asked[i] & 4) ? POLLRDBAND : 0));
             which[nsock++] = i;
             handles[i] = NULL;
             continue;
@@ -1334,9 +1336,9 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         others++;
     }
     ULONGLONG start = GetTickCount64();
-    /* WSAPoll, which nothing interrupts, waits in slices of 50 ms where the
-       user's interrupt is caught, which ends the wait (EINTR), as a signal
-       ends poll on POSIX */
+    /* WSAPoll and Sleep, which nothing interrupts, wait in slices of 50 ms
+       where the user's interrupt is caught, which ends the wait (EINTR), as a
+       signal ends poll on POSIX */
     int was = interrupted(interrupt);
     for (;;) {
         int ready = 0;
@@ -1357,18 +1359,20 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         if (nsock > 0) {
             for (int k = 0; k < nsock; k++) items[k].revents = 0;
             if (WSAPoll(items, (ULONG)nsock, timeout) == SOCKET_ERROR) { wsa_failed(); goto done; }
-            for (int k = 0; k < nsock; k++) {
+            for (int k = nsock; k-- > 0; ) {
                 short r = items[k].revents;
                 int i = which[k];
-                /* the end of the stream is ready to be read, as POLLHUP is on POSIX */
-                events[i] = ((r & (POLLRDNORM | POLLHUP)) ? 1 : 0) | ((r & POLLWRNORM) ? 2 : 0) | ((r & POLLRDBAND) ? 4 : 0);
-                if (events[i]) ready++;
+                /* one that is over or has failed is ready for both, as on POSIX */
+                events[i] = (((r & POLLRDNORM) ? 1 : 0) | ((r & POLLWRNORM) ? 2 : 0) | ((r & POLLRDBAND) ? 4 : 0) |
+                             ((r & (POLLHUP | POLLERR)) ? 3 : 0)) & asked[i];
+                if (events[i] || (r & POLLNVAL)) ready++;
+                else if (r) {   /* the others are waited for */
+                    events[i] = SYS_POLL_OVER;
+                    items[k] = items[--nsock];
+                    which[k] = which[nsock];
+                }
             }
-        } else if (ready == 0 && timeout != 0) {
-            if (n == 0 && microseconds < 0) Sleep(INFINITE);
-            if (n == 0) { sys_time_sleep(microseconds); result = 0; goto done; }
-            Sleep((DWORD)timeout);
-        }
+        } else if (ready == 0 && timeout != 0) Sleep(timeout < 0 ? INFINITE : (DWORD)timeout);
         int64_t spent = (int64_t)(GetTickCount64() - start) * 1000;
         if (ready == 0 && !was && interrupted(interrupt)) { errno = EINTR; goto done; }
         if (ready > 0 || microseconds == 0 || (microseconds > 0 && spent >= microseconds)) {
@@ -6104,7 +6108,6 @@ static void term_put_unit(WCHAR u) {
 }
 
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
-    (void)interrupt;   /* (its event ends the wait) */
     HANDLE h = console_of(in);
     if (!h) { errno = ENOTTY; return -1; }
     ULONGLONG deadline = ms < 0 ? 0 : GetTickCount64() + (ULONGLONG)ms;
@@ -6120,12 +6123,17 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         DWORD wait = INFINITE;
         if (ms >= 0) {
             ULONGLONG now = GetTickCount64();
-            wait = now >= deadline ? 0 : (DWORD)(deadline - now);
+            wait = now >= deadline ? 0 : deadline - now > 1000000000 ? 1000000000 : (DWORD)(deadline - now);
         }
-        DWORD w = WaitForSingleObject(h, wait);
-        if (w == WAIT_TIMEOUT) return 0;
-        if (w != WAIT_OBJECT_0) { errno = errno_of_win(GetLastError()); return -1; }
+        /* the user's interrupt is no record of the console's: in slices, as sys_poll has it */
+        DWORD slice = interrupt && wait > 50 ? 50 : wait;
+        DWORD w = WaitForSingleObject(h, slice);
+        if (w != WAIT_TIMEOUT && w != WAIT_OBJECT_0) { errno = errno_of_win(GetLastError()); return -1; }
         if (interrupted_any()) return 0;
+        if (w == WAIT_TIMEOUT) {
+            if (ms >= 0 && GetTickCount64() >= deadline) return 0;
+            continue;
+        }
         DWORD waiting = 0;
         if (!GetNumberOfConsoleInputEvents(h, &waiting)) { errno = errno_of_win(GetLastError()); return -1; }
         if (waiting == 0) continue;

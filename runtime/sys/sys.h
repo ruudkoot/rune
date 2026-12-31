@@ -139,10 +139,14 @@ int sys_desc_kind(int fd);
 /* Wait until one of n descriptors is ready, for at most `microseconds` (a
    negative time waits without a limit). fds[] holds the descriptors and
    events[] their events, as bits: 1 read, 2 write, 4 urgent. On return
-   events[] holds what happened. The number of ready descriptors, or -1:
+   events[] holds what happened of what was asked. A descriptor at its end, or
+   that has failed, is ready to be read and to be written to; where neither was
+   asked it ends no wait, and events[] says SYS_POLL_OVER. One that is not open
+   is ready, for nothing. The number of ready descriptors, or -1:
    EINTR where the user's interrupt ended the wait, which the caller catches
    at *interrupt (sys_interrupt_catch; NULL: it does not); a wait another
    signal ends goes on with the time that is left. */
+enum { SYS_POLL_OVER = 8 };
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt);
 
 /* The named constants of POSIX: errno values, signals, the flags of open,

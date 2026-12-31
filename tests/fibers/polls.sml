@@ -75,7 +75,20 @@ val a = later (fn () => poll (ins, SOME (Time.fromSeconds 100000)))
 val () = drain ()
 val () = IO.close (List.nth (ins, 2))
 val () = say ("closed: " ^ a ())
-val () = (List.app IO.close outs; List.app (fn k => IO.close (List.nth (ins, k))) [0, 1, 3, 4])
+(* at its end, and asked for nothing that this ends: beside it the others are
+   waited for, and nobody looks at it over and over *)
+val {infd = gone, outfd = other} = IO.pipe ()
+val a = later (fn () =>
+  let
+    val t = Timer.startCPUTimer ()
+    val asked = [desc gone, OS.IO.pollPri (desc gone), OS.IO.pollIn (desc (hd ins))]
+    val s = within (290, 5000) (fn () => "[" ^ Int.toString (length (OS.IO.poll (asked, SOME (ms 300)))) ^ "]")
+    val {usr, sys} = Timer.checkCPUTimer t
+  in s ^ (if Time.< (Time.+ (usr, sys), ms 200) then "" else ", busy") ^ ", [" ^ Int.toString (length (OS.IO.poll (asked, NONE))) ^ "]" end)
+val () = drain ()
+val () = (IO.close other; OS.Process.sleep (ms 400); write (hd outs, "z"))
+val () = say ("at its end: " ^ a ())
+val () = (List.app IO.close outs; IO.close gone; List.app (fn k => IO.close (List.nth (ins, k))) [0, 1, 3, 4])
 
 (* ---- datagrams *)
 fun home port = INetSock.toAddr (valOf (NetHostDB.fromString "127.0.0.1"), port)

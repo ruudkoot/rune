@@ -396,5 +396,14 @@ struct
   val () = T.raises ("Socket.select/negative-timeout", S.isSysErr,
                      fn () => S.withStrm (fn (a, b) =>
                                 (ignore (S.send (a, "x")); select ([desc b], [], [], SOME (Time.fromReal ~1.0)))))
+  (* What is asked of a socket, and nothing else: one whose peer has closed is
+     over, and is in the list it was given in alone. *)
+  val () = T.check ("Socket.select/peer-gone",
+                    fn () => S.withStrm (fn (a, b) =>
+                               (Socket.close a;
+                                names (#rds (select ([desc b], [], [], SOME S.patience)), [b])
+                                andalso sizes (select ([], [desc b], [], SOME S.patience)) = (0, 1, 0)
+                                andalso sizes (select ([desc b], [desc b], [desc b], SOME S.patience)) = (1, 1, 0)
+                                andalso sizes (select ([], [], [desc b], SOME (Time.fromReal 0.05))) = (0, 0, 0))))
   (*>> select *)
 end

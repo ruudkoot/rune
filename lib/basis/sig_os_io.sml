@@ -159,6 +159,18 @@ sig
      ready, so every descriptor is looked at before the wait, and a closed one
      raises `OS.SysErr`.
 
+     Reading: `OS.IO.poll/negative-SysErr`. The specification says nothing of a
+     `timeout` below zero: it raises `OS.SysErr`, as it does for
+     `Socket.select`.
+
+     Reading: `OS.IO.poll/at-the-end`. A descriptor at its end, or that has
+     failed -- the other end of its pipe is closed -- is ready for the input
+     and the output that are asked of it, since neither waits: a read finds the
+     end, and a write raises. Where neither is asked, the end is no event.
+
+     Pinned by: `OS.IO.poll/writer-gone`, `OS.IO.poll/reader-gone`,
+     `OS.IO.poll/nothing-asked`
+
      Example: `null (poll ([], SOME Time.zeroTime)) = true` *)
   val poll : poll_desc list * Time.time option -> poll_info list
 

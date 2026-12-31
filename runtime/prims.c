@@ -3396,9 +3396,13 @@ static int p_os_poll(VM *vm) {
             wide_events[closed] = 0;
         }
         if (may && ready == 0 && !late && (start = sys_clock_ns()) < until) {
-            for (int i = 0; i < (int)n; i++) wide_events[i] = events[i];
-            int r = n ? fiber_waits_any(vm, PRIM_os_poll, wide_fds, wide_events, (int)n, until)
-                      : fiber_waits_for(vm, PRIM_os_poll, until - start);
+            int some = 0;
+            for (int i = 0; i < (int)n; i++) {
+                wide_events[i] = wide_events[i] == SYS_POLL_OVER ? 0 : events[i];
+                some |= wide_events[i];
+            }
+            int r = some ? fiber_waits_any(vm, PRIM_os_poll, wide_fds, wide_events, (int)n, until)
+                         : fiber_waits_for(vm, PRIM_os_poll, until - start);
             if (!r) continue;
             free(fds); free(events); free(wide_fds); free(wide_events);
             return r;
@@ -3412,7 +3416,7 @@ static int p_os_poll(VM *vm) {
     }
     int64_t *out = malloc((size_t)(n > 0 ? n : 1) * sizeof *out);
     if (!out) vm_limit(vm, "out of memory");
-    for (int i = 0; i < (int)n; i++) out[i] = wide_events[i];
+    for (int i = 0; i < (int)n; i++) out[i] = wide_events[i] & ~SYS_POLL_OVER;
     free(fds); free(events); free(wide_fds); free(wide_events);
     int r = push_int_list(vm, out, ready < 0 ? 0 : (int)n, 3);
     free(out);
