@@ -186,6 +186,9 @@ struct
           val () = mkdirs directory
         in crafted (fn () => VMCrafted.mutants {vm = vm, prog = compiled (directory, options), directory = directory, n = 500}) end
     in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]) end
+  fun natives () =
+    let val dir = fresh "native-tables"
+    in crafted (fn () => VMCrafted.natives {vm = "bin/runevm", prog = compiled (dir, ["--native"]), directory = dir}) end
   fun unit () =
     let
       val dir = fresh "unit"
@@ -213,6 +216,7 @@ struct
      ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
     (* (by this name the runner sees a sanitizer's, whose address space it does not bound) *)
     ("mutants-asan", mutants, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
+    ("native-tables", natives, ["bin/runevm"], 200) ::
     ("unit", unit, ["bin/runevm"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =
@@ -225,6 +229,7 @@ struct
     | level "images-ppc64" = level "images-32"
     | level "mutants-asan" = ["nightly", "campaign-only", "vm"]
     | level "unit" = ["nightly", "campaign-only"]
+    | level "native-tables" = ["nightly", "campaign-only"]
     | level _ = ["check"]
   fun required (name, t) = if name = "images-ppc64" then Test.requires ["qemu"] t else t
   val tree =

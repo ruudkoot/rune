@@ -328,6 +328,38 @@ struct
       val stopped = List.foldl (fn (k, acc) => one k + acc) 0 (List.tabulate (n, fn k => k))
     in say ("PASS " ^ vm ^ " takes " ^ Int.toString n ^ " changed images, and stops with status 2 at " ^ Int.toString stopped ^ "\n") end
 
+  (* ---- native code made ahead of time, whose tables are held to the file; its code is run as it stands *)
+  fun natives {vm, prog, directory} =
+    let
+      val () = mkdirs directory
+      val data = read (OS.Path.base prog ^ ".nat")
+      fun u at = small (data, at, 4)
+      (* 44 bytes of a head, whose last five numbers but one count what follows: the helpers, each where its slot is and its name; the
+         reals; then each function's seven numbers, the last how many landings it has *)
+      val nhelp = u 32 and nreal = u 36
+      fun helpers (0, at) = at | helpers (n, at) = helpers (n - 1, at + 8 + u (at + 4))
+      val first = helpers (nhelp, 44) + 8 * nreal
+      fun put (at, n) = patched (data, [(at, BytecodeFixture.le 4 n)])
+      val cases =
+        [("slot", put (44, 4294967288)), ("name", put (48, 4294967280)), ("landings", put (first + 24, 4294967295)),
+         ("need", put (first + 20, 4294967295)), ("frame", put (first + 16, 2147483647)),
+         ("landing", put (first + 28, 2147483632)),
+         ("function", put (first, 4294967295)), ("start", put (first + 4, 4294967280))]
+        @ List.map (fn n => ("cut" ^ Int.toString n, String.substring (data, 0, n))) [10, 43, 47, first - 1, first + 11, first + 29, size data - 1]
+      fun check want (name, nat) =
+        let
+          val file = directory ^ "/" ^ name
+          val () = write (file ^ ".nat", nat)
+          val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
+                         {cmd = [fromRoot vm, "--native=" ^ file ^ ".nat", prog, "live"], dir = SOME directory, stdin = "", stdout = file ^ ".out",
+                          stderr = file ^ ".err", timeout = 60}
+        in need (status = want, name ^ ": expected status " ^ Int.toString want ^ ", got " ^ Int.toString status ^ ": " ^ firstLine (file ^ ".err")) end
+    in
+      check 0 ("whole", data);
+      List.app (check 2) cases;
+      say ("PASS " ^ vm ^ " refuses " ^ Int.toString (List.length cases) ^ " files of native code\n")
+    end
+
   (* ---- a unit without the section of the representations, for a program that has it, whose compiled code goes by it:
      refused, the program as it was, which loads the unit as it is made after it *)
 
