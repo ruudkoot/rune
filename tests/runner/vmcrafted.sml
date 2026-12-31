@@ -29,6 +29,7 @@ struct
      ("arity-locals", "a closure of 2 parameters of a function of 1 locals", ["function main 1", "CLOSURE &main 0", "ARITY 2", "RET"]),
      ("arity-most", "bad operand for ARITY", ["function main 100", "CLOSURE &main 0", "ARITY 65", "RET"]),
      ("calln-most", "bad operand for CALLN", ["function main 1", times (66, "UNIT\n"), "CALLN 66", "RET"]),
+     ("conn", "bad operand for CONN", ["function main 1", "CONN 1 0", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      (* (a name has no space in a listing) *)
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "UNIT", "RET", "function <apply_2_1> 3", "UNIT", "RET"]),
@@ -58,6 +59,7 @@ struct
      ("closuren-most", "bad operand for CLOSUREN", ["function main 100", "CLOSUREN 0 &main 65 0", "RET 0"]),
      ("calln-one", "bad operand for CALLN", ["function main 1", "CALLN 0 1 0", "RESULT 0", "RET 0"]),
      ("calln-most", "bad operand for CALLN", ["function main 1", "CALLN 0 65" ^ times (65, " 0"), "RESULT 0", "RET 0"]),
+     ("conn", "bad operand for CONN", ["function main 1", "CONN 0 1 0", "RET 0"]),
      ("retn-one", "bad operand for RETN", ["function main 1", "RETN 1 0"]),
      ("retn-most", "bad operand for RETN", ["function main 1", "RETN 17" ^ times (17, " 0")]),
      ("resultx-first", "bad operand for RESULTX", ["function main 1", "RESULTX 0 0", "RET 0"]),

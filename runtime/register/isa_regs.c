@@ -313,6 +313,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         case ROP_PUSHHANDLER: case ROP_POPHANDLER:
             starts[p->funcs[fi].code_offset - base] |= START_HANDLES;
             break;
+        /* an object of fields has one at least (TUPLE of none makes unit) */
+        case ROP_CONN:
+            if (n < 1) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
         /* D15 C: a closure of 2 parameters or more, as many as its function
            has registers at most, and a call through one of 2 arguments or more */
         case ROP_CLOSUREN: {

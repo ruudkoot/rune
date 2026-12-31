@@ -243,6 +243,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case OPND_BUILTIN_EXN: bad = v < 0 || v >= NUM_BUILTIN_EXNS; break;
             }
         }
+        /* an object of fields has one at least (TUPLE of none makes unit) */
+        if (op == OP_CONN && b < 1) bad = 1;
         /* a known call gives no more arguments than its function has locals */
         if ((op == OP_CALLK || op == OP_TAILCALLK) && !bad) bad = (uint32_t)b > p->funcs[a].nlocals;
         /* D15 C: a closure of 2 parameters or more (ARITY, of the CLOSURE
