@@ -412,7 +412,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case ROP_INT: case ROP_CONTAG: made = REP_INT; break;
             case ROP_UNIT: made = REP_UNIT; break;
             case ROP_CON0: made = REP_CON0; break;
-            case ROP_TUPLE: case ROP_CLOSURE: case ROP_CLOSUREN: case ROP_NEWEXN: case ROP_BUILTINEXN: case ROP_MKEXN:
+            case ROP_TUPLE: made = read_i32(p->code + at + 5) ? REP_PTR : REP_UNIT; break;   /* of nothing: unit */
+            case ROP_CLOSURE: case ROP_CLOSUREN: case ROP_NEWEXN: case ROP_BUILTINEXN: case ROP_MKEXN:
             case ROP_SELF: case ROP_EXNCON: case ROP_CON: case ROP_CONN: made = REP_PTR; break;
             case ROP_CONST: {
                 int32_t c = read_i32(p->code + at + 5);

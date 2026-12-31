@@ -87,6 +87,9 @@ struct
       fun file section = coded ("\000", section)
     in
       [("parameters", "f has 2 parameters and 1 registers", file (u 2 ^ u 1 ^ "\000" ^ u 0 ^ u 0))]
+      @ (* a tuple of nothing, which is unit, in a register said to have a pointer (REP_PTR) *)
+        [("tuple", "the representation of register 0 of f disagrees with the code at 0",
+          coded (BytecodeFixture.opcode (defs, "TUPLE") ^ u 0 ^ u 0 ^ "\000", u 1 ^ u 1 ^ "\006" ^ u 0 ^ u 0))]
     end
 
   fun refused {vm, defs, listings, files, directory} =

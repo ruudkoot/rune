@@ -53,6 +53,11 @@ struct
   fun definitions file =
     List.map (String.tokens Char.isSpace)
       (List.filter (fn s => not (String.isPrefix "#" s) andalso not (CharVector.all Char.isSpace s)) (lines (read (fromRoot file))))
+  (* an instruction's first byte, by its name *)
+  fun opcode (opdefs, name) =
+    let fun go (_, []) = raise Bad ("unknown opcode " ^ name)
+          | go (n, fields :: rest) = if hd fields = name then str (Char.chr n) else go (n + 1, rest)
+    in go (0, definitions opdefs) end
   fun withoutComment line = Substring.string (#1 (Substring.position "#" (Substring.full line)))
   fun literal raw =
     let fun go (i, acc) =
