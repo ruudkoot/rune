@@ -206,22 +206,22 @@ struct
             | NONE => (c, k))
 
       (* UTS #55's lookalike of a comment's end (D13): the character at i,
-         of k bytes, and the one before or after it, where their skeleton
-         is a star and a closing parenthesis, as the end of a comment is *)
+         of k bytes, and the one before it, or after it where that is ASCII
+         (another is looked at itself, with this one before it), where their
+         skeleton is a star and a closing parenthesis, as the end of a
+         comment is *)
       and endLookalike (i, cp, k) =
         let
           fun startBefore j = if j > 0 andalso Char.ord (ch (j - 1)) >= 128 andalso Char.ord (ch (j - 1)) < 0xC0
                               then startBefore (j - 1) else j - 1
           val p = startBefore i
           val q = i + k
-          val nextLen = if q < n andalso Char.ord (ch q) >= 128
-                        then (case Utf8.decode (text, q) of SOME (_, m) => m | NONE => 1) else 1
           fun has (a, b) = a >= 0 andalso b <= n
                            andalso String.isSubstring "*)" (UnicodeSecurity.skeleton (String.substring (text, a, b - a)))
         in
           if has (p, q) then found := (span (p, q), "a lookalike of *) in a comment, which does not end it") :: !found
-          else if has (i, q + nextLen) then
-            found := (span (i, q + nextLen), "a lookalike of *) in a comment, which does not end it") :: !found
+          else if q < n andalso Char.ord (ch q) < 128 andalso has (i, q + 1) then
+            found := (span (i, q + 1), "a lookalike of *) in a comment, which does not end it") :: !found
           else ()
         end
 
