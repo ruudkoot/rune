@@ -356,6 +356,7 @@ xc1:* | OS.IO.poll/empty-pipe | XC1-NA | os_poll of tests/basis/host/rune-prim.s
 xc1:* | OS.IO.poll/only-the-ready-ones-in-order | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: the read end of an empty pipe is among the ready ones
 xc1:* | OS.IO.poll/times-out | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: poll of an empty pipe with a timeout neither waits nor gives [] (on SML/NJ 110.79 the check's Time.now raises Overflow first: microseconds since 1970 in a 31-bit int)
 xc1:* | OS.IO.poll/zero-does-not-block | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: poll of an empty pipe with a zero timeout gives it as ready (on SML/NJ 110.79 the check's Time.now raises Overflow first: microseconds since 1970 in a 31-bit int)
+xc1:* | OS.IO.poll/nothing-asked | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: the read end of an empty pipe is ready, where the check waits for it
 xc1:* | OS.IO.Kind.socket/tcp | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to ask the kind of
 native:mlkit@* | OS.IO.poll/closed-SysErr | HOST-BUG | poll of a descriptor that has been closed returns a poll_info with no condition instead of raising OS.SysErr: the runtime ignores POLLNVAL
 native:mlkit@* | OS.IO.Kind.*/dev-null | HOST-BUG | kind gives tty for every character device: /dev/null, which is no terminal ("tty: A terminal console"), is not device
@@ -425,7 +426,7 @@ native:smlnj*@* | Date.toTime/offset-* | HOST-BUG | toTime ignores the offset of
 native:smlnj*@* | Date.date/offset-of-the-local-zone | HOST-BUG | toTime ignores the offset of a date
 native:smlnj*@* | Date.fromTimeUniv/* | HOST-BUG | fromTimeUniv is off by twice the local offset, the wrong way: 23:59:59 UTC comes back as 4:59:59 the next day in summer time (2:30 west) and 6:59:59 in winter (3:30 west)
 native:polyml@* | Date.toTime/Date-or-a-year-far-away | HOST-BUG | toTime of a date of year 10^8 raises Time, not Date ("It raises Date if the date date cannot be represented as a Time.time value")
-*:polyml@* | Date.fmt/empty | HOST-BUG | fmt "" raises Date instead of giving ""
+native:polyml@* | Date.fmt/empty | HOST-BUG | fmt "" raises Date instead of giving ""
 native:mlton@* | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
 native:smlnj-legacy@110.99.9 | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
 native:smlnj-dev@2026.2 | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
@@ -1127,6 +1128,7 @@ native:polyml@* | OS.IO.poll/reader-gone | SPEC-AMBIGUOUS | the same, of a pipe 
 native:mlton@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
 native:polyml@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
 native:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+xc1:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | os_mod_time of tests/basis/host/rune-prim.sml takes the host's time of the file, which raises Time for one from before 1970 (OS.FileSys.modTime/below-zero)
 native:mlton@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 native:polyml@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 native:polyml@* | Posix.IO.mkBinReader/getPos-after-close | HOST-BUG | getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
