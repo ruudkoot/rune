@@ -1715,8 +1715,9 @@ struct
          | SOME (f, is, _) =>
              let
                (* a local function given: one alone in its group, of
-                  closed types, which captures only variables of closed
-                  types, where the copy only calls it *)
+                  closed types, whose code names no type variable of what is
+                  around it, which captures only variables of closed types,
+                  where the copy only calls it *)
                fun closure (i, g) =
                  case (if closures andalso !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
                    NONE => NONE
@@ -1730,6 +1731,7 @@ struct
                           andalso List.all (fn (_, SOME ([], t)) => closedTy t | _ => false) caps
                           andalso closedTy (funTy lf)
                           andalso onlyCalled (#1 (List.nth (#params f, i)), i, h, #body f)
+                          andalso not (openTypes (Funs [lf]))
                        then SOME (lf, List.map (fn (x, SOME (_, t)) => (x, t) | (x, NONE) => (x, Ty.unit)) caps)
                        else NONE
                      end

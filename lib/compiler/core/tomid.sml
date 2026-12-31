@@ -488,8 +488,7 @@ struct
                 case List.filter (fn a => not (IntMap.member (s, a))) gs of
                   [] => t
                 | out => Ty.subst (List.foldl (fn (a, m) => IntMap.insert (m, a, Ty.unit)) IntMap.empty out) t
-          fun outside (s, t) = case Ty.gens t of [] => false | gs => List.exists (fn a => not (IntMap.member (s, a))) gs
-        in if M.existsTypeIn outside d then #1 (M.mapTypesIn fix d) else d end
+        in if M.openTypes d then #1 (M.mapTypesIn fix d) else d end
 
       fun spine (e : L.lexp, acc : M.def list) : M.def list =
         case e of
