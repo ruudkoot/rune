@@ -91,13 +91,10 @@ struct
       ^ u32 (List.length reads) ^ String.concat (List.map u32 reads)
     end
 
+  (* beside the file, and then in its place, as a program's: who reads it
+     meanwhile has the old one or the new *)
   fun write (path : string, fingerprint : int, u : Link.unitCode) : unit =
-    let val out = BinIO.openOut path
-    in
-      (List.app (fn s => BinIO.output (out, Byte.stringToBytes s)) (chunks (fingerprint, u));
-       BinIO.closeOut out)
-      handle e => (BinIO.closeOut out handle _ => (); raise e)
-    end
+    Emit.writeChunks (path, chunks (fingerprint, u))
 
   (* ---- reading ---- *)
 

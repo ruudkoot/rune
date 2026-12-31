@@ -217,6 +217,20 @@ struct
       u
     end
 
+  (* A unit's file: one who reads it while another is written in its place
+     has the old one whole. *)
+  fun unitFiles (tmpDir : string, tgt : string, fp : int, u : Link.unitCode, other : Link.unitCode) : unit =
+    let
+      val path = OS.Path.joinDirFile {dir = tmpDir, file = "unit_" ^ tgt ^ ".rbu"}
+      val () = UnitFile.write (path, fp, u)
+      val old = StoreCli.readBytes path
+      val reader = BinIO.openIn path
+      val () = UnitFile.write (path, fp, other)
+      val seen = Byte.bytesToString (BinIO.inputAll reader) before BinIO.closeIn reader
+      val () = assert (seen = old, "a unit's file is replaced, not written over, on " ^ tgt)
+      val () = assert (StoreCli.readBytes path = String.concat (UnitFile.chunks (fp, other)), "the unit's file is the new one on " ^ tgt)
+    in () end
+
   fun testSupportAndRlb1 (tmpDir : string) : unit =
     let
       (* Verify missing loadDir / empty loadFiles raise SupportError without leaking FDs *)
@@ -260,6 +274,7 @@ struct
           val () = UnitFile.write (u1Path, fp, baseU1)
           val endPath = OS.Path.joinDirFile {dir = supDir, file = "end.rbu"}
           val () = UnitFile.write (endPath, fp, mkEndUnit tgt)
+          val () = unitFiles (tmpDir, tgt, fp, baseU1, mkEndUnit tgt)
           val manifestPath = OS.Path.joinDirFile {dir = supDir, file = "units"}
           val () =
             let val out = TextIO.openOut manifestPath in
