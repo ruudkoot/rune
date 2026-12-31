@@ -142,6 +142,7 @@ struct
   val caseTableMin = 32
   val caseHoles = 8
   val caseLeafMax = 4
+  val maxSwitch = 1000000   (* the entries of a Switch's table: Isa.Count *)
   val int32Min : IntInf.int = IntInf.fromInt ~1073741824
 
   (* The arm that a Case of a constant takes, which -O0 has not folded: a
@@ -915,7 +916,7 @@ struct
             val hi = List.foldl (fn ((k, _), m) => Int.max (k, m)) k0 arms
             val span = IntInf.- (IntInf.fromInt hi, IntInf.fromInt lo)
           in
-            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt 1000000)
+            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt maxSwitch)
                andalso lo >= keyMin andalso hi <= keyMax then
               let
                 val ls = List.map (fn arm => (arm, newLabel b)) arms
@@ -960,7 +961,7 @@ struct
         let
           val top = hd tops
         in
-          if n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8 then
+          if top < maxSwitch andalso (n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8) then
             let
               val (tested, default) =
                 case d of
@@ -1429,7 +1430,6 @@ struct
      place that names it. CON0 and a test of a tag (JUMPIFNOTTAG) may name a
      nullary constructor; CON, DECON and FIELD name one with an argument,
      which elaboration and Mid's reader hold below 65,536 already *)
-  val maxSwitch = 1000000
   fun checkTags (f : L.func) : L.func =
     let
       fun refuse (sp, msg) = Error.error (getOpt (sp, Source.noSpan), msg)
