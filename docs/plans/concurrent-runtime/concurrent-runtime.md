@@ -151,7 +151,9 @@ and programs that did not end on few processors (*Appendix: defects*, `asked-aga
 shards since, and the nightly's group `lang` in five. The owner merged the pull request on 31 December with three of
 these unmended, and two tests that did not end within their ten minutes were understood after that (`woken-in-vain`). The
 search for them found a wrong result that no check had shown (`callback-given`), and a suite that does not end says since
-after which of its tests. What came after the merge is a second pull request.
+after which of its tests. What came after the merge is a second pull request. CI has no Windows, whose tests were run
+here once more over that: one of 4,059 did not end, by a fault that is as old as several workers on Windows
+(`port-for-one`).
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20867,6 +20869,23 @@ there had 18 to 86 such sends among some 150,000 to 190,000 that succeeded, in e
 **Mended**: the wait is ended by a park until a time that has passed, which says what was given, and that is the result.
 The same program has none in four runs. The test `given` of `sync/called` failed in 8 of 8 runs over the old library and
 passes in 8 of 8, and the mutant `lib-line-given` is the old way.
+
+**`port-for-one`: on Windows a worker is not woken while the one that looked in its place computes** (found 2026-12-31
+by the Windows tests of the second pull request; ours, since several workers run there, M15). A completion port is made
+for a number of threads that it lets run at once, and counts among them each thread that looked at it last and has not
+waited since. Each worker's port was made for one, its owner. But where a worker is away, another looks in its port for
+it (`io_look_for`), and is counted from then on: as long as that one computes, and does not wait nor look in its own
+port, the owner stays in its wait, whatever comes for it. `concurrency/windows/4/fibers/together-counts` showed it,
+since under `--gc-stress` who collects waits, without sleeping, for the helper that it has woken: a run that takes 0.9 s
+did not end in 240. The program of that test, run by itself, took more than 15 s in 10 of 898 runs with the VM of 30
+December and more than 20 s in 1 of 600 with that of the pull request; in two that were caught so, a helper came to one
+collection after 29 and 41 s, at the moment that the thread which waited for it was suspended from outside `[counted]`.
+A program of forty lines that has nothing of Rune's shows the same: made for one, a port gives its owner a message when
+the thread that looked before begins to wait, after 3,000 ms there; made for 65,536, after less than 0.1 ms.
+Without that option a worker looks in its own port at the end of its quantum at the latest `[read]`, so a program loses
+the time until then, or as long as a call of foreign code takes that computes. No result was wrong. **Mended**: the
+ports are made for 65,536, and the program of the test ended in each of 1,355 runs. The test `looked-and-busy` of `tests/runtime/io_test.c` holds it, and the mutant
+`io-port-owner` is the old way.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
