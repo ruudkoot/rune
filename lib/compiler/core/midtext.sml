@@ -43,8 +43,13 @@ struct
 
   (* ---- printing ---- *)
 
-  val builtinNames = List.map (fn (c : Types.tycon) => (#stamp c, #name c)) Types.builtinTycons
-  fun isBuiltin stamp = stamp = Ty.arrowStamp orelse stamp = Ty.lazyArrowStamp orelse List.exists (fn (s, _) => s = stamp) builtinNames
+  (* the type names that no program declares, with their stamps and the
+     arguments they take: SML's, and those that the functors' code sees an
+     open constructor's object as (Ty.flat) *)
+  val builtinNames =
+    List.map (fn (c : Types.tycon) => (#stamp c, #name c, #arity c)) Types.builtinTycons
+    @ List.tabulate (Ty.maxFlat, fn i => (Ty.flatStamp (i + 1), "flat" ^ Int.toString (i + 1), 0))
+  fun isBuiltin stamp = stamp = Ty.arrowStamp orelse stamp = Ty.lazyArrowStamp orelse List.exists (fn (s, _, _) => s = stamp) builtinNames
   val reserved = "unit" :: "exncon" :: List.map #2 builtinNames
 
   fun defaultTy (c : Literal.const) : Ty.ty =
@@ -459,8 +464,7 @@ struct
       (* type names: the built-in ones, and those the text declares, each
          with the number of arguments it takes *)
       val tycons : (int * string * int) StringMap.map ref =
-        ref (List.foldl (fn (c : Types.tycon, m) => StringMap.insert (m, #name c, (#stamp c, #name c, #arity c)))
-                        StringMap.empty Types.builtinTycons)
+        ref (List.foldl (fn (b as (_, n, _), m) => StringMap.insert (m, n, b)) StringMap.empty builtinNames)
       fun base n = case String.fields (fn c => c = #"/") n of b :: _ => b | [] => n
       fun declare (n, arity : int) =
         let val c = freshTycon ()

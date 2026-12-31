@@ -975,7 +975,17 @@ struct
      textP ("an abstract type of a number of arguments below 0", "(abstract box ~5)\n(val g1 : int (return 1))", "the type box takes no ~5 arguments");
      textP ("an abstract type of more arguments than an int holds", "(abstract box 99999999999999999999)\n(val g1 : int (return 1))",
             "the type box takes no 99999999999999999999 arguments");
-     textP ("a gap in a string, before its end", "(val g1 : string (return \"one\\  \n \\\"))\n(val g2 : string (return \"two\"))", ""))
+     textP ("a gap in a string, before its end", "(val g1 : string (return \"one\\  \n \\\"))\n(val g2 : string (return \"two\"))", "");
+     (* what the functors' code sees an open constructor's object as is
+        built in, so that a dump with it is read back *)
+     let
+       val text = "(abstract d 0)\n(funs\n  (fn g1 ((v1 : unit * unit)) : d\n    (let (v2 : flat2) (con 0 v1 : flat2)\n"
+                  ^ "    (return (prim open_cast v2 : flat2 -> d)))))"
+       val q = MidText.parse text
+     in
+       report ("mid text: an open constructor's object, written as it was read", MidText.show q = text, MidText.show q);
+       midP ("an open constructor's object, read", q, "")
+     end)
 
   (* ---- Mid's Case (haskell98 M29, D8): a test of a datatype's value's
      tag, through Mid's text and its codec, and refused where it breaks a

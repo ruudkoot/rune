@@ -1880,7 +1880,9 @@ program written by hand. The grammar is at the head of
 * A type name is written as it is, with `/N` where two would clash; a
   datatype, or a type without constructors, that is not built in is
   declared at the head, with the arguments it takes, and the reader refuses
-  a type given another number of them. A datatype's constructors are
+  a type given another number of them. `flat1` to `flat8`, which the
+  functors' code sees an open constructor's object as (`Ty.flat`; *Functors
+  compiled once*, above), are built in. A datatype's constructors are
   written by tag, from 0 in order, `(datatype t () (0 "A") (1 "B" : int))`,
   and the reader refuses them otherwise, since `Ty` keeps them by tag.
 * A constant of the type its kind gives it is written bare; others as
