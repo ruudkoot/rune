@@ -473,7 +473,12 @@ struct
          MidOptions.current := savedMid;
          Target.intBits := savedBits)
     in
-      (assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
+      (Lower.checkCasts := false;
+       assert (StoreCli.isDefaultCodeSettings (), "the default settings");
+       Lower.checkCasts := true;
+       assert (not (StoreCli.isDefaultCodeSettings ()), "code whose casts are checked is no code of theirs");
+       Lower.checkCasts := false;
+       assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
        assert (BackendCli.count (1, "0") = NONE, "BackendCli.count below least");
        assert (BackendCli.count (0, "42") = SOME 42, "BackendCli.count 42");
        assert (BackendCli.splitOnDoubleDash ["-O2", "a.sml", "--", "arg1"] = (["-O2", "a.sml"], ["arg1"]),
