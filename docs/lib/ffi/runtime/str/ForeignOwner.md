@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FOREIGN_OWNER`](../sig/FOREIGN_OWNER.md) |
 | Status | required |
-| Members | 12 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/ffi/runtime/owner.sml](../../../../../lib/ffi/runtime/owner.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`FOREIGN_OWNER`](../sig/FOREIGN_OWNER.md); the types are 
 | exception | [`Failed`](../sig/FOREIGN_OWNER.md#exn-failed) | `of {bytes : string, error : {message : string, native : Word32.word, number : int}, pointer : RuneForeign.resource option}` |
 | val | [`adopt`](../sig/FOREIGN_OWNER.md#val-adopt) | `{destructor : destructor, pointer : RuneForeign.resource} -> owner` |
 | val | [`close`](../sig/FOREIGN_OWNER.md#val-close) | `owner -> unit` |
+| val | [`destroys`](../sig/FOREIGN_OWNER.md#val-destroys) | `RuneForeign.resource -> bool` |
 | val | [`inScope`](../sig/FOREIGN_OWNER.md#val-inscope) | `ForeignScope.scope * owner -> ForeignScope.ticket` |
 | val | [`isClosed`](../sig/FOREIGN_OWNER.md#val-isclosed) | `owner -> bool` |
 | val | [`retain`](../sig/FOREIGN_OWNER.md#val-retain) | `owner -> unit -> unit` |

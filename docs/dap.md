@@ -71,4 +71,6 @@ Windows, and `make test-windows` on `runevm.exe` (`--windows`).
 ## Limits
 
 No conditional breakpoints, logpoints or data breakpoints; the variables
-are a frame's, not the session's top level.
+are a frame's, not the session's top level. A message of the editor's has
+a header of 8 KB and a body of 16 MB at most: a longer one ends the
+adapter, as a header that cannot be read does.

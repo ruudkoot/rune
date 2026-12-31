@@ -116,6 +116,9 @@ struct
       go (0, Vector.length v div 2)
     end
 
+  (* the $EastAsian of the Annex: East_Asian_Width F, W or H *)
+  fun isEastAsian cp = lookupRange (D.eastAsian ()) cp 0 = 1
+
   fun isUnassignedExtPict cp =
     CodePoint.category cp = CodePoint.Unassigned andalso isExtPict cp
 
@@ -207,6 +210,10 @@ struct
             idx < n
             andalso CodePoint.category (cpAt (Array.sub (baseIdx, idx))) = CodePoint.FinalPunctuation
 
+          (* no character there, or one that is not East Asian *)
+          fun notEastAsianAt idx =
+            idx < 0 orelse idx >= n orelse not (isEastAsian (cpAt (Array.sub (baseIdx, idx))))
+
           fun isLb15aBefore idx =
             if idx < 0 then true
             else
@@ -278,8 +285,8 @@ struct
                 else if r = cWJ orelse l = cWJ then BreakProhibited
                 (* LB12: GL x *)
                 else if l = cGL then BreakProhibited
-                (* LB12a: [^SP BA HH HY] x GL *)
-                else if r = cGL andalso lRaw <> cSP andalso l <> cBA andalso l <> cHH andalso l <> cHY then
+                (* LB12a: [^SP HY HH] x GL *)
+                else if r = cGL andalso lRaw <> cSP andalso l <> cHH andalso l <> cHY then
                   BreakProhibited
                 (* LB13: x CL, x CP, x EX, x SY *)
                 else if r = cCL orelse r = cCP orelse r = cEX orelse r = cSY then
@@ -307,8 +314,17 @@ struct
                 else if prevCls = cB2 andalso r = cB2 then BreakProhibited
                 (* LB18: SP / *)
                 else if lRaw = cSP then BreakAllowed
-                (* LB19: x QU, QU x *)
-                else if r = cQU orelse l = cQU then BreakProhibited
+                (* LB19: x [QU - Pi], [QU - Pf] x *)
+                else if (r = cQU andalso not (isPiBase (i + 1)))
+                        orelse (l = cQU andalso not (isPfBase i)) then
+                  BreakProhibited
+                (* LB19a: [^EastAsian] x QU, x QU ([^EastAsian] | eot),
+                   QU x [^EastAsian], (sot | [^EastAsian]) QU x *)
+                else if (r = cQU
+                         andalso (notEastAsianAt i orelse notEastAsianAt (Array.sub (nextBaseIdx, i + 1))))
+                        orelse (l = cQU
+                                andalso (notEastAsianAt (i + 1) orelse notEastAsianAt (Array.sub (prevBaseIdx, i)))) then
+                  BreakProhibited
                 (* LB20: / CB, CB / *)
                 else if r = cCB orelse l = cCB then BreakAllowed
                 (* LB20a: (sot | BK | CR | LF | NL | SP | ZW | CB | GL) (HY | HH) x (AL | HL) *)
@@ -370,9 +386,9 @@ struct
                   BreakProhibited
                 (* LB29: IS x (AL|HL) *)
                 else if l = cIS andalso isAlHl r then BreakProhibited
-                (* LB30: (AL|HL|NU) x OP, CP x (AL|HL|NU) *)
-                else if ((isAlHl l orelse l = cNU) andalso r = cOP)
-                        orelse (l = cCP andalso (isAlHl r orelse r = cNU)) then
+                (* LB30: (AL|HL|NU) x [OP - EastAsian], [CP - EastAsian] x (AL|HL|NU) *)
+                else if ((isAlHl l orelse l = cNU) andalso r = cOP andalso notEastAsianAt (i + 1))
+                        orelse (l = cCP andalso (isAlHl r orelse r = cNU) andalso notEastAsianAt i) then
                   BreakProhibited
                 (* LB30a: Regional indicator pairs *)
                 else if l = cRI andalso r = cRI then

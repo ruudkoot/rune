@@ -68,7 +68,7 @@ selected interface and does not infer ownership from a pointer type.
 | `callback` | A callback policy name, separate from pointer ownership |
 | `type` | A structured SML projection type |
 | `output` | The public label of a returned output value |
-| `consumes` | Explicit release/ownership consumption of an input resource; defaults to false |
+| `consumes` | The function releases this input resource; defaults to false. It must be the deallocator that every owned result of the resource names, since closing the handle is what calls it: a borrowed handle is closed and the function not called |
 
 Borrowed scopes are `call`, `static`, `library`, `parameter:NAME`, or an
 explicit callback registration owner. Unknown scopes fail. A returned
@@ -101,7 +101,11 @@ and `bytes`. Structured forms each contain exactly one constructor:
 ```
 
 The fixed renderer maps these to ordinary SML types. It copies no arbitrary
-SML text from a sidecar. Resource names and record labels are checked SML
+SML text from a sidecar. The automatic public projection takes a `string`
+as an input or a result only, never as an output parameter, for which it
+takes `{"array": "word8"}`; and it takes no `bytes`, for which a `string`
+with the encoding `bytes` or that array does. It refuses the others by name:
+they are for an explicit adapter. Resource names and record labels are checked SML
 identifiers; resource definitions must be declared at the root. Type
 compatibility, target widths, layouts and any required adapters are separate
 lowering checks before executable generation.

@@ -1245,6 +1245,7 @@ slow	lib/exif/props	6.5
 slow	lib/exif/write	5.7
 slow	lib/fd/fd	4.8
 slow	lib/fd/props	5.5
+slow	lib/ffi/model/cases	7.4
 slow	lib/ffi/model/generate	6.3
 slow	lib/ffi/model/policy	4.0
 slow	lib/ffi/model/target	4.2

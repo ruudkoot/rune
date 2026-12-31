@@ -6,9 +6,13 @@ struct
   fun prepare {policy:ForeignPolicy.policy,declarations,macros} =
     let fun fail source message=raise Error(source,message)
         val index=ForeignModel.index(ForeignModel.fromC declarations)
-        val typedefs=List.mapPartial(fn CParse.Declaration{name,storage,...}=>
-          if List.exists(fn word=>word="typedef")storage then name else NONE | _=>NONE)declarations
-        fun function ty=case ty of CParse.Attributed(base,_)=>function base | CParse.Function f=>SOME f | _=>NONE
+        val typedefs=List.mapPartial(fn CParse.Declaration{name=SOME name,ctype,storage,...}=>
+          if List.exists(fn word=>word="typedef")storage then SOME(name,ctype) else NONE | _=>NONE)declarations
+        fun function ty=case ty of CParse.Attributed(base,_)=>function base | CParse.Function f=>SOME f
+          | CParse.Named name=>(case List.find(fn(other,_)=>other=name)typedefs of
+              SOME(_,CParse.Named same)=>if same=name then NONE else function(CParse.Named same)
+            | SOME(_,ty)=>function ty | NONE=>NONE)
+          | _=>NONE
         fun original name source=
           case List.find(fn CParse.Declaration{name=other,location,...}=>other=SOME name andalso location=source | _=>false)declarations of
             SOME(CParse.Declaration{ctype,...})=>ctype | _=>fail source("missing original adapter function: " ^ name)
@@ -33,7 +37,7 @@ struct
                     not(List.exists(fn word=>word= #text token)allowed) then fail source "unsupported attribute in fixed shim prototype" else ())tokens)attributes
               in typeSyntax source base end
         fun prototype (p:ForeignPolicy.functionPolicy) text=
-          let val parsed=(CParse.translationUnit{tokens=CLex.scan{file= #file(#source p),text=text ^ ";"},predefinedTypes=typedefs}
+          let val parsed=(CParse.translationUnit{tokens=CLex.scan{file= #file(#source p),text=text ^ ";"},predefinedTypes=List.map #1 typedefs}
                 handle CLex.Error(_,message)=>fail (#source p)("invalid shim prototype: " ^ message)
                   | CParse.Error(_,message)=>fail (#source p)("invalid shim prototype: " ^ message))
           in case #declarations parsed of
@@ -76,6 +80,10 @@ struct
                        in #source declaration end
                 val declaration=CParse.Declaration{name=SOME(#foreign p),ctype=ty,storage=[],initializer=[],body=[],location=location}
             in SOME(p,declaration) end
+        (* the generated names of a selection hold its C name alone, and `name(...)` in C is the macro *)
+        val ()=List.app(fn p:ForeignPolicy.functionPolicy=>if #namespace p="macro" andalso
+          List.exists(fn q:ForeignPolicy.functionPolicy=> #namespace q="function" andalso #foreign q= #foreign p)(#functions policy)
+          then fail (#source p)("a function and the macro of its name cannot both be selected: " ^ #foreign p) else ())(#functions policy)
         val replacements=List.mapPartial adapt (#functions policy)
         fun replaced name=List.exists(fn(p:ForeignPolicy.functionPolicy,_)=>name=SOME(#foreign p))replacements
         val updated=List.filter(fn CParse.Declaration{name,storage,...}=>

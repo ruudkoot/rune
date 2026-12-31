@@ -63,8 +63,11 @@ sig
      Example: `toLowerString "\206\159\206\163" = "\206\191\207\130"` *)
   val toLowerString : string -> string
 
-  (* `toTitleString s` is the word-boundary titlecasing of the UTF-8 string
-     `s`.
+  (* `toTitleString s` is the titlecase mapping of the UTF-8 string `s`, word
+     by word.
+
+     In each word of `WordBreak` the first cased character becomes titlecase
+     and those after it lowercase, so that `"A1B"`, one word, gives `"A1b"`.
 
      Example: `toTitleString "hello world" = "Hello World" andalso toTitleString "don't" = "Don't"` *)
   val toTitleString : string -> string
@@ -91,7 +94,8 @@ sig
      Example: `toLowerCodes (Vector.fromList [0x39F, 0x3A3]) = Vector.fromList [0x3BF, 0x3C2]` *)
   val toLowerCodes : int vector -> int vector
 
-  (* `toTitleCodes cs` is the word-boundary titlecasing of the scalar vector `cs`.
+  (* `toTitleCodes cs` is the titlecase mapping of the scalar vector `cs`, word
+     by word as `toTitleString` makes it.
 
      Raises: `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).
 

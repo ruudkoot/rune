@@ -16,7 +16,9 @@ struct
     let val ()=mkdirs(OS.Path.dir path) val output=TextIO.openOut path
     in (TextIO.output(output,text);TextIO.closeOut output)
       handle e=>(TextIO.closeOut output handle _=>();raise e) end
-  fun removeTree path=if not(exists path) then () else
+  (* a link goes, and what it leads to stays *)
+  fun removeTree path=if (OS.FileSys.isLink path handle OS.SysErr _=>false) then OS.FileSys.remove path else
+    if not(exists path) then () else
     if OS.FileSys.isDir path then
       let val directory=OS.FileSys.openDir path
           fun loop()=case OS.FileSys.readDir directory of NONE=>() | SOME name=>(removeTree(OS.Path.concat(path,name));loop())
@@ -160,14 +162,16 @@ struct
      changed (public_sig.sml) is not rehashed: that is a generate's. check
      stays the oracle of a set against its headers. *)
   fun lines text=List.filter(fn l=>l<>"")(String.fields(fn c=>c= #"\n")text)
+  fun isHash name=size name=64 andalso
+    List.all(fn c=>Char.isDigit c orelse c>= #"a" andalso c<= #"f")(String.explode name)
   fun rehash {output,removeOld}=
     let val pointer=read(OS.Path.concat(output,"current.build"))
           handle _=>fail("no current.build in " ^ output)
         val marker="Immutable generation: "
         val old=case String.fields(fn c=>c= #"\n")pointer of
             first::_=>let val (_,after)=Substring.position marker (Substring.full first)
-              in if Substring.size after>=size marker+64 then Substring.string(Substring.slice(after,size marker,SOME 64))
-                 else fail(output ^ "/current.build names no generation") end
+                  val name=Substring.string(Substring.trimr(Substring.size after-size marker-64)(Substring.triml(size marker)after))
+              in if isHash name then name else fail(output ^ "/current.build names no generation") end
           | []=>fail(output ^ "/current.build is empty")
         val api=case List.find(String.isPrefix "api/")(lines pointer) of
             SOME line=>(case String.fields(fn c=>c= #"/")line of _::a::_=>a | _=>fail "a pointer with no interface")

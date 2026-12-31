@@ -136,7 +136,8 @@ val insertWeighted : 'a cache * key * 'a * int -> unit
 If `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached
 without evicting other entries.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `weight < 0`.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `weight < 0`, and [`Overflow`](../../basis/sig/GENERAL.md#exn-overflow) if the total weight would pass [`Int.maxInt`](../../basis/sig/INTEGER.md#val-maxint):
+`c` then has no entry for `k`.
 
 ### <a name="val-remove"></a>`remove`
 

@@ -161,69 +161,67 @@ struct
       go (!len - 1, [])
     end
 
+  (* The walks: each looks at the array and its length anew before every
+     element, since the function that it calls may change them; an element
+     pushed meanwhile is not reached. *)
   fun app f ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       val n = !len
       fun go i =
-        if i >= n then ()
-        else (f (Array.sub (arr, i)); go (i + 1))
+        if i >= n orelse i >= !len then ()
+        else (f (Array.sub (!data, i)); go (i + 1))
     in
       go 0
     end
 
   fun appi f ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       val n = !len
       fun go i =
-        if i >= n then ()
-        else (f (i, Array.sub (arr, i)); go (i + 1))
+        if i >= n orelse i >= !len then ()
+        else (f (i, Array.sub (!data, i)); go (i + 1))
     in
       go 0
     end
 
   fun foldl f init ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       val n = !len
       fun go (i, acc) =
-        if i >= n then acc
-        else go (i + 1, f (Array.sub (arr, i), acc))
+        if i >= n orelse i >= !len then acc
+        else go (i + 1, f (Array.sub (!data, i), acc))
     in
       go (0, init)
     end
 
   fun foldli f init ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       val n = !len
       fun go (i, acc) =
-        if i >= n then acc
-        else go (i + 1, f (i, Array.sub (arr, i), acc))
+        if i >= n orelse i >= !len then acc
+        else go (i + 1, f (i, Array.sub (!data, i), acc))
     in
       go (0, init)
     end
 
   fun foldr f init ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       fun go (i, acc) =
         if i < 0 then acc
-        else go (i - 1, f (Array.sub (arr, i), acc))
+        else if i >= !len then go (!len - 1, acc)
+        else go (i - 1, f (Array.sub (!data, i), acc))
     in
       go (!len - 1, init)
     end
 
   fun peek p ({data, len, ...} : 'a t) =
     let
-      val arr = !data
       val n = !len
       fun go i =
-        if i >= n then NONE
+        if i >= n orelse i >= !len then NONE
         else
           let
-            val x = Array.sub (arr, i)
+            val x = Array.sub (!data, i)
           in
             if p x then SOME x else go (i + 1)
           end

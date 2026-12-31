@@ -46,8 +46,32 @@ struct
       Expect.that ("GraphemeBreakTest " ^ Grapheme.version ^ ", line " ^ Int.toString n ^ ": " ^ line, got = want)
     end
 
+  (* The columns of a cluster with the selector U+FE0F: two after a character
+     with an emoji presentation sequence in the version's
+     emoji-variation-sequences.txt, the character's own after any other. *)
+  fun selector () =
+    List.app
+      (fn (what, codes, columns) =>
+         Expect.eq Int.toString (what, columns, fn () => Grapheme.width Grapheme.ByCluster (Utf8.implode codes)))
+      [("a letter", [0x61, 0xFE0F], 1),
+       ("a letter with an accent", [0x65, 0x301, 0xFE0F], 1),
+       ("a wide character", [0x4E00, 0xFE0F], 2),
+       ("a mark alone", [0x301, 0xFE0F], 0),
+       ("the selector alone", [0xFE0F], 0),
+       ("a heart", [0x2764], 1),
+       ("a heart as text", [0x2764, 0xFE0E], 1),
+       ("a heart as an emoji", [0x2764, 0xFE0F], 2),
+       ("a heart, an accent and the selector", [0x2764, 0x301, 0xFE0F], 1),
+       ("a black star, which has no sequence", [0x2605, 0xFE0F], 1),
+       ("a keycap", [0x31, 0xFE0F, 0x20E3], 2),
+       ("a digit with a keycap and no selector", [0x31, 0x20E3], 1),
+       ("a heart on fire", [0x2764, 0xFE0F, 0x200D, 0x1F525], 2),
+       ("two clusters", [0x61, 0xFE0F, 0x2764, 0xFE0F], 3)]
+
   val tests =
-    Test.describe "unicode/graphemes" (map (fn (n, line) => Test.it ("line-" ^ Int.toString n) (check (n, line))) cases)
+    Test.describe "unicode/graphemes"
+      (Test.it "width-selector" selector ::
+       map (fn (n, line) => Test.it ("line-" ^ Int.toString n) (check (n, line))) cases)
 end
 
 structure GraphemeMain = Main (struct val name = "unicode/graphemes" val tests = GraphemeTest.tests end)

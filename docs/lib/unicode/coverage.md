@@ -35,7 +35,7 @@ is one a program can name and nothing explains: it is a name beyond the signatur
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 135 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (22), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (14), [`SCRIPT`](sig/SCRIPT.md) (8), [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) (5), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11), [`WORD_BREAK`](sig/WORD_BREAK.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 137 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (22), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (8), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (14), [`SCRIPT`](sig/SCRIPT.md) (8), [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) (5), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11), [`WORD_BREAK`](sig/WORD_BREAK.md) (6).
 
 ## Laws that are run
 

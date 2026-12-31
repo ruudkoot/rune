@@ -29,7 +29,7 @@ struct
               "  val firstCombining = 0x" ^ hx (#1 (hd classes)),
               "  val firstQuickCheck = 0x" ^ hx (#1 (hd qc)),
               "  val firstQuickCheckNFKC = 0x" ^ hx (#1 (hd qckc)),
-              "  val firstSecond = 0x" ^ hx (minimum (List.map #2 primary)),"",text (field "NUMBERS" cfg),
+              "  val firstSecond = 0x" ^ hx (minimum (List.map #2 primary)),"",numbers cfg,
               "  (* decompositions, each written as three numbers: the distance of its\n     code point from the one before, the first code point it maps to,\n     and the second (0 where it maps to one); built as the triples code\n     point, first, second *)\n  fun decompositions (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, prev, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let val c = prev + Vector.sub (v, i)\n          in go (i + 3, c, Vector.sub (v, i + 2) :: Vector.sub (v, i + 1) :: c :: acc) end\n    in\n      go (0, 0, [])\n    end\n",
               "  (* compatibility decompositions index, each written as two numbers: the\n     distance of its code point from the one before, and the length of\n     its mapping in compatPool; built as the triples code point, offset,\n     length *)\n  fun compatDecompositions (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, prev, off, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val c = prev + Vector.sub (v, i)\n            val len = Vector.sub (v, i + 1)\n          in\n            go (i + 2, c, off + len, len :: off :: c :: acc)\n          end\n    in\n      go (0, 0, 0, [])\n    end\n",
               numberTable "combiningClass" (deltaRanges classes) "Canonical_Combining_Class other than 0: lo, hi, class" "ranges","",
@@ -56,12 +56,14 @@ struct
         fun index names value=let fun loop [] _=raise Failed ("unknown Unicode property " ^ value) | loop (first::rest) i=if first=value then i else loop rest (i+1) in loop names 0 end
         val breaks=merge (List.map (fn (a,b,f) => (a,b,index gcb (hd f))) (records (directory ^ "/GraphemeBreakProperty.txt")))
         val pict=merge (List.mapPartial (fn (a,b,f) => if hd f="Extended_Pictographic" then SOME (a,b,0) else NONE) (records (directory ^ "/emoji-data.txt")))
+        fun emoji name=List.mapPartial (fn (a,b,f) => if hd f=name then SOME (a,b,0) else NONE) (records (directory ^ "/emoji-data.txt"))
+        val selected=subtract (merge (emoji "Emoji")) (List.map (fn (a,b,_) => (a,b)) (merge (emoji "Emoji_Presentation")))
         val conj=merge (List.mapPartial (fn (a,b,f) => if hd f="InCB" then SOME (a,b,index incb (List.nth (f,1))) else NONE) (records (directory ^ "/DerivedCoreProperties.txt")))
         fun labels names=ListPair.map (fn (name,i) => Int.toString i ^ " " ^ name) (names,List.tabulate (length names,fn i => i))
         val names=labels gcb
         val rows=List.tabulate (3,fn group => String.concatWith ", " (List.filter (fn s => s<>"") (ListPair.map (fn (label,i) => if i div 5=group then label else "") (names,List.tabulate (length names,fn i => i)))))
         val data=[header cfg false "The properties of grapheme clusters (lib/unicode/grapheme.sml)." ["GraphemeBreakProperty.txt","emoji-data.txt","DerivedCoreProperties.txt"]] @ beginModule cfg "UnicodeGraphemeData" @
-             [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
+             [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","",vector "selected" (pairs (merge selected)) "Emoji without Emoji_Presentation: wide with U+FE0F after them","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
     in (String.concatWith "\n" data,[length breaks,length pict,length conj]) end
   (* The general categories, the simple case mappings and the property
      White_Space of code points (lib/unicode/code_point.sml, D21 of
@@ -113,7 +115,7 @@ struct
         val rows=List.tabulate (3,fn group => String.concatWith ", " (List.take (List.drop (labels,10*group),10)))
         val runsDecoder="  (* runs of case mappings, each written as four numbers: the distance of\n     its first code point from the end of the run before it, the distance\n     to its last, the step between its code points (1 or 2), and the\n     distance d of each code point's mapping from it, written as 2 d, or\n     as ~2 d - 1 where d is below 0; built as the quadruples lo, hi, step,\n     d *)\n  fun runs (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun distance e = if e mod 2 = 0 then e div 2 else ~ ((e + 1) div 2)\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 4, hi + 1, distance (Vector.sub (v, i + 3)) :: Vector.sub (v, i + 2) :: hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n"
         val data=[headerBy "bin/rune-generate unicode" cfg true "The general categories, the simple case mappings and the property\n   White_Space of code points (lib/unicode/code_point.sml)." ["DerivedGeneralCategory.txt","UnicodeData.txt","PropList.txt"]] @ ["structure UnicodeCodePointData =","struct","  val version = \"" ^ text (field "VERSION" cfg) ^ "\"",""] @
-             [text (field "NUMBERS" cfg),runsDecoder,
+             [numbers cfg,runsDecoder,
               "  (* ranges of code points, each written as two numbers: the distance of\n     its first code point from the end of the range before it, and its\n     length less one; built as the pairs lo, hi *)\n  fun spans (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 2, hi + 1, hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n",
               "  (* General_Category, a value of each code point:\n     " ^ String.concatWith ",\n     " rows ^ " *)","",
               stringTable "latin1" latin1 "the value of each code point below 0x100, as the character \"0\" plus\n     the value","",
@@ -213,7 +215,7 @@ struct
         val pairsDecoder="  (* pairs, each written as two numbers: the distance of its first code\n     point from the end of the range before it, and its length less one;\n     built as the pairs lo, hi *)\n  fun pairs (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 2, hi + 1, hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n"
         val mappingsDecoder="  (* multi-code-point case mappings, each written as four numbers: the\n     distance of its code point from the one before, and up to three\n     mapped code points (0 where unused); built as quadruples code point,\n     c1, c2, c3 *)\n  fun mappings (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, prev, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let val c = prev + Vector.sub (v, i)\n          in go (i + 4, c, Vector.sub (v, i + 3) :: Vector.sub (v, i + 2) :: Vector.sub (v, i + 1) :: c :: acc) end\n    in\n      go (0, 0, [])\n    end\n"
         val data=[headerBy "bin/rune-generate unicode" cfg true "Full case folding (C+S+F), unconditional special casing, and the\n   Cased and Case_Ignorable properties (lib/unicode/case_fold.sml)." ["CaseFolding.txt","SpecialCasing.txt","DerivedCoreProperties.txt","UnicodeData.txt"]] @ beginModule cfg "UnicodeCaseFoldData" @
-             [text (field "NUMBERS" cfg),runsDecoder,pairsDecoder,mappingsDecoder,
+             [numbers cfg,runsDecoder,pairsDecoder,mappingsDecoder,
               numberTable "simpleFold" (encodeRuns sfRuns) "CaseFolding.txt statuses C and S: lo, hi, step, d" "runs","",
               numberTable "fullFold" (encodeMappings (!fullFold)) "CaseFolding.txt status F: code point, c1, c2, c3" "mappings","",
               numberTable "specialLower" (encodeMappings (!spLower)) "unconditional SpecialCasing.txt lowercase mappings differing from UnicodeData.txt" "mappings","",
@@ -354,7 +356,7 @@ struct
            "The BiDi classes, paired brackets, and mirroring glyphs of UAX #9\n   (lib/unicode/bidi.sml)."
            ["DerivedBidiClass.txt", "BidiBrackets.txt", "BidiMirroring.txt"]]
         @ beginModule cfg "UnicodeBidiData"
-        @ [text (field "NUMBERS" cfg), pairs2Decoder, bracketsDecoder,
+        @ [numbers cfg, pairs2Decoder, bracketsDecoder,
            stringTable "latin1" latin1
              "Bidi_Class of each code point below 0x100, as \"0\" + class code", "",
            numberTable "bidiClass" (deltaRanges clsRanges)
@@ -399,16 +401,21 @@ struct
         (records (directory ^ "/LineBreak.txt"))
       val lbRanges = List.filter (fn (_, _, v) => v <> xxIdx) (runs (fn c => Array.sub (lb, c)) top)
       val latin1 = List.tabulate (256, fn c => Array.sub (lb, c))
+      val eastAsian = merge (List.mapPartial (fn (a, b, f) =>
+        if List.exists (fn width => width = hd f) ["F", "W", "H"] then SOME (a, b, 1) else NONE)
+        (records (directory ^ "/EastAsianWidth.txt")))
       val data =
         [headerBy "bin/rune-generate unicode" cfg true
            "The Line_Break property values of UAX #14 (lib/unicode/line_break.sml)."
-           ["LineBreak.txt"]]
+           ["LineBreak.txt", "EastAsianWidth.txt"]]
         @ beginModule cfg "UnicodeLineBreakData"
-        @ [text (field "NUMBERS" cfg),
+        @ [numbers cfg,
            numberTable "latin1" latin1
              "Line_Break class (0..48) of each code point below 0x100" "numbers", "",
            numberTable "lineBreak" (deltaRanges lbRanges)
-             "Line_Break classes other than XX (46): lo, hi, value" "ranges",
+             "Line_Break classes other than XX (46): lo, hi, value" "ranges", "",
+           numberTable "eastAsian" (deltaRanges eastAsian)
+             "East_Asian_Width F, W or H: lo, hi, 1" "ranges",
            "end", ""]
       val summary = "line break: " ^ Int.toString (length lbRanges) ^ " ranges (" ^ Int.toString (length lbNames) ^ " classes)"
     in
@@ -532,7 +539,7 @@ struct
            "The scripts, script extensions, joining types, and blocks of UAX #24\n   and UAX #44 (lib/unicode/script.sml)."
            ["Scripts.txt", "ScriptExtensions.txt", "PropertyValueAliases.txt", "DerivedJoiningType.txt", "Blocks.txt"]]
         @ beginModule cfg "UnicodeScriptData"
-        @ [text (field "NUMBERS" cfg), spansDecoder,
+        @ [numbers cfg, spansDecoder,
            "  (* ISO 15924 script short names, four ASCII characters each, index 0 = Zzzz *)",
            stringTable "scriptNames" (String.concat names) "concatenated 4-char script codes", "",
            numberTable "scripts" (deltaRanges scRanges)
@@ -604,7 +611,7 @@ struct
            "The Word_Break property values and Extended_Pictographic spans of UAX #29\n   (lib/unicode/word_break.sml)."
            ["WordBreakProperty.txt", "emoji-data.txt"]]
         @ beginModule cfg "UnicodeWordBreakData"
-        @ [text (field "NUMBERS" cfg), spansDecoder,
+        @ [numbers cfg, spansDecoder,
            stringTable "latin1" latin1
              "Word_Break property of each code point below 0x100, as \"0\" + property code", "",
            numberTable "wordBreak" (deltaRanges wbRanges)
@@ -641,7 +648,7 @@ struct
            "The Sentence_Break property values of UAX #29\n   (lib/unicode/sentence_break.sml)."
            ["SentenceBreakProperty.txt"]]
         @ beginModule cfg "UnicodeSentenceBreakData"
-        @ [text (field "NUMBERS" cfg),
+        @ [numbers cfg,
            stringTable "latin1" latin1
              "Sentence_Break property of each code point below 0x100, as \"0\" + property code", "",
            numberTable "sentenceBreak" (deltaRanges sbRanges)

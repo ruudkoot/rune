@@ -2187,8 +2187,8 @@ test-kernel: bin/rune-kernel bin/rune-test bin/rune-protocol-check
 # rune-dap, the Debug Adapter Protocol for Standard ML (docs/dap.md): an
 # adapter in SML over lib/dap that drives the REPL's engine as its child;
 # `rune-repl --dap` is it
-bin/rune-dap.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml FORCE $(wildcard lib/dap/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/binary/*.sml lib/digest/*.sml)
-	$(RUNE) --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
+bin/rune-dap.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml FORCE $(wildcard lib/collections/*.sml lib/dap/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/binary/*.sml lib/digest/*.sml)
+	$(RUNE) --library collections --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
 bin/rune-dap: bin/rune-dap.rbc bin/rune-repl.img bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-dap.rbc" --vm "$$d/runevm" --image "$$d/rune-repl.img" "$$@"\n' > $@
 	chmod +x $@

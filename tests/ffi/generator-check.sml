@@ -301,6 +301,22 @@ struct
         val ()=append(copy ^ "/sets/" ^ revision copy ^ "/public_sig.sml","(* changed *)\n")
         val refused=command false[generator,"rehash","--out",copy]
         val ()=need(String.isSubstring "interface" refused,"a set whose interface changed was rehashed: " ^ refused)
+        (* what --remove-old may not reach: behind a link in the old set, and a directory that is none *)
+        val linked=List.nth(copies,1)
+        val linkedSet=linked ^ "/sets/" ^ revision linked
+        val stray=List.nth(copies,2)
+        val victim=OS.FileSys.fullPath base ^ "/victim"
+        val ()=(copyTree(stray ^ "/sets/" ^ revision stray,victim);append(victim ^ "/library.build","(* no set *)\n"))
+        val ()=Posix.FileSys.symlink{old=victim,new=linkedSet ^ "/link"}
+        val ()=append(linkedSet ^ "/library.build","(* linked *)\n")
+        val _=rehashed(linked,["--remove-old"])
+        val ()=need(not(exists linkedSet) andalso exists(victim ^ "/public.sml"),"--remove-old went through a link of the old set")
+        val path="../../victim" ^ String.concat(List.tabulate(26,fn _=>"/."))
+        val ()=write(stray ^ "/current.build",
+          "(* Immutable generation: " ^ path ^ " *)\n" ^ String.concatWith "\n"(tl(lines(current stray))) ^ "\n")
+        val refused=command false[generator,"rehash","--out",stray,"--remove-old"]
+        val ()=need(String.isSubstring "names no generation" refused andalso exists(victim ^ "/public.sml"),
+          "a path was taken for a generation: " ^ refused)
     in say("PASS runeffi rehash: " ^ Int.toString(length copies) ^ " committed sets keep their names\n") end
   fun main["native"]=native()
     | main["rehash"]=rehash()

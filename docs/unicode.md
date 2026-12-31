@@ -409,6 +409,7 @@ compiler is built with.
 | [UTS #55](https://www.unicode.org/reports/tr55/), Unicode Source Code Handling | bidi controls in source, lookalikes of a comment's end | the lexer |
 | [UAX #9](https://www.unicode.org/reports/tr9/), Unicode Bidirectional Algorithm | which characters are the explicit bidi controls | the lexer, the REPL's printer, diagnostics |
 | [UAX #29](https://www.unicode.org/reports/tr29/), Unicode Text Segmentation | grapheme clusters; tested on `GraphemeBreakTest.txt` | `Grapheme`, diagnostics' excerpts |
+| [UAX #14](https://www.unicode.org/reports/tr14/), Unicode Line Breaking Algorithm | where a line may be broken; tested on all of `LineBreakTest.txt` | `LineBreak`, which the compiler does not use |
 | [UAX #11](https://www.unicode.org/reports/tr11/), East Asian Width | how many columns a character takes | `DisplayWidth`, diagnostics' carets |
 | [UAX #44](https://www.unicode.org/reports/tr44/), Unicode Character Database | the general category, the simple case mappings and the property White_Space; tested on all of `UnicodeData.txt` | `CodePoint`, which the compiler does not use: `WideChar`'s classes are ASCII's; rhc's lexer classifies the characters above ASCII by it |
 | [Unicode Character Encoding Stability Policies](https://www.unicode.org/policies/stability_policy.html) | identifiers and normalisation do not change; the security data may | why names follow XID and NFC as rules, and UTS #39 as warnings |

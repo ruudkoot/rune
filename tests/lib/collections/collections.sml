@@ -511,6 +511,45 @@ struct
              andalso DynArray.isEmpty b andalso DynArray.length b = 0)
     end
 
+  (* a walk whose function changes the array: `walk` is given the array and
+     what to do with each element, and the elements that it reached are the
+     answer *)
+  fun testDynArrayChanged () =
+    let
+      fun reached walk change =
+        let
+          val a = DynArray.new (3, "dummy")
+          val () = List.app (fn x => DynArray.push (a, x)) ["a", "b", "c"]
+          val seen = ref []
+        in
+          walk (fn x => (seen := x :: !seen; change (a, x))) a;
+          rev (!seen)
+        end
+      val walks =
+        [("app", DynArray.app),
+         ("appi", fn f => DynArray.appi (fn (_, x) => f x)),
+         ("foldl", fn f => DynArray.foldl (fn (x, ()) => f x) ()),
+         ("foldli", fn f => DynArray.foldli (fn (_, x, ()) => f x) ()),
+         ("peek", fn f => fn a => ignore (DynArray.peek (fn x => (f x; false)) a))]
+      fun clear (a, _) = DynArray.clear a
+      fun pop (a, _) = ignore (DynArray.pop a)
+      fun push (a, x) = DynArray.push (a, x ^ x)
+      fun update (a, _) = (DynArray.push (a, "d"); DynArray.update (a, 1, "B"))
+      fun right f = DynArray.foldr (fn (x, ()) => f x) ()
+    in
+      List.app
+        (fn (name, walk) =>
+           (check (name ^ ", cleared meanwhile", reached walk clear = ["a"]);
+            check (name ^ ", popped meanwhile", reached walk pop = ["a", "b"]);
+            check (name ^ ", pushed to meanwhile", reached walk push = ["a", "b", "c"]);
+            check (name ^ ", grown and updated meanwhile", reached walk update = ["a", "B", "c"])))
+        walks;
+      check ("foldr, changed meanwhile",
+             reached right clear = ["c"] andalso reached right pop = ["c", "b", "a"]
+             andalso reached right push = ["c", "b", "a"] andalso reached right update = ["c", "B", "a"]
+             andalso reached right (fn (a, _) => DynArray.truncate (a, 1)) = ["c", "a"])
+    end
+
   (* ---- 7. CharBuf ---- *)
 
   fun testCharBuf () =
@@ -1029,7 +1068,23 @@ struct
       check ("weight cap, oversized preservation, zero-weight & cap=1",
              w1 = 5 andalso w2 = 4 andalso sz2 = 1
              andalso hugeNotCached andalso staleRemovedKeepOther
-             andalso zUpdated andalso zEvicted)
+             andalso zUpdated andalso zEvicted);
+      case Int.maxInt of
+        NONE => ()
+      | SOME most =>
+          let
+            val o1 = StrLru.new {maxEntries = 3, maxWeight = NONE}
+            val () = StrLru.insertWeighted (o1, "a", 1, most)
+            val refused = (StrLru.insertWeighted (o1, "b", 2, 1); false) handle Overflow => true
+            val kept = StrLru.size o1 = 1 andalso StrLru.totalWeight o1 = most
+                       andalso StrLru.peek (o1, "b") = NONE andalso StrLru.peek (o1, "a") = SOME 1
+            val () = StrLru.insertWeighted (o1, "a", 3, 1)
+            val () = StrLru.insertWeighted (o1, "b", 4, 1)
+          in
+            check ("a total weight above the largest int is refused, and the cache goes on",
+                   refused andalso kept andalso StrLru.size o1 = 2 andalso StrLru.totalWeight o1 = 2
+                   andalso StrLru.peek (o1, "a") = SOME 3 andalso StrLru.peek (o1, "b") = SOME 4)
+          end
     end
 
   (* ---- 15. Glob ---- *)
@@ -1144,6 +1199,7 @@ struct
        Test.it "hash-table" testHashTable,
        Test.it "intern-table" testInternTable,
        Test.it "dyn-array" testDynArray,
+       Test.it "dyn-array-changed" testDynArrayChanged,
        Test.it "char-buf" testCharBuf,
        Test.it "queue" testQueue,
        Test.it "list-sort" testListSort,
