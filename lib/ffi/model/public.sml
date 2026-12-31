@@ -13,20 +13,6 @@ struct
       fun fail at message=raise Error(at,message)
       val analysis=CAnalysis.create{target= #analysis profile,declarations=declarations}
       val model=ForeignModel.index(ForeignModel.fromC declarations)
-      val callWords=["cdecl","__cdecl","stdcall","__stdcall","WINAPI","CALLBACK","__fastcall","fastcall",
-        "__vectorcall","vectorcall","__thiscall","thiscall","__regcall","regcall","ms_abi","sysv_abi",
-        "regparm","__regparm__","pcs","__pcs__","aarch64_vector_pcs","preserve_most","preserve_all"]
-      fun stripCallAttributes(CParse.Attributed(ty,attributes))=
-            let fun calling (tokens:CLex.token list)=let val words=List.filter(fn token=> #kind token=CLex.Identifier)tokens
-                  in List.exists(fn token=>List.exists(fn word=>word= #text token)callWords)words andalso
-                    List.all(fn token=>List.exists(fn word=>word= #text token)(callWords @ ["__attribute__","__attribute","__declspec"]))words end
-                val retained=List.filter(fn tokens=>not(calling tokens))attributes
-                val base=stripCallAttributes ty
-            in if null retained then base else CParse.Attributed(base,retained) end
-        | stripCallAttributes ty=ty
-      fun callFunction {result,parameters,variadic,prototype}=
-        {result=stripCallAttributes result,parameters=List.map(fn CParse.Parameter{name,ctype}=>
-          CParse.Parameter{name=name,ctype=stripCallAttributes ctype})parameters,variadic=variadic,prototype=prototype}
       fun resolve ty=CAnalysis.resolve analysis ty
       fun integer ty=CAnalysis.integer analysis ty
       fun native foreign =
@@ -37,7 +23,7 @@ struct
                   (case resolve ctype of CParse.Function _=>true | _=>false)
               | matches _=false
         in case List.find matches declarations of
-          SOME(CParse.Declaration{ctype,...})=>(case resolve ctype of CParse.Function f=>callFunction f | _=>fail source "expected C function")
+          SOME(CParse.Declaration{ctype,...})=>(case resolve ctype of CParse.Function f=>ForeignConvention.strip f | _=>fail source "expected C function")
         | _=>fail source("missing public C function: " ^ foreign) end
       fun scalar ty=case resolve ty of
           CParse.Builtin "void"=>"Void" | CParse.Builtin "_Bool"=>"UInt8"
@@ -65,14 +51,11 @@ struct
               | _=>if scalar c="Pointer" then ForeignPolicy.Resource "native_pointer" else scalarType(scalar c)
             val arguments=List.map(fn CParse.Parameter{ctype,...}=>callbackType ctype)(#parameters function)
             val input=case arguments of []=>ForeignPolicy.Scalar "unit" | [ty]=>ty | tys=>ForeignPolicy.Tuple tys
-            fun attrs(CParse.Attributed(ty,attributes))=String.concat(List.map CLex.spelling attributes) ^ attrs ty
-              | attrs(CParse.Pointer{target,...})=attrs target | attrs _=""
-            val attributes=attrs original
-            val ()=if List.exists(fn name=>String.isSubstring name attributes)
-              ["fastcall","vectorcall","thiscall","regcall","ms_abi","sysv_abi","regparm","aarch64_vector_pcs","preserve_most","preserve_all"]
+            val convention=ForeignConvention.convention{profile=profile,analysis=analysis,ty=original}
+            val ()=if convention=ForeignConvention.Special
               then fail (#source cbPolicy) "callback calling convention requires a typed adapter" else ()
         in {policy=cbPolicy,function=function,input=input,output=callbackType(#result function),
-          abi=if #abi profile="win32" andalso String.isSubstring "stdcall" attributes then 1 else 0,
+          abi=if convention=ForeignConvention.Stdcall then 1 else 0,
           name="callback_" ^ ForeignPolicy.rawName name} end
       fun annotation (p:ForeignPolicy.functionPolicy) name=List.find(fn a:ForeignPolicy.valuePolicy=> #name a=SOME name)(#parameters p)
       fun pointee ty=case resolve ty of CParse.Pointer{target,...}=>target | CParse.Array{element,...}=>element

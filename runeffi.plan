@@ -446,6 +446,7 @@ library ffi/model lib/ffi/model
   unit ffi/model:projection.sml lib/ffi/model/projection.sml ascii demand
   unit ffi/model:validate_sig.sml lib/ffi/model/validate_sig.sml ascii demand
   unit ffi/model:validate.sml lib/ffi/model/validate.sml ascii demand
+  unit ffi/model:convention.sml lib/ffi/model/convention.sml ascii demand
   unit ffi/model:shim_sig.sml lib/ffi/model/shim_sig.sml ascii demand
   unit ffi/model:shim.sml lib/ffi/model/shim.sml ascii demand
   unit ffi/model:coverage_sig.sml lib/ffi/model/coverage_sig.sml ascii demand
@@ -477,5 +478,5 @@ provenance
   input lib/json/library.build e6dd6c7b454a8f1204680b2e08d0d77aa4a349e7a8d2b08b18a71a13072ec1c3
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/language/c/library.build 52e609877a0cec491f42ca551c6be38ab73e452ebcd3d4af7983243eebeecf6d
-  input lib/ffi/model/library.build fa3fc31d899fef95585ef185c7e16e1eeb7568f311dd2e0a21036d0f1acabb42
+  input lib/ffi/model/library.build 8ffa97173a301103acc6edfd024cff84a2f4d3f633af9408619c2333ac4ef6b3
 end

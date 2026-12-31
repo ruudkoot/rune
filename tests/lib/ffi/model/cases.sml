@@ -1,0 +1,79 @@
+(* libraries: test/unit json language/c *)
+(* What the generator makes of small headers, and what it refuses: each case
+   is a header, the policy that selects from it, and the text of the artifacts
+   or the message that is to be. Run from the top of the tree. *)
+structure ForeignCasesTests =
+struct
+  fun read path = let val file = TextIO.openIn path in TextIO.inputAll file before TextIO.closeIn file end
+  fun target name =
+    let val path = "ffi/targets/" ^ name ^ ".json" in ForeignTarget.decode {file = path, text = read path} end
+  (* JSON with ' for its quotes *)
+  fun json text = String.map (fn #"'" => #"\"" | c => c) text
+  fun list values = "[" ^ String.concatWith "," values ^ "]"
+  fun names values = list (List.map (fn value => "'" ^ value ^ "'") values)
+
+  (* a selected function; more is what its policy says beyond that *)
+  fun function (foreign, name, parameters, result, more) =
+    "{'foreign':'" ^ foreign ^ "','name':'" ^ name ^ "','parameters':" ^ list parameters ^ ",'result':{" ^ result
+    ^ "},'errors':{'predicate':'none','capture':'none'},'variadic':'reject','unsafeRaw':false" ^ more ^ "}"
+  (* a parameter that is a value, and one that is a pointer lent to the call *)
+  fun value name ty = "{'name':'" ^ name ^ "','type':'" ^ ty ^ "'}"
+  fun lent name direction more =
+    "{'name':'" ^ name ^ "','direction':'" ^ direction ^ "','ownership':{'borrowed':'call'},'nullable':false," ^ more ^ "}"
+  val nothing = "'type':'unit'"
+
+  type subject = {target : string, header : string, functions : string list, callbacks : string list,
+               resources : string list, layouts : string list, fields : ForeignGenerate.field list}
+  fun linux (header, functions) : subject =
+    {target = "linux-x86_64", header = header, functions = functions, callbacks = [], resources = [], layouts = [], fields = []}
+  fun generate ({target = name, header, functions, callbacks, resources, layouts, fields} : subject) =
+    let
+      val profile = target name
+      val policy = ForeignPolicy.decode {file = "case.ffi", text = json
+        ("{'version':1,'family':'c','structure':'Case','headers':['case.h'],'libraries':['subject'],'resources':" ^ names resources
+         ^ ",'functions':" ^ list functions ^ ",'callbacks':" ^ list callbacks ^ "}")}
+      val input = CPreprocess.run {source = {file = "case.h", text = header}, predefined = #predefined profile,
+        resolve = fn _ => NONE, width = 64, maxDepth = 16, maxExpansions = 100000}
+      val declarations = #declarations (CParse.translationUnit {tokens = #tokens input, predefinedTypes = []})
+    in
+      ForeignGenerate.emit {policy = policy, profile = profile, declarations = declarations, macros = #macros input,
+        layouts = layouts, fields = fields, constants = [], sourceName = fn name => name}
+    end
+
+  (* the artifact path of a case has each of the texts *)
+  fun makes (given : subject, path, texts) =
+    case List.find (fn a : ForeignGenerate.artifact => #path a = path) (generate given) of
+      NONE => Expect.that (path ^ " is made", false)
+    | SOME {text, ...} =>
+        List.app (fn wanted => Expect.that (path ^ " has " ^ wanted, String.isSubstring wanted text)) texts
+  (* the case is refused with a message that has the text *)
+  fun refuses (given : subject, wanted) =
+    let val answer = (ignore (generate given); "generated") handle ForeignModel.Error (_, message) => message
+    in Expect.that ("refused with \"" ^ wanted ^ "\": " ^ answer, String.isSubstring wanted answer) end
+
+  val tests = Test.describe "ffi/model/cases"
+    [Test.it "a stdcall function whatever its declaration's shape" (fn () =>
+       makes ({target = "windows-x86",
+               header = "typedef int __stdcall callback(int code);\ntypedef callback *callback_pointer;\n\
+                        \int __stdcall direct(int code);\nint plain(int code);\nint enter(callback_pointer action);\n",
+               functions = [function ("direct", "direct", [value "code" "int"], "'type':'int'", ""),
+                            function ("plain", "plain", [value "code" "int"], "'type':'int'", ""),
+                            function ("enter", "enter", [lent "action" "in" "'callback':'callback_pointer'"], "'type':'int'", "")],
+               callbacks = ["{'foreign':'callback_pointer','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
+               resources = [], layouts = [], fields = []}, "raw.sml",
+              ["symbol=\"direct\", abi=1", "symbol=\"plain\", abi=0", "symbol=\"enter\", abi=0"])),
+     Test.it "a stdcall callback by the name of its function type" (fn () =>
+       makes ({target = "windows-x86",
+               header = "typedef int __stdcall callback(int code);\ntypedef callback *callback_pointer;\nint enter(callback_pointer action);\n",
+               functions = [function ("enter", "enter", [lent "action" "in" "'callback':'callback_pointer'"], "'type':'int'", "")],
+               callbacks = ["{'foreign':'callback_pointer','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
+               resources = [], layouts = [], fields = []}, "public.sml", ["RuneForeign.callback{abi=1"])),
+     Test.it "a callback of another convention" (fn () =>
+       refuses ({target = "linux-x86_64",
+                 header = "typedef int (__attribute__((ms_abi)) *callback)(int code);\nint enter(callback action);\n",
+                 functions = [function ("enter", "enter", [lent "action" "in" "'callback':'callback'"], "'type':'int'", "")],
+                 callbacks = ["{'foreign':'callback','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
+                 resources = [], layouts = [], fields = []}, "calling convention"))]
+end
+structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
+val () = ForeignCasesMain.main ()
