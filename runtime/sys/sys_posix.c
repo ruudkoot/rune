@@ -3685,7 +3685,7 @@ int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_
 void sys_code_twice_free(void *code, void *write, size_t size) { (void)code; (void)write; (void)size; }
 #endif
 int sys_code_marker(const char *path) {
-    int fd = open(path, O_RDONLY);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     void *p = mmap(NULL, sys_code_page(), PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
     int e = errno;
@@ -3760,7 +3760,7 @@ int64_t sys_event_new(void) { errno = ENOSYS; return -1; }
 int sys_event_set(int64_t handle) { (void)handle; errno = ENOSYS; return -1; }
 
 int sys_random(void *out, size_t n) {
-    int fd = open("/dev/urandom", O_RDONLY);
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     size_t got = 0;
     while (got < n) {
