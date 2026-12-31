@@ -20799,6 +20799,13 @@ said another area than the others there. `low-level/hygiene-word31`: a hash of `
 multiplied in the default word, whose width differs between machines. **Mended** in a commit of its own. The hash takes
 32-bit words, and since its tables' sizes are powers of two, every place in them is the one it was.
 
+**`filter-record`: MLton builds none of the libraries' tests** (found 2026-12-31 in master's nightly; master's, since the
+audits of its libraries of 27 December). `TestFilter.matches` selects fields of a record whose type nothing in the
+function says. The Definition wants it determined by the context and lets a compiler say how much of that it looks at:
+Rune and Poly/ML look at the signature, MLton does not, and 57 tests of `lib-hosts/mlton` did not build. **Mended** in a
+commit of its own: the parameter has its type. MLton was not run here (it is CI's, by the owner's word), so its nightly
+has yet to show that nothing stands behind it.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
