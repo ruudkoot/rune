@@ -207,8 +207,9 @@ struct
                rd = rd, wr = wr,
                (* one that only reads and writes its operands -- making a
                   constructor, taking one apart, reading the closure at
-                  most -- and goes on; but BLACKHOLE, whose place has a rule *)
-               simple = Vector.sub (R.listAt, opc) < 0 andalso opc <> R.BLACKHOLE
+                  most -- and goes on; but BLACKHOLE and RESULTX, whose places
+                  have a rule *)
+               simple = Vector.sub (R.listAt, opc) < 0 andalso opc <> R.BLACKHOLE andalso opc <> R.RESULTX
                         andalso List.all (fn R.ReadsClosure => true | _ => false) implicit andalso List.null order
                         andalso Vector.sub (R.imageOnly, opc) = NONE andalso Vector.sub (R.flow, opc) = R.Next
                         andalso Vector.sub (R.handlers, opc) = R.Keeps}
@@ -409,6 +410,12 @@ struct
           val dueOp = ref ~1
           val dueRep = ref ANY
           val dueFrom = ref ~1
+          (* the instruction, by number, that last took a value of what a
+             CALLK returned, its RESULT or a RESULTX, and which: the next
+             may be a RESULTX of a later one *)
+          val tookAt = ref ~1
+          val took = ref 0
+          fun taken k = (tookAt := !ninstr; took := k)
           (* what a handler's block begins with, where it is due *)
           val begins = ref ~1
           (* the JUMPs of a SWITCH's table still due, its subject, the tag
@@ -845,6 +852,7 @@ struct
             in
               if !dueOp = opc andalso opc = R.RESULT andalso !begins < 0 then
                 (ninstr := !ninstr + 1; dueOp := ~1;
+                 if !dueFrom = R.CALLK then taken 0 else ();
                  case ops of [d] => write (opc, d, cell (!dueRep, 0), fresh ()) | _ => breach ("the operands of " ^ opName opc))
               else if !dueOp >= 0 orelse !begins >= 0 then instr' (opc, ops)
               else if #simple info then
@@ -945,6 +953,23 @@ struct
                     let val pn = nth (ops, k)
                     in readsEach (opc, if pn >= 0 andalso pn < nprims then Vector.sub (primArgs, pn) else Vector.fromList [], list, 0) end
                 | SOME _ => readsAny list
+              (* the values a RETN returns, the first where its caller takes a
+                 RET's, and the places a caller takes the others from (VM_RETS
+                 of them, runtime/vm.h) *)
+              val () =
+                if opc = R.RETN then
+                  (if List.length list >= 2 andalso List.length list <= 16 then () else breach ("RETN of " ^ i2s (List.length list) ^ " values, not from 2 to 16");
+                   case list of r :: _ => need (opc, r, declaredResult, 100) | [] => ())
+                else if opc = R.RESULT then (if left andalso !dueFrom = R.CALLK then taken 0 else ())
+                else if opc = R.RESULTX then
+                  let val i = nth (ops, 1)
+                  in
+                    if !tookAt = !ninstr - 1 andalso i > !took andalso i < 16 then ()
+                    else breach ("RESULTX of place " ^ i2s i
+                                 ^ (if !tookAt = !ninstr - 1 then " after place " ^ i2s (!took) else " where no CALLK's RESULT comes just before"));
+                    taken i
+                  end
+                else ()
               (* which primitives it names *)
               val () =
                 if #image info < 0 orelse #prim info < 0 then ()
@@ -1183,6 +1208,10 @@ struct
        image      a PRIMPUSH made a PRIM
        closure    a CLOSURE made of a function of arity 2
        claim      a BLACKHOLE put after the RESULT of the next call
+       retn       a RETN whose first value is a ptr register of the frame
+       retn-one   a RETN of its first value alone
+       resultx    a RESULTX of the place after VM_RETS's last
+       resultx-late  a RESULTX put after the instruction that follows it
      and, the code left as it is, what the unit expects of the units
      before it (Code.expects), for the link's check of interfaces:
        import-arg     each argument of each call of an import
@@ -1295,6 +1324,23 @@ struct
                               then (note "BLACKHOLE after a call"; late := true; go (prev, rest))
                               else if opc = R.RESULT andalso !late then (late := false; it :: C.Op (R.BLACKHOLE, []) :: go (SOME it, rest))
                               else keep ()
+                          | ("retn", SOME (opc, n :: s :: a)) =>
+                              if opc = R.RETN andalso isSome ptrReg andalso #result meta <> ANY andalso #result meta <> RPTR andalso #result meta <> RCON
+                                 andalso free andalso hit ()
+                              then (note ("RETN of the ptr register " ^ i2s (valOf ptrReg)); C.Op (opc, n :: valOf ptrReg :: a) :: go (SOME it, rest))
+                              else keep ()
+                          | ("retn-one", SOME (opc, _ :: s :: _)) =>
+                              if opc = R.RETN andalso free andalso hit ()
+                              then (note "RETN of one value"; C.Op (opc, [1, s]) :: go (SOME it, rest)) else keep ()
+                          | ("resultx", SOME (opc, [d, _])) =>
+                              if opc = R.RESULTX andalso free andalso hit ()
+                              then (note "RESULTX of place 16"; C.Op (opc, [d, 16]) :: go (SOME it, rest)) else keep ()
+                          | ("resultx-late", SOME (opc, _)) =>
+                              (case rest of
+                                 (next as C.Op (opc', _)) :: rest' =>
+                                   if opc = R.RESULTX andalso opc' <> R.RESULTX andalso free andalso hit ()
+                                   then (note "a RESULTX moved down"; next :: it :: go (SOME it, rest')) else keep ()
+                               | _ => keep ())
                           | ("closure", SOME (opc, d :: _ :: n :: a)) =>
                               if opc = R.CLOSURE andalso isSome arity2 andalso free andalso hit ()
                               then (note ("CLOSURE of f" ^ i2s (#id (valOf arity2)) ^ ", of arity 2");

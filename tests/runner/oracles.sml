@@ -386,9 +386,9 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     fourteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     eighteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
-     the first of (docs/plans/correctness/vm-verifier.md). The last is of a
+     the first of (docs/plans/correctness/vm-verifier.md). One is of a
      suspension's code, and made in a program that has one. And a program with a
      tag past 16 bits, clean (tag) *)
   val regverifyKinds =
@@ -405,7 +405,11 @@ struct
      ("image", "the image primitive posix_fork in PRIM"),
      ("image@1", "the image primitive time_sleep in PRIM"),
      ("closure", ", of arity 2"),
-     ("claim", "BLACKHOLE after ")]
+     ("claim", "BLACKHOLE after "),
+     ("retn", "RETN register 0: register"),
+     ("retn-one", "values, not from 2 to 16"),
+     ("resultx", "RESULTX of place 16"),
+     ("resultx-late", "where no CALLK's RESULT comes just before")]
   fun regverifyOne kind =
     let
       val out = run ^ "/regverify"
