@@ -4543,8 +4543,9 @@ static char *env_copy(const char *key, const char *fallback) {
 static int find_program(const char *path, int search, char **out) {
     char *exts = env_copy("PATHEXT", ".COM;.EXE;.BAT;.CMD");
     if (!exts) return -1;
-    const char *slash = strpbrk(path, "/\\"), *dot = strrchr(path, '.');
-    int has_ext = dot && (!slash || dot > strrchr(path, slash[0]));
+    const char *slash = NULL, *dot = strrchr(path, '.');      /* the last of either kind */
+    for (const char *p = path; (p = strpbrk(p, "/\\")) != NULL; p++) slash = p;
+    int has_ext = dot && (!slash || dot > slash);
     char *dirs = search && !slash && !is_drive(path) ? env_copy("PATH", "") : NULL;
     if (search && !slash && !is_drive(path) && !dirs) { free(exts); return -1; }
     const char *d = dirs ? dirs : "";
