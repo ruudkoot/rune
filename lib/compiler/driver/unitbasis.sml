@@ -2594,7 +2594,7 @@ struct
          writeOrigin (e, origin'))
   (* ---- end of writers of environments ---- *)
 
-  (* ---- what of an environment is not the unit's start ---- *)
+  (* ---- when two bindings are one ---- *)
 
   (* the type name a constructor's scheme ends in *)
   fun resultTycon (t : T.ty) : int =
@@ -2675,20 +2675,6 @@ struct
          andalso sameMap (fn (x_5, y_6) => sameTy (x_5, y_6)) (tys'1, tys'2)
          andalso sameMap (fn (x_7, y_8) => sameEnv (x_7, y_8)) (strs'1, strs'2)
   (* ---- end of samenesses ---- *)
-
-  (* What of x is not as it is in base: x holds every name of base (an
-     environment only grows from the unit's start), and those it binds
-     otherwise are the delta, which the start plus the delta gives back. *)
-  fun envDelta (base : Env.env, x : Env.env) : Env.env =
-    let
-      fun keep kind eq (bm, xm) = StringMap.filteri (fn (n, v) =>
-        Env.originOf (base,kind,([],n))<>Env.originOf (x,kind,([],n)) orelse (case StringMap.find (bm, n) of
-                                                               SOME b => not (eq (b, v))
-                                                             | NONE => true)) xm
-    in
-      Env.make {origins=Env.origins x,vals = keep "v" sameVal (Env.vals base, Env.vals x), tys = keep "t" sameTy (Env.tys base, Env.tys x),
-               strs = keep "s" sameEnv (Env.strs base, Env.strs x)}
-    end
 
   (* ---- functors ---- *)
 

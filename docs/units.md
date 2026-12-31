@@ -319,7 +319,8 @@ fields, and each field has its marks: the layer it is written to (static, ABI
 or the sidecar: the marks are the layers), its codec, and, for a binding's
 types, which of its fields its fingerprint holds, by what canonical bytes and
 in which layers' (an anchor and a fact of the tables are the full
-fingerprint's), and which its sameness compares (`envDelta`). From it
+fingerprint's), and which its sameness compares, that `RUNE_FP_ORACLE` holds
+the fingerprints to. From it
 `bin/rune-codecs` writes each type's writer, reader, sameness and fingerprint,
 the key a value written once is kept by (a key of the value's text, or, for
 a constructor's list of siblings, the stamp of its datatype that another
