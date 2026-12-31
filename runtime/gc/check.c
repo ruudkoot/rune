@@ -506,6 +506,13 @@ void snapshot_holds(VM *vm) {
         }
     if (s) s->n = 0;
 }
+void snapshot_release(VM *vm) {
+    struct Snapshot *s = vm->shared->snapshot;
+    if (!s) return;
+    free(s->of);
+    free(s);
+    vm->shared->snapshot = NULL;
+}
 void logs_release(VM *vm) {
     struct LogsSeen *s = vm->shared->logs_seen;
     if (!s) return;

@@ -620,6 +620,7 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
 void heap_verify(VM *vm, const char *when);
 void snapshot_taken(VM *vm);     /* a cycle has begun: what it is to mark at least, for --gc-verify; and whether it has, as it ends (check.c) */
 void snapshot_holds(VM *vm);
+void snapshot_release(VM *vm);   /* let go, as a program may end while a cycle marks */
 void logs_kept(VM *vm);          /* a worker's log that is full, for heap_verify, before it begins again (cycle.c, gc_shade_old) */
 void logs_release(VM *vm);       /* what heap_verify saw as the last one ended, let go */
 

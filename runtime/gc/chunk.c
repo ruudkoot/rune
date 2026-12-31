@@ -198,6 +198,7 @@ void chunk_append(VM *vm, Chunk *c) {
 
 void heap_chunks_release(VM *vm) {
     logs_release(vm);
+    snapshot_release(vm);
     /* (a slot goes with its range) */
     for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); if (!c->slot) sys_mem_release(c, c->size); }
     for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }
