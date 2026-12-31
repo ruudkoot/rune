@@ -73,7 +73,10 @@ struct
         val flags = List.foldl (fn (m, acc) => acc + (if acc div bit m mod 2 = 1 then 0 else bit m)) 0 modes
       in check (access' (path, flags, 0)) = 1 end
 
-    fun tmpName () = checkString (tmpName' ())
+    (* "the full pathname of the file": TMPDIR may be a relative one *)
+    fun tmpName () =
+      let val name = checkString (tmpName' ())
+      in if RunePath.isAbsolute name then name else RunePath.concat (getDir (), name) end
 
     (* A file is known by its device and inode. *)
     type file_id = int * int
