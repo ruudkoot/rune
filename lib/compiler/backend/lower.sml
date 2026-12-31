@@ -1549,7 +1549,13 @@ struct
   (* The global functions of other than one parameter the program uses as
      values -- the n-ary functions Uncurry makes of curried ones, whose
      closures a call of as many arguments enters (D15 C) -- which get a
-     closure in their global, as a function of one does. *)
+     closure in their global, as a function of one does. A unit's (not
+     Pass.whole) too are those of its own uses: a unit after it knows such a
+     function as a worker, which it calls (Workers.tell), or as one of
+     Mid's own that a front end imports to call (MidBuilder.registerImport),
+     and names none as a value. Were one named so, its global would be set
+     by no unit, which the linker says (Link.linkUnit) and Runtime.load
+     does. *)
   fun naryValues (p : M.program) : unit IntMap.map =
     let
       val acc = ref IntMap.empty

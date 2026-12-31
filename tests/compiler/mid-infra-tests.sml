@@ -243,6 +243,45 @@ struct
       fun from at = if at + 4 > String.size old then () else (damaged at; from (at + 1))
     in from 0 end
 
+  (* A function of two parameters that its own unit does not use as a value
+     has no closure in its global (Lower.naryValues): a unit after it calls
+     it, and one that names it as a value is refused where the two are
+     linked. *)
+  fun manyParameters (tmpDir : string, tgt : string) : unit =
+    let
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := tgt
+      val (sub, x, y) = (MB.fresh (), MB.fresh (), MB.fresh ())
+      val unitOf = fn (identity, mid, imports, exports) =>
+        MB.compileMidUnit {identity = identity, mid = mid, imports = imports, exports = exports, onError = fn msg => TestFail msg}
+      val lib =
+        unitOf ("many_lib",
+                [M.Funs [{name = sub, label = SOME "sub", place = NONE, tyvars = [], params = [(x, Ty.int), (y, Ty.int)], result = Ty.int,
+                          body = MB.let1 (Ty.int, MB.prim2 ("int_sub", Ty.int, Ty.int, Ty.int, MB.aVar x, MB.aVar y),
+                                          fn r => M.Return (M.Atom r))}]],
+                [], [(sub, "sub")])
+      val reg = MB.newImportRegistry ()
+      val sub' = MB.registerImport (reg, {unit = "many_lib", number = MB.exportNumber "sub"}, [Ty.int, Ty.int], Ty.int, true)
+      fun user (identity, call) =
+        unitOf (identity,
+                [M.Do ([], MB.let1 (Ty.int, call, fn n =>
+                             MB.let1 (Ty.string, MB.prim1 ("int_to_string", Ty.int, Ty.string, n), fn s =>
+                               MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, s), M.Return (M.Atom M.Unit)))))],
+                MB.importEntries reg, [])
+      fun link u =
+        MS.linkWithSupport {units = [lib, u, mkEndUnit tgt], target = tgt, out = OS.Path.joinDirFile {dir = tmpDir, file = "many_" ^ tgt ^ ".rbc"}}
+      val () = link (user ("many_call", MB.appG (sub', [MB.cInt 5, MB.cInt 3])))
+      val given = MB.fresh ()
+      val value =
+        unitOf ("many_value",
+                [M.Val (given, ([], Ty.arrow (Ty.int, Ty.arrow (Ty.int, Ty.int))), M.Return (M.Atom (MB.aGlob sub')))],
+                MB.importEntries reg, [(given, "given")])
+      val refused = (link value; false) handle Error.Bug msg => containsSub ("a global is set by no unit before", msg)
+      val () = CompilerSettings.target := savedTgt
+    in
+      assert (refused, "a function of two parameters named as a value by a later unit is refused on " ^ tgt)
+    end
+
   fun testSupportAndRlb1 (tmpDir : string) : unit =
     let
       (* Verify missing loadDir / empty loadFiles raise SupportError without leaking FDs *)
@@ -287,6 +326,7 @@ struct
           val endPath = OS.Path.joinDirFile {dir = supDir, file = "end.rbu"}
           val () = UnitFile.write (endPath, fp, mkEndUnit tgt)
           val () = unitFiles (tmpDir, tgt, fp, baseU1, mkEndUnit tgt)
+          val () = manyParameters (tmpDir, tgt)
           val manifestPath = OS.Path.joinDirFile {dir = supDir, file = "units"}
           val () =
             let val out = TextIO.openOut manifestPath in
