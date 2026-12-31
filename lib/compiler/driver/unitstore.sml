@@ -679,8 +679,11 @@ struct
      written there is not kept *)
   fun prune (dir : string, files : string list) : unit =
     let
+      (* the store's own, however its path is written: with a / at its end,
+         its directory is that without *)
+      val own = OS.Path.mkCanonical dir
       fun parents ps = List.foldl (fn (p, m) => let val d = OS.Path.dir p
-                                                in if d = dir orelse d = "" then m else StringMap.insert (m, d, ()) end)
+                                                in if d = "" orelse OS.Path.mkCanonical d = own then m else StringMap.insert (m, d, ()) end)
                                   StringMap.empty ps
       fun up m =
         if StringMap.isEmpty m then ()

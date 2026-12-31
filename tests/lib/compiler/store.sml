@@ -271,6 +271,11 @@ struct
       val {removed, ...} = S.trim {age = SOME (Time.fromSeconds 0), size = NONE} dir
       val () = need (not (there new) andalso removed = 2, "an age of nothing: all")
       val () = need (OS.FileSys.isDir dir andalso there (S.trimmedFile dir), "the store's own directory and its mark stay")
+      (* a store whose path ends in a / is not taken for one above itself *)
+      val slashed = OS.Path.joinDirFile {dir = dir, file = "own"} ^ "/"
+      val () = put (slashed, "k", [2], "text")
+      val _ = S.trim {age = SOME (Time.fromSeconds 0), size = NONE} slashed
+      val () = need (OS.FileSys.isDir slashed handle OS.SysErr _ => false, "a store's own directory stays, its path with a / at its end")
     in removeTree dir end
 
   fun sides () =
