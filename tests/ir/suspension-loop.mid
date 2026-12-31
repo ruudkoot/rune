@@ -1,0 +1,29 @@
+(* run: alone *)
+(* A suspension's code reads what it captured before it goes under evaluation, since its fields are gone after
+   that (docs/ir.md, Low). Here a loop reads it, which takes more registers than the code before the loop:
+   what was read is a value that the loop carries, or a turn puts another in its register. Five times over, the sum
+   so far and 7, and the length of that in digits. *)
+(funs
+  (fn gmk ((v921 : int) (v950 : int)) : int susp "mk"
+    (fun
+      (fn v922 ((v923 : unit)) : int "s"
+        (let (v930 : unit) (prim thunk_blackhole : unit -> unit)
+        (joinrec j11 ((v924 : int) (v925 : int))
+          (let (v926 : bool) (prim int_gt v924 v950 : (int * int) -> bool)
+          (if v926
+            (let (v931 : unit) (prim thunk_self_update v925 : int -> unit)
+            (return v925))
+            (let (v927 : int) (prim int_add v925 v921 : (int * int) -> int)
+            (let (v932 : string) (prim int_to_string v927 : int -> string)
+            (let (v933 : int) (prim string_size v932 : string -> int)
+            (let (v934 : int) (prim int_add v927 v933 : (int * int) -> int)
+            (let (v928 : int) (prim int_add v924 1 : (int * int) -> int)
+            (jump j11 v928 v934))))))))
+          (jump j11 1 0))))
+      (return (prim thunk_make v922 : (unit -> int) -> int susp)))))
+(do ()
+  (let (v1026 : int susp) (app gmk 7 5)
+  (let (v1027 : int) (prim thunk_force v1026 : int susp -> int)
+  (let (v4 : string) (prim int_to_string v1027 : int -> string)
+  (let (v6 : string) (prim string_concat v4 "\n" : (string * string) -> string)
+  (return (prim print v6 : string -> unit)))))))

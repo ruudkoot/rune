@@ -234,6 +234,38 @@ static void put_fiber(Stream *s, VM *vm) {
     put_u64(s, f->serial);
 }
 
+/* What the command line says of a run, and not of its limits, its program or
+   its files: every world of the process has it, whatever began it
+   (vm_run_options), and so has the child of an emulated fork, whose own
+   command line says nothing. All are numbers. (Not --processors, which is of
+   one process, nor what the JIT writes to a file.) */
+#define RUN_OPTIONS(X) \
+    X(shared->checked) X(shared->gc_verify) X(shared->check_bytecode) X(shared->caf_mode) \
+    X(shared->sliced) X(shared->slice) X(shared->quantum) \
+    X(gc.nursery_size) X(gc.nursery_min) X(gc.nursery_max) X(gc.piece_want) X(gc.huge_pages) X(gc.old_kind) \
+    X(gc.compact_always) X(gc.stress_cycles) X(gc.stress_full) X(gc.heap_stack) \
+    X(shared->jit.mode) X(shared->jit.stats) X(shared->jit.profile) X(shared->jit.calls) X(shared->jit.work) \
+    X(shared->jit.stress) X(shared->jit.tier) X(shared->jit.deopt_stress) X(shared->jit.region) X(shared->jit.returns)
+/* and these, which an image of either kind says of the world that wrote it */
+#define RUN_REPORTS(X) \
+    X(shared->trace) X(shared->stats) X(shared->count) X(shared->emulate_fork) X(shared->heap_fill) X(gc_stress)
+
+void vm_run_options(VM *vm, const VM *from) {
+#define X(field) vm->field = from->field;
+    RUN_OPTIONS(X)
+    RUN_REPORTS(X)
+#undef X
+    vm->shared->heap_limit = from->shared->heap_limit;
+    vm->shared->equality_work = from->shared->equality_work;
+    vm->shared->stack_limit = from->shared->stack_limit;
+    vm->shared->intinf_max_bits = from->shared->intinf_max_bits;
+    vm->shared->intinf_gmp_memory = from->shared->intinf_gmp_memory;
+    vm->shared->intinf_mode = from->shared->intinf_mode;
+    vm->shared->intinf_stats = from->shared->intinf_stats;
+    vm->shared->processors = from->shared->processors;
+    vm->shared->jit = from->shared->jit;
+}
+
 static void write_image(VM *vm, Stream *s, int kind) {
     const Program *p = &vm->prog;
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
@@ -268,6 +300,9 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u64(s, made.instructions);
     put_u32(s, vm->pc);
     put_u32(s, (uint32_t)vm->fiber->io_errno);
+#define X(field) put_u64(s, (uint64_t)vm->field);
+    if (kind == IMAGE_FORK) { RUN_OPTIONS(X) }
+#undef X
 
     put_string(s, vm->progname);
     put_u32(s, (uint32_t)vm->shared->argc);
@@ -439,6 +474,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
         put_value(s, f->buffer ? vm_handle_get(vm, f->room - 1) : mk_unit(), vm);
     }
     put_value(s, vm->shared->uncaught ? vm_handle_get(vm, vm->shared->uncaught - 1) : mk_unit(), vm);
+    heap_numbered(vm);
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
     wflush(s);
 }
@@ -735,15 +771,23 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     if (!s.ok || !floor)
         return failed(&s, err, errlen, "bad foreign identity floor in the image");
 
-    vm->shared->trace = (int)get_u32(&s);
-    vm->shared->stats = (int)get_u32(&s);
-    vm->shared->count = (int)get_u32(&s);
-    vm->shared->emulate_fork = (int)get_u32(&s);
+    /* what a run is to report, and how it collects: of a child what its
+       parent's was; a saved world's is the command line's that restores it,
+       or the process's it is restored in (vm_run_options) */
+    int child = kind == IMAGE_FORK;
+    uint32_t trace = get_u32(&s), stats = get_u32(&s), count = get_u32(&s), emulate_fork = get_u32(&s);
     fesetround((int)get_u32(&s));
     vm->rounding = vm_rounding_now();
-    vm->shared->heap_fill = get_u32(&s);
-    if (s.ok && (vm->shared->heap_fill < 1 || vm->shared->heap_fill > 100))
+    uint32_t heap_fill = get_u32(&s);
+    if (s.ok && (heap_fill < 1 || heap_fill > 100))
         return failed(&s, err, errlen, "the image is not sound");
+    if (child) {
+        vm->shared->trace = (int)trace;
+        vm->shared->stats = (int)stats;
+        vm->shared->count = (int)count;
+        vm->shared->emulate_fork = (int)emulate_fork;
+        vm->shared->heap_fill = heap_fill;
+    }
     uint32_t intinf_mode = get_u32(&s), intinf_stats = get_u32(&s);
     if (!s.ok || intinf_mode > INTINF_GMP || intinf_stats > 1)
         return failed(&s, err, errlen, "bad IntInf policy in the image");
@@ -776,7 +820,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         return failed(&s, err, errlen, "bad stack limit in the image");
     if (stack_limit && (!vm->shared->stack_limit || stack_limit < vm->shared->stack_limit)) vm->shared->stack_limit = (size_t)stack_limit;
     if (!vm->shared->stack_limit) vm->shared->stack_limit = STACK_LIMIT_DEFAULT;
-    vm->gc_stress = (size_t)get_u64(&s);
+    uint64_t gc_stress = get_u64(&s);
+    if (child) vm->gc_stress = (size_t)gc_stress;
     vm_alloc_limit(vm);
     vm->shared->gc_count = (size_t)get_u64(&s);
     vm->gc_user_us = (int64_t)get_u64(&s);
@@ -786,6 +831,10 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->instructions = get_u64(&s);
     vm->pc = get_u32(&s);
     vm->fiber->io_errno = (int)get_u32(&s);
+#define X(field) vm->field = get_u64(&s);
+    if (child) { RUN_OPTIONS(X) }
+#undef X
+    vm_view(vm);
 
     vm->owns_args = 1;
     vm->progname = get_string(&s);
@@ -805,6 +854,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* what a nursery held may take the bytes in use past the heap's size
        (runtime/gc/minor.c): the heap read holds them all */
     if (used > size) size = used;
+    if (vm->gc.size > size) size = vm->gc.size;   /* --heap-size (main.c) */
     if (vm->shared->heap_limit) {
         if (used > vm->shared->heap_limit) return failed(&s, err, errlen, "heap limit exceeded");
         if (size > vm->shared->heap_limit) size = vm->shared->heap_limit;
@@ -1017,12 +1067,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             if (i >= 3 && s.ok) f->fd = fd;
         } else {
             /* nothing was inherited: open the file again where it was left.
-               A file written to is opened for update, not truncated. */
+               A file written to is not emptied, and one written to alone is
+               not asked to be readable. */
             char *path = get_string(&s);
             int64_t at = (int64_t)get_u64(&s);
             if (!s.ok) { free(path); break; }
             if (i >= 3 && path && path[0]) {
-                f->fd = sys_open_file(path, f->mode == 1 || f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
+                f->fd = sys_open_file(path, f->mode == 1 ? SYS_OPEN_REWRITE : f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
                 if (f->fd < 0) {
                     free(path);
                     return failed(&s, err, errlen, "a file the image was saved with cannot be opened again");
@@ -1143,30 +1194,11 @@ int vm_become(VM *vm, const char *path) {
     uint64_t floor;
     char err[256];
     if (!next) { vm->fiber->io_errno = ENOMEM; return 0; }
-    next->shared->heap_limit = vm->shared->heap_limit;
-    next->shared->equality_work = vm->shared->equality_work;
-    next->shared->stack_limit = vm->shared->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->shared->stack_limit;   /* the default the image's to set */
-    next->gc.nursery_size = vm->gc.nursery_size;
-    next->gc.nursery_min = vm->gc.nursery_min;
-    next->gc.nursery_max = vm->gc.nursery_max;
-    next->gc.piece_want = vm->gc.piece_want;
-    next->gc.huge_pages = vm->gc.huge_pages;
-    next->gc.old_kind = vm->gc.old_kind;
-    next->gc.compact_always = vm->gc.compact_always;
-    next->gc.stress_cycles = vm->gc.stress_cycles;
-    next->gc.stress_full = vm->gc.stress_full;
-    next->shared->caf_mode = vm->shared->caf_mode;   /* (its CAF tables made afresh, from the image's code: runtime/gc/caf.c) */
-    next->gc.heap_stack = vm->gc.heap_stack;
-    next->shared->checked = vm->shared->checked;
-    next->shared->intinf_max_bits = vm->shared->intinf_max_bits;
-    next->shared->intinf_gmp_memory = vm->shared->intinf_gmp_memory;
-    next->shared->intinf_mode = vm->shared->intinf_mode;
-    next->shared->processors = vm->shared->processors;      /* the same process, on the same machine */
-    next->shared->intinf_stats = vm->shared->intinf_stats;
+    vm_run_options(next, vm);
+    if (vm->shared->stack_limit == STACK_LIMIT_DEFAULT) next->shared->stack_limit = 0;   /* the default the image's to set */
+    /* (its CAF tables are made afresh, from the image's code: runtime/gc/caf.c) */
     next->shared->io_name = vm->shared->io_name;
-    next->shared->sliced = vm->shared->sliced;
-    next->shared->slice = vm->shared->slice ? vm->shared->slice : vm->shared->sched.polls;   /* (nat_load) */
-    next->shared->quantum = vm->shared->quantum;
+    if (!vm->shared->slice) next->shared->slice = vm->shared->sched.polls;   /* (nat_load) */
     files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);
@@ -1175,8 +1207,10 @@ int vm_become(VM *vm, const char *path) {
         return 0;
     }
     /* the JIT's options are this process's, not the image's (runtime/register),
-       and so are the collector's log and its check (runtime/gc/) */
-    next->shared->jit = vm->shared->jit;
+       and so are the collector's log and its check (runtime/gc/); but the
+       native code that it was given for its program is not this one's: with
+       none, this world may be saved, and debugged, as any */
+    next->shared->jit.native = next->shared->jit.native_rbc = NULL;
     next->callback_loop = vm->callback_loop; /* process-local engine entry */
     /* and what tells the collector which registers of a frame that waits are
        live, which a loop gives as it is entered, and this one goes on
@@ -1205,7 +1239,6 @@ int vm_become(VM *vm, const char *path) {
     next->events = vm->events;
     next->shared->events_file = vm->shared->events_file;
     next->shared->events_from = vm->shared->events_from;
-    next->shared->gc_verify = vm->shared->gc_verify;
     JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
     memset(&vm->jit_own, 0, sizeof own);
     /* the context of operations that wait too: the process's, in which

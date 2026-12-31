@@ -302,7 +302,7 @@ struct
     end
     handle Fail m => (err m; OS.Process.exit OS.Process.failure)
          | Framing.Header why => broken why
-         | Framing.Limit what => broken ("a message's " ^ what ^ " exceeds its byte limit")
+         | Framing.Limit what => broken ("protocol " ^ what ^ " exceeds its byte limit")
          | EngineClient.Refused why => (err why; OS.Process.exit OS.Process.failure)
          | OS.SysErr (m, _) => (err ("the system: " ^ m); OS.Process.exit OS.Process.failure)
 end

@@ -60,24 +60,31 @@ static int p_foreign_callback(VM *vm) {
     else if (nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
         error.error_number = EINVAL; strcpy(error.message, "invalid callback bridge specification");
     } else {
-        ForeignType arguments[1024]; ForeignCallbackFailure cases[1024];
-        for (size_t i = 2; i < nmeta; i++) arguments[i - 2] = (ForeignType)metadata[i];
+        /* (in memory of their own: this may run in a callback in a callback, and a thread's stack be 1 MiB) */
         size_t ncases = (nfailures - 9) / 25;
-        for (size_t i = 0; i < ncases; i++) {
+        ForeignType *arguments = malloc((nmeta - 2 + 1) * sizeof *arguments);
+        ForeignCallbackFailure *cases = malloc((ncases + 1) * sizeof *cases);
+        ForeignClosureRoot *root = malloc(sizeof *root);
+        for (size_t i = 2; arguments && i < nmeta; i++) arguments[i - 2] = (ForeignType)metadata[i];
+        for (size_t i = 0; cases && i < ncases; i++) {
             const unsigned char *rule = data + 9 + i * 25;
             uint64_t index = foreign_u64(rule);
             cases[i].index = index > SIZE_MAX ? SIZE_MAX : (size_t)index;
             cases[i].key = foreign_u64(rule + 8);
             cases[i].value = foreign_wire_value(rule + 16);
         }
-        ForeignClosureRoot *root = malloc(sizeof *root);
-        if (!root) { error.error_number = ENOMEM; strcpy(error.message, "callback root allocation failed"); }
+        if (!root || !arguments || !cases) {
+            free(root);
+            error.error_number = ENOMEM; strcpy(error.message, "callback root allocation failed");
+        }
         else {
             root->vm = vm; root->closure = vm_handle_new(vm, ARG(0));
             id = foreign_callback(vm->shared->foreign, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2,
                                   foreign_wire_value(data), cases, ncases, foreign_closure_enter, foreign_closure_free, root);
             if (!id) { error = *foreign_error(vm->shared->foreign); foreign_closure_free(root); }
         }
+        free(arguments);
+        free(cases);
     }
     vm_push(vm, mk_bool(id != 0));
     vm_push(vm, mk_word64(id));
@@ -127,22 +134,36 @@ static void foreign_result(const ForeignValue *result, uint64_t *result_id, unsi
 /* The reply: success, the result's word, the bytes, the error's text, errno
    and the native error. C never retains a heap address: once native work is
    over, every partial result is rooted on the VM stack through each
-   following allocation. */
+   following allocation. The bytes of a buffer of their own (own_output) may
+   be as many as a string holds: where the heap has no room for them the
+   reply says so, ENOMEM. */
 static int foreign_reply(VM *vm, int arity, int ok, uint64_t result_id, unsigned char *output, size_t noutput,
                          int own_output, ForeignError *error) {
     if (!ok && !error->message[0]) {
         sys_error_msg(error->error_number, error->message, sizeof error->message);
     }
     if (!ok) noutput = 0;
-    vm_push(vm, mk_bool(ok));
-    vm_push(vm, mk_word64(result_id));
-    vm_push(vm, mk_ptr(vm_string_from(vm, (const char *)output, (uint32_t)noutput)));
-    if (own_output) free(output);
+    Obj *bytes = own_output ? vm_try_alloc(vm, K_STRING, 0, noutput) : vm_string_from(vm, (const char *)output, (uint32_t)noutput);
+    if (own_output) {
+        if (bytes) memcpy(obj_bytes(bytes), output, noutput);
+        free(output);
+    }
+    if (!bytes) {
+        ok = 0;
+        result_id = 0;
+        error->error_number = ENOMEM;
+        strcpy(error->message, "no room for the bytes read");
+        bytes = vm_string_from(vm, "", 0);
+    }
+    vm_push(vm, mk_ptr(bytes));
     vm_push(vm, mk_ptr(vm_string_from(vm, error->message, (uint32_t)strlen(error->message))));
     vm_push(vm, mk_int(error->error_number));
     vm_push(vm, mk_word(error->native_error));
+    vm_push(vm, mk_word64(result_id));
     Obj *result = vm_alloc_fields(vm, K_TUPLE, 0, 6);
-    for (int i = 5; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
+    obj_fill_field(result, 0, mk_bool(ok));
+    obj_fill_field(result, 1, vm_pop(vm));
+    for (uint32_t i = 5; i >= 2; i--) obj_fill_field(result, i, vm_pop(vm));
     return ret(vm, arity, mk_ptr(result));
 }
 static void foreign_shares(VM *vm) {
@@ -205,11 +226,13 @@ static int foreign_operation(VM *vm) {
         case 8: case 18: {
             if (nmeta < 2 || nmeta - 2 > 1024) { ok = 0; error.error_number = EINVAL; break; }
             if (operation == 18 && auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
-            ForeignType arguments[1024];
+            ForeignType *arguments = malloc((nmeta - 2 + 1) * sizeof *arguments);   /* (not on C's stack, under the calls below of callbacks) */
+            if (!arguments) { ok = 0; error.error_number = ENOMEM; break; }
             for (size_t i = 2; i < nmeta; i++) arguments[i - 2] = (ForeignType)metadata[i];
             result_id = operation == 18 ?
                 foreign_prepare_variadic(vm->shared->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2, (size_t)auxiliary) :
                 foreign_prepare(vm->shared->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2);
+            free(arguments);
             ok = result_id != 0; break;
         }
         case 9: case 12: case 16: {

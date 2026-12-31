@@ -319,7 +319,8 @@ fields, and each field has its marks: the layer it is written to (static, ABI
 or the sidecar: the marks are the layers), its codec, and, for a binding's
 types, which of its fields its fingerprint holds, by what canonical bytes and
 in which layers' (an anchor and a fact of the tables are the full
-fingerprint's), and which its sameness compares (`envDelta`). From it
+fingerprint's), and which its sameness compares, that `RUNE_FP_ORACLE` holds
+the fingerprints to. From it
 `bin/rune-codecs` writes each type's writer, reader, sameness and fingerprint,
 the key a value written once is kept by (a key of the value's text, or, for
 a constructor's list of siblings, the stamp of its datatype that another
@@ -353,8 +354,8 @@ the strongly connected group of its definition (`fpTycon`, `definition`); an
 environment written as a reference to a signature's structure (`env`'s other
 branch, `renamedEnv`, `fpChild`), which is a renaming, not a field list; the
 reads of the compiler's tables -- a fingerprint's facts of a value
-(`valFacts`), a type name's definition, an import's (`importStamp`), and a
-basis's tables of its own names (`staticTables`, `abiTables` and their
+(`valFacts`), a type name's definition, an import's and those of a global that
+a kept body names (`globalFacts`), and a basis's tables of its own names (`staticTables`, `abiTables` and their
 readers in `load`), which a description of fields cannot say where to find;
 the header and the identities; a functor's fingerprint (`fpFunctor`,
 `Elaborate.functorFingerprint`), of its parameter's and its result's
@@ -374,10 +375,9 @@ same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
 what a call of it does, the global it is, its primitive function, how its
 worker takes its arguments, the constant it is, the body a client copies --
-which must
-move the full fingerprint
-and not the static one, and of a type name the unit declares its equality,
-its constructors and its realisation. `FILE` gets a line for each check, and
+which must move the full fingerprint and not the static one, and the hash that
+a unit naming the value has of it in its identity (`importStamp`); and of a type
+name the unit declares its equality, its constructors and its realisation. `FILE` gets a line for each check, and
 the scenario `fp-oracle` of `make test-incremental` wants every check to hold
 and each kind of change made at least once.
 
@@ -661,6 +661,10 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   units before. An entry serves a compile where every one of its usages
   holds: each name is bound by the same unit, whose identity is its
   basis, so the name means the same and the compile would be the same.
+  A name that an import renamed (docs/build.md, *Clashes*) has in its usage
+  what its unit calls it as well (`LibraryScope.renamedBinder`), since a
+  unit binds more than one: a client compiled where `A` was the unit's `A`
+  is another where a rename makes `A` its `B` (S135).
   So a unit is compiled again where a unit whose basis it used changed, or
   a name it used is bound by another unit -- one inserted before it that
   shadows it -- and not where a unit it did not use changed, was inserted,
@@ -997,7 +1001,9 @@ which a unit compiled against it reads only once it changes. Trimming removes fr
 has taken for longer than `--cache-max-age DAYS` (7 unless given), then, the
 least recently taken first, what makes it larger than `--cache-max-size
 SIZE` (4G unless given), then the directories that leaves empty, and a
-`.tmp-` file a compile that died left (`UnitStore.trim`). A compile in units
+`.tmp-` file a compile that died left (`UnitStore.trim`). What says what a
+configuration is made of (`about`), which no compile takes, goes with the
+last of the configuration's other files. A compile in units
 trims its store after its work is done, where it was last trimmed a day ago
 or more (one stat where it was not), never during a build, and never in a
 child of `-j`, whose parent is still building; `rune --cache-trim` trims it

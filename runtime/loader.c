@@ -2,6 +2,7 @@
 #include "vm.h"
 #include "world.h"
 #include "sys/sys.h"
+#include <fenv.h>
 
 typedef struct Reader {
     const uint8_t *data;
@@ -53,6 +54,16 @@ static int rd_svar(const uint8_t **q, const uint8_t *end, int64_t *out) {
 static int fail(char *err, size_t errlen, const char *msg) {
     snprintf(err, errlen, "%s", msg);
     return 0;
+}
+
+/* A real constant: the nearest to its numeral, whatever rounding the program
+   that loads another, or links a unit to itself, has set for its own. */
+static double real_of(const char *text) {
+    int mode = fegetround();
+    fesetround(FE_TONEAREST);
+    double x = strtod(text, NULL);
+    fesetround(mode);
+    return x;
 }
 
 /* The whole file, read to its end: its size is never asked, since ftell
@@ -330,7 +341,7 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
             if (!need(&r, n) || n > 64) return fail(err, errlen, "bad real constant");
             char buf[65];
             memcpy(buf, data + r.pos, n); buf[n] = 0; r.pos += n;
-            p->consts[i] = mk_real(vm, strtod(buf, NULL));
+            p->consts[i] = mk_real(vm, real_of(buf));
             break;
         }
         case CONST_STRING: {
@@ -529,6 +540,7 @@ static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out) {
 
 /* The program's arrays grown to hold n more of their elements, or 0 */
 static int grow(void **a, size_t elem, size_t have, size_t more) {
+    if (more > SIZE_MAX / elem - have) return 0;   /* (32 bits) */
     void *g = realloc(*a, (have + more ? have + more : 1) * elem);
     if (!g) return 0;
     *a = g;
@@ -919,7 +931,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
             uint32_t n = rd_u32(&c);
             char buf[65];
             memcpy(buf, data + c.pos, n); buf[n] = 0;
-            v = mk_real(vm, strtod(buf, NULL));
+            v = mk_real(vm, real_of(buf));
             break;
         }
         case CONST_STRING: { uint32_t n = rd_u32(&c); v = mk_ptr(vm_string_from(vm, (const char *)data + c.pos, n)); break; }

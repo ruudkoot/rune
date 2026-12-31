@@ -150,34 +150,43 @@ struct
                   | NONE => mismatch ()
                 end
             | _ => raise Unify ("overloaded operator used at type " ^ toString t))
-       | KFlex (fields, group) =>
+       | KFlex (fields, _) =>
+           (* the fields the two have in common first; to unify those may
+              itself determine either record, or give it another group,
+              where a field's type is a record of its group: then the two
+              are unified as what they have become *)
            (case t of
               TVar r2 =>
                 (case !r2 of
                    Unbound {kind = KPlain, ...} => bindVar (r2, TVar r)
-                 | Unbound {id = id2, level = level2, kind = KFlex (fields2, group2), eq = eq2} =>
-                     let
-                       (* unify common fields, merge the rest; the two groups become one *)
-                       fun merge ([], f2) = f2
-                         | merge ((l, a) :: rest, f2) =
-                           case List.find (fn (l2, _) => l2 = l) f2 of
-                             SOME (_, b) => (unify (a, b); merge (rest, f2))
-                           | NONE => merge (rest, sortFields ((l, a) :: f2))
-                       val merged = merge (fields, fields2)
-                       val lvl = Int.min (level, level2)
-                       val members = !group @ (if group = group2 then [] else !group2)
-                       val group3 : flexgroup = ref members
-                       val r3 = freshFlexIn (lvl, merged, eq orelse eq2, group3)
-                     in
-                       List.app (fn (_, a) => occursAdjust (r, lvl, a)) merged;
-                       r := Bound r3; r2 := Bound r3;
-                       (* redirect the other members to the merged group *)
-                       List.app (fn m =>
-                                    case !m of
-                                      Unbound {id, level, kind = KFlex (fs, _), eq} =>
-                                        m := Unbound {id = id, level = level, kind = KFlex (fs, group3), eq = eq}
-                                    | _ => ()) members
-                     end
+                 | Unbound {kind = KFlex (fields2, _), ...} =>
+                     (List.app (fn (l, a) =>
+                                  case List.find (fn (l2, _) => l2 = l) fields2 of
+                                    SOME (_, b) => unify (a, b)
+                                  | NONE => ()) fields;
+                      case (!r, !r2) of
+                        (Unbound {level, kind = KFlex (_, group), eq, ...},
+                         Unbound {level = level2, kind = KFlex (_, group2), eq = eq2, ...}) =>
+                          let
+                            (* the fields of both; the two groups become one *)
+                            val merged =
+                              List.foldl (fn ((l, a), fs) => if List.exists (fn (l2, _) => l2 = l) fields2 then fs else sortFields ((l, a) :: fs))
+                                         fields2 fields
+                            val lvl = Int.min (level, level2)
+                            val members = !group @ (if group = group2 then [] else !group2)
+                            val group3 : flexgroup = ref members
+                            val r3 = freshFlexIn (lvl, merged, eq orelse eq2, group3)
+                          in
+                            List.app (fn (_, a) => (occursAdjust (r, lvl, a); occursAdjust (r2, lvl, a))) merged;
+                            r := Bound r3; r2 := Bound r3;
+                            (* redirect the other members to the merged group *)
+                            List.app (fn m =>
+                                         case !m of
+                                           Unbound {id, level, kind = KFlex (fs, _), eq} =>
+                                             m := Unbound {id = id, level = level, kind = KFlex (fs, group3), eq = eq}
+                                         | _ => ()) members
+                          end
+                      | _ => unify (TVar r, t))
                  | Unbound {kind = KOverload _, ...} => raise Unify "record used with an overloaded operator"
                  | Unbound {kind = KRigid n, ...} => raise Unify ("record type expected but found the explicit type variable " ^ n)
                  | Bound _ => Error.bug "bindVar: pruned variable is bound")
@@ -186,20 +195,24 @@ struct
                              case List.find (fn (l2, _) => l2 = l) fields2 of
                                SOME (_, b) => unify (a, b)
                              | NONE => raise Unify ("record has no field '" ^ l ^ "'")) fields;
-                 occursAdjust (r, level, t);
-                 r := Bound t;
-                 (* the other variables of the group now know their labels too *)
-                 List.app (fn m =>
-                              case !m of
-                                Unbound {level = lm, kind = KFlex (fs, _), ...} =>
-                                  let
-                                    val record =
-                                      TRecord (List.map (fn (l, _) =>
-                                                            case List.find (fn (l', _) => l' = l) fs of
-                                                              SOME (_, a) => (l, a)
-                                                            | NONE => (l, freshTvar (lm, KPlain, false))) fields2)
-                                  in bindVar (m, record) end
-                              | _ => ()) (!group))
+                 case !r of
+                   Unbound {level, kind = KFlex (_, group), eq, ...} =>
+                     (if eq then makeEq t else ();
+                      occursAdjust (r, level, t);
+                      r := Bound t;
+                      (* the other variables of the group now know their labels too *)
+                      List.app (fn m =>
+                                   case !m of
+                                     Unbound {level = lm, kind = KFlex (fs, _), ...} =>
+                                       let
+                                         val record =
+                                           TRecord (List.map (fn (l, _) =>
+                                                                 case List.find (fn (l', _) => l' = l) fs of
+                                                                   SOME (_, a) => (l, a)
+                                                                 | NONE => (l, freshTvar (lm, KPlain, false))) fields2)
+                                       in bindVar (m, record) end
+                                   | _ => ()) (!group))
+                 | _ => unify (TVar r, t))
             | _ => raise Unify ("record type expected but found " ^ toString t)))
 
   (* Value restriction: keep variables monomorphic by lowering them to `level`. *)
@@ -236,7 +249,8 @@ struct
              | Unbound {id, level = l, kind = kind as KRigid _, eq} =>
                  if l > level then mark (r, l, Unbound {id = id, level = genericLevel, kind = kind, eq = eq}) else ()
              | Unbound {id, level = l, kind = kind as KFlex (fields, _), eq} =>
-                 if l > level then
+                 (* once: records may share their fields' types *)
+                 if l > level andalso l <> genericLevel then
                    (mark (r, l, Unbound {id = id, level = genericLevel, kind = kind, eq = eq});
                     List.app (fn (_, a) => go a) fields)
                  else ()

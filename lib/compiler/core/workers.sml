@@ -621,10 +621,12 @@ struct
         | SOME {worker, shape = Curried (ls, inner), ...} =>
             let
               (* the worker has every level's parameters and the innermost
-                 body; the wrapper takes them level by level again, in
+                 body, whose name a trace gives (fn, of fun f x = fn y =>
+                 ...); the wrapper takes them level by level again, in
                  closures of its own *)
-              val workerDef = {name = worker, label = label, place = place, tyvars = tyvars, params = List.concat (List.map #1 ls),
-                               result = #2 (List.last ls), body = exp inner}
+              val (_, innerResult, (innerLabel, _)) = List.last ls
+              val workerDef = {name = worker, label = innerLabel, place = place, tyvars = tyvars,
+                               params = List.concat (List.map #1 ls), result = innerResult, body = exp inner}
               val ls' = List.map (fn (ps, r, l) => (List.map (fn (x, t) => (renamed x, t)) ps, r, l)) ls
               val call = App (Global (worker, List.map Ty.gen tyvars),
                               List.map (fn (x, _) => Var (x, [])) (List.concat (List.map #1 ls')))
@@ -679,14 +681,17 @@ end
      every level's parameter and the innermost body after those steps (for
      a global one Workers gave a worker, the worker itself), and its uses
      as a value become the twin's: a closure of n parameters, which a call
-     of n arguments enters at once. Each function's twin is made before
-     those of the functions inside it.
+     of n arguments enters at once -- but where one of the steps forces a
+     suspension, whose twin is called with every argument only. Each
+     function's twin is made before those of the functions inside it.
    * A call through a closure whose result, used once, is applied at once
      to another argument, and so on, becomes one call of them all
      (App (f, [a1, .., an]), Lower's CallN): of a local curried function,
-     its twin's where the arguments are as many as its parameters. A step
-     between the calls that makes or takes apart a value, of what the
-     calls do not give, goes before the first.
+     its twin's where the arguments are as many as its parameters. The
+     calls are of one place in the source, so that a trace names it
+     whichever of them raises. A step between the calls that makes or
+     takes apart a value, of what the calls do not give, goes before the
+     first.
    * A local function every use of which became its twin's goes.
    A closure given to thunk_make, to a foreign callback or to the
    runtime (rt_) stays as it is: each enters a closure of one parameter. *)
@@ -703,12 +708,15 @@ struct
   (* The levels of a curried function, as Workers.levels gives them, and
      on past steps between a level and the function of the next that may
      be done later, and again, with nothing seen: a value named, made or
-     taken apart, or cast (unsafe_cast), a suspension forced (thunk_force:
-     the same value each time, its work done once; a suspension made is not
-     one, whose work a partial application applied twice would do twice),
-     of no global (a global's value may come later than the step). The innermost body has
-     those steps before it, in order: the twin does them once it has every
-     argument. *)
+     taken apart, or cast (unsafe_cast), of no global (a global's value may
+     come later than the step). A suspension forced (thunk_force) is one
+     where every argument is given at once: the same value each time, its
+     work done once, but a partial application that forces it later shows,
+     since the force may raise or not end (Haskell's seq of f bot, where f
+     x = x `seq` \y -> e, the pedantic rule of docs/rhc.md). A suspension
+     made is not one, whose work a partial application applied twice would
+     do twice. The innermost body has those steps before it, in order: the
+     twin does them once it has every argument. *)
   datatype step = Step of var * scheme * rhs | At of pos
   fun ofNoGlobal r = let val g = ref false in appAtomsOfRhs (fn Global _ => g := true | _ => ()) r; not (!g) end
   fun later r =
@@ -717,8 +725,11 @@ struct
      | Prim ("thunk_force", _, _) => true | Prim ("unsafe_cast", _, _) => true
      | _ => false)
     andalso ofNoGlobal r
-  (* mentions (x, e): whether the body e of the function x names x *)
-  fun levels (mentions : var * exp -> bool) (f : fundef) : Workers.level list * exp =
+  fun forces (Step (_, _, Prim ("thunk_force", _, _))) = true
+    | forces _ = false
+  (* The third part: whether a level but the last forces a suspension.
+     mentions (x, e): whether the body e of the function x names x *)
+  fun levels (mentions : var * exp -> bool) (f : fundef) : Workers.level list * exp * bool =
     let
       fun wrap (steps, e) = List.foldr (fn (Step (x, s, r), e) => Let (x, s, r, e) | (At sp, e) => Mark (sp, e)) e steps
       (* acc the levels, the last first; done the steps after the levels
@@ -736,7 +747,7 @@ struct
                  else stop (acc, done, start)
              | _ => stop (acc, done, start))
         | _ => stop (acc, done, start)
-      and stop (acc, done, start) = (List.rev acc, wrap (done, start))
+      and stop (acc, done, start) = (List.rev acc, wrap (done, start), List.exists forces done)
     in
       go ([(#params f, #result f, (#label f, #place f))], [], #body f, [], #body f)
     end
@@ -806,9 +817,11 @@ struct
           SOME n => n > 1
         | NONE => let val t = StampTable.table 16 in Workers.count t e; isSome (StampTable.find (t, x)) end
       (* the twins, by the curried function's name: the twin's, its arity,
-         and whether it is a global (a worker Workers gave a global
-         function, which a local one may call: the twin of both) *)
-      val twins : (var * int * bool) StampTable.table = StampTable.table 64
+         whether it is a global (a worker Workers gave a global function,
+         which a local one may call: the twin of both), and whether it is
+         the function as a value too, not only where it is given every
+         argument (levels: it forces nothing late) *)
+      val twins : (var * int * bool * bool) StampTable.table = StampTable.table 64
       (* the global functions, by name, and the local ones *)
       val globalFuns : fundef StampTable.table = StampTable.table 256
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (globalFuns, #name f, f)) fs | _ => ()) p
@@ -822,8 +835,9 @@ struct
          function made of its innermost body *)
       fun twinOf (f : fundef) : fundef option option =
         case levels mentions f of
-          (ls as _ :: _ :: _, inner) =>
-            if List.length ls > maxArity orelse not (List.all (fn (ps, _, _) => List.length ps = 1) ls) then NONE
+          (ls as _ :: _ :: _, inner, late) =>
+            if List.length ls > maxArity orelse not (List.all (fn (ps, _, _) => List.length ps = 1) ls)
+               orelse not (Pass.spend ()) then NONE
             else
               let
                 val ps = List.concat (List.map #1 ls)
@@ -841,16 +855,19 @@ struct
                   | _ => NONE
               in
                 case worker of
-                  SOME w => (StampTable.insert (twins, #name f, (w, n, true)); SOME NONE)
+                  SOME w => (StampTable.insert (twins, #name f, (w, n, true, not late)); SOME NONE)
                 | NONE =>
                     let
                       val ps' = List.map (fn (x, t) => (freshStamp (), t)) ps
                       val s = ListPair.foldl (fn ((x, _), (y, _), m) => IntMap.insert (m, x, y)) IntMap.empty (ps, ps')
                       val name = freshStamp ()
-                      val twin = {name = name, label = #label f, place = #place f, tyvars = #tyvars f, params = ps', result = #2 (List.last ls),
+                      (* a frame of the twin is one of the innermost
+                         function's, whose name a trace gives *)
+                      val (_, result, (label, _)) = List.last ls
+                      val twin = {name = name, label = label, place = #place f, tyvars = #tyvars f, params = ps', result = result,
                                   body = Simplify.copyWith (s, inner)}
                     in
-                      StampTable.insert (twins, #name f, (name, n, isSome (StampTable.find (globalFuns, #name f))));
+                      StampTable.insert (twins, #name f, (name, n, isSome (StampTable.find (globalFuns, #name f)), not late));
                       SOME (SOME twin)
                     end
               end
@@ -917,11 +934,11 @@ struct
       fun twinNamed (x2, ts, global) = if global then Global (x2, ts) else Var (x2, ts)
       fun twinAtom a =
         case a of
-          Global (g, ts) => (case StampTable.find (twins, g) of SOME (g2, _, _) => Global (g2, ts) | NONE => a)
+          Global (g, ts) => (case StampTable.find (twins, g) of SOME (g2, _, _, true) => Global (g2, ts) | _ => a)
         | Var (x, ts) =>
             (case StampTable.find (twins, x) of
-               SOME (x2, _, global) => (StampTable.bump (replaced, x); twinNamed (x2, ts, global))
-             | NONE => a)
+               SOME (x2, _, global, true) => (StampTable.bump (replaced, x); twinNamed (x2, ts, global))
+             | _ => a)
         | _ => a
       fun rhs r =
         case r of
@@ -943,7 +960,7 @@ struct
         case h of
           Var (x, ts) =>
             (case StampTable.find (twins, x) of
-               SOME (x2, n, global) => Twin (twinNamed (x2, ts, global), n)
+               SOME (x2, n, global, _) => Twin (twinNamed (x2, ts, global), n)
              | NONE => if isSome (StampTable.find (localFuns, x)) then Stays else Value)
         (* a global this program declares by a value (Val, Do) holds a
            closure; one it declares a function, or one of another unit
@@ -958,19 +975,33 @@ struct
       fun early (t, r) = earlyShape r andalso ofNoGlobal r andalso not (names (t, r))
       fun earlyFuns (t, fs : fundef list) =
         let val u = StampTable.table 64 in List.app (fn f => Workers.count u (#body f)) fs; not (isSome (StampTable.find (u, t))) end
+      (* the place of the calls after a mark: a mark of no source moves
+         none (Regs, Stack) *)
+      fun placeAt (m as ({file, ...}, _) : pos, at) = if file = "" then at else SOME m
+      (* whether a trace gives two calls one place: the line and column
+         where their spans begin *)
+      fun samePlace (NONE, NONE) = true
+        | samePlace (SOME (a : Source.span, fs), SOME (b : Source.span, gs)) = #file a = #file b andalso #start a = #start b andalso fs = gs
+        | samePlace _ = false
       (* a call, h applied to xs, its result t; and the calls after it that
          apply what it gives, used once, at once, with the steps between
-         them that may go before the first (pre, the last first) *)
-      fun chain (t, s, h, xs, rest) =
+         them that may go before the first (pre, the last first). The calls
+         are of one place, at: which of them a function called so raises in
+         is not known, and a trace gives its caller's place *)
+      fun chain (at, t, s, h, xs, rest) =
         let
+          (* the place after marks, the last first *)
+          fun here marks = List.foldr placeAt at marks
+          fun more (t, t', xs, ys, marks) =
+            t' = t andalso usedOnce t andalso List.length (xs @ ys) <= maxArity andalso samePlace (at, here marks)
           fun go (t, s, xs, rest, marks, pre) =
             case rest of
               Mark (sp, r) => go (t, s, xs, r, sp :: marks, pre)
             | Let (r, s2, App (Var (t', []), ys), rest2) =>
-                if t' = t andalso usedOnce t andalso List.length (xs @ ys) <= maxArity then go (r, s2, xs @ ys, rest2, marks, pre)
+                if more (t, t', xs, ys, marks) then go (r, s2, xs @ ys, rest2, marks, pre)
                 else stop (t, s, xs, rest, marks, pre)
             | Return (App (Var (t', []), ys)) =>
-                if t' = t andalso usedOnce t andalso List.length (xs @ ys) <= maxArity
+                if more (t, t', xs, ys, marks)
                 then SOME (fn h => ahead (pre, remark (marks, Return (App (h, List.map twinAtom (xs @ ys))))), List.length (xs @ ys))
                 else stop (t, s, xs, rest, marks, pre)
             | Let (y, s2, r, rest2) =>
@@ -980,36 +1011,37 @@ struct
             | _ => stop (t, s, xs, rest, marks, pre)
           and stop (t, s, xs, rest, marks, pre) =
             if List.length xs < 2 then NONE
-            else SOME (fn h => ahead (pre, Let (t, s, App (h, List.map twinAtom xs), remark (marks, exp rest))), List.length xs)
+            else SOME (fn h => ahead (pre, Let (t, s, App (h, List.map twinAtom xs), remark (marks, exp (here marks, rest)))), List.length xs)
           and remark (marks, e) = List.foldl (fn (sp, e) => Mark (sp, e)) e marks
           and ahead (pre, e) = List.foldl (fn (Moved (y, s, r), e) => Let (y, s, rhs r, e) | (MovedFuns fs, e) => keep (List.map fundef fs, e)) e pre
-          fun asIs () = Let (t, s, rhs (App (h, xs)), exp rest)
+          fun asIs () = Let (t, s, rhs (App (h, xs)), exp (at, rest))
         in
           (* a call that stays is no chain's: go is asked of the others *)
           case headOf h of
             Stays => asIs ()
-          | Value => (case go (t, s, xs, rest, [], []) of SOME (k, _) => k h | NONE => asIs ())
+          | Value => (case go (t, s, xs, rest, [], []) of SOME (k, _) => if Pass.spend () then k h else asIs () | NONE => asIs ())
           | Twin (h2, n) =>
               (case go (t, s, xs, rest, [], []) of
                  SOME (k, m) =>
-                   if m = n then ((case h of Var (x, _) => StampTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
+                   if m = n andalso Pass.spend () then ((case h of Var (x, _) => StampTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
                | NONE => asIs ())
         end
-      and exp e =
+      (* e, whose steps are of the place at before its first mark *)
+      and exp (at : pos option, e) =
         case e of
-          Let (t, s, App (h, xs), rest) => chain (t, s, h, xs, rest)
-        | Let (x, s, r, b) => Let (x, s, rhs r, exp b)
-        | Fun (fs, b) => let val fs = List.map fundef fs in keep (fs, exp b) end
-        | Join (j, ps, body, s) => Join (j, ps, exp body, exp s)
-        | JoinRec (j, ps, body, s) => JoinRec (j, ps, exp body, exp s)
+          Let (t, s, App (h, xs), rest) => chain (at, t, s, h, xs, rest)
+        | Let (x, s, r, b) => Let (x, s, rhs r, exp (at, b))
+        | Fun (fs, b) => let val fs = List.map fundef fs in keep (fs, exp (at, b)) end
+        | Join (j, ps, body, s) => Join (j, ps, exp (at, body), exp (at, s))
+        | JoinRec (j, ps, body, s) => JoinRec (j, ps, exp (at, body), exp (at, s))
         | Jump (j, xs) => Jump (j, List.map twinAtom xs)
-        | If (c, a, b) => If (twinAtom c, exp a, exp b)
-        | Handle (a, x, h) => Handle (exp a, x, exp h)
+        | If (c, a, b) => If (twinAtom c, exp (at, a), exp (at, b))
+        | Handle (a, x, h) => Handle (exp (at, a), x, exp (at, h))
         | Raise a => Raise (twinAtom a)
         | Return r => Return (rhs r)
-        | Mark (sp, a) => Mark (sp, exp a)
-        | Case (a, arms, d) => let val (arms, d) = mapCase exp (arms, d) in Case (twinAtom a, arms, d) end
-      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
+        | Mark (sp, a) => Mark (sp, exp (placeAt (sp, at), a))
+        | Case (a, arms, d) => let val (arms, d) = mapCase (fn e => exp (at, e)) (arms, d) in Case (twinAtom a, arms, d) end
+      and fundef (f : fundef) : fundef = withBody (f, exp (Option.map (fn sp => (sp, [])) (#place f), #body f))
       (* a group of local functions, each rewritten, and the scope after it,
          where every use of them is: one with a twin named no more goes, and
          a group left empty, its functions' twins global workers *)
@@ -1023,6 +1055,6 @@ struct
           | fs' => Fun (fs', scope)
         end
     in
-      List.map (fn Val (g, s, e) => Val (g, s, exp e) | Funs fs => Funs (List.map fundef fs) | Do (gs, e) => Do (gs, exp e)) p
+      List.map (fn Val (g, s, e) => Val (g, s, exp (NONE, e)) | Funs fs => Funs (List.map fundef fs) | Do (gs, e) => Do (gs, exp (NONE, e))) p
     end
 end

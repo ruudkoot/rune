@@ -110,9 +110,9 @@ FILE *sys_fopen(const char *path, const char *mode);
    the reason in errno. The first four are file_open's modes: to read; to
    write, made or emptied; to write at its end, where it is left; to read and
    to write, made where it is not there and kept as it is where it is
-   (Haskell's ReadWriteMode). The last is the same of a file that must be
-   there. */
-enum { SYS_OPEN_READ = 0, SYS_OPEN_WRITE = 1, SYS_OPEN_APPEND = 2, SYS_OPEN_BOTH = 3, SYS_OPEN_UPDATE = 4 };
+   (Haskell's ReadWriteMode). The last two are of a file that must be there
+   and is kept as it is: to read and to write, and to write alone. */
+enum { SYS_OPEN_READ = 0, SYS_OPEN_WRITE = 1, SYS_OPEN_APPEND = 2, SYS_OPEN_BOTH = 3, SYS_OPEN_UPDATE = 4, SYS_OPEN_REWRITE = 5 };
 int sys_open_file(const char *path, int mode);
 /* the flags of sys_openf that such a mode is made of, its permissions being
    0666 */

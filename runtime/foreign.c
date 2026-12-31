@@ -905,7 +905,7 @@ int foreign_dispose(Foreign *f, ForeignId id, ForeignId call, const ForeignValue
     }
     r->retiring = 1;
     int status = call_checked(f, call, arguments, count, result, captured, id, 0);
-    r = find(f, id);
+    if (!(r = find(f, id))) return -1;   /* (nothing lets go of one that is being destroyed) */
     r->retiring = 0;
     if (status != 0) return status;
     int failed = failure == FOREIGN_FAIL_ZERO ? result->value.word == 0 :
@@ -952,7 +952,8 @@ int foreign_consume_handle(Foreign *f, ForeignId id, ForeignId call, const Forei
     void *address = r->address;
     r->retiring = 1;
     int status = call_checked(f, call, arguments, count, result, captured, id, 0);
-    r = find(f, id); r->retiring = 0;
+    if (!(r = find(f, id))) return -1;
+    r->retiring = 0;
     if (status) return status;
     int failed = failure == FOREIGN_FAIL_ZERO ? result->value.word == 0 :
                  failure == FOREIGN_FAIL_NONZERO ? result->value.word != 0 :

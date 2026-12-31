@@ -120,7 +120,9 @@ struct
 
   and dec =
       DVal of tyvarseq * (pat * exp) list * span * id
-    | DValRec of tyvarseq * (pat * exp) list * span * id
+    (* val p = e and ... and rec f = fn ...: the plain bindings before the
+       `rec`, mostly none, and the recursive ones after it *)
+    | DValRec of tyvarseq * (pat * exp) list * (pat * exp) list * span * id
     | DFun of tyvarseq * fundef list * span * id
     | DType of typbind list * span * id
     | DDatatype of datbind list * typbind list * span * id
@@ -250,7 +252,7 @@ struct
 
   fun spanOfDec d =
     case d of
-      DVal (_, _, s, _) => s | DValRec (_, _, s, _) => s | DFun (_, _, s, _) => s | DType (_, s, _) => s
+      DVal (_, _, s, _) => s | DValRec (_, _, _, s, _) => s | DFun (_, _, s, _) => s | DType (_, s, _) => s
     | DDatatype (_, _, s, _) => s | DDatatypeRepl (_, _, s, _) => s | DAbstype (_, _, _, s, _) => s | DException (_, s, _) => s
     | DLocal (_, _, s, _) => s | DOpen (_, s, _) => s | DInfix (_, _, s, _) => s | DInfixr (_, _, s, _) => s
     | DNonfix (_, s, _) => s | DOverload {span = s, ...} => s | DStructure (_, s, _) => s | DSignature (_, s, _) => s | DFunctor (_, s, _) => s
@@ -300,7 +302,7 @@ struct
     | TyArrow (_, _, _, n) => n
   fun idOfDec d =
     case d of
-      DVal (_, _, _, n) => n | DValRec (_, _, _, n) => n | DFun (_, _, _, n) => n | DType (_, _, n) => n
+      DVal (_, _, _, n) => n | DValRec (_, _, _, _, n) => n | DFun (_, _, _, n) => n | DType (_, _, n) => n
     | DDatatype (_, _, _, n) => n | DDatatypeRepl (_, _, _, n) => n | DAbstype (_, _, _, _, n) => n
     | DException (_, _, n) => n | DLocal (_, _, _, n) => n | DOpen (_, _, n) => n | DInfix (_, _, _, n) => n
     | DInfixr (_, _, _, n) => n | DNonfix (_, _, n) => n | DOverload {id = n, ...} => n | DStructure (_, _, n) => n
@@ -395,7 +397,8 @@ struct
     in
       case d of
         DVal (tvs, bs, _, _) => "val " ^ tyvars tvs ^ binds bs
-      | DValRec (tvs, bs, _, _) => "val " ^ tyvars tvs ^ "rec " ^ binds bs
+      | DValRec (tvs, plain, recs, _, _) =>
+          "val " ^ tyvars tvs ^ (case plain of [] => "" | _ => binds plain ^ " and ") ^ "rec " ^ binds recs
       | DFun (tvs, fs, _, _) =>
           "fun " ^ tyvars tvs ^
           String.concatWith " and "
