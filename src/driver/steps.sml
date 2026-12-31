@@ -56,14 +56,27 @@ struct
   fun absolute (path : string) : string =
     if OS.Path.isAbsolute path then path else OS.Path.mkAbsolute {path = path, relativeTo = OS.FileSys.getDir ()}
 
-  (* a command line, each word quoted as the shell of the system reads it *)
+  (* a word quoted as the shell of the system reads it. On Windows it is read
+     twice: by the tool, for which a quote is \" and a backslash before one
+     doubled, and before it by cmd.exe, for which each character that means
+     something to it has a ^ *)
   fun quote (windows : bool) (word : string) : string =
-    if windows then "\"" ^ String.translate (fn #"\"" => "\\\"" | c => String.str c) word ^ "\""
+    if windows then
+      let
+        fun slashes k = CharVector.tabulate (k, fn _ => #"\\")
+        fun go ([], k, acc) = String.concat (List.rev (slashes (2 * k) :: acc))
+          | go (#"\\" :: cs, k, acc) = go (cs, k + 1, acc)
+          | go (#"\"" :: cs, k, acc) = go (cs, 0, "\\\"" :: slashes (2 * k) :: acc)
+          | go (c :: cs, k, acc) = go (cs, 0, String.str c :: slashes k :: acc)
+        fun marked c = if Char.contains "()%!^\"<>&|" c then "^" ^ String.str c else String.str c
+      in String.translate marked ("\"" ^ go (String.explode word, 0, []) ^ "\"") end
     else "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) word ^ "'"
-  fun run {windows : bool, dir : string, words : string list} : bool =
+  fun run {windows : bool, dir : string, tool : string, arguments : string list} : bool =
     let
-      val q = quote windows
-      val command = (if windows then "cd /d " else "cd ") ^ q (full dir) ^ " && " ^ String.concatWith " " (List.map q words)
+      (* a path, which has no quote in it on Windows *)
+      fun place p = if windows then "\"" ^ p ^ "\"" else quote false p
+      val command = (if windows then "cd /d " else "cd ") ^ place (full dir) ^ " && "
+                    ^ String.concatWith " " (place (full tool) :: List.map (quote windows) arguments)
     in OS.Process.isSuccess (OS.Process.system command) handle OS.SysErr _ => false end
 
   (* what a tool is, by what it is made of: its bytes, its arguments, and
@@ -140,7 +153,7 @@ struct
           val () = explain ("rune: running " ^ what ^ (if reads step then "" else ", which runs on every build"))
           (* where each output goes, which a fresh checkout may not have *)
           val () = List.app (fn p => UnitStore.mkdirs (OS.Path.dir p)) outputs
-          val ok = run {windows = windows, dir = dir, words = full tool :: arguments}
+          val ok = run {windows = windows, dir = dir, tool = tool, arguments = arguments}
           val () = if ok then () else raise Refused (what ^ " failed, and what it makes is not compiled")
           val made = List.map (fn p => case hashOf p of
                                           SOME h => (p, h)
@@ -207,8 +220,8 @@ struct
                                        | NONE => NONE
                           fun clean () = (remove target; Option.app remove source)
                           val () = runs := !runs + 1
-                          val ok = run {windows = windows, dir = dir,
-                                        words = full tool :: arguments @ [getOpt (source, full file), target]}
+                          val ok = run {windows = windows, dir = dir, tool = tool,
+                                        arguments = arguments @ [getOpt (source, full file), target]}
                           val out = if ok then (bytes target handle IO.Io _ => (clean (); raise Refused ("the preprocessor " ^ name ^ " made nothing of " ^ file)))
                                     else (clean (); raise Refused ("the preprocessor " ^ name ^ " failed on " ^ file))
                         in
