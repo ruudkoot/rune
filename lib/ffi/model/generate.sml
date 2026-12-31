@@ -51,6 +51,19 @@ struct
           | NONE => fail position "selected by-value C object requires a C adapter") end
       fun convention ty = ForeignConvention.convention {profile=profile, analysis=analysis, ty=ty}
       fun aggregate ty=case resolve ty of CParse.Record _=>true | _=>false
+      fun qualifier tokens=case tokens of [token:CLex.token]=> #text token="const" | _=>false
+      fun constant ty=case ty of
+          CParse.Attributed(base,attributes)=>List.exists qualifier attributes orelse constant base
+        | CParse.Named name=>(case CAnalysis.lookup analysis{namespace="typedef",name=name} of
+            SOME ty=>constant ty | NONE=>false)
+        | CParse.Pointer{qualifiers,...}=>List.exists(fn word=>word="const")qualifiers
+        | CParse.Array{element,...}=>constant element
+        | _=>false
+      (* a result that the shim writes through a pointer: the caller's storage is not const, whatever the value is *)
+      fun writableResult ty=case ty of
+          CParse.Attributed(base,attributes)=>
+            (case List.filter(not o qualifier)attributes of []=>writableResult base | rest=>CParse.Attributed(writableResult base,rest))
+        | _=>ty
       fun lower foreign position ty force =
         let val native=case resolve ty of CParse.Function native=>ForeignConvention.strip native
               | _=>fail position "selected declaration is not a C function"
@@ -69,7 +82,8 @@ struct
             val result=if indirectResult then "Void" else scalar position (#result native)
             val arguments=(if indirectResult then ["Pointer"] else []) @
               ListPair.map(fn(ty,indirect)=>if indirect then "Pointer" else scalar position ty)(parameters,indirectArguments)
-            val code=if shim then (ForeignShim.call{name=symbol,foreign=foreign,result= #result native,parameters=parameters,
+            val code=if shim then (ForeignShim.call{name=symbol,foreign=foreign,
+              result=if indirectResult then writableResult(#result native) else #result native,parameters=parameters,
               indirectResult=indirectResult,indirectArguments=indirectArguments} handle ForeignShim.Error msg => fail position msg) else ""
         in {native=native,result=result,arguments=arguments,symbol=symbol,abi=if not shim andalso convention ty=ForeignConvention.Stdcall then 1 else 0,
           code=code,mechanism=if shim then "typed-c-shim" else "libffi-fixed"} end
@@ -115,12 +129,23 @@ struct
                     (case CAnalysis.lookup analysis {namespace=case kind of CParse.Struct=>"struct" | CParse.Union=>"union",name=tag} of
                        SOME ty=>resolve ty | NONE=>fail source ("incomplete field adapter aggregate: " ^ tag))
                 | ty=>ty
+            (* Anonymous aggregates promote their members into the containing object. *)
+            fun promoted seen ty part=case object ty of
+                  record as CParse.Record {fields=SOME members,...}=>
+                    if List.exists(fn previous=>previous=record)seen then []else
+                    List.concat(List.map(fn CParse.Field{name,ctype,...}=>case name of
+                      SOME name=>if name=part then [ctype]else[]
+                    | NONE=>promoted(record::seen)ctype part)members)
+                |_=>[]
             fun member ty []=ty
               | member ty (part::rest) = case object ty of
-                  CParse.Record {fields=SOME members,...} =>
-                    (case List.find (fn CParse.Field {name,...}=>name=SOME part) members of
-                       SOME (CParse.Field {ctype,...})=>member ctype rest
-                     | NONE=>fail source ("unknown selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path))
+                  CParse.Record {fields=SOME _,...} =>
+                    (case promoted [] ty part of
+                       [ctype]=>(if writable andalso constant ctype then
+                         fail source ("a const field has no setter: " ^ aggregate ^ "." ^ String.concatWith "." path) else ();
+                         member ctype rest)
+                     | []=>fail source ("unknown selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path)
+                     | _=>fail source ("ambiguous selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path))
                 | _=>fail source "field adapter path enters a non-aggregate"
             val fieldType=member ty path
             val getter="rf_field_" ^ aggregate ^ "_" ^ String.concatWith "_" path

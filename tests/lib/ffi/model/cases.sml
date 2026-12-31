@@ -120,7 +120,21 @@ struct
          makes (using "quotient", "raw.sml", ["fun c_div session", "symbol=\"div\""]);
          refuses (using "div", "invalid SML path: div");
          refuses (using "before", "invalid SML path: before")
-       end)]
+       end),
+     Test.it "fields that are const, or of an anonymous member" (fn () =>
+       let fun using path writable : subject = {target = "linux-x86_64",
+             header = "typedef struct Box { const int fixed; union { int whole; float part; }; } Box;\nint nothing(void);\n",
+             functions = [function ("nothing", "nothing", [], "'type':'int'", "")], callbacks = [], resources = [], layouts = [],
+             fields = [{aggregate = "Box", path = path, writable = writable}]}
+       in
+         makes (using ["whole"] true, "shims.c", ["return runeffi_object->whole;", "runeffi_object->whole = runeffi_value;"]);
+         makes (using ["fixed"] false, "shims.c", ["return runeffi_object->fixed;"]);
+         refuses (using ["fixed"] true, "a const field has no setter: Box.fixed")
+       end),
+     Test.it "a structure that is a const result" (fn () =>
+       makes (linux ("typedef struct Pair { int x; int y; } Pair;\nconst Pair make(void);\n",
+         [function ("make", "make", [], "'type':{'record':{'x':'int','y':'int'}}", "")]),
+         "shims.c", ["void rf_call_make(Pair *runeffi_output)"]))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()
