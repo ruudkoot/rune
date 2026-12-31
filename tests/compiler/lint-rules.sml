@@ -1491,6 +1491,21 @@ struct
             [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), unitRet), M.Jump (100, [])))], "does not set")
     end
 
+  (* ---- a call of a function of a unit before this one is its worker's
+     (Workers.across), in a unit none of whose own functions has one too *)
+  fun acrossUnits () =
+    let
+      val (whole, scheme) = (!Pass.whole, !MidLint.importedScheme)
+      val pair = Ty.tuple [Ty.int, Ty.int]
+      val () = Pass.whole := false
+      val () = MidLint.importedScheme := (fn 201 => SOME ([], Ty.arrow (pair, Ty.int)) | _ => NONE)
+      val () = Workers.tell (201, (202, Workers.Fields [Workers.Whole, Workers.Whole]))
+      val call = M.Let (47, ([], pair), M.Tuple [one, one], M.Return (M.App (M.Global (201, []), [M.Var (47, [])])))
+      val made = MidText.show (Workers.program Target.stack [M.Val (46, ([], Ty.int), call)])
+    in
+      Pass.whole := whole; MidLint.importedScheme := scheme;
+      report ("workers: a call of an earlier unit's function where no function has a worker", String.isSubstring "(app g2 v2 v3)" made, made)
+    end
   (* ---- a functor applied in another, in place of its application: each
      position of its copy is in the outer one once, that of a step without
      one of its own too *)
@@ -1571,6 +1586,7 @@ struct
      refused ("a tail call of a function of its datatype", [f2 ([], TailCallK (3, [1]))], "returns no 3 fields");
      refused ("a tail call through a closure", [f2 ([], TailCall (1, 1))], "through a closure");
      area ();
+     acrossUnits ();
      nestedFunctors ();
      if !failed = 0 then () else OS.Process.exit OS.Process.failure)
 end
