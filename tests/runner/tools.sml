@@ -2634,7 +2634,7 @@ struct
     | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/algebra", "math/float", "stats/core", "tensor", "calendar", "pretty", "pretty/repl"]
     | "logic/rewrite" => ["collections", "digest"]
     | "logic/sat" => ["collections", "random"]
-    | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "bdd", "logic/rewrite", "logic/sat"]
+    | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "bdd"]   (* (it exports what logic/rewrite and logic/sat do) *)
     | "graph" => ["collections", "random"]
     | "graph/exact" => ["collections", "graph", "simplex", "fd"]
     | "graph/sparse" => ["collections", "random", "graph", "tensor", "sparse"]
