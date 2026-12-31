@@ -2625,6 +2625,8 @@ int posix_message_out(PosixMessage *x, int h, const char *meta, int mn) {
                 c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
+            } else if (src.ss_family != AF_INET) {
+                return -EINVAL;
             } else {
 #if defined(__linux__)
                 struct in_pktinfo pi;
