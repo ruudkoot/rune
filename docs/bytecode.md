@@ -288,7 +288,7 @@ offsets     varint n, n × varint   where in its source, and in the others
                                 their positions name, the functions copied
                                 into the units that name them begin
 magic       3 bytes   "RBI"
-version     varint    32 (UnitBasis.version)
+version     varint    33 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values

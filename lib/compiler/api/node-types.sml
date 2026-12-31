@@ -83,15 +83,15 @@ struct
           (a, _) :: rest => if a = at then segs := (at, n) :: rest else segs := (at, n) :: !segs
         | [] => segs := [(at, n)]
       fun stopOf i = #stop (#span (Vector.sub (all, i)))
-      fun close (stack, upTo) =
+      fun close (stack, ends) =
         case stack of
-          i :: rest => if stopOf i <= upTo then (emit (stopOf i, case rest of j :: _ => j | [] => ~1); close (rest, upTo)) else stack
+          i :: rest => if ends (stopOf i) then (emit (stopOf i, case rest of j :: _ => j | [] => ~1); close (rest, ends)) else stack
         | [] => []
       fun sweep (i, stack) =
-        if i = Vector.length all then ignore (close (stack, valOf Int.maxInt))
+        if i = Vector.length all then ignore (close (stack, fn _ => true))
         else
           let val start = #start (#span (Vector.sub (all, i)))
-              val stack = close (stack, start)
+              val stack = close (stack, fn stop => stop <= start)
           in emit (start, i); sweep (i + 1, i :: stack) end
       val () = sweep (0, [])
       val segs = List.rev (!segs)

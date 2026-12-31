@@ -697,10 +697,11 @@ the build.
 declares the steps, the directory of each of its outputs made first, and
 each of its outputs must be there after it, or the build stops. It says
 what it reads as its inputs, `inputs PATH ... end`, after its arguments.
-Its key is its tool's bytes, its arguments, and its inputs' paths and
-bytes. The store (the workspace's `.rune`, or `--cache-dir`; [units.md](units.md), *The
-store*) keeps, under `steps/`, the key a step last ran under and the hash of
-each output it made, which trimming may remove, and then the step runs:
+Its key is its tool's bytes, its arguments, and its inputs' paths, from the
+directory of the build file, and bytes. The store (the workspace's `.rune`,
+or `--cache-dir`; [units.md](units.md), *The store*) keeps, under `steps/`,
+the key a step last ran under and the hash of each output it made, which
+trimming may remove where no build has taken it, and then the step runs:
 
 * a step whose key and outputs are as kept is not run;
 * one whose key is not runs again: its outputs are stale, and a tool that
@@ -871,7 +872,9 @@ streams. The index keeps them (`# inline:`, as `--basis-index` prints it), and
 every compile marks them unless `--no-inline-functors` is given.
 A program marks its own functors in its build file (`inline functor ...
 end`); there is no option for it (`--inline-functor` was retired by
-functors-units' M10, which no build used).
+functors-units' M10, which no build used). `--no-inline-functors` leaves out
+those too: it is for a build that keeps no body of another unit's, whatever
+the build files mark.
 
 ## Functions inlined across units
 
@@ -906,7 +909,8 @@ benchmarks built in units found called across units on their hot paths:
 `PackWord32Little.subArr` and `PackWord32Big.subArr`. The index keeps them
 (`# inline val:`), every compile
 marks them as it does the functors, and `--no-inline-functors` leaves them
-out too. A program marks its own in its build file.
+out too. A program marks its own in its build file, which the option leaves
+out as well.
 
 ## Virtual modules
 
