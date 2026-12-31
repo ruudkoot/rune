@@ -295,11 +295,16 @@ void heap_view(const VM *vm, View *view) {
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
-    /* the run first, so that a refusal (vm_try_alloc's) changes nothing */
+    /* the chunks first, so that a refusal (vm_try_alloc's) changes nothing */
     Chunk *run = NULL;
     if (size > CHUNK_ROOM) {
         run = may_fail ? chunk_try(vm, size, CHUNK_OLD, fields) : chunk_take(vm, size, CHUNK_OLD, fields);
         if (!run) return NULL;
+    }
+    Chunk *next = may_fail ? chunk_try(vm, 0, CHUNK_OLD, 1) : chunk_take(vm, 0, CHUNK_OLD, 1);
+    if (!next) {
+        if (run) chunk_give(vm, run);
+        return NULL;
     }
     vm->gc.last->used = vm->alloc.used;
     vm->gc.closed += vm->alloc.used;
@@ -309,11 +314,11 @@ Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
         run->used = size;
         chunk_append(vm, run);
         vm->gc.closed += size;
-        chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+        chunk_append(vm, next);
         alloc_view(vm);
         return (Obj *)chunk_payload(run);
     }
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+    chunk_append(vm, next);
     alloc_view(vm);
     Obj *o = (Obj *)vm->alloc.from;
     vm->alloc.used = size;

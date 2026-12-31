@@ -95,6 +95,12 @@ struct
       val {prints, ...} = runs dir
       val vm = fromRoot "bin/runevm"
       val prog = compiled (dir, [])
+      (* memory that the system does not give is an exception where the heap
+         has no nursery too, whose collections are left out: one that finds
+         no room for what it copies ends the program *)
+      fun small options = ["/bin/sh", "-c", "ulimit -v 300000; exec \"$@\"", "sh", vm] @ options @ [prog, "arrays"]
+      val () = ignore (prints ("300 MB of address space", "Size", small []))
+      val () = ignore (prints ("300 MB of address space, --nursery 0", "Size", small ["--heap-size", "1000000000", "--nursery", "0"]))
       (* a time zone of 72 characters, forty times *)
       val zone = String.concat (List.tabulate (9, fn _ => "ABCDEFGH"))
       val () = ignore (prints ("a long time zone", "72 true", ["/usr/bin/env", "TZ=<" ^ zone ^ ">0", vm, prog, "zone"]))

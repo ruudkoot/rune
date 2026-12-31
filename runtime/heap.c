@@ -257,6 +257,13 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int fields, int may_fai
     return o;
 }
 
+/* what the heap takes before a collection where there is no nursery: nothing
+   once it holds more than its size, as after a limit's exception */
+static size_t heap_room(const VM *vm) {
+    size_t used = USED_STOCK(vm);
+    return used < vm->gc.size ? vm->gc.size - used : 0;
+}
+
 /* An allocation that its room does not hold, or that a collection comes with.
    C's errno is what it was after it: a primitive that failed answers with an
    object -- the empty string, for a read -- and is asked for its reason
@@ -274,7 +281,7 @@ static Obj *made_room(VM *vm, size_t size, int stress, uint8_t kind, int may_fai
     int why = sys_errno(), fields = kind_has_fields(kind);
     Obj *o = NULL;
     if (vm->gc.nursery) o = alloc_young(vm, size, stress, fields, may_fail);
-    else if (!(STOCK(size) > vm->gc.size - USED_STOCK(vm) || stress || CENSUS_FORCED()) || full_for(vm, STOCK(size), may_fail)) {
+    else if (!(STOCK(size) > heap_room(vm) || stress || CENSUS_FORCED()) || full_for(vm, STOCK(size), may_fail)) {
         if (size <= vm->alloc.size - vm->alloc.used) {
             o = (Obj *)(vm->alloc.from + vm->alloc.used);
             vm->alloc.used += size;
@@ -295,7 +302,7 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     int stress = vm->gc_stress && (vm->objects_allocated + vm->boxes_allocated) % vm->gc_stress == 0, large = 0;
     Obj *o;
     if (!stress && size <= vm->alloc.size - vm->alloc.used
-        && (vm->gc.nursery ? size < vm->gc.los_min : STOCK(size) <= vm->gc.size - USED_STOCK(vm) && !CENSUS_FORCED())) {
+        && (vm->gc.nursery ? size < vm->gc.los_min : STOCK(size) <= heap_room(vm) && !CENSUS_FORCED())) {
         o = (Obj *)(vm->alloc.from + vm->alloc.used);
         vm->alloc.used += size;
     } else {
