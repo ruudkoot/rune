@@ -1033,9 +1033,11 @@ struct
   (* A match with an or-pattern is a decision tree at every level. *)
   fun anyOr (rules : (pat list * lexp) list) = List.exists (fn (pats, _) => List.exists hasOr pats) rules
 
-  (* The tree, or the rules in turn where it is too big. *)
+  (* The tree, or the rules in turn where it is too big: the wide constants
+     made for the tree are then named by nothing, and set by nothing. *)
   fun treeOr (vars, clauses, failure, inTurn : unit -> lexp) : lexp =
-    trees (vars, clauses, failure) handle TooBig => inTurn ()
+    let val made = !hoisted
+    in trees (vars, clauses, failure) handle TooBig => (hoisted := made; inTurn ()) end
 
   (* Match the value in v against rules in order; `failure` runs if none matches. *)
   fun compileMatch (v : int, rules : (pat * lexp) list, failure : lexp) : lexp =
