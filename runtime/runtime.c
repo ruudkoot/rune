@@ -31,16 +31,11 @@ void vm_print_trace(VM *vm, FILE *out) {
     const Program *p = &vm->prog;
     FrameRef fr;
     for (int more = vm_frame_top(vm, &fr); more; more = vm_frame_down(vm, &fr)) {
-        uint32_t f = fr.func;
-        const char *name = f < p->nfuncs ? p->funcs[f].name : "?";
-        const LineEntry *e = line_in(p, f, frame_pc(&fr));
-        if (e && e->file < p->nfiles) {
-            TraceFrame fs[64];
-            uint32_t n = trace_frames(p, e, name, fs, 64);
-            for (uint32_t j = 0; j < n; j++)
-                fprintf(out, "  in %s at %s:%u:%u\n", fs[j].name, p->files[fs[j].file], fs[j].line, fs[j].col);
-        } else
-            fprintf(out, "  in %s\n", name);
+        TraceFrame fs[64];
+        uint32_t n = trace_frames(p, fr.func, frame_pc(&fr), fs, 64);
+        for (uint32_t j = 0; j < n; j++)
+            if (fs[j].file == UINT32_MAX) fprintf(out, "  in %s\n", fs[j].name);
+            else fprintf(out, "  in %s at %s:%u:%u\n", fs[j].name, p->files[fs[j].file], fs[j].line, fs[j].col);
     }
 }
 
@@ -887,6 +882,7 @@ int vm_raise(VM *vm, Value exn) {
         vm->raise_n = 0;
         FrameRef fr;
         for (int more = vm_frame_top(vm, &fr); more && fr.id > base && vm->raise_n < 64; more = vm_frame_down(vm, &fr)) {
+            if (is_apply(&vm->prog, fr.func)) continue;
             vm->raise_frames[vm->raise_n].func = fr.func;
             vm->raise_frames[vm->raise_n].pc = fr.pc;
             vm->raise_n++;

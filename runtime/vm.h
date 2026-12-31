@@ -2236,14 +2236,21 @@ const LineEntry *line_at(const Program *p, uint32_t pc);
    start>): a function of the program's begins with an entry of its own */
 const LineEntry *line_in(const Program *p, uint32_t f, uint32_t pc);
 
-/* The frames a trace shows for a VM frame of the function `name` stopped at
-   the line entry e: the functions inlined there and its own, innermost
-   first, at most max of them in out; how many. */
+/* Whether function f is one that the VM calls closures through, <apply
+   return> or an <apply K R> (docs/bytecode.md, The general path). */
+static inline int is_apply(const Program *p, uint32_t f) {
+    return f < p->nfuncs && p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
+}
+/* The frames a trace shows for a VM frame of function f that is in the
+   instruction at pc: the functions inlined there and its own, innermost
+   first, at most max of them in out; how many. None for the VM's own
+   between a call and the function called (is_apply), which a program has at
+   one level of the optimiser and not at another. */
 typedef struct TraceFrame {
     const char *name;
-    uint32_t file, line, col;
+    uint32_t file, line, col;   /* file UINT32_MAX, and 0: no position is known */
 } TraceFrame;
-uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, TraceFrame *out, uint32_t max);
+uint32_t trace_frames(const Program *p, uint32_t f, uint32_t pc, TraceFrame *out, uint32_t max);
 void disassemble(const Program *p, FILE *out);
 
 /* prims.c */

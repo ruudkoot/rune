@@ -420,9 +420,14 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     return vm_isa_after_load(vm, err, errlen);
 }
 
-/* The entry covering pc: the last one that begins at or before it, found by
-   halving the table, which is in order of pc. */
-uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, TraceFrame *out, uint32_t max) {
+uint32_t trace_frames(const Program *p, uint32_t f, uint32_t pc, TraceFrame *out, uint32_t max) {
+    if (is_apply(p, f)) return 0;
+    const char *name = f < p->nfuncs ? p->funcs[f].name : "?";
+    const LineEntry *e = line_in(p, f, pc);
+    if (!e || e->file >= p->nfiles) {
+        out[0] = (TraceFrame){ name, UINT32_MAX, 0, 0 };
+        return 1;
+    }
     uint32_t k = 0;
     const char *cur = name;
     uint32_t file = e->file, line = e->line, col = e->col, n = e->inl;
@@ -444,6 +449,8 @@ uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, Tr
     return k < max ? k : max;
 }
 
+/* The entry covering pc: the last one that begins at or before it, found by
+   halving the table, which is in order of pc. */
 const LineEntry *line_at(const Program *p, uint32_t pc) {
     uint32_t lo = 0, hi = p->nlines;
     if (hi == 0 || p->lines[0].pc > pc) return NULL;

@@ -3672,14 +3672,9 @@ static void push_frame(VM *vm, const char *name, const char *file, int64_t line,
 }
 
 /* The frames of an activation of function f stopped at pc, innermost
-   first: its function's, and those of the functions inlined where it is
-   (trace_frames). */
+   first (trace_frames). */
 static uint32_t frames_at(VM *vm, uint32_t f, uint32_t pc, TraceFrame *fs, uint32_t max) {
-    const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-    const LineEntry *e = line_in(&vm->prog, f, pc > 0 ? pc - 1 : 0);
-    if (e && e->file < vm->prog.nfiles) return trace_frames(&vm->prog, e, name, fs, max);
-    fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0;
-    return 1;
+    return trace_frames(&vm->prog, f, pc > 0 ? pc - 1 : 0, fs, max);
 }
 
 /* The frames, innermost first, leaving out the innermost `skip` of them --
@@ -3736,13 +3731,7 @@ static int p_rt_raise_trace(VM *vm) {
     vm_push(vm, mk_nil());
     TraceFrame fs[64];
     for (uint32_t k = vm->raise_n; k > 0; k--) {
-        uint32_t f = vm->raise_frames[k - 1].func, pc = vm->raise_frames[k - 1].pc;
-        const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-        const LineEntry *e = line_in(&vm->prog, f, pc > 0 ? pc - 1 : 0);
-        uint32_t n;
-        if (e && e->file < vm->prog.nfiles) n = trace_frames(&vm->prog, e, name, fs, 64);
-        else { fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0; n = 1; }
-        for (uint32_t j = n; j > 0; j--) {
+        for (uint32_t j = frames_at(vm, vm->raise_frames[k - 1].func, vm->raise_frames[k - 1].pc, fs, 64); j > 0; j--) {
             const TraceFrame *t = &fs[j - 1];
             push_frame(vm, t->name, t->file == UINT32_MAX ? "" : vm->prog.files[t->file], t->line, t->col);
             vm_cons(vm);
@@ -3915,13 +3904,7 @@ static int p_rt_debug_frames(VM *vm) {
     for (int64_t k = 0; stop_frame(vm, k, &fr); k++) lowest = (size_t)k;
     for (size_t kk = lowest + 1; lowest != SIZE_MAX && kk > 0; kk--) {
         stop_frame(vm, (int64_t)(kk - 1), &fr);
-        uint32_t f = fr.func;
-        const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-        const LineEntry *e = line_in(&vm->prog, f, stop_pc_in(vm, &fr));
-        uint32_t n;
-        if (e && e->file < vm->prog.nfiles) n = trace_frames(&vm->prog, e, name, fs, 64);
-        else { fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0; n = 1; }
-        for (uint32_t j = n; j > 0; j--) {
+        for (uint32_t j = trace_frames(&vm->prog, fr.func, stop_pc_in(vm, &fr), fs, 64); j > 0; j--) {
             const TraceFrame *t = &fs[j - 1];
             const char *file = t->file == UINT32_MAX ? "" : vm->prog.files[t->file];
             vm_push(vm, mk_int((int64_t)(kk - 1)));

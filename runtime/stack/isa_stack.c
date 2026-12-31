@@ -147,6 +147,16 @@ static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
     return ok;
 }
 
+/* One that the VM makes of the K arguments a closure takes and the R that
+   are left is found by its name, a file's as well as its own
+   (apply_table): it has a local for each of them and for the closure, and
+   no more of them than a call may give. */
+static int apply_sound(const Program *p, uint32_t f) {
+    unsigned k, r;
+    if (!is_apply(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
+}
+
 /* Where every instruction of a program begins, or NULL and a message: the
    opcodes, the ranges of the operands, and the jump targets and function
    entries, which must be instruction boundaries. The caller frees it.
@@ -158,20 +168,6 @@ static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
    from where the first of them begins, which is what a unit appended to
    the program brings (runtime/loader.c, load_unit_mem): what is before it
    was checked when it came. Its result is indexed from that place. */
-/* whether function f is one of the general path's (D15 C, vm_isa_after_load) */
-static int apply_function(const Program *p, uint32_t f) {
-    return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
-}
-/* One that the VM makes of the K arguments a closure takes and the R that
-   are left is found by its name, a file's as well as its own
-   (apply_table): it has a local for each of them and for the closure, and
-   no more of them than a call may give. */
-static int apply_sound(const Program *p, uint32_t f) {
-    unsigned k, r;
-    if (!apply_function(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
-    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
-}
-
 uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
 }
@@ -263,7 +259,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             if (!bad && (uint32_t)a > p->apply_amax) p->apply_amax = (uint32_t)a;
         }
         made = op == OP_CLOSURE ? a : -1;
-        if ((op == OP_CALLN || op == OP_TAILCALLN) && !bad) { bad = a < 3; if (!bad && (uint32_t)a - 1 > p->apply_nmax && !apply_function(p, fi)) p->apply_nmax = (uint32_t)a - 1; }
+        if ((op == OP_CALLN || op == OP_TAILCALLN) && !bad) { bad = a < 3; if (!bad && (uint32_t)a - 1 > p->apply_nmax && !is_apply(p, fi)) p->apply_nmax = (uint32_t)a - 1; }
         if (op == OP_UPDATE) updates = 1;
         if (op == OP_BLACKHOLE) holes = 1;
         if (op == OP_UPDATE || op == OP_BLACKHOLE) p->suspends = 1;
@@ -444,9 +440,9 @@ static void apply_table(VM *vm) {
     uint32_t kmax = 0, rmax = 0;
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        /* sscanf only on the names apply_function finds: it costs a few hundred
+        /* sscanf only on the names is_apply finds: it costs a few hundred
            instructions a name, and every program loaded pays for this */
-        if (apply_function(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
+        if (is_apply(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
             if (k > kmax) kmax = k;
             if (r > rmax) rmax = r;
         }
@@ -462,7 +458,7 @@ static void apply_table(VM *vm) {
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        if (!apply_function(p, f)) continue;
+        if (!is_apply(p, f)) continue;
         if (strcmp(p->funcs[f].name, "<apply return>") == 0) vm->apply_return = f;
         else if (sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2 && k >= 1 && r >= 1)
             vm->apply_stubs[(size_t)(k - 1) * rmax + (r - 1)] = f;

@@ -39,18 +39,13 @@ static int operand_ok(const Program *p, uint32_t fi, int op, int kind, int32_t v
     }
 }
 
-/* whether function f is one of the general path's (D15 C, vm_isa_after_load) */
-static int apply_function(const Program *p, uint32_t f) {
-    return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
-}
-
 /* One that the VM makes of the K arguments a closure takes and the R that
    are left is found by its name, a file's as well as its own
    (apply_table): it has a register for each of them and for the closure,
    and no more of them than a call may give. */
 static int apply_sound(const Program *p, uint32_t f) {
     unsigned k, r;
-    if (!apply_function(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    if (!is_apply(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
     return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
 }
 
@@ -102,7 +97,7 @@ static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
        functions' own calls are none of it (vm_isa_after_load) */
     case ROP_CALLN: case ROP_TAILCALLN:
         if (n + 1 > fn->maxstack) fn->maxstack = n + 1;
-        if (n > p->apply_nmax && !apply_function(p, f->fi)) p->apply_nmax = n;
+        if (n > p->apply_nmax && !is_apply(p, f->fi)) p->apply_nmax = n;
         break;
     case ROP_CLOSUREN: {
         uint32_t arity = (uint32_t)read_i32(at + 9);
@@ -1232,9 +1227,9 @@ static void apply_table(VM *vm) {
     uint32_t kmax = 0, rmax = 0;
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        /* sscanf only on the names apply_function finds: it costs a few hundred
+        /* sscanf only on the names is_apply finds: it costs a few hundred
            instructions a name, and every program loaded pays for this */
-        if (apply_function(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
+        if (is_apply(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
             if (k > kmax) kmax = k;
             if (r > rmax) rmax = r;
         }
@@ -1250,7 +1245,7 @@ static void apply_table(VM *vm) {
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        if (!apply_function(p, f)) continue;
+        if (!is_apply(p, f)) continue;
         if (strcmp(p->funcs[f].name, "<apply return>") == 0) vm->apply_return = f;
         else if (sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2 && k >= 1 && r >= 1)
             vm->apply_stubs[(size_t)(k - 1) * rmax + (r - 1)] = f;
