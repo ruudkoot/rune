@@ -204,9 +204,10 @@ struct
       val status = exec {cmd = [fromRoot "bin/rune", "--units", "--no-cache", "--emit-units", dir ^ "/files", "-o", dir ^ "/hello.rbc", "examples/hello.sml"],
                          dir = SOME root, stdin = "", stdout = dir ^ "/units.log", stderr = dir ^ "/units.log", timeout = 300}
       val () = need (status = 0, "examples/hello.sml is not compiled in units: " ^ firstNonEmpty (dir ^ "/units.log"))
-      val file = List.last (List.filter (fn s => s <> "") (lines (read (dir ^ "/files/units"))))
-      val file = if String.isPrefix "/" file then file else fromRoot file
-    in crafted (fn () => VMCrafted.unit {vm = "bin/runevm", prog = prog, file = file, output = "Hello, world!\n", directory = dir}) end
+      val files = List.map (fn file => if String.isPrefix "/" file then file else fromRoot file)
+                           (List.filter (fn s => s <> "") (lines (read (dir ^ "/files/units"))))
+      val (earlier, file) = (List.take (files, List.length files - 1), List.last files)
+    in crafted (fn () => VMCrafted.unit {vm = "bin/runevm", prog = prog, earlier = earlier, file = file, output = "Hello, world!\n", directory = dir}) end
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =

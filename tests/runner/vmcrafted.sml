@@ -362,7 +362,7 @@ struct
     end
 
   (* ---- a unit without the section of the representations, for a program that has it, whose compiled code goes by it:
-     refused, the program as it was, which loads the unit as it is made after it *)
+     refused, the program as it was, which loads the unit as it is made after it; before are the units that it names *)
 
   (* where the section begins, after the code and the tables of the files, the lines and the inlined functions, and where it ends *)
   fun section data =
@@ -381,7 +381,7 @@ struct
             let val loops = blocks (u (at + 8 + u (at + 4)), at + 12 + u (at + 4))
             in functions (n - 1, loops + 4 + 4 * u loops) end
     in (from, functions (u from, from + 4)) end
-  fun unit {vm, prog, file, output, directory} =
+  fun unit {vm, prog, earlier, file, output, directory} =
     let
       val () = mkdirs directory
       val data = read file
@@ -390,7 +390,7 @@ struct
       val bare = directory ^ "/bare.rbu"
       val () = write (bare, String.substring (data, 0, from) ^ BytecodeFixture.u32 0 ^ String.extract (data, ends, NONE))
       val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
-                     {cmd = [fromRoot vm, prog, "units", bare, file], dir = SOME directory, stdin = "", stdout = directory ^ "/unit.out",
+                     {cmd = [fromRoot vm, prog, "units"] @ earlier @ [bare, file], dir = SOME directory, stdin = "", stdout = directory ^ "/unit.out",
                       stderr = directory ^ "/unit.err", timeout = 60}
     in
       need (status = 0 andalso read (directory ^ "/unit.out") = "Runtime.link: no representations section, which the program has\n" ^ output,
