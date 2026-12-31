@@ -82,6 +82,7 @@ static int may_help(const VM *vm) { return !vm->own->lone && !vm->own->retired &
 static void sleeps(VM *vm) {
     World *w = vm->own->world;
     int awake = 1;
+    TELL(vm->own->waits, 1);
     while (LOOK(w->request)) {
         int may = may_help(vm);
         if (may && w->invited) { helps(vm); awake = 1; continue; }
@@ -105,6 +106,7 @@ static void pass(VM *vm) {
         if (!LOOK(w->request) || LOOK(w->stopper) == vm) {
             /* (its context is its own again, and nobody knows what it will have) */
             if (__atomic_load_n(&vm->own->looked, __ATOMIC_RELAXED)) TELL(vm->own->looked, 0);
+            if (__atomic_load_n(&vm->own->waits, __ATOMIC_RELAXED)) TELL(vm->own->waits, 0);
             return;
         }
         TELL(vm->own->outside, 1);
@@ -178,10 +180,35 @@ static void ask(VM *k) {
     __atomic_fetch_or(&k->interrupt, INTERRUPT_STOP, __ATOMIC_SEQ_CST);
     __atomic_store_n(&k->stack_room, 0, __ATOMIC_SEQ_CST);
 }
+/* Under --gc-stress one stop comes some allocations after another, and a thread
+   that was woken is on its way for longer than those take: those who waited
+   for the end of the last would find the next one standing before they had run
+   at all, time after time, and what they do would not come to its end. So who
+   is to stop the world sees them inside first, unless another stops it; and
+   not for long, a millisecond, since one may have no processor. (The tests
+   that hold a worker at a place let it take a minute: what they wait for is
+   no time.) */
+#ifdef RUNE_PLACES
+#define STOP_SEES ((int64_t)60000000000)
+#else
+#define STOP_SEES 1000000
+#endif
+static void sees_inside(VM *vm) {
+    int64_t until = 0;
+    FOR_WORKERS(vm, k)
+        while (k != vm && LOOK(k->own->waits) && !LOOK(vm->shared->world->request)) {
+            int64_t now = sys_clock_ns();
+            if (!until) until = now + STOP_SEES;
+            if (now > until) return;
+            AT(vm, AT_SEES);
+            sys_thread_rests();
+        }
+}
 int world_stop(VM *vm) {
     World *w = vm->shared->world;
     if (!w) return 1;
     if (LOOK(w->stopper) == vm) { w->depth++; return 1; }
+    if (vm->gc_stress) sees_inside(vm);
     /* Rule 3: outside before it asks for the door, so that a stop that came
        first need not wait for it (`loser_spins`) */
     leave(vm);
@@ -254,10 +281,6 @@ void world_go(VM *vm) {
        header (alloc_among) -- and the next stop, which may stand by now,
        waits until its next poll. */
     AT(vm, AT_WENT);
-    /* Under --gc-stress the next stop is some allocations away. Where the
-       workers have fewer processors than they are, the others would be asked
-       for it before they had run at all, time after time. */
-    if (vm->gc_stress) sys_thread_rests();
 }
 
 /* ---- the others let in ---- */

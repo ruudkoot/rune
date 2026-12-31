@@ -765,7 +765,10 @@ what `Runtime.stats` says is live.
   marks, and every slice marks a few hundred bytes, a slice coming every 64
   bytes allocated, or with several workers in every such collection, so that `make test-gc` and `make test-stress` run every
   store of the suites while a cycle marks; with `--gc-stress-full`, every
-  such collection is a full one. Each leaves an error of its own in C's `errno`, as
+  such collection is a full one. Among several workers who is to stop the world
+  for one sees those that waited for the end of the last stop inside first, or
+  waits a millisecond for them: a thread is on its way from there for longer
+  than the few allocations between two stops take, and would run nothing. Each leaves an error of its own in C's `errno`, as
   what a collection asks of the system may: an allocation puts back what was there,
   since a primitive that failed answers with an object first and is asked for its
   reason then. With `--nursery 0` every such

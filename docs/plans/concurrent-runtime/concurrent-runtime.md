@@ -147,10 +147,11 @@ pushed. No failure of this branch was a wrong result of a program, and none coul
 written on, which has 16 processors: a test and a measurement that took a machine for larger than it is, the suites of
 the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
 and programs that did not end on few processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
-`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `cycle-later`, `machine-eaten`). The checks run in twelve
-shards since, and the nightly's group `lang` in five. One failure was not explained: `concurrency/nativeheap/4/lib/sync-called`
-did not end within its ten minutes, once, and did in 889 runs here. The search for it found a wrong result that no check
-had shown (`callback-given`), and a suite that does not end says since after which of its tests.
+`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `cycle-later`, `machine-eaten`, `woken-in-vain`). The checks run in twelve
+shards since, and the nightly's group `lang` in five. The owner merged the pull request on 31 December with three of
+these unmended, and two tests that did not end within their ten minutes were understood after that (`woken-in-vain`). The
+search for them found a wrong result that no check had shown (`callback-given`), and a suite that does not end says since
+after which of its tests. What came after the merge is a second pull request.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20818,10 +20819,11 @@ were there once `[counted]`. **Mended**: a piece without a number has to fill a 
 **`few-tries`: mutants that are caught as the processors fall** (found 2026-12-31: `cycle-names` got away in the pull
 request's checks, in 3 runs). The 79 mutants of the runtime that take several workers were run 20 times each on two
 processors, and those that ever got away 30 times on four with two runs at once, as in CI `[counted]`. `cycle-names`,
-which was caught 3 times in 36 on two, was in 30 of 30 on four. Sixteen have more tries now. By the rates on four
-processors fewer than one check in 100,000 misses any of the 79; by those on two `cycle-names`, `path-read-again` and
-`park-lets-first` get away in 3 to 5 of 100, two others in 1 of 200, and `shade-end` and `kept-bytes-called` were not
-seen there at all.
+which was caught 3 times in 36 on two, was in 30 of 30 on four; and by those rates sixteen got more tries. That was not
+enough, since the rates are this machine's: in the next three checks `room-promised` (5 tries), `V2-stop-early` (5) and
+`monitor-told` (3 tries, all three times) got away, of which the first is caught here in 40 of 40 runs on four processors
+and the second in 39 `[counted]`. **Mended**: the hundred rows of several workers that had fewer have 25 tries. What made
+tries dear was the control, which ran as often as a mutant may: it runs as often as the mutant took, and five times.
 
 **`machine-eaten`: a mutant took the machine that it ran on** (found 2026-12-31 in the pull request's checks; the test's
 fault, since M12). Three parts of the checks ended with GitHub's machine, on 26 and twice on 31 December, with no test
@@ -20843,6 +20845,18 @@ a processor each cycle begins later than the one before. `tests/fibers/dropped.s
 processor and on four `[counted]`. **Mended**: those made since the cycle began are told by their serials and do not
 count, as with a full collection there are none. The same 27 runs hold 25.6 to 28.2 MB.
 
+**`woken-in-vain`: under `--gc-stress` a worker ran nothing while another allocated** (found 2026-12-31 in the pull
+request's checks; ours, since M16). `concurrency/nativeheap/4/lib/sync-called` did not end in ten minutes, twice, and in
+another branch's check `concurrency/heap/2/fibers/paths`, which had taken 311 seconds in the one before and takes 21 with
+four workers. A stop of the stress comes a few allocations after the last, some microseconds, and a thread that slept at
+the last one's gate is on its way for 50 to 150: it finds the next stop standing, sleeps again, and what it runs does not
+come to its end while another worker has something to allocate. With 100 microseconds added to each such way `paths` had
+its second worker woken in vain up to 235 times in a row here, and with `sync-called` up to 39 `[counted]`. Neither test
+was seen not to end on this machine, where other work comes between the stops, so that this is what kept them is inferred.
+Only the stress has stops so close: a nursery that fills takes longer. **Mended**: who is to stop the world for the
+stress sees those who waited inside first, or waits a millisecond. It is 5 in a row at most then, and the suites take no
+longer. The schedule 9 of `tests/runtime/stop_test.c` holds it, and the mutant `stop-sees` is without it.
+
 **`callback-given`: a value that was received was said not to have been sent** (found 2026-12-31 while looking for a
 suite that did not end in the pull request's checks; ours, since M21). In a function that C calls back `Fiber.park`
 refuses to wait, and `Line.park` ended the wait in a second step. Between the two a fiber of another worker may give to
@@ -20852,7 +20866,7 @@ function returns. `sync/called` showed it once in 324 runs under the heap's chec
 there had 18 to 86 such sends among some 150,000 to 190,000 that succeeded, in each of four runs `[counted]`.
 **Mended**: the wait is ended by a park until a time that has passed, which says what was given, and that is the result.
 The same program has none in four runs. The test `given` of `sync/called` failed in 8 of 8 runs over the old library and
-passes in 8 of 8, and the mutant `lib-line-given` is the old way. Whether it is why the suite did not end is not known.
+passes in 8 of 8, and the mutant `lib-line-given` is the old way.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
@@ -20861,6 +20875,13 @@ said another area than the others there. `low-level/hygiene-word31`: a hash of `
 multiplied in the default word, whose width differs between machines. **Mended** in a commit of its own. The hash takes
 32-bit words, and since its tables' sizes are powers of two, every place in them is the one it was. The REPL says one
 library fewer for `lib/stats`, which the four tests `repl/*` of it now expect.
+
+**`ortools-merge`: five tests of master fail since its libraries of OR-Tools** (found 2026-12-31 in that pull request's
+checks, as this branch took them in; master's, since `90d45980f2`). `repl/{default,all,tier2}` expected `lib/compat/ortools`
+to load what it needs in the order that its header had before it was put in order: the same nine libraries in another
+one. `lib/logic/@examples` compiled each example with `lib/logic` and the two libraries that it exports again, which is a
+clash of their names. `runner/migration-inventory` had no owner for `scripts/setup-ortools-oracle.sh`. **Mended** in a
+commit of its own, in the tests alone.
 
 **`filter-record`: MLton builds none of the libraries' tests** (found 2026-12-31 in master's nightly; master's, since the
 audits of its libraries of 27 December). `TestFilter.matches` selects fields of a record whose type nothing in the
