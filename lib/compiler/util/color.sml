@@ -114,8 +114,9 @@ struct
     | themeNamed _ = NONE
 
   (* RUNE_COLORS: a theme's name or not, then role=style pairs, all
-     separated by colons; a pair whose style is not digits and semicolons is
-     ignored, so the variable can write no other escape *)
+     separated by colons, of two for one role the last taken, as GCC_COLORS
+     has it; a pair whose style is not digits and semicolons is ignored, so
+     the variable can write no other escape. The last first *)
   fun overrides () =
     let
       val fields = String.fields (fn c => c = #":") (env "RUNE_COLORS")
@@ -124,7 +125,7 @@ struct
           [r, st] => if isDigits st orelse st = "" then SOME (r, st) else NONE
         | _ => NONE
     in
-      (List.mapPartial themeNamed fields, List.mapPartial pair fields)
+      (List.mapPartial themeNamed (List.rev fields), List.mapPartial pair (List.rev fields))
     end
 
   (* the theme: RUNE_COLORS's, else dark or light by COLORFGBG's
