@@ -133,7 +133,8 @@ void as_cas16_mr(Asm *a, int base, int32_t disp, int r) {
 }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { a64_ldrb(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
-void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr32(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
+/* (with its sign, as v has its own: so the 64 bits compare as the 32 do, signed and unsigned) */
+void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldrsw(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 
 static int cond(int cc) { return cc == CC_FA ? A64_GT : cc == CC_FAE ? A64_GE : cc == CC_FE ? A64_EQ : cc; }
 void as_jmp(Asm *a, AsmLabel *l) { a64_b(a, l); }

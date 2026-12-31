@@ -9,7 +9,9 @@
    qemu-aarch64, the command in the head of the Makefile's rule). A
    signed plan is of every dividend of 64 bits (an int of 63 is one); an
    unsigned one of those below 2^63 (a word's payload) or of all (a word
-   of 64 bits). */
+   of 64 bits). Beside it, for the same two machines, the comparison of 32
+   bits in memory with a constant (as_cmp32_mi), negative ones among them:
+   a length that is LEN_ESCAPE is found by it. */
 #include "register/jit/masm.h"
 #include "sys/sys.h"
 #include <stdio.h>
@@ -107,6 +109,55 @@ static void test(uint64_t c) {
     ms_free(&m);
 }
 
+/* as_cmp32_mi against C's comparisons of 32 bits */
+static int holds(int cc, uint32_t x, uint32_t y) {
+    int32_t a = (int32_t)x, b = (int32_t)y;
+    switch (cc) {
+    case CC_E: return x == y;
+    case CC_NE: return x != y;
+    case CC_L: return a < b;
+    case CC_LE: return a <= b;
+    case CC_G: return a > b;
+    case CC_GE: return a >= b;
+    case CC_B: return x < y;
+    case CC_BE: return x <= y;
+    case CC_A: return x > y;
+    default: return x >= y;   /* CC_AE */
+    }
+}
+static void compares(void) {
+    static const int ccs[] = { CC_E, CC_NE, CC_L, CC_LE, CC_G, CC_GE, CC_B, CC_BE, CC_A, CC_AE };
+    static const uint32_t at[] = { 0, 1, 2, 4095, 4096, 0x7FFFFFFF, 0x80000000u, 0x80000001u, 0xFFFFF000u, 0xFFFFFFFEu, 0xFFFFFFFFu };
+    enum { NCC = sizeof ccs / sizeof ccs[0], NAT = sizeof at / sizeof at[0] };
+    Asm a;
+    as_init(&a);
+    size_t begins[NAT][NCC];
+    for (int i = 0; i < NAT; i++)
+        for (int k = 0; k < NCC; k++) {
+            begins[i][k] = a.n;
+            as_cmp32_mi(&a, as_arg(0, 0), 0, (int32_t)at[i]);
+            as_setcc(&a, R_S0, ccs[k]);
+            as_ret(&a);
+        }
+    size_t size = (a.n + 4095) & ~(size_t)4095;
+    uint8_t *code = sys_code_alloc(size);
+    if (!code || a.failed) { printf("FAIL no code for the comparisons\n"); fails++; as_free(&a); return; }
+    memcpy(code, a.buf, a.n);
+    sys_code_protect(code, size, 1);
+    sys_code_flush(code, a.n);
+    for (int i = 0; i < NAT; i++)
+        for (int k = 0; k < NCC; k++)
+            for (int j = 0; j < NAT; j++) {
+                uint32_t cell[2] = { at[j], 0x5A5A5A5A };   /* what lies above is no part of it */
+                uint64_t got = as_fn(code + begins[i][k])((uint64_t)(uintptr_t)cell);
+                checks++;
+                if (got != (uint64_t)holds(ccs[k], at[j], at[i]) && fails++ < 20)
+                    printf("FAIL %x in memory compared with %x, condition %d: %d\n", (unsigned)at[j], (unsigned)at[i], ccs[k], (int)got);
+            }
+    sys_code_free(code, size);
+    as_free(&a);
+}
+
 int main(void) {
     static const uint64_t fixed[] = {
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 25, 31, 100, 641, 1000, 65536, 65537,
@@ -127,6 +178,7 @@ int main(void) {
         || !div_plan(&p, DIV_MOD, 0, ~(uint64_t)0, 64)) { printf("FAIL the plans of 0 and -1\n"); fails++; }
     /* x mod 16777213, Pickle.hash's: the unsigned magic of 64 bits, no add */
     if (!div_plan(&p, DIV_MOD, 1, 16777213, 63) || p.kind != DP_UFLOOR || p.add) { printf("FAIL the plan of mod 16777213\n"); fails++; }
+    compares();
     if (fails) printf("divconst: %ld of %ld checks failed\n", fails, checks);
     else printf("divconst: ok (%ld checks)\n", checks);
     return fails != 0;
