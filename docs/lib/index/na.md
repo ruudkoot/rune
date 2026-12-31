@@ -1,6 +1,6 @@
 # Index: N (na)
 
-[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-ff](fa-ff.md) [fg-fk](fg-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) **na** [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sm](sh-sm.md) [sn-sr](sn-sr.md) [ss-st](ss-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-ff](fa-ff.md) [fg-fk](fg-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) **na** [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sm](sh-sm.md) [sn-sr](sn-sr.md) [ss-st](ss-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `N` (con): [GEOHASH](../gis/sig/GEOHASH.md#con-n) (`gis`)
 - `nA` (val): [PHYS_CONST](../units/sig/PHYS_CONST.md#val-na) (`units`)
@@ -1094,10 +1094,12 @@
 - `Nasal` (con): [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#con-nasal) (`nlp/speech`)
 - `native` (val): [LSP_URI](../lsp/sig/LSP_URI.md#val-native) (`lsp`)
 - `NATIVE_ASM` (sig): [`native`](../native/sig/NATIVE_ASM.md)
+- `NATIVE_FIBER_SLACK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-native_fiber_slack) (`native`)
 - `NATIVE_IMAGE` (sig): [`native`](../native/sig/NATIVE_IMAGE.md)
 - `NATIVE_LAYOUT` (sig): [`native`](../native/sig/NATIVE_LAYOUT.md)
 - `NATIVE_OBJECT` (sig): [`native`](../native/sig/NATIVE_OBJECT.md)
 - `NATIVE_SEQUENCES` (sig): [`native`](../native/sig/NATIVE_SEQUENCES.md)
+- `NATIVE_SLACK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-native_slack) (`native`)
 - `NativeAsm` (str): [`native`](../native/str/NativeAsm.md)
 - `NativeAsmA64` (str): [`native`](../native/str/NativeAsmA64.md)
 - `nativeEndianness` (val): [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-nativeendianness) (`language/scheme`)

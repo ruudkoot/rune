@@ -137,7 +137,8 @@ of the heap's checker at its end, one a comparison that read a child's instructi
 of the runtime that got away, three of which their tests could no longer catch. All are mended (*Appendix: defects*,
 `snapshot-kept`, `forked-counts`, `lost-subjects`), and what the mends touch was run again. No failure was a wrong
 result of a program. The model checks were skipped there for want of their tools, and passed by themselves after it: 55,
-and one that needs herd7 was not run.
+and one that needs herd7 was not run. The builds with MLton and Poly/ML and their suites were not run at the close: the
+owner left them to CI, whose nightly has them (2026-12-31).
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -19983,6 +19984,13 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
 - **A server that listens with one socket for each worker** (`SO_REUSEPORT`, the networking library's request 7). The
   option can be set (`SockOpt.reusePort`), but a program cannot say on which worker a fiber runs.
 - **What a fiber costs is not counted.** `Runtime.profile` counts what all of them did meanwhile.
+- **`make check` takes more than its budget of 13,000 s of CPU.** The six full checks of this roadmap's later batches took
+  17,500 to 30,100 s, the last of them 22,794 s in 40 minutes `[counted, other work beside them]`; on a still machine
+  none was measured. The owner has it balanced again in a roadmap after this one. Of the level campaign's 197,989 s at
+  the close the suite `concurrency` took 53,140, and 38,019 of those are the mutants of the runtime `[counted]`.
+- **No CI job has GenMC or herd7.** The nightly installs Spin and TLC. The test of the C queues' protocols
+  (`concurrency/queues/genmc`), the mutants that only GenMC sees and the litmus tests are skipped there, and run where
+  somebody has the tools: GenMC's passed at the close, herd7's was not run.
 - **The tools run on one fiber as before:** the REPL but for what the user spawns, the language server, `rune -j`, and
   the test runner, for which fibers were measured and gave nothing (M22). A child that is forked while another fiber
   compiles in the REPL has that compile half done (M14).
