@@ -482,6 +482,16 @@ struct
         case (r, b) of
           (Prim ("open_boxed", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
         | _ => NONE
+      (* the same where the constructor is polymorphic: ToMid gives it to a
+         join point, which has then the one jump, and is the scope of the
+         value instead *)
+      fun openValue (j, ps, sc) =
+        case (ps, sc) of
+          ([(y, _)], Let (c, _, r, b)) =>
+            (case openTest (c, r, b) of
+               SOME (Let (z, s, r, Jump (j', [Var (z', [])]))) => if j = j' andalso z = z' then SOME (y, z, s, r) else NONE
+             | _ => NONE)
+        | _ => NONE
       fun exp e =
         case e of
           Let (x, s, r, b) =>
@@ -500,11 +510,18 @@ struct
               val fs' = ListPair.map (fn (g, g') => fundef (g, g')) (fs, names)
             in Fun (fs', exp b) end
         | Join (j, ps, b, sc) =>
-            let
-              val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
-              val b' = exp b
-              val j' = label j
-            in Join (j', ps', b', exp sc) end
+            (case openValue (j, ps, sc) of
+               SOME (y, z, s, r) =>
+                 let
+                   val r' = rhs r
+                   val z' = rename z
+                 in StampTable.insert (vars, y, Var (z', [])); Let (z', scheme s, r', exp b) end
+             | NONE =>
+                 let
+                   val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
+                   val b' = exp b
+                   val j' = label j
+                 in Join (j', ps', b', exp sc) end)
         | JoinRec (j, ps, b, sc) =>
             let
               val ps' = List.map (fn (x, t) => (rename x, ty t)) ps

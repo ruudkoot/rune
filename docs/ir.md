@@ -1106,7 +1106,9 @@ gives one is refused as for any option it does not know.
   body's functions for it (`Translate.openFuns`), which see the object
   through `Ty.flat n`, a datatype of the basis whose constructors have `n`
   fields, by a cast of their own (`open_cast`, which Lower makes an
-  `unsafe_cast`, and the lints hold to a flat side). Simplify's equality functions leave such a datatype to
+  `unsafe_cast`, and the lints hold to a flat side). A polymorphic one is
+  made so each way at its forall's type, a join point's parameter.
+  Simplify's equality functions leave such a datatype to
   `poly_eq`. Only the constructors the body uses get the functions.
 * **Layouts** (D5). A datatype a body declares has the layout its declared
   types give it there, a parameter's type boxed; an instance an
@@ -1138,7 +1140,8 @@ gives one is refused as for any option it does not know.
     instance an application in the body makes is the copy's own, as each
     application makes new ones; an open constructor's test (`open_boxed`)
     keeps its first branch, which makes or takes the constructor apart as
-    its datatype. The copy's bindings,
+    its datatype, and the join point that a polymorphic one is given to goes.
+    The copy's bindings,
     groups of functions and the values its join points give the rest
     become definitions of the top level, as static interpretation's are
     (a local whose type names type variables it does not abstract over
