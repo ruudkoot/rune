@@ -69,7 +69,8 @@ struct
       | TyArrow (a,b,s, _) => let val s=note ("TyArrow",s,[]) in TyArrow (ty a,ty b,s, freshId ()) end
       and dec d = case d of
         DVal (vs,bs,s, _) => let val s=note ("DVal",s,count bs :: List.map #1 vs) in DVal (tyvars vs,List.map rule bs,s, freshId ()) end
-      | DValRec (vs,bs,s, _) => let val s=note ("DValRec",s,count bs :: List.map #1 vs) in DValRec (tyvars vs,List.map rule bs,s, freshId ()) end
+      | DValRec (vs,ps,rs,s, _) => let val s=note ("DValRec",s,count (ps@rs) :: List.map #1 vs)
+          in DValRec (tyvars vs,List.map rule ps,List.map rule rs,s, freshId ()) end
       | DFun (vs,fs,s, _) => let val s=note ("DFun",s,count fs :: List.map #1 vs) in DFun (tyvars vs,List.map fundef fs,s, freshId ()) end
       | DType (bs,s, _) => let val s=note ("DType",s,[count bs]) in DType (List.map typbind bs,s, freshId ()) end
       | DDatatype (ds,ts,s, _) => let val s=note ("DDatatype",s,[count ds,count ts]) in DDatatype (List.map datbind ds,List.map typbind ts,s, freshId ()) end

@@ -283,7 +283,7 @@ struct
       and dec d =
         case d of
           Ast.DVal (_, bs, _, _) => List.app (exp o #2) bs
-        | Ast.DValRec (_, bs, _, _) => List.app (exp o #2) bs
+        | Ast.DValRec (_, plain, recs, _, _) => List.app (exp o #2) (plain @ recs)
         | Ast.DFun (_, fs, _, _) => List.app (fn (f : Ast.fundef) => List.app (exp o #body) (#clauses f)) fs
         | Ast.DAbstype (_, _, ds, _, _) => List.app dec ds
         | Ast.DLocal (a, b, _, _) => (List.app dec a; List.app dec b)

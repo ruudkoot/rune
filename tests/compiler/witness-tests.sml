@@ -56,7 +56,7 @@ struct
       and dec d =
         (add (idOfDec d);
          case d of
-           DVal (_, bs, _, _) => List.app rule bs | DValRec (_, bs, _, _) => List.app rule bs
+           DVal (_, bs, _, _) => List.app rule bs | DValRec (_, ps, rs, _, _) => List.app rule (ps @ rs)
          | DFun (_, fs, _, _) =>
              List.app (fn (f : fundef) => (add (#id f); List.app (fn (c : clause) => (add (#id c); List.app pat (#pats c);
                                                                                Option.app ty (#resty c); exp (#body c)))

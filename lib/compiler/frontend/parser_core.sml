@@ -682,20 +682,10 @@ struct
                 val plainBinds = List.rev (!plain)
                 val recBinds = List.rev (!recs)
                 val sp = spanFrom start
-                (* val pat = exp and rec valbind: the recursive bindings are
-                   elaborated before the others (they see the outer environment),
-                   then both are exported *)
-                fun recVars p =
-                  case recBindVars p of
-                    SOME (vs, _) => List.map (fn (v, _, vsp) => (v, vsp)) vs
-                  | NONE => errAt (spanOfPat p, "val rec requires a variable on the left-hand side")
-                val reexport =
-                  List.map (fn (v, vsp) => (PVar (([], v), ref NONE, vsp, freshId ()), EVar (([], v), ref NONE, vsp, freshId ())))
-                           (List.concat (List.map (fn (p, _) => recVars p) recBinds))
               in
-                if isRec then DValRec (tvs, plainBinds @ recBinds, sp, freshId ())
+                if isRec then DValRec (tvs, [], plainBinds @ recBinds, sp, freshId ())
                 else if List.null recBinds then DVal (tvs, plainBinds, sp, freshId ())
-                else DLocal ([DValRec (tvs, recBinds, sp, freshId ())], [DVal (tvs, plainBinds @ reexport, sp, freshId ())], sp, freshId ())
+                else DValRec (tvs, plainBinds, recBinds, sp, freshId ())
               end
           | FUN =>
               let

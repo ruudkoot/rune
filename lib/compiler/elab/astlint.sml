@@ -199,7 +199,7 @@ struct
   fun ungValDec d =
     case d of
       DVal (_, bs, _, _) => List.foldl (fn ((p, e), a) => ungExp (e, ungPat (p, a))) [] bs
-    | DValRec (_, bs, _, _) => List.foldl (fn ((p, e), a) => ungExp (e, ungPat (p, a))) [] bs
+    | DValRec (_, plain, recs, _, _) => List.foldl (fn ((p, e), a) => ungExp (e, ungPat (p, a))) [] (plain @ recs)
     | DFun (_, fs, _, _) =>
         List.foldl (fn (f : fundef, a) =>
                        List.foldl (fn ({pats, resty, body, ...} : clause, a) =>
@@ -1207,32 +1207,37 @@ struct
                    then alarm ("15 scope", sp, what ^ ": an explicit type variable scoped here is not generalised") else ()
         in mine end
 
+      (* rule 25: the bindings pat = exp of a value declaration in the
+         context c, ci with its explicit type variables us *)
+      and plainBindings (c : ctx, ci : ctx, us : int list, binds) : (string * vstat) list =
+        List.concat
+          (List.map (fn (p, e) =>
+                        let
+                          val te = synthExp (ci, e)
+                          val (tp, bs) = synthPat (ci, p)
+                          val () = expect ("25 binding", spanOfPat p, "the value bound", tp, te)
+                          val g = closure (c, us, spanOfPat p, tp, nonexpansive (c, e), idOfPat p, "val")
+                        in
+                          List.map (fn (n, s, t, gl, bsp) =>
+                                       let val own = List.filter (fn v => member (v, tyvars t)) g
+                                       in
+                                         note {kind = "binder", span = bsp, ty = t, own = own};
+                                         (n, LVal {stamp = s, scheme = {bound = own, ty = t}, global = gl})
+                                       end) bs
+                        end) binds)
+
       and checkDec (c : ctx, d : dec, made) : env =
         case d of
           DVal (tvs, binds, sp, _) =>
-            (* rule 15, its valbind by rules 25, 26 *)
+            (* rule 15, its valbind by rule 25 *)
+            let val (ci, us) = valScope (c, tvs, d, sp)
+            in ownVals (plainBindings (c, ci, us, binds)) end
+        | DValRec (tvs, plain, recs, sp, _) =>
+            (* rule 15, its valbind by rules 25 and 26: the recursive
+               bindings are seen by each other and not by the plain ones *)
             let
               val (ci, us) = valScope (c, tvs, d, sp)
-              val vals =
-                List.map (fn (p, e) =>
-                             let
-                               val te = synthExp (ci, e)
-                               val (tp, bs) = synthPat (ci, p)
-                               val () = expect ("25 binding", spanOfPat p, "the value bound", tp, te)
-                               val g = closure (c, us, spanOfPat p, tp, nonexpansive (c, e), idOfPat p, "val")
-                             in
-                               List.map (fn (n, s, t, gl, bsp) =>
-                                            let val own = List.filter (fn v => member (v, tyvars t)) g
-                                            in
-                                              note {kind = "binder", span = bsp, ty = t, own = own};
-                                              (n, LVal {stamp = s, scheme = {bound = own, ty = t}, global = gl})
-                                            end) bs
-                             end) binds
-            in ownVals (List.concat vals) end
-        | DValRec (tvs, binds, sp, _) =>
-            (* rule 26 *)
-            let
-              val (ci, us) = valScope (c, tvs, d, sp)
+              val plainVals = plainBindings (c, ci, us, plain)
               fun vars p =
                 case p of
                   PVar (([], n), slot, psp, _) => ([(n, slot, psp)], [])
@@ -1249,7 +1254,7 @@ struct
                                                      case !slot of
                                                        SOME (PIVar (s, g)) => (n, s, binderTy (psp, s), g, psp)
                                                      | _ => stop ("slot", psp, "a val rec variable without its slot")) vs
-                             in (p, e, tys, bs) end) binds
+                             in (p, e, tys, bs) end) recs
               val crec = bindingsCtx (ci, List.concat (List.map #4 prepared))
               fun isFn (EFn _) = true | isFn (ETyped (e, _, _, _)) = isFn e | isFn _ = false
               val typed =
@@ -1272,7 +1277,7 @@ struct
                                             (note {kind = "binder", span = bsp, ty = t, own = g};
                                              (n, LVal {stamp = s, scheme = {bound = g, ty = t}, global = gl}))) bs
                              end) typed
-            in ownVals (List.concat vals) end
+            in ownVals (plainVals @ List.concat vals) end
         | DFun (tvs, fundefs, sp, _) =>
             (* Appendix A: fun is val rec of a fn of its clauses *)
             let
