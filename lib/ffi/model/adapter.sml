@@ -80,6 +80,10 @@ struct
                        in #source declaration end
                 val declaration=CParse.Declaration{name=SOME(#foreign p),ctype=ty,storage=[],initializer=[],body=[],location=location}
             in SOME(p,declaration) end
+        (* the generated names of a selection hold its C name alone, and `name(...)` in C is the macro *)
+        val ()=List.app(fn p:ForeignPolicy.functionPolicy=>if #namespace p="macro" andalso
+          List.exists(fn q:ForeignPolicy.functionPolicy=> #namespace q="function" andalso #foreign q= #foreign p)(#functions policy)
+          then fail (#source p)("a function and the macro of its name cannot both be selected: " ^ #foreign p) else ())(#functions policy)
         val replacements=List.mapPartial adapt (#functions policy)
         fun replaced name=List.exists(fn(p:ForeignPolicy.functionPolicy,_)=>name=SOME(#foreign p))replacements
         val updated=List.filter(fn CParse.Declaration{name,storage,...}=>

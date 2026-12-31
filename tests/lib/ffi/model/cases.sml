@@ -134,7 +134,13 @@ struct
      Test.it "a structure that is a const result" (fn () =>
        makes (linux ("typedef struct Pair { int x; int y; } Pair;\nconst Pair make(void);\n",
          [function ("make", "make", [], "'type':{'record':{'x':'int','y':'int'}}", "")]),
-         "shims.c", ["void rf_call_make(Pair *runeffi_output)"]))]
+         "shims.c", ["void rf_call_make(Pair *runeffi_output)"])),
+     Test.it "a function and its macro at once" (fn () =>
+       refuses (linux ("int twice(int n);\n#define twice(n) ((n) + (n))\n",
+         [function ("twice", "first", [value "n" "int"], "'type':'int'", ""),
+          function ("twice", "second", [value "n" "int"], "'type':'int'",
+                    ",'namespace':'macro','raw':'macroTwice','shim':'int twice(int n)'")]),
+         "a function and the macro of its name"))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()
