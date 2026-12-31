@@ -411,9 +411,9 @@ struct
       fun validate (a : artifact) =
         case List.find (fn (identity,_) => identity= #identity a) (#inherited platform) of
           NONE =>
-            let fun name identity = String.substring (identity,0,Int.max (0,size identity-25))
-            in if #library a andalso List.exists (fn (identity,_) => name identity=name (#identity a)) (#inherited platform)
-               then raise Fail ("host library source differs: " ^ #identity a) else () end
+            if #library a andalso List.exists (fn (identity,_) =>
+                 UnitBasis.nameOfIdentity identity=UnitBasis.nameOfIdentity (#identity a)) (#inherited platform)
+            then raise Fail ("host library source differs: " ^ #identity a) else ()
         | SOME (_,NONE) => raise Fail ("host library source provenance is unavailable: " ^ #identity a)
         | SOME (_,SOME hash) => if not (#library a) then
             raise Fail ("imported unit collides with a host unit: " ^ #identity a)
