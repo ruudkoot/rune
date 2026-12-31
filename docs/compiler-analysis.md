@@ -108,7 +108,8 @@ query of its facts or occurrences reads the notes where they hold: each such
 type name prints by the same path from where the unit stands now, which no
 usage says, since a path depends on the whole environment; and each unit whose
 places its occurrences hold by span alone, not by reference, has the text it
-had. A query of its syntax or typing, or one whose notes do not hold, opens the
+had; and, of notes from a store, each unit that bound a name it used has its
+aliases where they were. A query of its syntax or typing, or one whose notes do not hold, opens the
 unit at its place, which costs that unit's elaboration; the last few opened are
 kept. The flat lists hold no closed unit's facts or occurrences. The default is every file open, so that
 an analysis left alone never takes a unit by its usages. `compact` gives up the
@@ -155,8 +156,10 @@ whose static settings are the context's (the compiler, the formats, the hash
 and the language's settings: `UnitCache.staticSettings`), in the store and
 then its layers; and the unit's sidecar, by the hash of its text, which an
 analysis of the same text wrote, of the same compiler, the same static
-identity, its usages' binders the same here, and the places it holds by span
-in texts that are the same. The entry gives its static layer, under its static
+identity, its usages' binders the same here, with their aliases of the same
+definitions (which an identity does not say, so that a sidecar has a hash of
+where its own unit's go, and that of each unit that bound a name it used), and
+the places it holds by span in texts that are the same. The entry gives its static layer, under its static
 identity, and the compile's identity of it names it too (`UnitBasis.alias`);
 the sidecar gives the origins of its names, which a compile does not record,
 its notes, its types, and the names its text mentions, which the selection of
@@ -172,7 +175,8 @@ terms, so that a unit whose names are the same is taken and not elaborated.
 `store (context, NONE)` is the default.
 `route` counts the units taken so as `stored`; an observation `store-missed`
 says why one was not (1, no entry held; 2, no sidecar; 3, another compiler's;
-4, another unit's; 5, a binder another; 6, a place another; 7, it did not load).
+4, another unit's; 5, a binder another, or its aliases elsewhere; 6, a place
+another; 7, it did not load).
 
 ### Loading by need
 

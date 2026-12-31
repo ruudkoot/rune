@@ -255,13 +255,16 @@ struct
   (* The same on four files of a line each, over a store of their own that a
      compile of them makes, from which the units come that no edit touches:
      and again with a line more above the structure, when its unit comes from
-     the store too, and the alias's as it was written before *)
+     the store too, and the alias's as it was written before; and again with
+     the alias made of another structure of one interface, which its client's
+     sidecar was not written under *)
   val oracleAlias =
     Test.needs ["bin/rune"]
       (Test.it "alias"
         {program = "/bin/sh",
          args = ["sh", "-c", "r=\"$RUNE_TEST_ROOT\"; o=\"$r\"/tests/lsp/oracle; d=\"$RUNE_TEST_RUN\"/lsp-oracle; mkdir -p \"$d\";"
-                             ^ " cp -r \"$o\"/alias \"$d\"/ && for i in 1 2; do"
+                             ^ " cp -r \"$o\"/alias \"$d\"/ && for i in 1 2 3; do"
+                             ^ " [ $i = 3 ] && echo 'structure S = B' > \"$d\"/alias/alias.sml;"
                              ^ " \"$r\"/bin/rune --units --build \"$d\"/alias/alias.build --cache-dir \"$d\"/alias/store -o \"$d\"/alias/alias.rbc"
                              ^ " && \"$r\"/bin/runevm --jit=opt \"$r\"/bin/rune-lsp-oracle.rbc --lib \"$r\"/lib --build \"$d\"/alias/alias.build"
                              ^ " --scenarios \"$o\"/alias.tsv --out \"$d\"/alias-$i.jsonl --focus --store \"$d\"/alias/store"

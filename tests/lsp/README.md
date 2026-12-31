@@ -126,7 +126,8 @@ bin/runevm --jit=opt --heap-limit 4294967296 bin/rune-lsp-oracle.rbc --lib "$PWD
 `lsp-oracle/alias`, of the level campaign too, is the oracle on the four files of
 `oracle/alias`, a line each, over a store that a compile of them makes: what an
 alias reaches is moved while the alias's unit is taken from the store
-(`oracle/alias.tsv`).
+(`oracle/alias.tsv`), and the alias made of another structure while its client's
+sidecar in the store is of before.
 
 The focus and store runs are the nightly tier's (`make/test-lsp-oracle-focus`
 and `-store`): what they answer is the walk's byte for byte (the testing-time

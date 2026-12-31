@@ -29,8 +29,10 @@ struct
      implementation is looked for among; its notes hold the rest as bytes,
      which a question about it reads (opened), or it is opened at its place.
      sidecar is the origins its pickle's names have, which a compile's
-     pickle lacks (UnitBasis.load) *)
-  type entry={key:string,name:string,file:string,text:string,allow:bool,mode:Source.mode,pickle:string,sidecar:string,facts:fact list,
+     pickle lacks (UnitBasis.load); routes says where its names that another
+     definition is behind go (structure A=B), which its identity does not, as
+     a hash (routesOf, in check): "" where there is none *)
+  type entry={key:string,name:string,file:string,text:string,allow:bool,mode:Source.mode,pickle:string,sidecar:string,routes:string,facts:fact list,
     types:typeDefinition list,syntax:CompilerSyntax.t option,uses:use list,typing:CompilerNodeTypes.t option,
     printed:printed list,notes:string}
   (* ---- a closed unit's notes, and the store's sidecars (D27) ----
@@ -38,9 +40,13 @@ struct
      A unit's facts, uses and types, and the type names its facts printed,
      as bytes, with each string once; and the units whose places their
      origins have, with the key of each one's text then, and whether one is
-     had by its span alone, which no reference follows (Env.Held). *)
-  val notesFormat=3
-  type notes={facts:fact list,uses:use list,types:typeDefinition list,printed:printed list,places:(string*string*bool) list}
+     had by its span alone, which no reference follows (Env.Held); and the
+     units that bound what it used, with the routes of each then, which its
+     origins went by (through; none in notes that no store keeps, since a
+     walk elaborates a unit again where a name it used goes elsewhere). *)
+  val notesFormat=4
+  type notes={facts:fact list,uses:use list,types:typeDefinition list,printed:printed list,places:(string*string*bool) list,
+    through:(string*string) list}
   fun originsIn (uses:use list,types:typeDefinition list)=
     let fun all (Env.Constrained (a,b),found)=all (b,all (a,found))
           | all (origin,found)=origin::found
@@ -53,7 +59,7 @@ struct
           StringMap.insert (found,unit,alone orelse getOpt (StringMap.find (found,unit),false))
     in StringMap.toList (List.foldl (fn (Env.Named {unit,...},found) => note (unit,true,found)
          | (Env.Held {unit,...},found) => note (unit,false,found) | (_,found) => found) StringMap.empty origins) end
-  fun encodeNotes ({facts,uses,types,printed,places}:notes)=
+  fun encodeNotes ({facts,uses,types,printed,places,through}:notes)=
     let val table=ref StringMap.empty val strings=ref [] val count=ref 0
         fun intern text=case StringMap.find (!table,text) of SOME i => i
           | NONE => let val i= !count in table:=StringMap.insert (!table,text,i);strings:=text:: !strings;count:=i+1;i end
@@ -75,6 +81,7 @@ struct
           (str unit;Pickle.nat (w,number);str name;Pickle.nat (w,arity);Pickle.bool (w,eq);
            case shown of NONE => Pickle.byte (w,0) | SOME text => (Pickle.byte (w,1);str text))) printed
         val ()=each (fn (unit,key,alone) => (str unit;str key;Pickle.bool (w,alone))) places
+        val ()=each (fn (unit,routes) => (str unit;str routes)) through
         val h=Pickle.writer ()
     in Pickle.nat (h,notesFormat);Pickle.list Pickle.string (h,List.rev (!strings));Pickle.contents h ^ Pickle.contents w end
   fun decodeNotes (unitName,bytes) : notes=
@@ -103,7 +110,8 @@ struct
           let val unit=str () val number=Pickle.rnat r val name=str () val arity=Pickle.rnat r val eq=Pickle.rbool r
           in {unit=unit,number=number,name=name,arity=arity,eq=eq,shown=case Pickle.rbyte r of 0 => NONE | _ => SOME (str ())}:printed end)
         val places=each (fn () => let val unit=str () val key=str () in (unit,key,Pickle.rbool r) end)
-    in if Pickle.atEnd r then {facts=facts,uses=uses,types=types,printed=printed,places=places} else raise Pickle.Bad "more than notes" end
+        val through=each (fn () => let val unit=str () in (unit,str ()) end)
+    in if Pickle.atEnd r then {facts=facts,uses=uses,types=types,printed=printed,places=places,through=through} else raise Pickle.Bad "more than notes" end
   (* Whether facts print where a unit stands, its environment after it (and
      what lies beyond that, where it is a view: Env.beyond), as they printed:
      each type name of theirs printed by the path it had *)
@@ -114,19 +122,20 @@ struct
   (* A sidecar in the store (UnitCache.readSidecar), by the hash of a unit's
      source: the compiler that wrote it, the unit's identity, the names its
      text mentions (CompilerPrelude.usedBy), where it was scanned, the binder of each name its
-     elaboration looked up, the origins of its pickle's names, and what a
-     closed unit holds (closed: its types, the uses an implementation is
-     looked for among, and the places that they and those origins have, as
-     notes have them); its
+     elaboration looked up, the origins of its pickle's names and its routes,
+     and what a closed unit holds (closed: its types, the uses an
+     implementation is looked for among, the places that they and those
+     origins have, and what they went through, as notes have them); its
      notes are a part of their own, read where a question asks for them
      (UnitCache.readSidecar). It is a hint: one of another compiler, or whose
-     unit is another, or whose usages another binder holds now, is not taken *)
+     unit is another, or whose usages another binder holds now, or one whose
+     names go elsewhere, is not taken *)
   (* binds and paths: the keys its names are bound by, and what its top-level
      names reach, which a world that loads by need takes it with, its basis
      unread (UnitBasis.lightLoad) *)
   type sidecar={compiler:string,identity:string,mode:string,allow:bool,mentions:string list option,binders:(string*string) list,
-    origins:string,closed:string,binds:string list,paths:UnitBasis.unitPath list}
-  fun encodeSidecar ({compiler,identity,mode,allow,mentions,binders,origins,closed,binds,paths}:sidecar)=
+    origins:string,routes:string,closed:string,binds:string list,paths:UnitBasis.unitPath list}
+  fun encodeSidecar ({compiler,identity,mode,allow,mentions,binders,origins,routes,closed,binds,paths}:sidecar)=
     let val w=Pickle.writer ()
     in Pickle.string (w,compiler);Pickle.string (w,identity);Pickle.string (w,mode);Pickle.bool (w,allow);
        Pickle.option (Pickle.list Pickle.string) (w,mentions);
@@ -137,7 +146,7 @@ struct
            val indices=List.map (fn (key,binder) => (key,index binder)) binders
        in Pickle.list Pickle.string (w,List.rev (!order));
           Pickle.list (fn (w,(key,i)) => (Pickle.string (w,key);Pickle.nat (w,i))) (w,indices) end;
-       Pickle.string (w,origins);Pickle.string (w,closed);
+       Pickle.string (w,origins);Pickle.string (w,routes);Pickle.string (w,closed);
        Pickle.list Pickle.string (w,binds);
        Pickle.list (fn (w,(key,name,{own,class,path}:Env.pathKey)) =>
          (Pickle.string (w,key);Pickle.string (w,name);Pickle.bool (w,own);Pickle.nat (w,class);Pickle.list Pickle.string (w,path))) (w,paths);
@@ -149,12 +158,13 @@ struct
         val table=Vector.fromList (Pickle.rlist Pickle.rstring r)
         val binders=Pickle.rlist (fn r => let val key=Pickle.rstring r in (key,Vector.sub (table,Pickle.rnat r)) end) r
         val origins=Pickle.rstring r
+        val routes=Pickle.rstring r
         val closed=Pickle.rstring r
         val binds=Pickle.rlist Pickle.rstring r
         val paths=Pickle.rlist (fn r => let val key=Pickle.rstring r val name=Pickle.rstring r val own=Pickle.rbool r
             val class=Pickle.rnat r in (key,name,{own=own,class=class,path=Pickle.rlist Pickle.rstring r}:Env.pathKey) end) r
     in if Pickle.atEnd r then {compiler=compiler,identity=identity,mode=mode,allow=allow,mentions=mentions,binders=binders,
-         origins=origins,closed=closed,binds=binds,paths=paths}
+         origins=origins,routes=routes,closed=closed,binds=binds,paths=paths}
        else raise Pickle.Bad "more than a sidecar" end
   (* a unit's notes in the store, by the hash of its source, of its identity *)
   fun storedNotes (dir,source,identity)=
@@ -166,15 +176,17 @@ struct
                     handle Pickle.Bad _ => NONE | Subscript => NONE | Overflow => NONE
   (* A closed unit opened from its notes (bytes), where they hold where it
      stands: its environment after it (after, printing), in which its facts
-     print as they did, and the units whose places its occurrences hold by
-     span, whose texts' keys keyOf says, as they were *)
-  fun fromNotes (entry:entry,bytes,after,keyOf)=
+     print as they did, and the units (entryOf) whose places its occurrences
+     hold by span, and those they went through, as they were *)
+  fun fromNotes (entry:entry,bytes,after,entryOf:string->entry option)=
     case (SOME (decodeNotes (#name entry,bytes)) handle Pickle.Bad _ => NONE | Subscript => NONE | Overflow => NONE) of
       NONE => NONE
     | SOME notes =>
-        if printsSo (after,#printed notes) andalso List.all (fn (unit,key,alone) => not alone orelse keyOf unit=SOME key) (#places notes)
+        if printsSo (after,#printed notes)
+          andalso List.all (fn (unit,key,alone) => not alone orelse Option.map #key (entryOf unit)=SOME key) (#places notes)
+          andalso List.all (fn (unit,routes) => Option.map #routes (entryOf unit)=SOME routes) (#through notes)
         then SOME ({key= #key entry,name= #name entry,file= #file entry,text= #text entry,allow= #allow entry,mode= #mode entry,
-               pickle= #pickle entry,sidecar= #sidecar entry,facts= #facts notes,types= #types notes,syntax=NONE,
+               pickle= #pickle entry,sidecar= #sidecar entry,routes= #routes entry,facts= #facts notes,types= #types notes,syntax=NONE,
                uses= #uses notes,typing=NONE,printed= #printed notes,notes=bytes}:entry)
         else NONE
   (* Where a unit's facts print after it (fromNotes): its place's environment
@@ -314,23 +326,24 @@ struct
      focus:=Option.map (List.foldl (fn (file,all) => StringMap.insert (all,file,())) StringMap.empty) files)
   (* a unit closed: its notes made, where it has none, with the key of each
      unit's text whose places its origins have, and origins, keyOf (none, "",
-     which no text has, and a question then opens the unit at its place) *)
-  fun notesRecord (keyOf,origins) (entry:entry) : notes={facts= #facts entry,uses= #uses entry,types= #types entry,printed= #printed entry,
+     which no text has, and a question then opens the unit at its place), and
+     what they went through *)
+  fun notesRecord (keyOf,origins,through) (entry:entry) : notes={facts= #facts entry,uses= #uses entry,types= #types entry,printed= #printed entry,
     places=List.map (fn (unit,alone) => (unit,getOpt (keyOf unit,""),alone))
-      (placesOf (#name entry,originsIn (#uses entry,#types entry) @ origins))}
+      (placesOf (#name entry,originsIn (#uses entry,#types entry) @ origins)),through=through}
   (* none of a unit with no syntax: one taken from the store, whose notes
      are the store's (notesOf') *)
-  fun notesOf keyOf (entry:entry)=if #notes entry<>"" orelse not (isSome (#syntax entry)) then #notes entry
-    else encodeNotes (notesRecord (keyOf,[]) entry)
+  fun notesOf (keyOf,through) (entry:entry)=if #notes entry<>"" orelse not (isSome (#syntax entry)) then #notes entry
+    else encodeNotes (notesRecord (keyOf,[],through) entry)
   (* what a closed unit holds decoded, as notes: no facts, of its uses
      those an implementation is looked for among, its types *)
   fun implementations (uses:use list)=List.filter (fn (_,_,_,origin,_) => Env.primary origin<>Env.declaration origin) uses
-  fun closedOf ({uses,types,places,...}:notes)=
-    encodeNotes {facts=[],uses=implementations uses,types=types,printed=[],places=places}
+  fun closedOf ({uses,types,places,through,...}:notes)=
+    encodeNotes {facts=[],uses=implementations uses,types=types,printed=[],places=places,through=through}
   fun closedEntry keyOf (entry:entry):entry=
     {key= #key entry,name= #name entry,file= #file entry,text= #text entry,allow= #allow entry,mode= #mode entry,pickle= #pickle entry,
-     sidecar= #sidecar entry,facts=[],types= #types entry,syntax=NONE,typing=NONE,
-     uses=implementations (#uses entry),printed=[],notes=notesOf keyOf entry}
+     sidecar= #sidecar entry,routes= #routes entry,facts=[],types= #types entry,syntax=NONE,typing=NONE,
+     uses=implementations (#uses entry),printed=[],notes=notesOf (keyOf,[]) entry}
   fun isOpen (entry:entry)=isSome (#syntax entry)
   (* every origin of what a unit declares, by its key *)
   fun definitions (delta:Env.env,sigs:(string*SigMatch.sigma) list,funs:(string*Elaborate.funinfo) list) =
@@ -676,8 +689,9 @@ struct
            envWhole:=whole)
         fun isFocused file=case !focused of NONE => true | SOME files => StringMap.member (files,file)
         fun priorOf name=case StringMap.find (!next,name) of SOME k => SOME k | NONE => StringMap.find (#kept old,name)
+        fun entryOf name=Option.map (fn k:kept => #entry k) (priorOf name)
         (* the key of a unit's text, by its name *)
-        fun keyOf name=Option.map (fn k:kept => #key (#entry k)) (priorOf name)
+        fun keyOf name=Option.map #key (entryOf name)
         (* What a unit's definitions name elsewhere, by key: where an alias
            takes each, a definition of another unit by its key there, or one
            of this unit that clients know by another key (placeKeys). The rest
@@ -697,6 +711,19 @@ struct
                 | Env.Unknown => (false,"")
           in List.foldl (fn ((key,origin),all) => case target (key,origin) of
                (true,text) => StringMap.insert (all,key,text) | _ => all) StringMap.empty definitions end
+        (* them as one text, which a unit's sidecar has and those of its
+           clients: a client's references went by them *)
+        fun routesOf (own,definitions)=
+          let val targets=aliasTargets own definitions
+          in if StringMap.isEmpty targets then "" else
+               Pickle.hash (String.concat (StringMap.foldli (fn (key,target,all) => key ^ "\001" ^ target ^ "\001"::all) [] targets)) end
+        (* the units that bound what a unit used, with the routes of each *)
+        fun throughOf usages=
+          let fun note ((_,value),all)=
+                let val unit=UnitBasis.nameOfIdentity (#unit (LibraryScope.binderParts (binderOfValue value)))
+                in if StringMap.member (all,unit) then all else
+                     case entryOf unit of NONE => all | SOME entry => StringMap.insert (all,unit,#routes entry) end
+          in StringMap.toList (List.foldl note StringMap.empty usages) end
         fun primaryUnit origin=case Env.primary origin of Env.Named {unit,...} => SOME unit | Env.Held {unit,...} => SOME unit | _ => NONE
         (* a unit's as it was before this check elaborated it: where it was
            elaborated (defined), or from what was loaded while it is (live),
@@ -764,8 +791,8 @@ struct
           let val found=case UnitCache.readSidecar (dir,notesFormat,"head",source) of NONE => NONE
                 | SOME bytes => (SOME (decodeSidecar bytes) handle Pickle.Bad _ => NONE | Subscript => NONE | Overflow => NONE)
           in sides:=StringMap.insert (!sides,source,found);found end
-        fun keepSidecar (entry:entry,identity,usages,origins,declares,binds,paths)=case storeDir of NONE => () | SOME dir =>
-            let val notes=notesRecord (keyOf,declares) entry
+        fun keepSidecar (entry:entry,identity,usages,through,declares,binds,paths)=case storeDir of NONE => () | SOME dir =>
+            let val notes=notesRecord (keyOf,declares,through) entry
                 val source=hashOf (#file entry,#text entry)
                 val w=Pickle.writer ()
                 val ()=(Pickle.string (w,identity);Pickle.string (w,if #notes entry<>"" then #notes entry else encodeNotes notes))
@@ -775,7 +802,7 @@ struct
                    mentions=case StringMap.find (!names,#file entry) of
                        SOME (mode,text,found) => if mode= #mode entry andalso text= #text entry then SOME (StringMap.keys found) else NONE
                      | NONE => NONE,
-                   binders=List.map (fn (key,value) => (key,binderOfValue value)) usages,origins=origins,
+                   binders=List.map (fn (key,value) => (key,binderOfValue value)) usages,origins= #sidecar entry,routes= #routes entry,
                    closed=closedOf notes,binds=binds,paths=paths}) end
         (* In a world that loads by need (lazyWorld): the environment between
            units is the initial one, the binders saying the rest; a unit is
@@ -859,7 +886,8 @@ struct
         fun storedUnit (dir,{file,text,mode}:source,name,allow,here,(k,source)) =
           let (* why not, as an observation (store-missed): 1 no entry holds,
                  2 no sidecar, 3 another compiler's, 4 another unit's, 5 a
-                 binder is another, 6 a place is another, 7 it did not load *)
+                 binder is another or its names go elsewhere, 6 a place is
+                 another, 7 it did not load *)
               fun missed why=(observe "store-missed" file why;NONE)
           in case entryFor (dir,k) of NONE => missed 1 | SOME batch =>
              let val {uname,digest,static,...}=UnitBasis.header (#pickle batch)
@@ -869,7 +897,8 @@ struct
                 let val notes=decodeNotes (name,#closed side)
                 in if #compiler side<>Config.identity then missed 3
                    else if #identity side<>identity orelse #mode side<>Source.modeName mode orelse #allow side<>allow then missed 4
-                   else if not (List.all (fn (key,binder) => UnitBasis.binderOfKey (UnitBasis.canonicalKey key)=binder) (#binders side)) then missed 5
+                   else if not (List.all (fn (key,binder) => UnitBasis.binderOfKey (UnitBasis.canonicalKey key)=binder) (#binders side))
+                     orelse not (List.all (fn (unit,routes) => Option.map #routes (entryOf unit)=SOME routes) (#through notes)) then missed 5
                    else if List.exists (fn (unit,key,alone) => alone andalso keyOf unit<>SOME key) (#places notes) then missed 6
                    else
                      let (* its references have the places they had when it was
@@ -889,7 +918,7 @@ struct
                         case result of NONE => missed 7 | SOME result =>
                           (UnitBasis.alias (uname ^ "@" ^ digest,identity);if light then byNeed:= !byNeed+1 else ();
                            SOME ({key=keyFor (name,allow,mode,source),name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle batch,
-                                  sidecar= #origins side,facts=[],types= #types notes,syntax=NONE,typing=NONE,
+                                  sidecar= #origins side,routes= #routes side,facts=[],types= #types notes,syntax=NONE,typing=NONE,
                                   uses= #uses notes,printed=[],notes=""}:entry,
                                  identity,ref (SOME {result=result,bindings=if light then noBindings else !UnitBasis.lastBindings,position=here,light=light}),
                                  List.map canonicalUsage (List.filter (fn (key,_) => not (String.isPrefix "inl " key)) (#usages batch)),ref NONE,ref NONE,
@@ -1084,17 +1113,19 @@ struct
               val defined=Option.map (fn _ => List.foldl (fn ((key,origin),all) => StringMap.insert (all,key,origin)) StringMap.empty declares) prior
               val uses=List.foldl (fn ((role,id,span,origin,derived),all) => (role,id,span,holding origin,derived)::all) [] (!unitUses)
               val ()=UnitBasis.undo start
-              val whole={key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle exported,sidecar= #sidecar exported,facts=frozenFacts,
+              val whole={key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle exported,sidecar= #sidecar exported,
+                routes=routesOf (name,declares),facts=frozenFacts,
                 types=typeDefinitions,syntax=SOME syntaxTree,uses=uses,typing=typing,printed=printed,notes=""}:entry
               (* its notes, where it closes or its sidecar is kept *)
               val keeps=null failures andalso not asked andalso isSome storeDir andalso onDisk (file,mode,text)
+              val through=if keeps then throughOf held else []
               val whole=if keepOpen andalso not keeps then whole else
-                {key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle whole,sidecar= #sidecar whole,facts=frozenFacts,
-                 types=typeDefinitions,syntax=SOME syntaxTree,uses=uses,typing=typing,printed=printed,notes=notesOf keyOf whole}
+                {key=key,name=name,file=file,text=text,allow=allow,mode=mode,pickle= #pickle whole,sidecar= #sidecar whole,routes= #routes whole,facts=frozenFacts,
+                 types=typeDefinitions,syntax=SOME syntaxTree,uses=uses,typing=typing,printed=printed,notes=notesOf (keyOf,through) whole}
               (* its sidecar, once what binds its names and what they reach
                  are known, where it is loaded *)
               fun keep found=if keeps then let val (binds,paths)=found ()
-                  in keepSidecar (whole,identity,held,#sidecar exported,List.map #2 declares,binds,paths) end
+                  in keepSidecar (whole,identity,held,through,List.map #2 declares,binds,paths) end
                 else ()
           in checked:= !checked+1;(if keepOpen then whole else closedEntry keyOf whole,held,exported,defined,failures,keep) end
           handle Error.CompileError (span,message) =>
@@ -1148,7 +1179,7 @@ struct
                     if not known then () else
                       (case (!(#live k),notesOf' (#entry k,identityOf k)) of
                          (SOME {result,...},SOME bytes) =>
-                           (case fromNotes (#entry k,bytes,printing (lazyWorld,!env,!UnitBasis.binders,result,#binds k),keyOf) of
+                           (case fromNotes (#entry k,bytes,printing (lazyWorld,!env,!UnitBasis.binders,result,#binds k),entryOf) of
                               SOME opened => (openedEntry:=SOME opened;raise Answered)
                             | NONE => ())
                        | _ => ())
@@ -1561,10 +1592,10 @@ struct
         case !(#live k) of NONE => NONE | SOME {result,position,...} =>
           if not (UnitBasis.isLoaded (identityOf k)) orelse isOpen (#entry k) then NONE else
           let val e= #entry k
-              fun keyOf unit=Option.map (fn k:kept => #key (#entry k)) (StringMap.find (#kept (!state),unit))
+              fun entryOf unit=Option.map (fn k:kept => #entry k) (StringMap.find (#kept (!state),unit))
               val bytes=if #notes e<>"" then SOME (#notes e) else
                 case !store of NONE => NONE | SOME dir => storedNotes (dir,UnitCache.sourceHash (#text e),identityOf k)
-          in Option.mapPartial (fn bytes => fromNotes (e,bytes,printing (lazy,#env position,#binders position,result,#binds k),keyOf)) bytes end)
+          in Option.mapPartial (fn bytes => fromNotes (e,bytes,printing (lazy,#env position,#binders position,result,#binds k),entryOf)) bytes end)
   fun checkSteps (session as Session {walks,...},scope,sources,steps,libraries,cancelled,building,view)=
     let val result=checkWith (session,scope,sources,steps,libraries,cancelled,NONE,[],NONE,building,view,Probe)
     in if !walks>=walksToCompact then compact session else ();result end
