@@ -2009,6 +2009,10 @@ struct
       StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Expand.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Elaborate.inlinedFunctions, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Env.stampOrigins, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      MidLint.pendingBodies := List.filter (fn {name, ...} : Mid.fundef => outside kStamp name) (!MidLint.pendingBodies);
       StampTable.removeRange (!Effects.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Workers.across, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Workers.functionOf, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
