@@ -649,6 +649,9 @@ struct
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("open_fits", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      (* a global that is set again, read here: a value of its own, since a
+         target may read a global anew where its value is used (Low.idle) *)
+      | M.Prim ("global_read", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       (* the runtime's walk, which an equality function of Simplify gives a
          comparison whose budget ran out *)
       | M.Prim ("eq_walk", _, xs) => L.Prim ("poly_eq", List.map at xs)

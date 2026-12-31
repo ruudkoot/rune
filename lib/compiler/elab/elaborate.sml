@@ -2577,7 +2577,7 @@ struct
               val (gen, hid) = generatedSplit (lo, result)
               val summary = {generated = gen, hidden = hid, result = placeholders result}
               val _ = noteModule (functorRecords, #id b, {sigma = sigma, summary = summary, lo = lo})
-              val func = freshStamp ()
+              val func = slotStamp from
               val fty = functorTy (sigma, result)
               val temp = freshStamp ()
               val () = if code then (Ty.bindVar (func, fty); Ty.bindVar (temp, recordTyOf 1)) else ()
@@ -2603,6 +2603,12 @@ struct
               Env.emit ("def-f",([],n),span,binding) | _ => ()) else ())) elaborated;
           Env.empty
         end
+
+  (* a fresh global for a slot of what a _virtual or a _dynamic gives, which
+     a module of a file sets again at each Dynamic.reload *)
+  and slotStamp (from : dynamicFrom) : int =
+    let val s = freshStamp ()
+    in case from of DynamicFile _ => StampTable.insert (Ty.setAgain, s, ()) | _ => (); s end
 
   (* RuneDynamic.load, .take or .export, which a dynamic module's boundary calls *)
   and dynamicVia (env, name, sp) : int =
@@ -2735,13 +2741,13 @@ struct
               fun slotOf v =
                 case v of
                   Val {scheme, ...} =>
-                    let val s = freshStamp ()
+                    let val s = slotStamp from
                     in Ty.bindVar (s, scheme); slots := (s, scheme, false) :: !slots;
                        Val {scheme = scheme, stamp = s, global = true}
                     end
                 | Exn {ty = t, info} =>
                     let
-                      val s = freshStamp ()
+                      val s = slotStamp from
                       val arg = case prune t of TArrow (a, _) => SOME a | _ => NONE
                     in
                       Ty.bindExn (s, arg); slots := (s, t, true) :: !slots;

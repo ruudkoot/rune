@@ -2443,6 +2443,9 @@ slow	scenarios/dynamic/nested	7.5
 slow	scenarios/dynamic/plugin	5.6
 slow	scenarios/dynamic/reload	13.0
 slow	scenarios/dynamic/reload-jit	14.4
+slow	scenarios/dynamic/reload-reads	10.4
+slow	scenarios/dynamic/reload-reads-O2	11.8
+slow	scenarios/dynamic/reload-reads-stack	4.2
 slow	scenarios/dynamic/shared-types	12.8
 slow	scenarios/dynamic/spelling	14.0
 slow	scenarios/install/rbc	90.7

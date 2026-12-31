@@ -34,7 +34,8 @@
      takes no argument and gives any type;
    * open_fits tests two ints, open_layout is given a datatype's constant
      and gives an int, and functor_marker gives the types of a call of a
-     functor, a pair of tuples, of no argument. *)
+     functor, a pair of tuples, of no argument; global_read gives a value
+     of its argument's type. *)
 structure IrRules =
 struct
   fun pow2 n = IntInf.pow (IntInf.fromInt 2, n)
@@ -77,7 +78,7 @@ struct
   (* the compiler's own primitives, whose rules are their own *)
   val casts = ["functor_cast", "dynamic_cast", "open_cast"]
   fun own (name : string) =
-    List.exists (fn p => p = name) ("functor_marker" :: "open_fits" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
+    List.exists (fn p => p = name) ("functor_marker" :: "open_fits" :: "open_layout" :: "unreachable" :: "eq_walk" :: "global_read" :: casts)
   (* the primitive whose rules one of the compiler's own keeps: eq_walk,
      the runtime's walk that Simplify's equality gives a comparison to,
      is poly_eq (Lower makes it one), which Simplify does not make a call
@@ -183,7 +184,7 @@ struct
         Ty.Arrow (d, _) => if isUnit d then NONE else SOME ("an unreachable of type " ^ Ty.toString t ^ ", given an argument")
       | _ => SOME ("an unreachable of type " ^ Ty.toString t)
 
-  (* the primitives of the functors' code at type t *)
+  (* the primitives of the functors' code, and global_read, at type t *)
   fun marker (name : string, t : Ty.ty) : string option =
     let
       fun need ok = if ok then NONE else SOME ("the primitive " ^ name ^ " of type " ^ Ty.toString t)
@@ -199,6 +200,8 @@ struct
                            Ty.Tuple (ts as [_, _]) => List.all (fn t => case Ty.view t of Ty.Tuple _ => true | _ => false) ts
                          | _ => false))
       | ("functor_marker", _) => need false
+      | ("global_read", Ty.Arrow (d, c)) => need (Ty.equal (d, c))
+      | ("global_read", _) => need false
       | _ => NONE
     end
 

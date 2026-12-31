@@ -112,8 +112,7 @@ struct
     let val {specialiseSize, inlineSize, ...} = MidOptions.limits (!Pass.level)
     in {bodySize = specialiseSize, calleeSize = inlineSize} end
   val midPasses : midPass list ref =
-    ref (pass ("expand", fn m => (Expand.knownFunction := (fn g => IntMap.member (!Lower.knownBefore, g));
-                                  Expand.program (expandOptions ()) m))
+    ref (pass ("expand", fn m => Expand.program (expandOptions ()) m)
          :: standardPasses)
   val () = CompilerState.cellRoot ("Pipeline.midPasses", midPasses)
   fun passNames () : string list = MidPipeline.passNames (!midPasses)
