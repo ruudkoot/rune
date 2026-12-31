@@ -1066,12 +1066,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             if (i >= 3 && s.ok) f->fd = fd;
         } else {
             /* nothing was inherited: open the file again where it was left.
-               A file written to is opened for update, not truncated. */
+               A file written to is not emptied, and one written to alone is
+               not asked to be readable. */
             char *path = get_string(&s);
             int64_t at = (int64_t)get_u64(&s);
             if (!s.ok) { free(path); break; }
             if (i >= 3 && path && path[0]) {
-                f->fd = sys_open_file(path, f->mode == 1 || f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
+                f->fd = sys_open_file(path, f->mode == 1 ? SYS_OPEN_REWRITE : f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
                 if (f->fd < 0) {
                     free(path);
                     return failed(&s, err, errlen, "a file the image was saved with cannot be opened again");
