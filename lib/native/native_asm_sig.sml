@@ -4,7 +4,9 @@
    of the back end are written in (docs/plans/performance/ir-and-optimization.md,
    M13, D24). What an operation promises is asm.h's: add, sub, cmp, test and
    neg set the flags a following `jcc` or `setcc` reads, the others leave
-   them undefined; a displacement is 32 bits; an immediate of the
+   them undefined; after an addition `Below`, `AboveEq`, `BelowEq` and
+   `Above` are not to be read, since x86-64 says `Below` where the sum is
+   past 64 bits and AArch64 where it is not; a displacement is 32 bits; an immediate of the
    arithmetic is 32 bits, signed, and of `movRI` 64. Registers are the
    target's numbers; `vm`, `heap` and `base` are those the code keeps.
    Area: Compiler and languages *)
@@ -141,7 +143,7 @@ sig
   val casMR : t * reg * int * reg * reg -> unit
   (* `cmpMI (a, b, k, n)` sets the flags of the 64 bits at `b + k` less `n`. *)
   val cmpMI : t * reg * int * int -> unit
-  (* `cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`. *)
+  (* `cmp8MI (a, b, k, n)` sets the flags `Equal`, `NotEqual` and the unsigned conditions read of the byte at `b + k` less `n`, which is 0 to 127. *)
   val cmp8MI : t * reg * int * int -> unit
   (* `cmp32MI (a, b, k, n)` sets the flags of the 32 bits at `b + k` less `n`. *)
   val cmp32MI : t * reg * int * int -> unit
