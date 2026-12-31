@@ -134,11 +134,12 @@ struct
                   (* its table: a JUMP each, whose targets it goes to, and
                      past them *)
                   let
+                    fun inside j = j < n andalso #pc (Vector.sub (instrs, j)) < stop
                     fun entry (k, work) =
                       if k = a then
-                        if i + 1 + a < n then enter (i + 1 + a, h', d', pc, work)
-                        else refuse ("a SWITCH's table runs off the code" ^ at (pc, f))
-                      else if i + 1 + k < n andalso #opc (Vector.sub (instrs, i + 1 + k)) = Opcodes.JUMP then
+                        if inside (i + 1 + a) then enter (i + 1 + a, h', d', pc, work)
+                        else refuse ("a SWITCH's table runs off its function" ^ at (pc, f))
+                      else if inside (i + 1 + k) andalso #opc (Vector.sub (instrs, i + 1 + k)) = Opcodes.JUMP then
                         entry (k + 1, target (#a (Vector.sub (instrs, i + 1 + k)), h', d', pc, work))
                       else refuse ("a SWITCH's table is not JUMPs" ^ at (pc, f))
                   in entry (0, work) end

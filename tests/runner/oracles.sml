@@ -533,6 +533,22 @@ struct
               ^ bytes [5] ^ one ^ nodebug),
        loader ("linepc", "line table out of range", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ one ^ bytes [0]
               ^ one ^ BytecodeFixture.text "a" ^ one ^ BytecodeFixture.u32 5 ^ bytes [9, 0, 2, 2, 0]),
+       loader ("callk", "bad operand for CALLK at 1", single (bytes [3, 36] ^ zero ^ two ^ bytes [21])),
+       loader ("arity-one", "bad operand for ARITY at 1", single (bytes [3, 45] ^ one ^ bytes [21])),
+       loader ("calln", "bad operand for CALLN at 2", single (bytes [3, 3, 46] ^ two ^ bytes [21])),
+       loader ("switch", "bad SWITCH table at 1", single (bytes [3, 37] ^ one ^ bytes [3, 3, 3, 3, 3, 3, 21])),
+       (* its table ends where the next function begins *)
+       loader ("switch-out", "bad SWITCH table at 1", header () ^ zero ^ zero ^ two ^ zero ^ one ^ BytecodeFixture.text "f"
+              ^ BytecodeFixture.u32 11 ^ one ^ BytecodeFixture.text "g" ^ BytecodeFixture.u32 13
+              ^ bytes [3, 37] ^ one ^ bytes [22] ^ zero ^ bytes [3, 21] ^ nodebug),
+       loader ("meta", "bad representations section", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ two ^ bytes [3, 21]
+              ^ String.concat (List.tabulate (6, fn _ => zero)) ^ two),
+       loader ("meta-stack", "a representations section in stack bytecode", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero
+              ^ two ^ bytes [3, 21] ^ String.concat (List.tabulate (6, fn _ => zero))
+              ^ one ^ one ^ one ^ bytes [0] ^ zero ^ zero),
+       loader ("units-cut", "bad table of units", single (bytes [3, 21]) ^ one),
+       loader ("units-export", "bad table of units", single (bytes [3, 21]) ^ one ^ BytecodeFixture.text "u" ^ one ^ zero ^ zero ^ one),
+       loader ("units-more", "bad table of units", single (bytes [3, 21]) ^ zero ^ zero),
        check ("runs-off", "the code runs off the end of f", single (bytes [8])),
        check ("underflow", "the stack underflows at 0 in f", single (bytes [11, 21])),
        check ("join", "the stack or the handlers differ on the paths into 11", single (bytes [4] ^ one ^ bytes [23]
