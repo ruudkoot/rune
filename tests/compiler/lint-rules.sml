@@ -356,6 +356,16 @@ struct
                                                M.Let (23, ([], dty'), M.Con (1, dty', M.Var (22, [])), M.Return (M.Atom (M.Var (23, [])))))),
                  M.Val (24, ([], dty'), M.Return (M.Atom (M.Con0 (0, dty'))))], "built-in type name");
       renaming ("a datatype not entered again", prog (21, 22, 23, 24, one, Ty.con (900003, "t", [])), "not entered again");
+      (let
+         fun named label = [M.Funs [{name = 25, label = label, place = NONE, tyvars = [], params = [(26, Ty.int)], result = Ty.int,
+                                     body = M.Return (M.Atom (M.Var (26, [])))} : M.fundef]]
+         fun functions (what, l, l', wanted) =
+           checked ("midcanon: " ^ what, fn () => MidCanon.checkRenaming (named l) (named l'), wanted)
+       in
+         functions ("a function's name for traces kept", SOME "f", SOME "f", "");
+         functions ("a function's name for traces changed", SOME "f", SOME "g", "a function's name for traces changed");
+         functions ("a function's name for traces gone", SOME "f", NONE, "a function's name for traces changed")
+       end);
       renaming ("a definition of another kind", [M.Funs [], M.Val (24, ([], dty'), M.Return (M.Atom (M.Con0 (0, dty'))))],
                 "of another kind")
     end

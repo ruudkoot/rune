@@ -316,7 +316,8 @@ struct
         | _ => bug "a right-hand side of another kind"
       fun params (ps, ps') = lists (fn ((x, t), (x', t')) => (stamp (x, x'); ty (t, t'))) (ps, ps')
       fun fundef (f : fundef, f' : fundef) =
-        (stamp (#name f, #name f'); same (#place f, #place f') "a function's place changed"; lists tvar (#tyvars f, #tyvars f'); params (#params f, #params f');
+        (stamp (#name f, #name f'); same (#label f, #label f') "a function's name for traces changed";
+         same (#place f, #place f') "a function's place changed"; lists tvar (#tyvars f, #tyvars f'); params (#params f, #params f');
          ty (#result f, #result f'); exp (#body f, #body f'))
       and exp (e, e') =
         case (e, e') of
