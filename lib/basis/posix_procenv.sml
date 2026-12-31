@@ -47,7 +47,7 @@ struct
     fun getegid () = check (getegid' ())
     fun setuid u = ignore (check (setuid' u))
     fun setgid g = ignore (check (setgid' g))
-    fun getgroups () = getgroups' ()
+    fun getgroups () = case getgroups' () of [~1] => raise RuneError.lastError () | gs => gs
     fun getlogin () = checkString (getlogin' ())
     fun getpgrp () = getpgrp' ()
     fun setsid () = check (setsid' ())

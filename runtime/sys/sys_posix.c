@@ -1353,10 +1353,12 @@ int sys_setuid(int64_t uid) { return setuid((uid_t)uid); }
 int sys_setgid(int64_t gid) { return setgid((gid_t)gid); }
 
 int sys_getgroups(int64_t *out, int n) {
-    gid_t buffer[256];
-    int k = getgroups(n > 256 ? 256 : n, buffer);
-    if (k < 0) return -1;
+    if (n <= 0) return getgroups(0, NULL);
+    gid_t *buffer = malloc((size_t)n * sizeof *buffer);
+    if (!buffer) { errno = ENOMEM; return -1; }
+    int k = getgroups(n, buffer);
     for (int i = 0; i < k; i++) out[i] = (int64_t)buffer[i];
+    free(buffer);
     return k;
 }
 

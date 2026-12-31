@@ -210,7 +210,7 @@ posix_getgid     1  unit -> int              The group.
 posix_getegid    1  unit -> int              The effective group.
 posix_setuid     1  int -> int               Set the user.
 posix_setgid     1  int -> int               Set the group.
-posix_getgroups  1  unit -> int list         The groups the user is in.
+posix_getgroups  1  unit -> int list         The groups the user is in; [~1] with the reason in sys_errno.
 posix_getlogin   1  unit -> string           The name of the user; "" on failure.
 posix_getpgrp    1  unit -> int              The process group.
 posix_setsid     1  unit -> int              Start a session; its number, or ~1.

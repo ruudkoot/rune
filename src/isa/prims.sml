@@ -410,7 +410,7 @@ struct
          {name = "posix_setgid", arity = 1, ty = "int -> int", effects = anything,
           doc = "Set the group."},
          {name = "posix_getgroups", arity = 1, ty = "unit -> int list", effects = anything,
-          doc = "The groups the user is in."},
+          doc = "The groups the user is in; [~1] with the reason in sys_errno."},
          {name = "posix_getlogin", arity = 1, ty = "unit -> string", effects = Switches :: anything,
           doc = "The name of the user; \"\" on failure."},
          {name = "posix_getpgrp", arity = 1, ty = "unit -> int", effects = anything,

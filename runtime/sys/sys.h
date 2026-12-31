@@ -247,7 +247,7 @@ int64_t sys_getgid(void);
 int64_t sys_getegid(void);
 int sys_setuid(int64_t uid);
 int sys_setgid(int64_t gid);
-int sys_getgroups(int64_t *out, int n);        /* how many, or -1 */
+int sys_getgroups(int64_t *out, int n);        /* how many, which n = 0 asks for alone, or -1: EINVAL where there are more than n */
 char *sys_getlogin(void);
 int64_t sys_getpgrp(void);
 int64_t sys_setsid(void);

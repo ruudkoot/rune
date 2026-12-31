@@ -3309,9 +3309,20 @@ static int p_posix_setuid(VM *vm) { INT1("posix_setuid"); return ret(vm, 1, mk_i
 static int p_posix_setgid(VM *vm) { INT1("posix_setgid"); return ret(vm, 1, mk_int(sys_setgid(x))); }
 
 static int p_posix_getgroups(VM *vm) {
-    int64_t groups[256];
-    int n = sys_getgroups(groups, 256);
-    return push_int_list(vm, groups, n < 0 ? 0 : n, 1);
+    int64_t failed = -1, *groups = NULL;
+    int n = sys_getgroups(NULL, 0);
+    while (n > 0) {
+        int room = n;
+        free(groups);
+        groups = malloc((size_t)room * sizeof *groups);
+        if (!groups) { errno = ENOMEM; n = -1; break; }
+        if ((n = sys_getgroups(groups, room)) >= 0 || errno != EINVAL) break;
+        n = sys_getgroups(NULL, 0);                 /* there are more by now */
+    }
+    int e = errno, w = push_int_list(vm, n < 0 ? &failed : groups, n < 0 ? 1 : n, 1);
+    free(groups);
+    errno = e;
+    return w;
 }
 
 static int p_posix_getlogin(VM *vm) {

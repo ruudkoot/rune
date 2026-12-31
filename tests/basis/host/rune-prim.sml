@@ -1406,7 +1406,7 @@ struct
                        handle OS.SysErr (_, e) => (noteError e; ~1)
   fun posix_getgroups () =
     List.map (fn g => SysWord.toInt (Posix.ProcEnv.gidToWord g)) (Posix.ProcEnv.getgroups ())
-    handle OS.SysErr (_, e) => (noteError e; [])
+    handle OS.SysErr (_, e) => (noteError e; [~1])
   fun posix_getlogin () = Posix.ProcEnv.getlogin () handle OS.SysErr (_, e) => (noteError e; "")
   fun posix_getpgrp () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpgrp ()))
   fun posix_setsid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.setsid ()))
