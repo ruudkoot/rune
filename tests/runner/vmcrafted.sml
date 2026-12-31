@@ -77,6 +77,21 @@ struct
       ["function main 1", "INT 0 0", "PRIM thunk_selector 0 0 0 0", "RET 0", "function f 1", "UPDATE 0", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
+  (* a count that the file has not the bytes for, in each table that has one *)
+  fun counts defs =
+    let
+      val zero = BytecodeFixture.u32 0 and one = BytecodeFixture.u32 1 and most = BytecodeFixture.u32 10000000
+      val h = BytecodeFixture.header defs
+      val ret = "\000"   (* HALT *)
+      val f = zero ^ zero ^ one ^ zero ^ one ^ BytecodeFixture.text "f" ^ BytecodeFixture.u32 (size ret) ^ ret
+    in
+      [("constants", "bad constant table", h ^ most),
+       ("functions", "bad function table", h ^ zero ^ zero ^ most),
+       ("files", "bad file table", h ^ f ^ BytecodeFixture.u32 1000000),
+       ("lines", "bad line table", h ^ f ^ zero ^ most ^ zero),
+       ("names", "bad table of inlined functions", h ^ f ^ zero ^ zero ^ zero ^ most),
+       ("frames", "bad table of inlined functions", h ^ f ^ zero ^ zero ^ zero ^ zero ^ most ^ zero)]
+    end
   (* and the section of the representations: a function's parameters, its registers, a block's parameters *)
   fun sections defs =
     let
@@ -90,6 +105,8 @@ struct
       @ (* a tuple of nothing, which is unit, in a register said to have a pointer (REP_PTR) *)
         [("tuple", "the representation of register 0 of f disagrees with the code at 0",
           coded (BytecodeFixture.opcode (defs, "TUPLE") ^ u 0 ^ u 0 ^ "\000", u 1 ^ u 1 ^ "\006" ^ u 0 ^ u 0))]
+      @ [("blocks", "bad representations section", file (u 1 ^ u 1 ^ "\000" ^ u 10000000)),
+         ("loops", "bad representations section", file (u 1 ^ u 1 ^ "\000" ^ u 0 ^ u 10000000))]
     end
 
   fun refused {vm, defs, listings, files, directory} =
@@ -121,7 +138,8 @@ struct
         let
           val defs = if registerCode then "runtime/register/regs.def" else "runtime/stack/opcodes.def"
           val files =
-            if registerCode then sections defs else []
+            []
+            @ counts defs @ (if registerCode then sections defs else [])
           val n = refused {vm = vm, defs = defs, listings = if registerCode then registers else stack,
                            files = files, directory = directory ^ "/" ^ OS.Path.file vm}
         in say ("PASS " ^ vm ^ " refuses " ^ Int.toString n ^ " files\n") end
