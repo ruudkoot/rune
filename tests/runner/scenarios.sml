@@ -319,6 +319,10 @@ struct
            (* a file declared the prelude, and given again after as what it is *)
            ("twice/values.sml", "val v = 1"), ("twice/use.sml", "val w = v + 1"),
            ("twice/twice.build", "annotate \"prelude\" in values.sml end values.sml use.sml"),
+           (* a program that has a library's final file among its own *)
+           ("ends/rune.workspace", "roots . end"), ("ends/l/library.build", "annotate \"demand\" in l.sml end annotate \"final\" in end.sml end"),
+           ("ends/l/l.sml", "structure L = struct val x = 1 end"), ("ends/l/end.sml", "val () = print \"end\\n\""),
+           ("ends/app.build", "libraries l end\nl/end.sml\nm.sml"), ("ends/m.sml", "val () = print (Int.toString L.x ^ \"\\n\")"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -803,6 +807,15 @@ struct
         let val r = compiler c which "twice" ["--deps", "--build", "twice.build"]
         in success r; need (String.isSubstring "values.sml" (#errors r) andalso String.isSubstring "not well-formed" (#errors r),
                             "no warning of the file: " ^ #errors r) end
+    | "final-given-twice" =>
+        (* the plan's names are the compile's, which comes to a library's
+           final file after the program *)
+        let
+          val r = compiler c which "ends" ["--no-warnings", "--build", "app.build", "--plan"]
+          val names = List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                                 "unit" :: name :: "l/end.sml" :: rest => SOME (name ^ " " ^ String.concatWith " " rest) | _ => NONE)
+                                      (lines (#output r))
+        in success r; need (names = ["l:end.sml#2 ascii final", "l:end.sml ascii"], "the plan's names: " ^ #output r) end
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1185,7 +1198,7 @@ struct
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
-                    "given-twice", "generate-elsewhere",
+                    "given-twice", "final-given-twice", "generate-elsewhere",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
