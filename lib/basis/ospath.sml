@@ -174,7 +174,9 @@ struct
      relativeTo left. relativeTo is reduced first; the arcs of path are kept as
      they are, trailing empty arc included ("/a/b/" relative to "/a/c" is
      "../b/", "/a/b/../c" relative to "/a/d" is "../b/../c"), except that the
-     root alone has none. *)
+     root alone has none. A relative path cannot begin with an empty arc
+     ("//a" relative to "/" would be "/a", which is absolute): the current arc
+     goes before one. *)
   fun mkRelative {path, relativeTo} =
     if isRelative relativeTo then raise Path
     else if isRelative path then path
@@ -193,6 +195,7 @@ struct
       in
         case h (pArcs, aArcs) of
           [""] => currentArc
+        | arcs as "" :: _ => toString {isAbs = false, vol = "", arcs = currentArc :: arcs}
         | arcs => toString {isAbs = false, vol = "", arcs = arcs}
       end
 

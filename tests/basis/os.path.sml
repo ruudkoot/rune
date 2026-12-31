@@ -243,6 +243,10 @@ struct
   val () = eqS ("OS.Path.mkRelative/equal-to-canonical", ".", fn () => relative ("/a/b", "/a/./b/"))
   val () = eqS ("OS.Path.mkRelative/below", "b/c", fn () => relative ("/a/b/c", "/a"))
   val () = eqS ("OS.Path.mkRelative/above", "../..", fn () => relative ("/a", "/a/b/c"))
+  (* arcs that are kept as they are, where the first of them is empty *)
+  val () = T.eq (T.list T.string) ("OS.Path.mkRelative/an-empty-arc-first", [".//foo", ".//", ".///a/b", ".//b", "..//b"],
+                                   fn () => List.map relative [("//foo", "/"), ("//", "/"), ("///a/b", "/"),
+                                                               ("/a//b", "/a"), ("//b", "/a")])
   (* "If relativeTo is not absolute ... the Path exception is raised." *)
   val () = T.raises ("OS.Path.mkRelative/relativeTo-relative-Path", isPath, fn () => relative ("/a", "b"))
   val () = T.raises ("OS.Path.mkRelative/relativeTo-empty-Path", isPath, fn () => relative ("/a", ""))
