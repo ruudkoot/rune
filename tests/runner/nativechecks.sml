@@ -711,6 +711,45 @@ struct
       one ("fibers", setEnv ("RUNE_NATIVE_FIBERS", "1"))
     end
 
+  (* ---- a tag past 16 bits ---- *)
+  (* A match of a constructor whose tag is past the 16 bits an object's
+     header has for one is made native like any other, and tells it from an
+     object and from the others. A datatype of two names stands for one of
+     more than 65,536, for which Mid's lint would ask. *)
+  fun farTag () =
+    let
+      val dir = directory "far-tag"
+      val src = dir ^ "/far-tag.mid" and exe = dir ^ "/far-tag"
+      val () =
+        write (src, String.concatWith "\n"
+          ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)",
+           "(datatype big () (0 \"A\" : int) (1 \"B\"))",
+           "(funs",
+           "  (fn g1 ((v1 : int)) : big",
+           "    (case v1",
+           "      (0 (let (v2 : big) (con 0 v1 : big) (return v2)))",
+           "      (1 (return (con0 65536 : big)))",
+           "      (else (return (con0 70000 : big))))))",
+           "(funs",
+           "  (fn g2 ((v3 : int)) : unit",
+           "    (let (v4 : big) (app g1 v3)",
+           "    (case v4",
+           "      (65536 (return (prim print \"it\\n\" : string -> unit)))",
+           "      (else (return (prim print \"another\\n\" : string -> unit)))))))",
+           "(do ()",
+           "  (let (v5 : unit) (app g2 0)",
+           "  (let (v6 : unit) (app g2 1)",
+           "  (return (app g2 2)))))", ""])
+      fun ok (step, envf, command) =
+        require (execute envf dir step command "" = 0, step ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ step ^ ".err"))
+    in
+      ok ("compile", setEnv ("RUNE_NATIVE_STATS", "1"), ["bin/rune", "--native", "-O0", "--lint=0", "--read-mid", src, "-o", exe]);
+      require (List.exists (String.isPrefix "native: 3 of 3 functions, ") (lines (read (dir ^ "/compile.err"))),
+               "not every function is native: " ^ firstNonEmpty (dir ^ "/compile.err"));
+      ok ("run", fn e => e, [exe]);
+      require (read (dir ^ "/run.out") = "another\nit\nanother\n", "it prints " ^ firstNonEmpty (dir ^ "/run.out"))
+    end
+
   (* What the JIT's code of a match has, by the same rule (switch_few,
      runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
      matches of one case fewer than leastTable, comparisons and no jump
@@ -844,6 +883,7 @@ struct
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
     | command ["native-room"] = SOME (protect "room" (room Here))
     | command ["native-room", "--aarch64"] = SOME (protect "room-aarch64" (room AArch64))
+    | command ["native-far-tag"] = SOME (protect "far-tag" farTag)
     | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
     | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))

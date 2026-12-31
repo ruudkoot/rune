@@ -2211,7 +2211,8 @@ struct
              | NONE =>
                  let val g = valueOf v val tj = bix tl val ej = bix el
                  in
-                   if repOf v = L.RCon0 then
+                   (* (a tag past 16 bits is a nullary constructor's alone) *)
+                   if repOf v = L.RCon0 orelse tag > Types.maxBoxedTag then
                      branch ("iftag0", [g], [tj, ej], fn Env e =>
                        (N.cmpRI (#seq e (), #r e g, 2 * tag + 1); #jcc e (N.NotEqual, ej); #jmp e tj))
                    else
