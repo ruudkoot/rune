@@ -359,7 +359,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
 void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     (void)hint;
     if (size + align + sizeof(void *) < size) return NULL;
-    char *p = malloc(size + align + sizeof(void *));
+    char *p = calloc(1, size + align + sizeof(void *));      /* zeroed, as the system's pages are */
     if (!p) return NULL;
     char *at = (char *)(((uintptr_t)(p + sizeof(void *)) + align - 1) & ~(uintptr_t)(align - 1));
     memcpy(at - sizeof(void *), &p, sizeof p);
