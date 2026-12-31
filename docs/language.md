@@ -205,7 +205,7 @@ Where each part of the Definition is exercised. The rows are the ids above.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| rt.tailcall | Proper tail calls (constant stack for tail recursion) | Supported | Not in the body of a `handle`. |
+| rt.tailcall | Proper tail calls (constant stack for tail recursion) | Supported | Not in the body of a `handle`. A call that never returns is made though nothing uses what it would give (`rt.tailcall_unused-loop`). |
 | rt.call | A call passes each argument to its parameter, whatever the order of the caller's values (compiled code passes them in the callee's registers: docs/plans/native-frames.md, M6) | Supported | |
 | rt.deeprec | Deep non-tail recursion (the VM stack grows on demand) | Supported | |
 | rt.stack | A recursion without end stops at the stack's limit (`runevm --stack-size N`, 1 GiB by default) with `stack overflow` and status 2, not with the machine's memory | Supported | The limit bounds the stack's values, frames and handlers together; native programs take it through `RUNEVM_OPTIONS`. Not an exception: the stack is passed in the middle of a call, where no handler can run (docs/runtime.md, *Stacks, calls and exceptions*). |

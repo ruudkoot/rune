@@ -46,7 +46,9 @@ struct
     in exp end
 
   (* Whether an expression may do more than make its value; making a
-     function does nothing. *)
+     function does nothing. A loop may not end, which a program shows as
+     surely as what it prints: it acts, as the call of the function it was
+     made of (Simplify, rule A) did. *)
   fun acts (e : exp) : bool =
     let
       fun rhs r =
@@ -60,7 +62,7 @@ struct
         Let (_, _, r, b) => rhs r orelse acts b
       | Fun (_, b) => acts b
       | Join (_, _, body, s) => acts body orelse acts s
-      | JoinRec (_, _, body, s) => acts body orelse acts s
+      | JoinRec _ => true
       | Jump _ => false
       | If (_, t, f) => acts t orelse acts f
       | Handle (a, _, h) => acts a orelse acts h

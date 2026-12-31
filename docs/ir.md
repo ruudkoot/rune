@@ -2028,7 +2028,9 @@ says that it returns and changes nothing (*Effects*, above).
 
 * **`shake`** (tree shaking): the roots are the `Do`s and every `Val` whose
   expression may do more than make its value (a call, a primitive that is
-  not removable, a raise, a global set); every global a root uses is
+  not removable, a raise, a global set, a loop of join points, which may
+  never end as the function it was made of: `tests/lang/rt.tailcall_unused-loop`);
+  every global a root uses is
   reached, and every one their definitions use. The rest goes, a function of
   a group alone. The whole pass is one rewrite for `--fuel`, since a
   definition kept of those that go would use one that went. A definition is
