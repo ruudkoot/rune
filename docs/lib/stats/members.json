@@ -619,6 +619,318 @@
     }
    ]
   },
+  "CHANGEPOINT": {
+   "doc": "Changepoint detection (`G13NA`/`G13ND`): Killick-Fearnhead-Eckley `O(n)`\nexact Pruned Exact Linear Time (`PELT`), exact `O(n^2)` Optimal Partitioning,\nand Binary Segmentation across Gaussian mean, variance, mean+variance,\nPoisson, and Exponential cost models with BIC, AIC, MBIC, and custom\npenalties.\n\n**Equivalents** NAG Mark 31.1 `G13` (`g13na`, `g13nd`); R `changepoint`\n(`cpt.mean`, `cpt.var`, `cpt.meanvar`); Killick, Fearnhead &amp; Eckley (2012).\n\n",
+   "page": "sig/CHANGEPOINT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cost_model",
+     "spec": "datatype cost_model =\n    NormalMean of real option\n  | NormalVar of real option\n  | NormalMeanVar\n  | PoissonRate\n  | ExponentialRate",
+     "doc": "Segment cost function family for penalized changepoint detection.\n\n",
+     "page": "sig/CHANGEPOINT.md#type-cost_model"
+    },
+    {
+     "kind": "datatype",
+     "name": "penalty",
+     "spec": "datatype penalty =\n    Bic\n  | Aic\n  | Mbic\n  | CustomPenalty of real",
+     "doc": "Penalty rule controlling the number of detected changepoints.\n\n",
+     "page": "sig/CHANGEPOINT.md#type-penalty"
+    },
+    {
+     "kind": "type",
+     "name": "segment_info",
+     "spec": "type segment_info = {\n  startIdx : int,\n  endIdx : int,\n  length : int,\n  mean : real,\n  variance : real,\n  cost : real\n}",
+     "doc": "Summary descriptor for one detected homogeneous segment `[startIdx, endIdx)`.\n\n",
+     "page": "sig/CHANGEPOINT.md#type-segment_info"
+    },
+    {
+     "kind": "type",
+     "name": "changepoint_result",
+     "spec": "type changepoint_result = {\n  changepoints : int vector,\n  segments : segment_info vector,\n  totalCost : real,\n  penaltyValue : real,\n  nChangepoints : int\n}",
+     "doc": "Result of PELT, Optimal Partitioning, or Binary Segmentation changepoint detection.\n\n",
+     "page": "sig/CHANGEPOINT.md#type-changepoint_result"
+    },
+    {
+     "kind": "val",
+     "name": "pelt",
+     "spec": "val pelt : {\n  limits : StatsLimits.t,\n  cost : cost_model,\n  penalty : penalty,\n  minSegLen : int\n} -> RealVector.vector -> changepoint_result",
+     "doc": "`pelt spec y` computes the globally exact penalized changepoint segmentation of `y` in expected `O(n)` time via Killick-Fearnhead-Eckley PELT.\n\nChangepoints are returned as 0-based split indices `c in 1..n-1` starting each new segment.\n\n**Raises** `StatsError.Error` on empty/non-finite `y`, invalid `minSegLen` or `penalty`, domain violation for `PoissonRate`/`ExponentialRate`, or limit violation.\n\n**Equivalents** NAG `g13na` (`nag_tsa_cp_pelt`); Killick, Fearnhead &amp; Eckley (2012).\n\n",
+     "page": "sig/CHANGEPOINT.md#val-pelt"
+    },
+    {
+     "kind": "val",
+     "name": "optimalPartitioning",
+     "spec": "val optimalPartitioning : {\n  limits : StatsLimits.t,\n  cost : cost_model,\n  penalty : penalty,\n  minSegLen : int\n} -> RealVector.vector -> changepoint_result",
+     "doc": "`optimalPartitioning spec y` computes the globally exact penalized changepoint segmentation of `y` via unpruned `O(n^2)` Jackson-et-al. dynamic programming.\n\n**Raises** `StatsError.Error` on invalid inputs or `n * n` exceeding `#maxExactStates limits`.\n\n",
+     "page": "sig/CHANGEPOINT.md#val-optimalpartitioning"
+    },
+    {
+     "kind": "val",
+     "name": "binSeg",
+     "spec": "val binSeg : {\n  limits : StatsLimits.t,\n  cost : cost_model,\n  penalty : penalty,\n  minSegLen : int,\n  maxChangepoints : int\n} -> RealVector.vector -> changepoint_result",
+     "doc": "`binSeg spec y` performs greedy recursive Binary Segmentation up to `maxChangepoints` splits.\n\n**Raises** `StatsError.Error` on invalid inputs, `maxChangepoints < 0`, or limit violation.\n\n**Equivalents** NAG `g13nd` (`nag_tsa_cp_binary`); Scott &amp; Knott (1974).\n\n",
+     "page": "sig/CHANGEPOINT.md#val-binseg"
+    }
+   ]
+  },
+  "CONTINGENCY": {
+   "doc": "Multi-way contingency tables, cross-tabulation, marginalization,\nDeming-Stephan Iterative Proportional Fitting (`loglin`) log-linear models,\nand binary / ordered latent-variable probit models (`G11`).\n\n**Equivalents** NAG Mark 31.1 `G11` (`g11aa`, `g11ba`, `g11ca`, `g11sa`);\nR `stats::loglin`, `MASS::polr(method = \"probit\")`.\n\n",
+   "page": "sig/CONTINGENCY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table",
+     "doc": "Immutable multi-way contingency table of non-negative cell counts.\n\n",
+     "page": "sig/CONTINGENCY.md#type-table"
+    },
+    {
+     "kind": "type",
+     "name": "loglin_result",
+     "spec": "type loglin_result = {\n  fitted : table,\n  lrt : real,\n  pearson : real,\n  df : int,\n  lrtPValue : real,\n  pearsonPValue : real,\n  iterations : int,\n  maxMarginDiff : real,\n  converged : bool\n}",
+     "doc": "Result of Deming-Stephan Iterative Proportional Fitting log-linear model (`loglin`).\n\n",
+     "page": "sig/CONTINGENCY.md#type-loglin_result"
+    },
+    {
+     "kind": "type",
+     "name": "probit_fit",
+     "spec": "type probit_fit = {\n  coef : Tensor.f64,\n  se : Tensor.f64,\n  zStats : Tensor.f64,\n  pValues : Tensor.f64,\n  fittedProbs : Tensor.f64,\n  logLik : real,\n  nullLogLik : real,\n  deviance : real,\n  aic : real,\n  bic : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Fitted binary latent-variable probit model.\n\n",
+     "page": "sig/CONTINGENCY.md#type-probit_fit"
+    },
+    {
+     "kind": "type",
+     "name": "ordered_probit_fit",
+     "spec": "type ordered_probit_fit = {\n  slopes : Tensor.f64,\n  thresholds : Tensor.f64,\n  slopeSe : Tensor.f64,\n  thresholdSe : Tensor.f64,\n  fittedProbs : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real,\n  nClasses : int,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Fitted McKelvey-Zavoina ordered probit model for `K >= 3` ordinal classes `0..K-1`.\n\n",
+     "page": "sig/CONTINGENCY.md#type-ordered_probit_fit"
+    },
+    {
+     "kind": "val",
+     "name": "fromCounts",
+     "spec": "val fromCounts : {dims : int vector, counts : RealVector.vector} -> table",
+     "doc": "`fromCounts {dims, counts}` constructs a multi-way contingency table from axis lengths `dims` and row-major non-negative `counts`.\n\n**Raises** `StatsError.Error` on invalid `dims`, length mismatch, negative or non-finite counts, or size limit violation.\n\n",
+     "page": "sig/CONTINGENCY.md#val-fromcounts"
+    },
+    {
+     "kind": "val",
+     "name": "crosstab",
+     "spec": "val crosstab : {dims : int vector, observations : Tensor.i64} -> table",
+     "doc": "`crosstab {dims, observations}` tabulates an `[n, k]` integer observation matrix into a `k`\\-way table with axis sizes `dims`.\n\n**Raises** `StatsError.Error` on shape mismatch, out-of-range category codes, or size limit violation.\n\n**Equivalents** NAG `g11ba`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-crosstab"
+    },
+    {
+     "kind": "val",
+     "name": "tableDims",
+     "spec": "val tableDims : table -> int vector",
+     "doc": "`tableDims tbl` returns the axis dimensions `[d_0, ..., d_{k-1}]` of `tbl`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-tabledims"
+    },
+    {
+     "kind": "val",
+     "name": "tableCounts",
+     "spec": "val tableCounts : table -> RealVector.vector",
+     "doc": "`tableCounts tbl` returns the row-major flat count vector of `tbl`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-tablecounts"
+    },
+    {
+     "kind": "val",
+     "name": "totalCount",
+     "spec": "val totalCount : table -> real",
+     "doc": "`totalCount tbl` returns the sum of all cell counts in `tbl`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-totalcount"
+    },
+    {
+     "kind": "val",
+     "name": "marginal",
+     "spec": "val marginal : table -> int list -> table",
+     "doc": "`marginal tbl axes` sums `tbl` over all dimensions not listed in `axes`, preserving the axis order of `axes`.\n\n**Raises** `StatsError.Error` on empty, duplicate, or out-of-bounds axis indices.\n\n",
+     "page": "sig/CONTINGENCY.md#val-marginal"
+    },
+    {
+     "kind": "val",
+     "name": "loglin",
+     "spec": "val loglin : {\n  limits : StatsLimits.t,\n  table : table,\n  margins : int list list,\n  maxIter : int,\n  tol : real\n} -> loglin_result",
+     "doc": "`loglin spec` fits a hierarchical log-linear model matching every marginal clique in `margins` via Deming-Stephan IPF.\n\n**Raises** `StatsError.Error` on empty/invalid `margins`, invalid `maxIter`/`tol`, or limit violation.\n\n**Equivalents** NAG `g11ca`; R `stats::loglin`; Deming &amp; Stephan (1940).\n\n",
+     "page": "sig/CONTINGENCY.md#val-loglin"
+    },
+    {
+     "kind": "val",
+     "name": "fitProbit",
+     "spec": "val fitProbit : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.i64,\n  maxIter : int,\n  tol : real\n} -> probit_fit",
+     "doc": "`fitProbit spec` fits a binary latent-variable probit model `P(Y = 1 | x) = Phi(x^T beta)` by Newton-Raphson MLE.\n\n**Raises** `StatsError.Error` on shape mismatch, non-binary `y`, rank deficiency, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g11aa`; R `glm(..., family = binomial(link = \"probit\"))`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-fitprobit"
+    },
+    {
+     "kind": "val",
+     "name": "fitOrderedProbit",
+     "spec": "val fitOrderedProbit : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.i64,\n  maxIter : int,\n  tol : real\n} -> ordered_probit_fit",
+     "doc": "`fitOrderedProbit spec` fits a McKelvey-Zavoina ordered probit model for ordinal outcomes `0..K-1` (`K >= 3`) without intercept in `x`.\n\n**Raises** `StatsError.Error` on shape mismatch, fewer than 3 outcome levels, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g11aa`; R `MASS::polr(..., method = \"probit\")`.\n\n",
+     "page": "sig/CONTINGENCY.md#val-fitorderedprobit"
+    }
+   ]
+  },
+  "DOE": {
+   "doc": "Design of Experiments (`DoE`): orthogonal Latin squares, split-plot strata\nANOVA, Balanced Incomplete Block Designs (BIBD), `2^(k-p)` fractional\nfactorials with defining relations and aliasing, Central Composite and\nBox-Behnken response-surface designs, Fedorov D-optimal designs, and\nNewman-Keuls, Duncan, Scheffe, and linear contrast comparisons (`G04`).\n\n**Equivalents** NAG Mark 31.1 `G04` (`g04bb`, `g04bc`, `g04ca`, `g04da`,\n`g04db`, `g04ea`); R `stats::aov`, `agricolae`, `AlgDesign`, `FrF2`, `rsm`.\n\n",
+   "page": "sig/DOE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "anova_row",
+     "spec": "type anova_row = {\n  source : string,\n  df : int,\n  sumSq : real,\n  meanSq : real,\n  fStat : real option,\n  pValue : real option\n}",
+     "doc": "Single ANOVA stratum or factor source row.\n\n",
+     "page": "sig/DOE.md#type-anova_row"
+    },
+    {
+     "kind": "type",
+     "name": "latin_anova_result",
+     "spec": "type latin_anova_result = {\n  rows : anova_row vector,\n  treatmentMeans : RealVector.vector,\n  grandMean : real,\n  residualMs : real,\n  residualDf : int\n}",
+     "doc": "Latin square ANOVA table (`row`, `col`, `treatment`, `residual`).\n\n",
+     "page": "sig/DOE.md#type-latin_anova_result"
+    },
+    {
+     "kind": "type",
+     "name": "split_plot_result",
+     "spec": "type split_plot_result = {\n  wholePlotStratum : anova_row vector,\n  subPlotStratum : anova_row vector,\n  wholePlotErrorMs : real,\n  wholePlotErrorDf : int,\n  subPlotErrorMs : real,\n  subPlotErrorDf : int\n}",
+     "doc": "Two-stratum split-plot ANOVA table (`wholePlot` and `subPlot` strata).\n\n",
+     "page": "sig/DOE.md#type-split_plot_result"
+    },
+    {
+     "kind": "type",
+     "name": "bibd_design",
+     "spec": "type bibd_design = {\n  v : int,\n  b : int,\n  r : int,\n  k : int,\n  lambda : int,\n  efficiency : real,\n  blocks : int vector vector,\n  incidence : Tensor.i64\n}",
+     "doc": "Constructed Balanced Incomplete Block Design `(v, b, r, k, lambda)`.\n\n",
+     "page": "sig/DOE.md#type-bibd_design"
+    },
+    {
+     "kind": "type",
+     "name": "bibd_anova_result",
+     "spec": "type bibd_anova_result = {\n  rows : anova_row vector,\n  adjustedMeans : RealVector.vector,\n  efficiency : real,\n  residualMs : real,\n  residualDf : int\n}",
+     "doc": "Intra-block BIBD ANOVA result with adjusted treatment effects and efficiency factor.\n\n",
+     "page": "sig/DOE.md#type-bibd_anova_result"
+    },
+    {
+     "kind": "type",
+     "name": "frac_factorial_result",
+     "spec": "type frac_factorial_result = {\n  design : Tensor.f64,\n  k : int,\n  p : int,\n  nRuns : int,\n  resolution : int,\n  definingRelation : string vector,\n  aliases : (string * string list) vector\n}",
+     "doc": "`2^(k-p)` fractional factorial design with defining relation, resolution, and alias chains.\n\n",
+     "page": "sig/DOE.md#type-frac_factorial_result"
+    },
+    {
+     "kind": "type",
+     "name": "d_optimal_result",
+     "spec": "type d_optimal_result = {\n  selectedIndices : int vector,\n  design : Tensor.f64,\n  logDet : real,\n  dEfficiency : real,\n  iterations : int\n}",
+     "doc": "Fedorov coordinate-exchange D-optimal experimental design result.\n\n",
+     "page": "sig/DOE.md#type-d_optimal_result"
+    },
+    {
+     "kind": "type",
+     "name": "range_pair",
+     "spec": "type range_pair = {\n  group1 : int,\n  group2 : int,\n  diff : real,\n  se : real,\n  statistic : real,\n  criticalValue : real,\n  pValue : real option,\n  ci : (real * real) option,\n  significant : bool\n}",
+     "doc": "Pairwise multiple-comparison entry for Newman-Keuls, Duncan, or Scheffe tests.\n\n",
+     "page": "sig/DOE.md#type-range_pair"
+    },
+    {
+     "kind": "val",
+     "name": "latinSquare",
+     "spec": "val latinSquare : {n : int, seed : Word64.word} -> Tensor.i64",
+     "doc": "`latinSquare {n, seed}` generates a randomized `n x n` Latin square with entries in `0..n-1`.\n\n**Raises** `StatsError.Error` if `n < 1` or `n > 256`.\n\n",
+     "page": "sig/DOE.md#val-latinsquare"
+    },
+    {
+     "kind": "val",
+     "name": "mutuallyOrthogonalLatinSquares",
+     "spec": "val mutuallyOrthogonalLatinSquares : {n : int} -> Tensor.i64 vector",
+     "doc": "`mutuallyOrthogonalLatinSquares {n}` constructs `n - 1` mutually orthogonal Latin squares for prime or supported prime-power order `n`.\n\nSupports all primes `n >= 3` and prime powers `4, 8, 9, 16, 25, 27`.\n\n**Raises** `StatsError.Error` if `n` is `< 3`, unsupported, or `n = 6` (Euler's impossible order).\n\n",
+     "page": "sig/DOE.md#val-mutuallyorthogonallatinsquares"
+    },
+    {
+     "kind": "val",
+     "name": "anovaLatinSquare",
+     "spec": "val anovaLatinSquare : {\n  y : real vector,\n  row : int vector,\n  col : int vector,\n  treatment : int vector\n} -> latin_anova_result",
+     "doc": "`anovaLatinSquare spec` computes the complete Latin square ANOVA table for `row`, `col`, and `treatment`.\n\n**Raises** `StatsError.Error` on shape mismatch, non-Latin design, insufficient df (`n < 3`), or non-finite responses.\n\n**Equivalents** NAG `g04bb`; R `aov(y ~ row + col + trt)`.\n\n",
+     "page": "sig/DOE.md#val-anovalatinsquare"
+    },
+    {
+     "kind": "val",
+     "name": "anovaSplitPlot",
+     "spec": "val anovaSplitPlot : {\n  y : real vector,\n  block : int vector,\n  wholePlot : int vector,\n  subPlot : int vector\n} -> split_plot_result",
+     "doc": "`anovaSplitPlot spec` computes exact multi-stratum split-plot ANOVA with whole-plot (`block:wholePlot`) and subplot error terms.\n\n**Raises** `StatsError.Error` on length mismatch, unbalanced/insufficient cells, zero error df, or non-finite values.\n\n**Equivalents** NAG `g04bc`; R `aov(y ~ block + A * B + Error(block / A))`.\n\n",
+     "page": "sig/DOE.md#val-anovasplitplot"
+    },
+    {
+     "kind": "val",
+     "name": "bibdDesign",
+     "spec": "val bibdDesign : {v : int, k : int, r : int} -> bibd_design",
+     "doc": "`bibdDesign {v, k, r}` constructs a Balanced Incomplete Block Design with `v` treatments, block size `k`, and replication `r`.\n\n**Raises** `StatsError.Error` if parameters fail necessary divisibility conditions or no construction is available.\n\n",
+     "page": "sig/DOE.md#val-bibddesign"
+    },
+    {
+     "kind": "val",
+     "name": "anovaBibd",
+     "spec": "val anovaBibd : {\n  y : real vector,\n  treatment : int vector,\n  block : int vector\n} -> bibd_anova_result",
+     "doc": "`anovaBibd spec` computes intra-block BIBD ANOVA with adjusted treatment sums of squares and adjusted means.\n\n**Raises** `StatsError.Error` on shape mismatch, insufficient treatments/blocks, disconnected design, or non-finite values.\n\n**Equivalents** NAG `g04bb`.\n\n",
+     "page": "sig/DOE.md#val-anovabibd"
+    },
+    {
+     "kind": "val",
+     "name": "fractionalFactorial",
+     "spec": "val fractionalFactorial : {\n  k : int,\n  generators : (int * int list) list\n} -> frac_factorial_result",
+     "doc": "`fractionalFactorial {k, generators}` constructs a `2^(k-p)` fractional factorial design, defining relation, resolution, and alias table.\n\nEach entry `(col, baseCols)` in `generators` sets factor `col` equal to the product of factors in `baseCols`.\n\n**Raises** `StatsError.Error` on invalid `k`, duplicate/cyclic generators, or run count exceeding limits.\n\n",
+     "page": "sig/DOE.md#val-fractionalfactorial"
+    },
+    {
+     "kind": "val",
+     "name": "centralComposite",
+     "spec": "val centralComposite : {\n  k : int,\n  alpha : real option,\n  centerPoints : int\n} -> Tensor.f64",
+     "doc": "`centralComposite {k, alpha, centerPoints}` constructs a `k`\\-factor Central Composite Design (`2^k` factorial + `2k` axial + center runs).\n\nWhen `alpha = NONE`, uses the rotatable axial distance `2^(k / 4)`.\n\n**Raises** `StatsError.Error` on `k < 2`, `k > 10`, invalid `alpha <= 0`, or negative `centerPoints`.\n\n",
+     "page": "sig/DOE.md#val-centralcomposite"
+    },
+    {
+     "kind": "val",
+     "name": "boxBehnken",
+     "spec": "val boxBehnken : {k : int, centerPoints : int} -> Tensor.f64",
+     "doc": "`boxBehnken {k, centerPoints}` constructs a `k`\\-factor 3-level Box-Behnken response-surface design (`k >= 3`).\n\n**Raises** `StatsError.Error` on `k < 3`, `k > 12`, or negative `centerPoints`.\n\n",
+     "page": "sig/DOE.md#val-boxbehnken"
+    },
+    {
+     "kind": "val",
+     "name": "dOptimalDesign",
+     "spec": "val dOptimalDesign : {\n  limits : StatsLimits.t,\n  candidates : Tensor.f64,\n  nRuns : int,\n  maxIter : int,\n  nRestarts : int,\n  rng : Random.gen\n} -> d_optimal_result * Random.gen",
+     "doc": "`dOptimalDesign spec` selects `nRuns` rows from `[N, p]` candidate model matrix `candidates` maximizing `log det(X^T X)` via Fedorov exchange.\n\n**Raises** `StatsError.Error` on rank-deficient candidate set, `nRuns < p`, `nRuns > N`, or limit violation.\n\n**Equivalents** Fedorov (1972); R `AlgDesign::optFederov`.\n\n",
+     "page": "sig/DOE.md#val-doptimaldesign"
+    },
+    {
+     "kind": "val",
+     "name": "newmanKeuls",
+     "spec": "val newmanKeuls : {alpha : real} -> real vector vector -> range_pair vector",
+     "doc": "`newmanKeuls {alpha} groups` performs the Student-Newman-Keuls step-down multiple-range test across group samples.\n\n**Raises** `StatsError.Error` if fewer than 2 groups exist, MSE is zero, `alpha` is outside `(0, 1)`, or inputs are non-finite.\n\n**Equivalents** NAG `g04db` (`nag_anova_confid_interval`); Student-Newman-Keuls.\n\n",
+     "page": "sig/DOE.md#val-newmankeuls"
+    },
+    {
+     "kind": "val",
+     "name": "duncanTest",
+     "spec": "val duncanTest : {alpha : real} -> real vector vector -> range_pair vector",
+     "doc": "`duncanTest {alpha} groups` performs Duncan's multiple-range test with adaptive protection levels `1 - (1 - alpha)^(r - 1)`.\n\n**Raises** `StatsError.Error` if fewer than 2 groups exist, MSE is zero, `alpha` is outside `(0, 1)`, or inputs are non-finite.\n\n**Equivalents** NAG `g04db`; Duncan (1955).\n\n",
+     "page": "sig/DOE.md#val-duncantest"
+    },
+    {
+     "kind": "val",
+     "name": "scheffeTest",
+     "spec": "val scheffeTest : {confLevel : real} -> real vector vector -> range_pair vector",
+     "doc": "`scheffeTest {confLevel} groups` performs Scheffe's simultaneous all-pairs comparison with exact F-based p-values and CIs.\n\n**Raises** `StatsError.Error` if fewer than 2 groups exist, MSE is zero, `confLevel` is outside `(0, 1)`, or inputs are non-finite.\n\n**Equivalents** NAG `g04db`; Scheffe (1953).\n\n",
+     "page": "sig/DOE.md#val-scheffetest"
+    },
+    {
+     "kind": "val",
+     "name": "linearContrast",
+     "spec": "val linearContrast : {contrast : real vector, confLevel : real} -> real vector vector -> {\n  estimate : real,\n  se : real,\n  tStat : real,\n  df : int,\n  pValue : real,\n  tCi : real * real,\n  scheffeCi : real * real,\n  scheffePValue : real\n}",
+     "doc": "`linearContrast {contrast, confLevel} groups` tests linear contrast `sum c_i * mu_i = 0` returning t-test, t CI, and Scheffe simultaneous CI.\n\n**Raises** `StatsError.Error` on length mismatch, all-zero contrast, zero MSE, invalid `confLevel`, or non-finite inputs.\n\n**Equivalents** NAG `g04da`.\n\n",
+     "page": "sig/DOE.md#val-linearcontrast"
+    }
+   ]
+  },
   "ECONOMETRICS": {
    "doc": "Instrumental-variables estimation (2SLS, LIML, Fuller, 2-step/iterated/CUE\nGMM, weak-IV &amp; overidentification diagnostics), SUR/3SLS systems, and panel\nmodels (multi-way FE, Swamy-Arora/Nerlove RE, FD, Between, Arellano-Bond).\n\n",
    "page": "sig/ECONOMETRICS.md",
@@ -1725,6 +2037,55 @@
      "spec": "val pAdjust : adjust_method -> real vector -> real vector",
      "doc": "`pAdjust method ps` adjusts a vector of raw p-values in `[0, 1]` for multiple testing under `method`.\n\n**Raises** `StatsError.Error` if any p-value is non-finite or outside `[0, 1]`.\n\n**Example** `Real.abs (Vector.sub (pAdjust Bonferroni (Vector.fromList [0.01, 0.04]), 0) - 0.02) < 1.0e~14`\n\n",
      "page": "sig/HYPOTHESIS_TEST.md#val-padjust"
+    },
+    {
+     "kind": "val",
+     "name": "grubbsTest",
+     "spec": "val grubbsTest : {alternative : alternative} -> real vector -> {\n  statistic : real,\n  pValue : real,\n  outlierIndex : int,\n  outlierValue : real,\n  alternative : alternative\n}",
+     "doc": "`grubbsTest opts xs` performs Grubbs' test for a single outlier in a normal sample (`TwoSided`, `Greater` max, or `Less` min).\n\n**Raises** `StatsError.Error` if `n < 3`, variance is zero, or inputs contain non-finite values.\n\n**Equivalents** NAG `g01*`; R `outliers::grubbs.test`.\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-grubbstest"
+    },
+    {
+     "kind": "val",
+     "name": "durbinWatsonExact",
+     "spec": "val durbinWatsonExact : {\n  x : Tensor.f64,\n  residuals : RealVector.vector,\n  alternative : alternative\n} -> {\n  statistic : real,\n  pValue : real,\n  pValueLower : real,\n  pValueUpper : real,\n  eigenvalues : RealVector.vector\n}",
+     "doc": "`durbinWatsonExact opts` computes the Durbin-Watson statistic and exact Imhof characteristic-function p-value for OLS residuals on design matrix `x`.\n\n**Raises** `StatsError.Error` on shape mismatch, insufficient df (`n <= rank(x)`), zero residual norm, or non-finite inputs.\n\n**Equivalents** NAG `g01ep`; Imhof (1961); R `lmtest::dwtest(..., exact = TRUE)`.\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-durbinwatsonexact"
+    },
+    {
+     "kind": "val",
+     "name": "moodScaleTest",
+     "spec": "val moodScaleTest : {alternative : alternative} -> real vector * real vector -> test_result",
+     "doc": "`moodScaleTest opts (xs, ys)` performs Mood's two-sample non-parametric rank test for equality of scale matching R `stats::mood.test`.\n\n**Raises** `StatsError.Error` if either sample is empty, total sample size `< 3`, variance is zero, or values are non-finite.\n\n**Equivalents** NAG `g08ba`; R `stats::mood.test`.\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-moodscaletest"
+    },
+    {
+     "kind": "val",
+     "name": "siegelTukeyTest",
+     "spec": "val siegelTukeyTest : {alternative : alternative, exact : bool option, correct : bool} -> real vector * real vector -> test_result",
+     "doc": "`siegelTukeyTest opts (xs, ys)` performs the Siegel-Tukey interleaved-rank two-sample test for equality of scale.\n\nUses exact small-sample Mann-Whitney DP when tie-free and `n1 + n2 <= 60`, otherwise tie-corrected normal approximation.\n\n**Raises** `StatsError.Error` if either sample is empty, values are constant, or inputs are non-finite.\n\n**Equivalents** NAG `g08*`; Siegel &amp; Tukey (1960).\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-siegeltukeytest"
+    },
+    {
+     "kind": "val",
+     "name": "cochranQTest",
+     "spec": "val cochranQTest : int vector vector -> test_result",
+     "doc": "`cochranQTest blocks` performs Cochran's Q test for `k >= 2` matched binary (`0` or `1`) treatments across `b >= 2` blocks.\n\n**Raises** `StatsError.Error` if `blocks` is ragged, has `< 2` blocks or treatments, contains non-binary values, or has zero informative blocks.\n\n**Equivalents** NAG `g08*`; Cochran (1950).\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-cochranqtest"
+    },
+    {
+     "kind": "val",
+     "name": "mannWhitneyExactCdf",
+     "spec": "val mannWhitneyExactCdf : {n1 : int, n2 : int, u : int} -> {cdf : real, sf : real, pmf : real}",
+     "doc": "`mannWhitneyExactCdf {n1, n2, u}` computes the exact tie-free Mann-Whitney `U` CDF `P(U <= u)` and SF `P(U >= u)` by dynamic programming.\n\n**Raises** `StatsError.Error` on `n1 < 1`, `n2 < 1`, or `n1 * n2` exceeding `StatsLimits.default`.\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-mannwhitneyexactcdf"
+    },
+    {
+     "kind": "val",
+     "name": "wilcoxonSignedRankExactCdf",
+     "spec": "val wilcoxonSignedRankExactCdf : {n : int, w : int} -> {cdf : real, sf : real, pmf : real}",
+     "doc": "`wilcoxonSignedRankExactCdf {n, w}` computes the exact tie-free Wilcoxon signed-rank `W+` CDF `P(W+ <= w)` and SF `P(W+ >= w)` by DP.\n\n**Raises** `StatsError.Error` on `n < 1` or `n * (n + 1) div 2` exceeding `StatsLimits.default`.\n\n",
+     "page": "sig/HYPOTHESIS_TEST.md#val-wilcoxonsignedrankexactcdf"
     }
    ]
   },
@@ -2942,6 +3303,55 @@
      "spec": "val fitMarkovSwitching : markov_switching_spec -> Tensor.f64 -> markov_switching_fit",
      "doc": "`fitMarkovSwitching spec y` fits a `K`\\-regime Markov-switching autoregressive model via Hamilton filter and Kim smoother.\n\n**Raises** `StatsError.Error` if `spec` is invalid, `y` is non-finite or too short, or estimation fails.\n\n",
      "page": "sig/STATE_SPACE.md#val-fitmarkovswitching"
+    },
+    {
+     "kind": "type",
+     "name": "sqrt_kalman_result",
+     "spec": "type sqrt_kalman_result = {\n  filteredStates : Tensor.f64,\n  filteredSqrtCov : Tensor.f64,\n  filteredCov : Tensor.f64,\n  predictedStates : Tensor.f64,\n  predictedSqrtCov : Tensor.f64,\n  predictedCov : Tensor.f64,\n  innovations : Tensor.f64,\n  innovationCov : Tensor.f64,\n  logLik : real,\n  logLikTerms : Tensor.f64\n}",
+     "doc": "Output of `kalmanFilterSqrt` preserving lower-triangular square-root covariance factors `S` (`P = S S^T`).\n\n",
+     "page": "sig/STATE_SPACE.md#type-sqrt_kalman_result"
+    },
+    {
+     "kind": "type",
+     "name": "nonlinear_filter_result",
+     "spec": "type nonlinear_filter_result = {\n  filteredStates : Tensor.f64,\n  filteredCov : Tensor.f64,\n  predictedStates : Tensor.f64,\n  predictedCov : Tensor.f64,\n  innovations : Tensor.f64,\n  innovationCov : Tensor.f64,\n  logLik : real\n}",
+     "doc": "Output of nonlinear `ekfFilter` or `ukfFilter`.\n\n",
+     "page": "sig/STATE_SPACE.md#type-nonlinear_filter_result"
+    },
+    {
+     "kind": "type",
+     "name": "particle_filter_result",
+     "spec": "type particle_filter_result = {\n  filteredMeans : Tensor.f64,\n  filteredVars : Tensor.f64,\n  ess : Tensor.f64,\n  logLik : real,\n  nResamples : int,\n  rng : Random.gen\n}",
+     "doc": "Output of Sequential Importance Resampling (`particleFilter`).\n\n",
+     "page": "sig/STATE_SPACE.md#type-particle_filter_result"
+    },
+    {
+     "kind": "val",
+     "name": "kalmanFilterSqrt",
+     "spec": "val kalmanFilterSqrt : ssm_spec -> Tensor.f64 -> sqrt_kalman_result",
+     "doc": "`kalmanFilterSqrt spec y` runs the QR Square-Root Kalman filter propagating lower-triangular factors `S` with guaranteed PSD covariances.\n\nSupports time-varying matrices and missing `NaN` observations; requires proper finite `P1` (`diffuse = false`).\n\n**Raises** `StatsError.Error` on shape mismatches, `diffuse = true`, non-finite system matrices, or singular innovation covariance.\n\n**Equivalents** NAG `g13ea`, `g13eb`, `g13ec`, `g13ed`, `g13ee`, `g13ef`.\n\n",
+     "page": "sig/STATE_SPACE.md#val-kalmanfiltersqrt"
+    },
+    {
+     "kind": "val",
+     "name": "ekfFilter",
+     "spec": "val ekfFilter : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  transJac : (RealVector.vector * int -> Tensor.f64) option,\n  obsJac : (RealVector.vector * int -> Tensor.f64) option,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64\n} -> Tensor.f64 -> nonlinear_filter_result",
+     "doc": "`ekfFilter spec y` runs the Extended Kalman Filter for nonlinear transition `transFn` and observation `obsFn` with analytic or FD Jacobians.\n\n**Raises** `StatsError.Error` on shape mismatch, non-PSD covariances, non-finite model evaluations, or singular innovation covariance.\n\n",
+     "page": "sig/STATE_SPACE.md#val-ekffilter"
+    },
+    {
+     "kind": "val",
+     "name": "ukfFilter",
+     "spec": "val ukfFilter : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64,\n  alpha : real,\n  beta : real,\n  kappa : real\n} -> Tensor.f64 -> nonlinear_filter_result",
+     "doc": "`ukfFilter spec y` runs the Unscented Kalman Filter using Merwe scaled sigma points (`alpha`, `beta`, `kappa`).\n\n**Raises** `StatsError.Error` on invalid sigma parameters, shape mismatch, non-PSD covariances, or singular innovation covariance.\n\n",
+     "page": "sig/STATE_SPACE.md#val-ukffilter"
+    },
+    {
+     "kind": "val",
+     "name": "particleFilter",
+     "spec": "val particleFilter : {\n  limits : StatsLimits.t,\n  stateDim : int,\n  nParticles : int,\n  essThreshold : real,\n  initDraw : Random.gen -> RealVector.vector * Random.gen,\n  stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,\n  obsLogLik : RealVector.vector * RealVector.vector * int -> real,\n  rng : Random.gen\n} -> Tensor.f64 -> particle_filter_result",
+     "doc": "`particleFilter spec y` runs a Bootstrap Sequential Monte Carlo (SMC) filter with systematic resampling and explicit `Random.gen`.\n\n**Raises** `StatsError.Error` on invalid `nParticles`, `essThreshold`, or limit violation.\n\n",
+     "page": "sig/STATE_SPACE.md#val-particlefilter"
     }
    ]
   },
@@ -3563,6 +3973,69 @@
      "spec": "val fitCopula : copula_family -> Tensor.f64 -> copula_t",
      "doc": "`fitCopula fam u` fits copula family `fam` to `[n, d]` uniform or raw sample matrix `u` via pseudo-observations.\n\n**Raises** `StatsError.Error` if `u` is invalid, non-finite, has too few rows, or mismatches `fam`'s dimension.\n\n",
      "page": "sig/STATS_DIST.md#val-fitcopula"
+    },
+    {
+     "kind": "val",
+     "name": "bivNormalCdf",
+     "spec": "val bivNormalCdf : {x : real, y : real, rho : real} -> real",
+     "doc": "`bivNormalCdf spec` evaluates the standard bivariate normal CDF `P(X <= x, Y <= y)` to `< 1e~14` (`StatsMvProb.bivNormalCdf`).\n\n**Raises** `StatsError.Error` on `NaN` bounds or invalid correlation `rho`.\n\n",
+     "page": "sig/STATS_DIST.md#val-bivnormalcdf"
+    },
+    {
+     "kind": "val",
+     "name": "mvNormalCdf",
+     "spec": "val mvNormalCdf : {\n  limits : StatsLimits.t,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  cov : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`mvNormalCdf spec` computes multivariate normal rectangle probability via Genz Cholesky reordering and randomized Sobol QMC (`StatsMvProb.mvNormalCdf`).\n\n**Raises** `StatsError.Error` on shape mismatch, non-SPD `cov`, invalid bounds, or limit violation.\n\n",
+     "page": "sig/STATS_DIST.md#val-mvnormalcdf"
+    },
+    {
+     "kind": "val",
+     "name": "mvStudentTCdf",
+     "spec": "val mvStudentTCdf : {\n  limits : StatsLimits.t,\n  df : real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  scale : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`mvStudentTCdf spec` computes multivariate Student-t rectangle probability via Genz-Bretz QMC (`StatsMvProb.mvStudentTCdf`).\n\n**Raises** `StatsError.Error` on invalid `df`, shape mismatch, non-SPD `scale`, or limit violation.\n\n",
+     "page": "sig/STATS_DIST.md#val-mvstudenttcdf"
+    },
+    {
+     "kind": "val",
+     "name": "studentizedRangeCdf",
+     "spec": "val studentizedRangeCdf : {q : real, nGroups : int, df : real} -> real",
+     "doc": "`studentizedRangeCdf spec` evaluates the Studentized range (Tukey q) CDF (`StatsMvProb.studentizedRangeCdf`).\n\n**Raises** `StatsError.Error` on invalid `q`, `nGroups < 2`, or `df <= 0`.\n\n",
+     "page": "sig/STATS_DIST.md#val-studentizedrangecdf"
+    },
+    {
+     "kind": "val",
+     "name": "studentizedRangeQuantile",
+     "spec": "val studentizedRangeQuantile : {p : real, nGroups : int, df : real} -> real",
+     "doc": "`studentizedRangeQuantile spec` evaluates the Studentized range (Tukey q) inverse CDF (`StatsMvProb.studentizedRangeQuantile`).\n\n**Raises** `StatsError.Error` on `p` outside `[0, 1]`, `nGroups < 2`, or `df <= 0`.\n\n",
+     "page": "sig/STATS_DIST.md#val-studentizedrangequantile"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistCdf",
+     "spec": "val ksDistCdf : {n : int, d : real} -> real",
+     "doc": "`ksDistCdf spec` evaluates the exact Marsaglia-Tsang-Wang Kolmogorov-Smirnov CDF `P(D_n <= d)` (`StatsMvProb.ksDistCdf`).\n\n**Raises** `StatsError.Error` on `n < 1` or `NaN` `d`.\n\n",
+     "page": "sig/STATS_DIST.md#val-ksdistcdf"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistSf",
+     "spec": "val ksDistSf : {n : int, d : real} -> real",
+     "doc": "`ksDistSf spec` evaluates the exact Kolmogorov-Smirnov upper-tail probability `P(D_n >= d)` (`StatsMvProb.ksDistSf`).\n\n**Raises** `StatsError.Error` on `n < 1` or `NaN` `d`.\n\n",
+     "page": "sig/STATS_DIST.md#val-ksdistsf"
+    },
+    {
+     "kind": "val",
+     "name": "andersonDarlingCdf",
+     "spec": "val andersonDarlingCdf : {n : int option, a2 : real} -> real",
+     "doc": "`andersonDarlingCdf spec` evaluates the Marsaglia-Marsaglia Anderson-Darling CDF (`StatsMvProb.andersonDarlingCdf`).\n\n**Raises** `StatsError.Error` on invalid `n` or `NaN` `a2`.\n\n",
+     "page": "sig/STATS_DIST.md#val-andersondarlingcdf"
+    },
+    {
+     "kind": "val",
+     "name": "andersonDarlingSf",
+     "spec": "val andersonDarlingSf : {n : int option, a2 : real} -> real",
+     "doc": "`andersonDarlingSf spec` evaluates the Anderson-Darling upper-tail probability (`StatsMvProb.andersonDarlingSf`).\n\n**Raises** `StatsError.Error` on invalid `n` or `NaN` `a2`.\n\n",
+     "page": "sig/STATS_DIST.md#val-andersondarlingsf"
     }
    ]
   },
@@ -3730,6 +4203,180 @@
      "spec": "val naturalSplineBasis : {df : int, knots : real vector option} -> Tensor.f64 -> Tensor.f64",
      "doc": "`naturalSplineBasis {df, knots} x` builds a `[n, df]` natural cubic spline basis matrix from 1-D `x`.\n\n**Raises** `StatsError.Error` on non-finite `x`, `df < 1`, or invalid `knots`.\n\n",
      "page": "sig/STATS_FORMULA.md#val-naturalsplinebasis"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind =\n    VarNumeric\n  | VarFactor of {levels : int, contrast : contrast_kind}",
+     "doc": "Variable metadata kind registered in an immutable formula handle (`g22ya`).\n\n",
+     "page": "sig/STATS_FORMULA.md#type-var_kind"
+    },
+    {
+     "kind": "type",
+     "name": "var_spec",
+     "spec": "type var_spec = {name : string, kind : var_kind}",
+     "doc": "Named variable descriptor for `createHandle`.\n\n",
+     "page": "sig/STATS_FORMULA.md#type-var_spec"
+    },
+    {
+     "kind": "type",
+     "name": "handle_t",
+     "spec": "type handle_t",
+     "doc": "Immutable formula specification and submodel builder handle (zero mutable state).\n\n",
+     "page": "sig/STATS_FORMULA.md#type-handle_t"
+    },
+    {
+     "kind": "val",
+     "name": "createHandle",
+     "spec": "val createHandle : {\n  limits : StatsLimits.t,\n  vars : var_spec vector,\n  formula : string\n} -> handle_t",
+     "doc": "`createHandle {limits, vars, formula}` creates an immutable `G22` formula handle validated under `limits`.\n\n**Raises** `StatsError.Error` on duplicate variable names, invalid factor levels, invalid formula, or limit violation.\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_init`).\n\n",
+     "page": "sig/STATS_FORMULA.md#val-createhandle"
+    },
+    {
+     "kind": "val",
+     "name": "withFormula",
+     "spec": "val withFormula : handle_t * string -> handle_t",
+     "doc": "`withFormula (h, formula)` returns an updated immutable handle with a new parsed formula validated against `h`'s limits.\n\n**Raises** `StatsError.Error` on invalid formula or limit violation.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-withformula"
+    },
+    {
+     "kind": "val",
+     "name": "addTerm",
+     "spec": "val addTerm : handle_t * string -> handle_t",
+     "doc": "`addTerm (h, term)` returns a new handle with Wilkinson term string `term` added to `h`'s current model.\n\n**Raises** `StatsError.Error` on invalid term or limit violation.\n\n**Equivalents** NAG `g22ya` incremental submodel builder.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-addterm"
+    },
+    {
+     "kind": "val",
+     "name": "dropTerm",
+     "spec": "val dropTerm : handle_t * string -> handle_t",
+     "doc": "`dropTerm (h, term)` returns a new handle with Wilkinson term string `term` removed from `h`'s current model.\n\n**Raises** `StatsError.Error` on invalid term or limit violation.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-dropterm"
+    },
+    {
+     "kind": "val",
+     "name": "withContrast",
+     "spec": "val withContrast : handle_t * string * contrast_kind -> handle_t",
+     "doc": "`withContrast (h, varName, kind)` returns a new handle overriding the contrast coding of categorical variable `varName`.\n\n**Raises** `StatsError.Error` if `varName` is unknown or not a categorical factor.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-withcontrast"
+    },
+    {
+     "kind": "val",
+     "name": "handleFormula",
+     "spec": "val handleFormula : handle_t -> formula",
+     "doc": "`handleFormula h` returns the parsed `formula` currently held by `h`.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-handleformula"
+    },
+    {
+     "kind": "val",
+     "name": "handleTermNames",
+     "spec": "val handleTermNames : handle_t -> string vector",
+     "doc": "`handleTermNames h` returns the expanded fixed-effect term names of `h`.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-handletermnames"
+    },
+    {
+     "kind": "val",
+     "name": "buildDesignMatrix",
+     "spec": "val buildDesignMatrix : handle_t -> {\n  numeric : (string * Tensor.f64) list,\n  categorical : (string * int vector) list\n} -> {\n  x : Tensor.f64,\n  y : Tensor.f64 option,\n  offset : Tensor.f64 option,\n  columnNames : string vector,\n  termIndices : int vector\n}",
+     "doc": "`buildDesignMatrix h data` constructs the `[n, p]` design matrix `x`, optional response `y`, optional `offset`, and column labels for `Regression`/`Glm`/`MixedEffects`.\n\nEnforces `h`'s `StatsLimits.t` pre-allocation caps on sample count, column count, and byte footprint before allocation.\n\n**Raises** `StatsError.Error` on missing variables, length mismatch, out-of-range factor codes, non-finite values, or limit violation.\n\n**Equivalents** NAG `g22za` (`nag_lm_design_matrix`); R `stats::model.matrix`.\n\n",
+     "page": "sig/STATS_FORMULA.md#val-builddesignmatrix"
+    }
+   ]
+  },
+  "STATS_MVPROB": {
+   "doc": "Exact bivariate Normal CDF, Genz QMC multivariate Normal and Student-t\nrectangle probabilities, Studentized range (Tukey q), exact Marsaglia\nKolmogorov-Smirnov, and Marsaglia-Marsaglia Anderson-Darling distributions.\n\n**Equivalents** NAG Mark 31.1 `G01` (`g01ha`, `g01hb`, `g01hc`, `g01em`,\n`g01fm`, `g01ey`, `g01ez`); R `mvtnorm::pmvnorm`, `mvtnorm::pmvt`,\n`stats::ptukey`, `stats::qtukey`; Genz (1992, 1999, 2004); Marsaglia,\nTsang &amp; Wang (2003); Marsaglia &amp; Marsaglia (2004).\n\n",
+   "page": "sig/STATS_MVPROB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mv_prob_result",
+     "spec": "type mv_prob_result = {\n  probability : real,\n  stdError : real,\n  evaluations : int,\n  rng : Random.gen\n}",
+     "doc": "Certified randomized-QMC multivariate probability estimate.\n\n",
+     "page": "sig/STATS_MVPROB.md#type-mv_prob_result"
+    },
+    {
+     "kind": "val",
+     "name": "bivNormalCdf",
+     "spec": "val bivNormalCdf : {x : real, y : real, rho : real} -> real",
+     "doc": "`bivNormalCdf {x, y, rho}` evaluates the standard bivariate normal CDF `P(X <= x, Y <= y)` to `< 1e~14` via Genz (2004) Gauss-Legendre quadrature.\n\nSupports `Real.negInf` and `Real.posInf` bounds and `rho in [~1.0, 1.0]`.\n\n**Raises** `StatsError.Error` if `x` or `y` is `NaN`, or `rho` is non-finite or outside `[~1.0, 1.0]`.\n\n**Equivalents** NAG `g01ha` (`nag_prob_bivariate_normal`); Genz (2004) `BVND`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-bivnormalcdf"
+    },
+    {
+     "kind": "val",
+     "name": "bivNormalRectCdf",
+     "spec": "val bivNormalRectCdf : {\n  lower : real * real,\n  upper : real * real,\n  mean : real * real,\n  cov : (real * real) * (real * real)\n} -> real",
+     "doc": "`bivNormalRectCdf spec` evaluates exact bivariate normal rectangle probability `P(lower <= X <= upper)` for general `mean` and SPD `cov`.\n\n**Raises** `StatsError.Error` on invalid bounds, non-SPD covariance, or shape mismatch.\n\n**Equivalents** NAG `g01ha`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-bivnormalrectcdf"
+    },
+    {
+     "kind": "val",
+     "name": "mvNormalCdf",
+     "spec": "val mvNormalCdf : {\n  limits : StatsLimits.t,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  cov : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> mv_prob_result",
+     "doc": "`mvNormalCdf spec` computes `P(lower <= X <= upper)` for `X ~ N(mean, cov)` via Genz Cholesky reordering and randomized `Qmc.Sobol` integration.\n\nReturns exact values with `stdError = 0.0` for `d = 1` and `d = 2`.\n\n**Raises** `StatsError.Error` on shape mismatch, non-SPD covariance, invalid bounds, or limit violation.\n\n**Equivalents** NAG `g01hb` (`nag_prob_multi_normal`); R `mvtnorm::pmvnorm`; Genz (1992).\n\n",
+     "page": "sig/STATS_MVPROB.md#val-mvnormalcdf"
+    },
+    {
+     "kind": "val",
+     "name": "mvStudentTCdf",
+     "spec": "val mvStudentTCdf : {\n  limits : StatsLimits.t,\n  df : real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  scale : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> mv_prob_result",
+     "doc": "`mvStudentTCdf spec` computes `P(lower <= T <= upper)` for multivariate Student-t `(df, mean, scale)` via Genz-Bretz QMC integration.\n\n**Raises** `StatsError.Error` on `df <= 0`, shape mismatch, non-SPD `scale`, invalid bounds, or limit violation.\n\n**Equivalents** NAG `g01hc` (`nag_prob_multi_students_t`); R `mvtnorm::pmvt`; Genz &amp; Bretz (1999).\n\n",
+     "page": "sig/STATS_MVPROB.md#val-mvstudenttcdf"
+    },
+    {
+     "kind": "val",
+     "name": "studentizedRangeCdf",
+     "spec": "val studentizedRangeCdf : {q : real, nGroups : int, df : real} -> real",
+     "doc": "`studentizedRangeCdf {q, nGroups, df}` evaluates the Studentized range CDF `P(Q <= q)` via Copenhaver-Holland Gauss-Legendre quadrature.\n\n`df = Real.posInf` evaluates the asymptotic Gaussian range distribution.\n\n**Raises** `StatsError.Error` if `q` is `NaN`, `nGroups < 2`, or `df <= 0`.\n\n**Equivalents** NAG `g01em` (`nag_prob_studentized_range`); R `stats::ptukey`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-studentizedrangecdf"
+    },
+    {
+     "kind": "val",
+     "name": "studentizedRangeQuantile",
+     "spec": "val studentizedRangeQuantile : {p : real, nGroups : int, df : real} -> real",
+     "doc": "`studentizedRangeQuantile {p, nGroups, df}` computes the inverse Studentized range CDF at probability `p in [0, 1]`.\n\n**Raises** `StatsError.Error` if `p` is outside `[0, 1]`, `nGroups < 2`, or `df <= 0`.\n\n**Equivalents** NAG `g01fm` (`nag_deviates_studentized_range`); R `stats::qtukey`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-studentizedrangequantile"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistCdf",
+     "spec": "val ksDistCdf : {n : int, d : real} -> real",
+     "doc": "`ksDistCdf {n, d}` evaluates the exact finite-sample one-sample two-sided Kolmogorov-Smirnov CDF `P(D_n <= d)` via Marsaglia-Tsang-Wang (2003).\n\n**Raises** `StatsError.Error` if `n < 1` or `d` is `NaN`.\n\n**Equivalents** NAG `g01ey`; Marsaglia, Tsang &amp; Wang (2003).\n\n",
+     "page": "sig/STATS_MVPROB.md#val-ksdistcdf"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistSf",
+     "spec": "val ksDistSf : {n : int, d : real} -> real",
+     "doc": "`ksDistSf {n, d}` evaluates the upper-tail probability `P(D_n >= d) = 1 - ksDistCdf {n, d}`.\n\n**Raises** `StatsError.Error` if `n < 1` or `d` is `NaN`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-ksdistsf"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistOneSidedCdf",
+     "spec": "val ksDistOneSidedCdf : {n : int, d : real} -> real",
+     "doc": "`ksDistOneSidedCdf {n, d}` evaluates the exact one-sample one-sided Kolmogorov-Smirnov CDF `P(D_n^+ <= d)` via Birnbaum-Tingey.\n\n**Raises** `StatsError.Error` if `n < 1` or `d` is `NaN`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-ksdistonesidedcdf"
+    },
+    {
+     "kind": "val",
+     "name": "ksDistOneSidedSf",
+     "spec": "val ksDistOneSidedSf : {n : int, d : real} -> real",
+     "doc": "`ksDistOneSidedSf {n, d}` evaluates the upper-tail one-sided Kolmogorov-Smirnov probability `P(D_n^+ >= d)`.\n\n**Raises** `StatsError.Error` if `n < 1` or `d` is `NaN`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-ksdistonesidedsf"
+    },
+    {
+     "kind": "val",
+     "name": "andersonDarlingCdf",
+     "spec": "val andersonDarlingCdf : {n : int option, a2 : real} -> real",
+     "doc": "`andersonDarlingCdf {n, a2}` evaluates the Anderson-Darling distribution CDF `P(A_n^2 <= a2)` via Marsaglia-Marsaglia (2004).\n\nWhen `n = NONE`, evaluates the exact asymptotic distribution `ADinf(a2)`; when `n = SOME m`, applies the exact finite-sample correction.\n\n**Raises** `StatsError.Error` if `m < 1` or `a2` is `NaN`.\n\n**Equivalents** Marsaglia &amp; Marsaglia (2004); R `goftest::pAD`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-andersondarlingcdf"
+    },
+    {
+     "kind": "val",
+     "name": "andersonDarlingSf",
+     "spec": "val andersonDarlingSf : {n : int option, a2 : real} -> real",
+     "doc": "`andersonDarlingSf {n, a2}` evaluates the upper-tail Anderson-Darling probability `P(A_n^2 >= a2)`.\n\n**Raises** `StatsError.Error` if `m < 1` or `a2` is `NaN`.\n\n",
+     "page": "sig/STATS_MVPROB.md#val-andersondarlingsf"
     }
    ]
   },
@@ -4494,6 +5141,318 @@
     }
    ]
   },
+  "STATS_ROBUST": {
+   "doc": "Censored and grouped univariate MLE with profile-likelihood confidence\nintervals, Huber Proposal-2 simultaneous location/scale M-estimation,\ntrimmed and Winsorized means, and Peirce's outlier criterion (`G07`).\n\n**Equivalents** NAG Mark 31.1 `G07` (`g07bb`, `g07be`, `g07da`, `g07db`,\n`g07dd`); R `MASS::hubers`, `fitdistrplus::fitdistcens`; Peirce (1852);\nRoss (2003).\n\n",
+   "page": "sig/STATS_ROBUST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "censor_obs",
+     "spec": "datatype censor_obs =\n    ObsExact of real\n  | ObsRight of real\n  | ObsLeft of real\n  | ObsInterval of real * real",
+     "doc": "Observation type for exact, right-, left-, or interval-censored univariate data.\n\n",
+     "page": "sig/STATS_ROBUST.md#type-censor_obs"
+    },
+    {
+     "kind": "type",
+     "name": "censored_fit",
+     "spec": "type censored_fit = {\n  family : string,\n  paramNames : string vector,\n  params : RealVector.vector,\n  se : RealVector.vector,\n  profileCi : (real * real) vector,\n  logLik : real,\n  aic : real,\n  bic : real,\n  nObs : int,\n  nExact : int,\n  nCensored : int,\n  converged : bool\n}",
+     "doc": "Fitted two-parameter censored/grouped MLE with Hessian SEs and profile-likelihood CIs.\n\n",
+     "page": "sig/STATS_ROBUST.md#type-censored_fit"
+    },
+    {
+     "kind": "val",
+     "name": "fitCensoredNormal",
+     "spec": "val fitCensoredNormal : {\n  obs : censor_obs vector,\n  confLevel : real,\n  maxIter : int,\n  tol : real\n} -> censored_fit",
+     "doc": "`fitCensoredNormal {obs, confLevel, maxIter, tol}` fits Normal `(mu, sigma)` by MLE under exact/right/left/interval censoring with profile-likelihood CIs.\n\n**Raises** `StatsError.Error` on empty/non-finite observations, invalid intervals or `confLevel`, or convergence failure.\n\n**Equivalents** NAG `g07bb` (`nag_univar_normal_censored`).\n\n",
+     "page": "sig/STATS_ROBUST.md#val-fitcensorednormal"
+    },
+    {
+     "kind": "val",
+     "name": "fitGroupedNormal",
+     "spec": "val fitGroupedNormal : {\n  edges : RealVector.vector,\n  counts : int vector,\n  confLevel : real,\n  maxIter : int,\n  tol : real\n} -> censored_fit",
+     "doc": "`fitGroupedNormal {edges, counts, confLevel, maxIter, tol}` fits Normal `(mu, sigma)` to grouped frequency bins `[edges[i], edges[i+1]]` with counts.\n\nOuter edges may be `Real.negInf` or `Real.posInf`.\n\n**Raises** `StatsError.Error` on invalid edges, negative counts, zero total count, or invalid `confLevel`.\n\n**Equivalents** NAG `g07bb`.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-fitgroupednormal"
+    },
+    {
+     "kind": "val",
+     "name": "fitCensoredWeibull",
+     "spec": "val fitCensoredWeibull : {\n  obs : censor_obs vector,\n  confLevel : real,\n  maxIter : int,\n  tol : real\n} -> censored_fit",
+     "doc": "`fitCensoredWeibull {obs, confLevel, maxIter, tol}` fits Weibull `(shape, scale)` to positive censored/interval observations with profile-likelihood CIs.\n\n**Raises** `StatsError.Error` on non-positive values, empty data, invalid intervals, or convergence failure.\n\n**Equivalents** NAG `g07be` (`nag_univar_weibull_censored`).\n\n",
+     "page": "sig/STATS_ROBUST.md#val-fitcensoredweibull"
+    },
+    {
+     "kind": "val",
+     "name": "fitCensoredGpd",
+     "spec": "val fitCensoredGpd : {\n  obs : censor_obs vector,\n  threshold : real,\n  confLevel : real,\n  maxIter : int,\n  tol : real\n} -> censored_fit",
+     "doc": "`fitCensoredGpd {obs, threshold, confLevel, maxIter, tol}` fits Generalized Pareto `(scale, shape)` above `threshold` under censoring with profile CIs.\n\n**Raises** `StatsError.Error` on observations below `threshold`, empty data, invalid intervals, or convergence failure.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-fitcensoredgpd"
+    },
+    {
+     "kind": "val",
+     "name": "huberProposal2",
+     "spec": "val huberProposal2 : {k : real, maxIter : int, tol : real} -> real vector -> {\n  location : real,\n  scale : real,\n  seLocation : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`huberProposal2 {k, maxIter, tol} xs` computes Huber's Proposal-2 simultaneous M-estimator of location and scale with tuning constant `k > 0`.\n\n**Raises** `StatsError.Error` on empty/non-finite data, zero MAD scale, or invalid `k`/`maxIter`/`tol`.\n\n**Equivalents** NAG `g07db` (`nag_robust_1var_mestim`); R `MASS::hubers`.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-huberproposal2"
+    },
+    {
+     "kind": "val",
+     "name": "trimmedMean",
+     "spec": "val trimmedMean : {trim : real, confLevel : real} -> real vector -> {\n  mean : real,\n  se : real,\n  df : int,\n  ciLo : real,\n  ciHi : real,\n  nTrimmedEach : int\n}",
+     "doc": "`trimmedMean {trim, confLevel} xs` computes the symmetric `trim`\\-trimmed mean and Tukey-McLaughlin Student-t confidence interval.\n\nRequires `trim in [0.0, 0.5)`.\n\n**Raises** `StatsError.Error` on empty/non-finite data, invalid `trim` or `confLevel`, or fewer than 2 remaining observations.\n\n**Equivalents** NAG `g07dd` (`nag_univar_trimmed_mean`); R `mean(x, trim = ...)`.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-trimmedmean"
+    },
+    {
+     "kind": "val",
+     "name": "winsorizedMean",
+     "spec": "val winsorizedMean : {trim : real, confLevel : real} -> real vector -> {\n  mean : real,\n  variance : real,\n  se : real,\n  df : int,\n  ciLo : real,\n  ciHi : real,\n  nWinsorizedEach : int\n}",
+     "doc": "`winsorizedMean {trim, confLevel} xs` computes the symmetric `trim`\\-Winsorized mean, Winsorized variance, and confidence interval.\n\nRequires `trim in [0.0, 0.5)`.\n\n**Raises** `StatsError.Error` on empty/non-finite data, invalid `trim` or `confLevel`, or insufficient observations.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-winsorizedmean"
+    },
+    {
+     "kind": "val",
+     "name": "peirceOutlierTest",
+     "spec": "val peirceOutlierTest : {nParams : int, maxOutliers : int option} -> real vector -> {\n  outlierIndices : int vector,\n  cutoffZ : real,\n  mean : real,\n  sd : real,\n  nOutliers : int\n}",
+     "doc": "`peirceOutlierTest {nParams, maxOutliers} xs` applies Peirce's criterion to iteratively identify suspect outliers in `xs`.\n\n`nParams` is the number of fitted model parameters (`>= 1`, typically `1` for sample mean).\n\n**Raises** `StatsError.Error` on insufficient data (`n <= nParams + 1`), zero variance, non-finite inputs, or invalid options.\n\n**Equivalents** NAG `g07da`; `Peirce (1852)` / `Ross (2003)`.\n\n",
+     "page": "sig/STATS_ROBUST.md#val-peirceoutliertest"
+    }
+   ]
+  },
+  "STATS_SIM": {
+   "doc": "Stochastic simulation (`G05`): `RandomEngine`\\- and `Qmc`\\-backed univariate,\nmultivariate, and copula samplers; exact dyadic Brownian bridge and\ncorrelated GBM/OU/CIR SDE simulators; Dietrich-Newsam / Wood-Chan 1D &amp; 2D\ncirculant-embedding stationary Gaussian random fields and fractional Brownian\nmotion over `Fft`; and ARMA/VARMA/GARCH path generators.\n\n**Equivalents** NAG Mark 31.1 `G05` (`g05k*`, `g05p*`, `g05q*`, `g05r*`\\-`t*`,\n`g05xa`\\-`xe`, `g05y*`, `g05zm`\\-`zt`); Dietrich &amp; Newsam (1997); Wood &amp; Chan\n(1994); Glasserman (2004).\n\n",
+   "page": "sig/STATS_SIM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cov_kernel",
+     "spec": "datatype cov_kernel =\n    KernelSqExp of {lengthScale : real, variance : real}\n  | KernelExp of {lengthScale : real, variance : real}\n  | KernelMatern of {nu : real, lengthScale : real, variance : real}\n  | KernelPowerLaw of {alpha : real, scale : real, variance : real}\n  | KernelCustom of real -> real",
+     "doc": "Stationary isotropic covariance kernel for 1D and 2D Gaussian random fields.\n\n",
+     "page": "sig/STATS_SIM.md#type-cov_kernel"
+    },
+    {
+     "kind": "type",
+     "name": "grf_result",
+     "spec": "type grf_result = {\n  samples : Tensor.f64,\n  embeddingSize : int list,\n  minEigenvalue : real,\n  exactEmbedding : bool,\n  engine : RandomEngine.state\n}",
+     "doc": "Output of 1D or 2D circulant-embedding Gaussian random field simulation.\n\n",
+     "page": "sig/STATS_SIM.md#type-grf_result"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDist",
+     "spec": "val sampleDist : Dist.t -> RandomEngine.state -> real * RandomEngine.state",
+     "doc": "`sampleDist d eng` draws one variate from continuous distribution `d` using immutable `RandomEngine.state`.\n\n**Raises** `StatsError.Error` on invalid distribution parameters.\n\n",
+     "page": "sig/STATS_SIM.md#val-sampledist"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDistN",
+     "spec": "val sampleDistN : Dist.t -> int * RandomEngine.state -> RealVector.vector * RandomEngine.state",
+     "doc": "`sampleDistN d (n, eng)` draws `n` variates from `d` using `eng`.\n\n**Raises** `StatsError.Error` on invalid `d`, `n < 0`, or `n` exceeding limits.\n\n",
+     "page": "sig/STATS_SIM.md#val-sampledistn"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDistQmc",
+     "spec": "val sampleDistQmc : Dist.t -> int * Qmc.state -> RealVector.vector * Qmc.state",
+     "doc": "`sampleDistQmc d (n, qmc)` draws `n` quasi-random variates from `d` via inverse CDF over the first coordinate of `qmc`.\n\n**Raises** `StatsError.Error` on invalid `d`, `n < 0`, or `n` exceeding limits.\n\n",
+     "page": "sig/STATS_SIM.md#val-sampledistqmc"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDiscrete",
+     "spec": "val sampleDiscrete : Dist.discrete_t -> RandomEngine.state -> int * RandomEngine.state",
+     "doc": "`sampleDiscrete d eng` draws one variate from discrete distribution `d` using `eng`.\n\n**Raises** `StatsError.Error` on invalid distribution parameters.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplediscrete"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDiscreteN",
+     "spec": "val sampleDiscreteN : Dist.discrete_t -> int * RandomEngine.state -> int vector * RandomEngine.state",
+     "doc": "`sampleDiscreteN d (n, eng)` draws `n` variates from discrete distribution `d` using `eng`.\n\n**Raises** `StatsError.Error` on invalid `d`, `n < 0`, or `n` exceeding limits.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplediscreten"
+    },
+    {
+     "kind": "val",
+     "name": "sampleMvNormal",
+     "spec": "val sampleMvNormal : {\n  mean : Tensor.f64,\n  cov : Tensor.f64,\n  n : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`sampleMvNormal {mean, cov, n, engine}` draws `[n, d]` samples from `N(mean, cov)` using `engine`.\n\n**Raises** `StatsError.Error` on shape mismatch, non-SPD `cov`, invalid `n`, or limit violation.\n\n**Equivalents** NAG `g05rz`.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplemvnormal"
+    },
+    {
+     "kind": "val",
+     "name": "sampleMvNormalQmc",
+     "spec": "val sampleMvNormalQmc : {\n  mean : Tensor.f64,\n  cov : Tensor.f64,\n  n : int,\n  qmc : Qmc.state\n} -> Tensor.f64 * Qmc.state",
+     "doc": "`sampleMvNormalQmc {mean, cov, n, qmc}` draws `[n, d]` quasi-random normal vectors from `N(mean, cov)` using `qmc` (dim `d`).\n\n**Raises** `StatsError.Error` on dimension mismatch, non-SPD `cov`, invalid `n`, or limit violation.\n\n**Equivalents** NAG `g05yj`.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplemvnormalqmc"
+    },
+    {
+     "kind": "val",
+     "name": "sampleMvStudentT",
+     "spec": "val sampleMvStudentT : {\n  df : real,\n  mean : Tensor.f64,\n  scale : Tensor.f64,\n  n : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`sampleMvStudentT {df, mean, scale, n, engine}` draws `[n, d]` samples from multivariate Student-t `(df, mean, scale)`.\n\n**Raises** `StatsError.Error` on `df <= 0`, shape mismatch, non-SPD `scale`, or invalid `n`.\n\n**Equivalents** NAG `g05ry`.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplemvstudentt"
+    },
+    {
+     "kind": "val",
+     "name": "sampleCopula",
+     "spec": "val sampleCopula : {\n  copula : StatsDist.copula_t,\n  n : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`sampleCopula {copula, n, engine}` draws `[n, d]` uniform-marginal vectors from parametric `copula` using `engine`.\n\n**Raises** `StatsError.Error` on invalid `copula`, `n < 0`, or limit violation.\n\n**Equivalents** NAG `g05rc`, `g05rd`, `g05q*`.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplecopula"
+    },
+    {
+     "kind": "val",
+     "name": "sampleCopulaQmc",
+     "spec": "val sampleCopulaQmc : {\n  copula : StatsDist.copula_t,\n  n : int,\n  qmc : Qmc.state\n} -> Tensor.f64 * Qmc.state",
+     "doc": "`sampleCopulaQmc {copula, n, qmc}` draws `[n, d]` quasi-random vectors from `copula` using `qmc` (dim `d`).\n\n**Raises** `StatsError.Error` on invalid `copula`, dimension mismatch, `n < 0`, or limit violation.\n\n",
+     "page": "sig/STATS_SIM.md#val-samplecopulaqmc"
+    },
+    {
+     "kind": "val",
+     "name": "brownianBridge",
+     "spec": "val brownianBridge : {\n  times : RealVector.vector,\n  startVal : real,\n  endVal : real,\n  sigma : real,\n  zDraws : RealVector.vector\n} -> RealVector.vector",
+     "doc": "`brownianBridge {times, startVal, endVal, sigma, zDraws}` constructs an exact dyadic-bisection Brownian bridge path on `times`.\n\nRequires `length zDraws = length times - 2` standard normals ordered by BFS dyadic bisection for QMC variance reduction.\n\n**Raises** `StatsError.Error` on non-increasing `times`, length mismatch, `sigma < 0`, or non-finite inputs.\n\n**Equivalents** NAG `g05xa`, `g05xb`, `g05xc`, `g05xd`, `g05xe`.\n\n",
+     "page": "sig/STATS_SIM.md#val-brownianbridge"
+    },
+    {
+     "kind": "val",
+     "name": "brownianBridgePaths",
+     "spec": "val brownianBridgePaths : {\n  times : RealVector.vector,\n  startVal : real,\n  endVal : real,\n  sigma : real,\n  nPaths : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`brownianBridgePaths {times, startVal, endVal, sigma, nPaths, engine}` simulates `[nPaths, m]` exact Brownian bridge paths using `engine`.\n\n**Raises** `StatsError.Error` on invalid `times`, `sigma < 0`, or invalid `nPaths`.\n\n",
+     "page": "sig/STATS_SIM.md#val-brownianbridgepaths"
+    },
+    {
+     "kind": "val",
+     "name": "simulateGbm",
+     "spec": "val simulateGbm : {\n  limits : StatsLimits.t,\n  s0 : RealVector.vector,\n  drift : RealVector.vector,\n  vol : RealVector.vector,\n  corr : Tensor.f64,\n  dt : real,\n  nSteps : int,\n  nPaths : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`simulateGbm spec` simulates `[nPaths, nSteps + 1, d]` exact correlated Geometric Brownian Motion paths.\n\n**Raises** `StatsError.Error` on shape mismatch, non-PSD `corr`, non-positive `s0`/`dt`, negative `vol`, or limit violation.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulategbm"
+    },
+    {
+     "kind": "val",
+     "name": "simulateOu",
+     "spec": "val simulateOu : {\n  limits : StatsLimits.t,\n  x0 : real,\n  theta : real,\n  kappa : real,\n  sigma : real,\n  dt : real,\n  nSteps : int,\n  nPaths : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`simulateOu spec` simulates `[nPaths, nSteps + 1]` exact discrete-time Ornstein-Uhlenbeck paths `dX = kappa * (theta - X) dt + sigma dW`.\n\n**Raises** `StatsError.Error` on `kappa <= 0`, `sigma < 0`, `dt <= 0`, invalid dimensions, or limit violation.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulateou"
+    },
+    {
+     "kind": "val",
+     "name": "simulateCir",
+     "spec": "val simulateCir : {\n  limits : StatsLimits.t,\n  x0 : real,\n  theta : real,\n  kappa : real,\n  sigma : real,\n  dt : real,\n  nSteps : int,\n  nPaths : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`simulateCir spec` simulates `[nPaths, nSteps + 1]` exact noncentral-chi-square Cox-Ingersoll-Ross paths `dX = kappa * (theta - X) dt + sigma sqrt(X) dW`.\n\n**Raises** `StatsError.Error` on negative `x0`/`theta`, `kappa <= 0`, `sigma < 0`, `dt <= 0`, or limit violation.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulatecir"
+    },
+    {
+     "kind": "val",
+     "name": "circulantEmbed1d",
+     "spec": "val circulantEmbed1d : {\n  limits : StatsLimits.t,\n  n : int,\n  dx : real,\n  kernel : cov_kernel,\n  nSamples : int,\n  maxPadFactor : int,\n  engine : RandomEngine.state\n} -> grf_result",
+     "doc": "`circulantEmbed1d spec` generates `[nSamples, n]` exact stationary 1D Gaussian random fields via Dietrich-Newsam / Wood-Chan FFT circulant embedding.\n\n**Raises** `StatsError.Error` on invalid grid/kernel parameters or limit violation.\n\n**Equivalents** NAG `g05zm`, `g05zn`, `g05zp`; Dietrich &amp; Newsam (1997).\n\n",
+     "page": "sig/STATS_SIM.md#val-circulantembed1d"
+    },
+    {
+     "kind": "val",
+     "name": "circulantEmbed2d",
+     "spec": "val circulantEmbed2d : {\n  limits : StatsLimits.t,\n  nx : int,\n  ny : int,\n  dx : real,\n  dy : real,\n  kernel : cov_kernel,\n  nSamples : int,\n  maxPadFactor : int,\n  engine : RandomEngine.state\n} -> grf_result",
+     "doc": "`circulantEmbed2d spec` generates `[nSamples, nx, ny]` exact stationary 2D Gaussian random fields via 2D BCCB FFT circulant embedding.\n\n**Raises** `StatsError.Error` on invalid grid/kernel parameters or limit violation.\n\n**Equivalents** NAG `g05zq`, `g05zr`, `g05zs`; Wood &amp; Chan (1994).\n\n",
+     "page": "sig/STATS_SIM.md#val-circulantembed2d"
+    },
+    {
+     "kind": "val",
+     "name": "simulateFbm",
+     "spec": "val simulateFbm : {\n  limits : StatsLimits.t,\n  n : int,\n  hurst : real,\n  horizon : real,\n  nPaths : int,\n  engine : RandomEngine.state\n} -> Tensor.f64 * RandomEngine.state",
+     "doc": "`simulateFbm spec` generates `[nPaths, n + 1]` exact fractional Brownian motion paths with Hurst exponent `hurst in (0, 1)` via Davies-Harte circulant embedding.\n\n**Raises** `StatsError.Error` on `hurst` outside `(0, 1)`, `horizon <= 0`, invalid `n`/`nPaths`, or limit violation.\n\n**Equivalents** NAG `g05zm`/`g05zn` (fBm); Davies &amp; Harte (1987).\n\n",
+     "page": "sig/STATS_SIM.md#val-simulatefbm"
+    },
+    {
+     "kind": "val",
+     "name": "simulateArma",
+     "spec": "val simulateArma : {\n  n : int,\n  burnIn : int,\n  mu : real,\n  ar : RealVector.vector,\n  ma : RealVector.vector,\n  sigma : real,\n  engine : RandomEngine.state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : RandomEngine.state}",
+     "doc": "`simulateArma spec` simulates a length-`n` stationary `ARMA(p, q)` series after `burnIn` steps using `engine`.\n\n**Raises** `StatsError.Error` on invalid `n`/`burnIn`/`sigma` or non-finite parameters.\n\n**Equivalents** NAG `g05ph`, `g05pj`.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulatearma"
+    },
+    {
+     "kind": "val",
+     "name": "simulateVarma",
+     "spec": "val simulateVarma : {\n  limits : StatsLimits.t,\n  n : int,\n  burnIn : int,\n  mu : RealVector.vector,\n  ar : Tensor.f64 option,\n  ma : Tensor.f64 option,\n  cov : Tensor.f64,\n  engine : RandomEngine.state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : RandomEngine.state}",
+     "doc": "`simulateVarma spec` simulates an `[n, k]` multivariate `VARMA(p, q)` trajectory with AR tensor `[p, k, k]`, MA tensor `[q, k, k]`, and SPD `cov [k, k]`.\n\n**Raises** `StatsError.Error` on shape mismatch, non-SPD `cov`, invalid `n`/`burnIn`, or non-finite inputs.\n\n**Equivalents** NAG `g05pm`.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulatevarma"
+    },
+    {
+     "kind": "val",
+     "name": "simulateGarch",
+     "spec": "val simulateGarch : {\n  n : int,\n  burnIn : int,\n  mu : real,\n  omega : real,\n  alpha : RealVector.vector,\n  beta : RealVector.vector,\n  gamma : RealVector.vector option,\n  engine : RandomEngine.state\n} -> {y : Tensor.f64, sigma : Tensor.f64, engine : RandomEngine.state}",
+     "doc": "`simulateGarch spec` simulates a length-`n` GARCH / GJR-GARCH return series and conditional volatilities `sigma_t`.\n\n**Raises** `StatsError.Error` on invalid `n`/`burnIn`/`omega`, negative weights, or non-stationary persistence `>= 1`.\n\n**Equivalents** NAG `g05pd`, `g05pe`, `g05pf`.\n\n",
+     "page": "sig/STATS_SIM.md#val-simulategarch"
+    }
+   ]
+  },
+  "STATS_SMOOTH": {
+   "doc": "Statistical smoothing (`G10`): Reinsch `O(n)` banded-Cholesky cubic smoothing\nsplines with exact Takahashi effective-df, GCV, and LOOCV selection; Tukey\ncompound running medians (`4253H`, `3RSSH`, twicing); and weighted\nPool-Adjacent-Violators Algorithm (`PAVA`) isotonic regression.\n\n**Equivalents** NAG Mark 31.1 `G10` (`g10ab`, `g10ac`, `g10ca`, `g10za`);\nR `stats::smooth.spline`, `stats::smooth`, `stats::runmed`, `stats::isoreg`;\nReinsch (1967); Hutchinson &amp; de Hoog (1985); Tukey (1977).\n\n",
+   "page": "sig/STATS_SMOOTH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "smooth_criterion",
+     "spec": "datatype smooth_criterion =\n    SmoothLambda of real\n  | SmoothDf of real\n  | SmoothGcv\n  | SmoothCv",
+     "doc": "Smoothing parameter selection strategy for `smoothSpline`.\n\n",
+     "page": "sig/STATS_SMOOTH.md#type-smooth_criterion"
+    },
+    {
+     "kind": "type",
+     "name": "smooth_spline_fit",
+     "spec": "type smooth_spline_fit",
+     "doc": "Fitted Reinsch natural cubic smoothing spline (immutable, zero mutable state).\n\n",
+     "page": "sig/STATS_SMOOTH.md#type-smooth_spline_fit"
+    },
+    {
+     "kind": "datatype",
+     "name": "median_rule",
+     "spec": "datatype median_rule =\n    Med3\n  | Med3R\n  | Med3RSSH\n  | Med4253H\n  | Med4253HTwice\n  | Med3RSSHTwice\n  | MedSpan of int",
+     "doc": "Compound running-median smoother specification (`g10ca`).\n\n",
+     "page": "sig/STATS_SMOOTH.md#type-median_rule"
+    },
+    {
+     "kind": "val",
+     "name": "smoothSpline",
+     "spec": "val smoothSpline : {\n  limits : StatsLimits.t,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  weights : RealVector.vector option,\n  criterion : smooth_criterion\n} -> smooth_spline_fit",
+     "doc": "`smoothSpline spec` fits a weighted natural cubic smoothing spline in `O(n)` via banded Cholesky and exact Takahashi banded-inverse effective-df.\n\nAutomatically sorts inputs and aggregates duplicate `x` values into weighted means matching R `stats::smooth.spline`.\n\n**Raises** `StatsError.Error` on fewer than 4 distinct `x` values, non-positive weights, invalid `criterion`, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g10ab` (`nag_smooth_fit_spline`); R `stats::smooth.spline`.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-smoothspline"
+    },
+    {
+     "kind": "val",
+     "name": "evalSmoothSpline",
+     "spec": "val evalSmoothSpline : smooth_spline_fit -> RealVector.vector -> RealVector.vector",
+     "doc": "`evalSmoothSpline fit xNew` evaluates fitted smoothing spline `fit` at query vector `xNew` with natural linear extrapolation outside the knot range.\n\n**Raises** `StatsError.Error` on non-finite query points.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-evalsmoothspline"
+    },
+    {
+     "kind": "val",
+     "name": "derivSmoothSpline",
+     "spec": "val derivSmoothSpline : smooth_spline_fit -> {xNew : RealVector.vector, order : int} -> RealVector.vector",
+     "doc": "`derivSmoothSpline fit {xNew, order}` evaluates the `order`\\-th derivative (`0`, `1`, `2`, or `3`) of `fit` across `xNew`.\n\n**Raises** `StatsError.Error` if `order` is outside `{0, 1, 2, 3}` or `xNew` contains non-finite values.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-derivsmoothspline"
+    },
+    {
+     "kind": "val",
+     "name": "smoothSplineSummary",
+     "spec": "val smoothSplineSummary : smooth_spline_fit -> {\n  knots : RealVector.vector,\n  fitted : RealVector.vector,\n  leverage : RealVector.vector,\n  df : real,\n  lambda : real,\n  gcv : real,\n  cv : real,\n  rss : real\n}",
+     "doc": "`smoothSplineSummary fit` returns sorted unique knots, fitted values at knots, smoother hat leverages, effective df, penalty `lambda`, `gcv`, `cv`, and weighted `rss`.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-smoothsplinesummary"
+    },
+    {
+     "kind": "val",
+     "name": "runningMedian",
+     "spec": "val runningMedian : median_rule -> RealVector.vector -> {\n  smooth : RealVector.vector,\n  rough : RealVector.vector\n}",
+     "doc": "`runningMedian rule y` smooths time series `y` using Tukey compound running median `rule` and returns smoothed values and rough residuals `y - smooth`.\n\n**Raises** `StatsError.Error` on empty/non-finite `y` or invalid odd window span in `MedSpan`.\n\n**Equivalents** NAG `g10ca` (`nag_smooth_data_running_median`); R `stats::smooth`, `stats::runmed`.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-runningmedian"
+    },
+    {
+     "kind": "val",
+     "name": "isotonic",
+     "spec": "val isotonic : {\n  x : RealVector.vector,\n  y : RealVector.vector,\n  weights : RealVector.vector option,\n  increasing : bool\n} -> {\n  xSorted : RealVector.vector,\n  yFitted : RealVector.vector,\n  yFittedOriginalOrder : RealVector.vector,\n  rss : real\n}",
+     "doc": "`isotonic spec` computes exact weighted monotone (`increasing = true` non-decreasing, `false` non-increasing) regression via `O(n)` Pool-Adjacent-Violators.\n\nHandles unsorted and tied `x` values by sorting and pooling identical abscissae before PAVA.\n\n**Raises** `StatsError.Error` on empty/mismatched/non-finite inputs or non-positive weights.\n\n**Equivalents** NAG `g10za`; R `stats::isoreg`; scikit-learn `IsotonicRegression`.\n\n",
+     "page": "sig/STATS_SMOOTH.md#val-isotonic"
+    }
+   ]
+  },
   "SURVIVAL": {
    "doc": "Non-parametric survival estimators (Kaplan-Meier, Nelson-Aalen, Turnbull EM,\nAalen-Johansen), log-rank and Gray tests, Cox PH and Fine-Gray models,\nparametric AFT, and shared Gamma frailty models.\n\n",
    "page": "sig/SURVIVAL.md",
@@ -4896,6 +5855,34 @@
      "spec": "val frailtyTerms : frailty_fit -> {\n  clusterLabels : Tensor.i64,\n  frailties : Tensor.f64,\n  logFrailties : Tensor.f64\n}",
      "doc": "`frailtyTerms fit` returns cluster IDs, posterior frailty means `z_c`, and log-frailties `log z_c`.\n\n",
      "page": "sig/SURVIVAL.md#val-frailtyterms"
+    },
+    {
+     "kind": "type",
+     "name": "life_table_row",
+     "spec": "type life_table_row = {\n  lower : real,\n  upper : real,\n  width : real,\n  nEnter : real,\n  nWithdraw : real,\n  nDeath : real,\n  nEffective : real,\n  mortality : real,\n  survivalProb : real,\n  cumSurvival : real,\n  se : real,\n  ciLo : real,\n  ciHi : real,\n  density : real,\n  hazard : real,\n  hazardSe : real\n}",
+     "doc": "Single interval row of an actuarial life table (`[lo, hi)`).\n\n",
+     "page": "sig/SURVIVAL.md#type-life_table_row"
+    },
+    {
+     "kind": "type",
+     "name": "life_table_fit",
+     "spec": "type life_table_fit = {\n  rows : life_table_row vector,\n  nTotal : real,\n  nDeaths : real,\n  nWithdrawals : real,\n  median : real option,\n  confLevel : real\n}",
+     "doc": "Complete actuarial life table fit across interval boundaries `breaks`.\n\n",
+     "page": "sig/SURVIVAL.md#type-life_table_fit"
+    },
+    {
+     "kind": "val",
+     "name": "lifeTableFromCounts",
+     "spec": "val lifeTableFromCounts : {\n  breaks : RealVector.vector,\n  nEnter0 : real,\n  nWithdraw : RealVector.vector,\n  nDeath : RealVector.vector,\n  confLevel : real\n} -> life_table_fit",
+     "doc": "`lifeTableFromCounts spec` constructs an actuarial life table from interval boundaries `breaks` and interval death/withdrawal counts.\n\nComputes effective sample size `n_j - w_j / 2`, Greenwood survival SEs, log-log CIs, midpoint density, and Gehan hazard estimates.\n\n**Raises** `StatsError.Error` on invalid `breaks`, negative counts, mismatched lengths, or invalid `confLevel`.\n\n**Equivalents** NAG `g12aa` (`nag_surviv_life_table`); Gehan (1969).\n\n",
+     "page": "sig/SURVIVAL.md#val-lifetablefromcounts"
+    },
+    {
+     "kind": "val",
+     "name": "lifeTable",
+     "spec": "val lifeTable : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  breaks : RealVector.vector,\n  confLevel : real\n} -> life_table_fit",
+     "doc": "`lifeTable spec` tabulates raw survival `(time, event)` observations into an actuarial life table across strictly increasing `breaks`.\n\n**Raises** `StatsError.Error` on empty/non-finite inputs, invalid `breaks` or `event` codes, shape mismatch, or invalid `confLevel`.\n\n**Equivalents** NAG `g12aa`.\n\n",
+     "page": "sig/SURVIVAL.md#val-lifetable"
     }
    ]
   },
@@ -5413,6 +6400,90 @@
      "spec": "val forecastDccGarch : {horizon : int} -> dcc_garch_fit -> {\n  correlations : Tensor.f64,\n  covariances : Tensor.f64\n}",
      "doc": "`forecastDccGarch opts fit` forecasts `horizon`\\-step ahead `[horizon, k, k]` conditional correlation and covariance matrices.\n\n**Raises** `StatsError.Error` if `horizon < 1` or exceeds limits.\n\n",
      "page": "sig/TIME_SERIES.md#val-forecastdccgarch"
+    },
+    {
+     "kind": "type",
+     "name": "varma_fit",
+     "spec": "type varma_fit = {\n  p : int,\n  q : int,\n  k : int,\n  nObs : int,\n  mean : Tensor.f64,\n  ar : Tensor.f64,\n  ma : Tensor.f64,\n  cov : Tensor.f64,\n  residuals : Tensor.f64,\n  lastY : Tensor.f64,\n  lastEps : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real,\n  converged : bool\n}",
+     "doc": "Fitted multivariate `VARMA(p, q)` model estimated via Hannan-Rissanen initialization and exact state-space Gaussian MLE.\n\n",
+     "page": "sig/TIME_SERIES.md#type-varma_fit"
+    },
+    {
+     "kind": "type",
+     "name": "transfer_fit",
+     "spec": "type transfer_fit = {\n  delay : int,\n  intercept : real,\n  omega : RealVector.vector,\n  delta : RealVector.vector,\n  ar : RealVector.vector,\n  ma : RealVector.vector,\n  sigma2 : real,\n  fitted : Tensor.f64,\n  residuals : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real,\n  converged : bool\n}",
+     "doc": "Fitted Box-Jenkins rational transfer-function / ARMAX model (`g13b*`).\n\n",
+     "page": "sig/TIME_SERIES.md#type-transfer_fit"
+    },
+    {
+     "kind": "type",
+     "name": "ccc_garch_fit",
+     "spec": "type ccc_garch_fit = {\n  k : int,\n  n : int,\n  corr : Tensor.f64,\n  volatilities : Tensor.f64,\n  covariances : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real\n}",
+     "doc": "Fitted Bollerslev Constant Conditional Correlation (`CCC-GARCH`) multivariate volatility model.\n\n",
+     "page": "sig/TIME_SERIES.md#type-ccc_garch_fit"
+    },
+    {
+     "kind": "type",
+     "name": "bekk_garch_fit",
+     "spec": "type bekk_garch_fit = {\n  k : int,\n  n : int,\n  diagonal : bool,\n  cMat : Tensor.f64,\n  aMat : Tensor.f64,\n  bMat : Tensor.f64,\n  covariances : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real,\n  converged : bool\n}",
+     "doc": "Fitted Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`H_t = C C^T + A e e^T A^T + B H B^T`).\n\n",
+     "page": "sig/TIME_SERIES.md#type-bekk_garch_fit"
+    },
+    {
+     "kind": "datatype",
+     "name": "inhomo_interp",
+     "spec": "datatype inhomo_interp =\n    InterpPrevious\n  | InterpLinear\n  | InterpNext",
+     "doc": "Interpolation mode for Muller inhomogeneous time-series iterated EMA operators (`g13me`/`g13mf`).\n\n",
+     "page": "sig/TIME_SERIES.md#type-inhomo_interp"
+    },
+    {
+     "kind": "val",
+     "name": "fitVarma",
+     "spec": "val fitVarma : {\n  limits : StatsLimits.t,\n  p : int,\n  q : int,\n  maxIter : int\n} -> Tensor.f64 -> varma_fit",
+     "doc": "`fitVarma opts y` fits a multivariate `VARMA(p, q)` model on `[n, k]` series `y` via exact state-space Kalman log-likelihood and L-BFGS.\n\n**Raises** `StatsError.Error` on shape mismatch, non-finite inputs, invalid orders, or limit violation.\n\n**Equivalents** NAG `g13dd`, `g13dc`, `g13dj`.\n\n",
+     "page": "sig/TIME_SERIES.md#val-fitvarma"
+    },
+    {
+     "kind": "val",
+     "name": "forecastVarma",
+     "spec": "val forecastVarma : {horizon : int} -> varma_fit -> {\n  mean : Tensor.f64,\n  cov : Tensor.f64\n}",
+     "doc": "`forecastVarma opts fit` computes `horizon`\\-step ahead VARMA point forecasts `[horizon, k]` and forecast MSE covariances `[horizon, k, k]`.\n\n**Raises** `StatsError.Error` if `horizon < 1` or exceeds limits.\n\n",
+     "page": "sig/TIME_SERIES.md#val-forecastvarma"
+    },
+    {
+     "kind": "val",
+     "name": "prewhiten",
+     "spec": "val prewhiten : {arOrder : int, maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {\n  arFilter : RealVector.vector,\n  alphaX : Tensor.f64,\n  betaY : Tensor.f64,\n  lags : Tensor.i64,\n  ccf : Tensor.f64\n}",
+     "doc": "`prewhiten opts (x, y)` fits an `AR(arOrder)` filter to input `x`, applies it to both `x` and `y`, and returns whitened series and cross-correlations.\n\n**Raises** `StatsError.Error` on length mismatch, insufficient data, or invalid `arOrder`/`maxLag`.\n\n**Equivalents** NAG `g13ba`, `g13bb`; Box &amp; Jenkins (1976).\n\n",
+     "page": "sig/TIME_SERIES.md#val-prewhiten"
+    },
+    {
+     "kind": "val",
+     "name": "fitTransferFunction",
+     "spec": "val fitTransferFunction : {\n  limits : StatsLimits.t,\n  delay : int,\n  bOrder : int,\n  rOrder : int,\n  arOrder : int,\n  maOrder : int,\n  maxIter : int\n} -> {x : Tensor.f64, y : Tensor.f64} -> transfer_fit",
+     "doc": "`fitTransferFunction opts {x, y}` fits a Box-Jenkins transfer-function / ARMAX model `y_t = c + (omega(B) / delta(B)) x_{t-delay} + (theta(B) / phi(B)) a_t`.\n\n**Raises** `StatsError.Error` on length mismatch, invalid orders/delay, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g13be`, `g13bj`.\n\n",
+     "page": "sig/TIME_SERIES.md#val-fittransferfunction"
+    },
+    {
+     "kind": "val",
+     "name": "fitCccGarch",
+     "spec": "val fitCccGarch : {p : int, q : int} -> Tensor.f64 -> ccc_garch_fit",
+     "doc": "`fitCccGarch opts y` fits a Bollerslev Constant Conditional Correlation (`CCC-GARCH`) model on `[n, k]` returns `y`.\n\n**Raises** `StatsError.Error` on `k < 2`, insufficient observations, non-finite inputs, or invalid `(p, q)`.\n\n**Equivalents** NAG `g13f*`; Bollerslev (1990).\n\n",
+     "page": "sig/TIME_SERIES.md#val-fitcccgarch"
+    },
+    {
+     "kind": "val",
+     "name": "fitBekkGarch",
+     "spec": "val fitBekkGarch : {\n  limits : StatsLimits.t,\n  diagonal : bool,\n  maxIter : int\n} -> Tensor.f64 -> bekk_garch_fit",
+     "doc": "`fitBekkGarch opts y` fits a PSD-guaranteed Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`diagonal = true` or full) on `[n, k]` returns `y`.\n\n**Raises** `StatsError.Error` on `k < 2`, insufficient observations, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g13f*`; Engle &amp; Kroner (1995).\n\n",
+     "page": "sig/TIME_SERIES.md#val-fitbekkgarch"
+    },
+    {
+     "kind": "val",
+     "name": "inhomogeneousEma",
+     "spec": "val inhomogeneousEma : {\n  tau : real,\n  order : int,\n  interp : inhomo_interp\n} -> {\n  times : RealVector.vector,\n  values : RealVector.vector\n} -> {\n  ema : RealVector.vector,\n  emaStages : Tensor.f64,\n  volatility : RealVector.vector\n}",
+     "doc": "`inhomogeneousEma opts {times, values}` computes Muller's iterated EMA and realized volatility on irregularly spaced timestamps.\n\n**Raises** `StatsError.Error` on non-increasing timestamps, length mismatch, `tau <= 0`, `order < 1`, or non-finite inputs.\n\n**Equivalents** NAG `g13me`, `g13mf`; Zumbach &amp; Muller (2001).\n\n",
+     "page": "sig/TIME_SERIES.md#val-inhomogeneousema"
     }
    ]
   }
@@ -5422,6 +6493,9 @@
   "Bayesian": "BAYESIAN",
   "Bijector": "BIJECTOR",
   "Causal": "CAUSAL",
+  "Changepoint": "CHANGEPOINT",
+  "Contingency": "CONTINGENCY",
+  "Doe": "DOE",
   "Econometrics": "ECONOMETRICS",
   "Gam": "GAM",
   "Glm": "GLM",
@@ -5437,8 +6511,12 @@
   "StatsDataset": "STATS_DATASET",
   "StatsDist": "STATS_DIST",
   "StatsFormula": "STATS_FORMULA",
+  "StatsMvProb": "STATS_MVPROB",
   "StatsPretty": "STATS_PRETTY",
   "StatsRepl": "STATS_REPL",
+  "StatsRobust": "STATS_ROBUST",
+  "StatsSim": "STATS_SIM",
+  "StatsSmooth": "STATS_SMOOTH",
   "Survival": "SURVIVAL",
   "TimeSeries": "TIME_SERIES"
  }

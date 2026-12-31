@@ -1,0 +1,38 @@
+(* Partial differential equation solvers: 1D parabolic/DAE Method of Lines,
+   1D hyperbolic conservation laws, 2D adaptive MOL (ALUGR), 2D/3D elliptic
+   solvers, 2D P1/P2 triangular FEM, and 1D Black-Scholes PDEs
+   (docs/plans/math/nag/pde-mesh.md). *)
+requires collections math/algebra math/float tensor sparse fft geom2d mesh math/diffeq pretty pretty/repl end
+exports (signature PDE_ERROR, structure PdeError,
+         signature PDE_LIMITS, structure PdeLimits,
+         signature PDE_1D_MOL, structure Pde1dMol,
+         signature PDE_HYPERBOLIC, structure PdeHyperbolic,
+         signature PDE_2D_MOL, structure Pde2dMol,
+         signature PDE_ELLIPTIC, structure PdeElliptic,
+         signature PDE_FEM_2D, structure PdeFem2d,
+         signature PDE_BLACK_SCHOLES, structure PdeBlackScholes,
+         signature PDE_PRETTY, structure PdePretty,
+         signature PDE_REPL, structure PdeRepl)
+annotate "demand" in
+  pde_error_sig.sml
+  pde_error.sml
+  pde_limits_sig.sml
+  pde_limits.sml
+  pde_internal.sml
+  pde_1d_mol_sig.sml
+  pde_1d_mol.sml
+  pde_hyperbolic_sig.sml
+  pde_hyperbolic.sml
+  pde_2d_mol_sig.sml
+  pde_2d_mol.sml
+  pde_elliptic_sig.sml
+  pde_elliptic.sml
+  pde_fem_2d_sig.sml
+  pde_fem_2d.sml
+  pde_black_scholes_sig.sml
+  pde_black_scholes.sml
+  pde_pretty_sig.sml
+  pde_pretty.sml
+  pde_repl_sig.sml
+  pde_repl.sml
+end

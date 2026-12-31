@@ -58,7 +58,7 @@ struct
         Prop.forAllGen (gen, show) (fn (n, seed) =>
           let
             fun build (i, curX, curY, accX, accY) =
-              if i >= n then (Vector.fromList (List.rev accX), Vector.fromList (List.rev accY))
+              if i >= n then (RealVector.fromList (List.rev accX), RealVector.fromList (List.rev accY))
               else
                 let
                   val dx = 0.2 + Real.fromInt ((seed + i * 37) mod 20) * 0.1
@@ -71,8 +71,8 @@ struct
             val (xs, ys) = build (0, 0.0, 0.0, [], [])
             val sp = Spline.fit Spline.MonotonePchip (xs, ys)
             val pts = Spline.sample (sp, 80)
-            val yMin = Vector.sub (ys, 0)
-            val yMax = Vector.sub (ys, n - 1)
+            val yMin = RealVector.sub (ys, 0)
+            val yMax = RealVector.sub (ys, n - 1)
             val bounded =
               Vector.all (fn (_, y) => y >= yMin - 1.0e~12 andalso y <= yMax + 1.0e~12) pts
             val nonDec =
@@ -173,13 +173,13 @@ struct
               maxSteps = 20000
             }
             val sol = Ode.solveIvp opts {
-              rhs = fn (_, y) => Vector.fromList [lam * Vector.sub (y, 0)],
+              rhs = fn (_, y) => RealVector.fromList [lam * RealVector.sub (y, 0)],
               t0 = 0.0,
               t1 = tEnd,
-              y0 = Vector.fromList [1.5]
+              y0 = RealVector.fromList [1.5]
             }
             val exact = 1.5 * Math.exp (lam * tEnd)
-            val got = Vector.sub (#eval sol tEnd, 0)
+            val got = RealVector.sub (#eval sol tEnd, 0)
             val tol = 1.0e~4 * Real.max (1.0, Real.abs exact)
           in
             Prop.holds (#status sol = Ode.Completed andalso approx (tol, got, exact))
@@ -196,37 +196,37 @@ struct
       runProp ("math-optimize-lbfgs-cg", 40,
         Prop.forAllGen (gen, show) (fn (n, seed) =>
           let
-            val weights = Vector.tabulate (n, fn i =>
+            val weights = RealVector.tabulate (n, fn i =>
               0.5 + Real.fromInt ((seed * 13 + i * 29) mod 50))
-            val xStar = Vector.tabulate (n, fn i =>
+            val xStar = RealVector.tabulate (n, fn i =>
               Real.fromInt (((seed * 31 + i * 47) mod 81) - 40) / 10.0)
-            val x0 = Vector.tabulate (n, fn i =>
+            val x0 = RealVector.tabulate (n, fn i =>
               Real.fromInt (((seed * 17 + i * 61) mod 81) - 40) / 10.0)
 
-            fun obj (x : real vector) : real =
+            fun obj (x : RealVector.vector) : real =
               let
                 fun sum (i, acc) =
                   if i >= n then acc
                   else
-                    let val d = Vector.sub (x, i) - Vector.sub (xStar, i)
-                    in sum (i + 1, acc + 0.5 * Vector.sub (weights, i) * d * d) end
+                    let val d = RealVector.sub (x, i) - RealVector.sub (xStar, i)
+                    in sum (i + 1, acc + 0.5 * RealVector.sub (weights, i) * d * d) end
               in sum (0, 0.0) end
 
-            fun grad (x : real vector) : real vector =
-              Vector.tabulate (n, fn i =>
-                Vector.sub (weights, i) * (Vector.sub (x, i) - Vector.sub (xStar, i)))
+            fun grad (x : RealVector.vector) : RealVector.vector =
+              RealVector.tabulate (n, fn i =>
+                RealVector.sub (weights, i) * (RealVector.sub (x, i) - RealVector.sub (xStar, i)))
 
             val gAna = grad x0
             val gradMatchesFd =
               List.all (fn i =>
                 let
-                  val xi = Vector.sub (x0, i)
+                  val xi = RealVector.sub (x0, i)
                   val h = 1.0e~6 * Real.max (1.0, Real.abs xi)
-                  val xp = Vector.tabulate (n, fn j => if j = i then xi + h else Vector.sub (x0, j))
-                  val xm = Vector.tabulate (n, fn j => if j = i then xi - h else Vector.sub (x0, j))
+                  val xp = RealVector.tabulate (n, fn j => if j = i then xi + h else RealVector.sub (x0, j))
+                  val xm = RealVector.tabulate (n, fn j => if j = i then xi - h else RealVector.sub (x0, j))
                   val fd = (obj xp - obj xm) / (2.0 * h)
                 in
-                  approx (1.0e~5 * Real.max (1.0, Real.abs (Vector.sub (gAna, i))), Vector.sub (gAna, i), fd)
+                  approx (1.0e~5 * Real.max (1.0, Real.abs (RealVector.sub (gAna, i))), RealVector.sub (gAna, i), fd)
                 end)
                 (List.tabulate (n, fn i => i))
 
@@ -246,8 +246,8 @@ struct
               gradTol = 1.0e~8,
               maxIter = 200
             }
-            fun closeToStar (v : real vector, eps : real) =
-              List.all (fn i => approx (eps, Vector.sub (v, i), Vector.sub (xStar, i)))
+            fun closeToStar (v : RealVector.vector, eps : real) =
+              List.all (fn i => approx (eps, RealVector.sub (v, i), RealVector.sub (xStar, i)))
                 (List.tabulate (n, fn i => i))
           in
             Prop.holds (

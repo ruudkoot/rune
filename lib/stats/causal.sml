@@ -2362,20 +2362,20 @@ struct
               else
                 (* Optimize V in simplex via softmax parameterization with Nelder-Mead *)
                 let
-                  fun vFromTheta (theta : real vector) : RealVector.vector =
+                  fun vFromTheta (theta : RealVector.vector) : RealVector.vector =
                     let
-                      val raw = RealVector.tabulate (kPred, fn k => if k = 0 then 0.0 else Vector.sub (theta, k - 1))
+                      val raw = RealVector.tabulate (kPred, fn k => if k = 0 then 0.0 else RealVector.sub (theta, k - 1))
                       val mx = RealVector.foldl Real.max Real.negInf raw
                       val ex = RealVector.map (fn z => Math.exp (Real.max (~50.0, Real.min (50.0, z - mx)))) raw
                       val sm = RealVector.foldl (op +) 0.0 ex
                     in RealVector.map (fn e => e / sm) ex end
-                  fun outerObj (theta : real vector) : real =
+                  fun outerObj (theta : RealVector.vector) : real =
                     let
                       val vCand = vFromTheta theta
                       val (wCand, _) = solveSynthSimplex (kPred, jDonors, x1Opt, x0Opt, vCand, maxIter, tol)
                     in preMspe (y1Pre, y0Pre, jDonors, wCand) end
-                  val initTh = Vector.tabulate (kPred - 1, fn _ => 0.0)
-                  val stepTh = Vector.tabulate (kPred - 1, fn _ => 0.5)
+                  val initTh = RealVector.tabulate (kPred - 1, fn _ => 0.0)
+                  val stepTh = RealVector.tabulate (kPred - 1, fn _ => 0.5)
                   val nm = Optimize.nelderMead {objective = outerObj, initial = initTh, step = stepTh, tol = 1.0e~6, maxIter = Int.min (200, kPred * 50)}
                 in vFromTheta (#params nm) end
 

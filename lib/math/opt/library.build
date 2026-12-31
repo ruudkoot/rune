@@ -1,0 +1,64 @@
+(* Mathematical optimization and operations research: immutable OptModel
+   builder, pure MPS/QPS/SDPA/binary codecs, Autograd/Dual differentiation and
+   derivative checking, sparse/dense LP, QP, SOCP/QCQP, SDP/BMI-SDP, NLP,
+   NLLS/robust fitting, derivative-free optimization, global optimization,
+   branch-and-cut MILP, MINLP, combinatorial OR, and pretty/REPL support
+   (docs/plans/math/nag/opt-or.md). *)
+requires collections random rational math/algebra math/float tensor sparse autograd simplex graph graph/exact fd pretty pretty/repl end
+exports (signature OPT_ERROR, structure OptError,
+         signature OPT_LIMITS, structure OptLimits,
+         signature OPT_AUTOGRAD, structure OptAutograd,
+         signature OPT_LP, structure OptLp,
+         signature OPT_QP, structure OptQp,
+         signature OPT_SOCP, structure OptSocp,
+         signature OPT_SDP, structure OptSdp,
+         signature OPT_NLP, structure OptNlp,
+         signature OPT_NLS, structure OptNls,
+         signature OPT_DFO, structure OptDfo,
+         signature OPT_GLOBAL, structure OptGlobal,
+         signature OPT_MILP, structure OptMilp,
+         signature OPT_MINLP, structure OptMinlp,
+         signature OPT_OR, structure OptOr,
+         signature OPT_MODEL, structure OptModel,
+         signature OPT_CODEC, structure OptCodec,
+         signature OPT_PRETTY, structure OptPretty,
+         signature OPT_REPL, structure OptRepl)
+annotate "demand" in
+  opt_error_sig.sml
+  opt_error.sml
+  opt_limits_sig.sml
+  opt_limits.sml
+  opt_common.sml
+  opt_autograd_sig.sml
+  opt_autograd.sml
+  opt_lp_sig.sml
+  opt_lp.sml
+  opt_qp_sig.sml
+  opt_qp.sml
+  opt_socp_sig.sml
+  opt_socp.sml
+  opt_sdp_sig.sml
+  opt_sdp.sml
+  opt_nlp_sig.sml
+  opt_nlp.sml
+  opt_nls_sig.sml
+  opt_nls.sml
+  opt_dfo_sig.sml
+  opt_dfo.sml
+  opt_global_sig.sml
+  opt_global.sml
+  opt_milp_sig.sml
+  opt_milp.sml
+  opt_minlp_sig.sml
+  opt_minlp.sml
+  opt_or_sig.sml
+  opt_or.sml
+  opt_model_sig.sml
+  opt_model.sml
+  opt_codec_sig.sml
+  opt_codec.sml
+  opt_pretty_sig.sml
+  opt_pretty.sml
+  opt_repl_sig.sml
+  opt_repl.sml
+end

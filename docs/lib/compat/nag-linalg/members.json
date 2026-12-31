@@ -1,0 +1,2610 @@
+{
+ "signatures": {
+  "NAG_F01": {
+   "doc": "NAG Mark 31.1 Chapter `F01` matrix operations, matrix functions, Frechet\nderivatives, Riccati equations, and storage conversions compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F01` (`f01ec`, `f01fc`, `f01ej`, `f01fj`,\n`f01en`, `f01fn`, `f01em`, `f01el`, `f01ek`, `f01eh`, `f01eq`, `f01fq`,\n`f01ef`, `f01ff`, `f01gb`, `f01hb`, `f01jd`, `f01kd`, `f01jf`, `f01kf`,\n`f01ga`, `f01jc`, `f01je`); `Lapack`.\n\n",
+   "page": "sig/NAG_F01.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Lapack.uplo",
+     "doc": "Triangle selector (`Lapack.uplo`).\n\n",
+     "page": "sig/NAG_F01.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "trans",
+     "spec": "type trans = Blas.trans",
+     "doc": "Matrix transpose selector (`Blas.trans`).\n\n",
+     "page": "sig/NAG_F01.md#type-trans"
+    },
+    {
+     "kind": "type",
+     "name": "side",
+     "spec": "type side = Blas.side",
+     "doc": "Side selector (`Blas.side`).\n\n",
+     "page": "sig/NAG_F01.md#type-side"
+    },
+    {
+     "kind": "type",
+     "name": "pack_kind",
+     "spec": "type pack_kind = Lapack.pack_kind",
+     "doc": "Packed/banded/RFP symmetry interpretation (`Lapack.pack_kind`).\n\n",
+     "page": "sig/NAG_F01.md#type-pack_kind"
+    },
+    {
+     "kind": "type",
+     "name": "banded",
+     "spec": "type 'a banded = 'a Blas.banded",
+     "doc": "General banded matrix descriptor (`Blas.banded`).\n\n",
+     "page": "sig/NAG_F01.md#type-banded"
+    },
+    {
+     "kind": "type",
+     "name": "packed",
+     "spec": "type 'a packed = 'a Blas.packed",
+     "doc": "Packed triangular/symmetric/Hermitian descriptor (`Blas.packed`).\n\n",
+     "page": "sig/NAG_F01.md#type-packed"
+    },
+    {
+     "kind": "type",
+     "name": "rfp",
+     "spec": "type 'a rfp = 'a Lapack.rfp",
+     "doc": "Rectangular Full Packed descriptor (`Lapack.rfp`).\n\n",
+     "page": "sig/NAG_F01.md#type-rfp"
+    },
+    {
+     "kind": "val",
+     "name": "f01ec",
+     "spec": "val f01ec : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01ec a` computes the real matrix exponential `expm(A)`.\n\n**Equivalents** NAG `f01ec` (`nag_real_mat_exp`); `Lapack.expm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_exp",
+     "spec": "val nag_real_mat_exp : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_exp a` computes the real matrix exponential (`f01ec`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_exp"
+    },
+    {
+     "kind": "val",
+     "name": "f01fc",
+     "spec": "val f01fc : Tensor.c128 -> Tensor.c128",
+     "doc": "`f01fc a` computes the complex matrix exponential `expm(A)`.\n\n**Equivalents** NAG `f01fc` (`nag_complex_mat_exp`); `Lapack.expm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_exp",
+     "spec": "val nag_complex_mat_exp : Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_complex_mat_exp a` computes the complex matrix exponential (`f01fc`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_exp"
+    },
+    {
+     "kind": "val",
+     "name": "f01ej",
+     "spec": "val f01ej : Tensor.f64 -> Tensor.c128",
+     "doc": "`f01ej a` computes the principal matrix logarithm of real matrix `a`.\n\n**Equivalents** NAG `f01ej` (`nag_real_mat_log`); `Lapack.logmReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ej"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_log",
+     "spec": "val nag_real_mat_log : Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_real_mat_log a` computes the principal matrix logarithm of real `a` (`f01ej`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_log"
+    },
+    {
+     "kind": "val",
+     "name": "f01fj",
+     "spec": "val f01fj : Tensor.c128 -> Tensor.c128",
+     "doc": "`f01fj a` computes the principal matrix logarithm of complex matrix `a`.\n\n**Equivalents** NAG `f01fj` (`nag_complex_mat_log`); `Lapack.logm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_log",
+     "spec": "val nag_complex_mat_log : Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_complex_mat_log a` computes the principal complex matrix logarithm (`f01fj`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_log"
+    },
+    {
+     "kind": "val",
+     "name": "f01en",
+     "spec": "val f01en : Tensor.f64 -> Tensor.c128",
+     "doc": "`f01en a` computes the principal matrix square root of real matrix `a`.\n\n**Equivalents** NAG `f01en` (`nag_real_mat_sqrt`); `Lapack.sqrtmReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01en"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_sqrt",
+     "spec": "val nag_real_mat_sqrt : Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_real_mat_sqrt a` computes the principal matrix square root of real `a` (`f01en`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "f01fn",
+     "spec": "val f01fn : Tensor.c128 -> Tensor.c128",
+     "doc": "`f01fn a` computes the principal matrix square root of complex matrix `a`.\n\n**Equivalents** NAG `f01fn` (`nag_complex_mat_sqrt`); `Lapack.sqrtm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_sqrt",
+     "spec": "val nag_complex_mat_sqrt : Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_complex_mat_sqrt a` computes the principal complex matrix square root (`f01fn`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "f01em",
+     "spec": "val f01em : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01em a` computes the real matrix sine `sin(A)`.\n\n**Equivalents** NAG `f01em` (`nag_real_mat_sin`); `Lapack.sinm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01em"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_sin",
+     "spec": "val nag_real_mat_sin : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_sin a` computes the real matrix sine (`f01em`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_sin"
+    },
+    {
+     "kind": "val",
+     "name": "f01el",
+     "spec": "val f01el : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01el a` computes the real matrix cosine `cos(A)`.\n\n**Equivalents** NAG `f01el` (`nag_real_mat_cos`); `Lapack.cosm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01el"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_cos",
+     "spec": "val nag_real_mat_cos : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_cos a` computes the real matrix cosine (`f01el`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_cos"
+    },
+    {
+     "kind": "val",
+     "name": "f01ek",
+     "spec": "val f01ek : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01ek a` computes the real hyperbolic matrix sine `sinh(A)`.\n\n**Equivalents** NAG `f01ek` (`nag_real_mat_sinh`); `Lapack.sinhm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ek"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_sinh",
+     "spec": "val nag_real_mat_sinh : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_sinh a` computes the real hyperbolic matrix sine (`f01ek`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_sinh"
+    },
+    {
+     "kind": "val",
+     "name": "f01eh",
+     "spec": "val f01eh : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01eh a` computes the real hyperbolic matrix cosine `cosh(A)`.\n\n**Equivalents** NAG `f01eh` (`nag_real_mat_cosh`); `Lapack.coshm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01eh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_cosh",
+     "spec": "val nag_real_mat_cosh : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_cosh a` computes the real hyperbolic matrix cosine (`f01eh`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_cosh"
+    },
+    {
+     "kind": "val",
+     "name": "f01eq",
+     "spec": "val f01eq : Tensor.f64 * real -> Tensor.c128",
+     "doc": "`f01eq (a, p)` computes the principal real matrix power `A^p` of real matrix `a`.\n\n**Equivalents** NAG `f01eq` (`nag_real_mat_pow`); `Lapack.matrixRealPowerReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01eq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_pow",
+     "spec": "val nag_real_mat_pow : Tensor.f64 * real -> Tensor.c128",
+     "doc": "`nag_real_mat_pow (a, p)` computes the real matrix power `A^p` (`f01eq`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_pow"
+    },
+    {
+     "kind": "val",
+     "name": "f01fq",
+     "spec": "val f01fq : Tensor.c128 * real -> Tensor.c128",
+     "doc": "`f01fq (a, p)` computes the principal real matrix power `A^p` of complex matrix `a`.\n\n**Equivalents** NAG `f01fq` (`nag_complex_mat_pow`); `Lapack.matrixRealPower`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_pow",
+     "spec": "val nag_complex_mat_pow : Tensor.c128 * real -> Tensor.c128",
+     "doc": "`nag_complex_mat_pow (a, p)` computes the complex matrix power `A^p` (`f01fq`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_pow"
+    },
+    {
+     "kind": "val",
+     "name": "f01ef",
+     "spec": "val f01ef : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n             deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.f64 -> Tensor.c128",
+     "doc": "`f01ef spec a` evaluates general analytic matrix function `f(A)` on real `a` via Schur-Parlett.\n\n**Equivalents** NAG `f01ef` (`nag_real_mat_fun`); `Lapack.funmReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_fun",
+     "spec": "val nag_real_mat_fun : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n                        deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_real_mat_fun spec a` evaluates general matrix function `f(A)` on real `a` (`f01ef`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_fun"
+    },
+    {
+     "kind": "val",
+     "name": "f01ff",
+     "spec": "val f01ff : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n             deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`f01ff spec a` evaluates general analytic matrix function `f(A)` on complex `a` via Schur-Parlett.\n\n**Equivalents** NAG `f01ff` (`nag_complex_mat_fun`); `Lapack.funm`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ff"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_fun",
+     "spec": "val nag_complex_mat_fun : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n                           deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_complex_mat_fun spec a` evaluates general matrix function `f(A)` on complex `a` (`f01ff`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_fun"
+    },
+    {
+     "kind": "val",
+     "name": "f01gb",
+     "spec": "val f01gb : Tensor.f64 * Tensor.f64 -> {value : Tensor.f64, frechet : Tensor.f64}",
+     "doc": "`f01gb (a, e)` computes real `expm(A)` and its Frechet derivative `L_exp(A, E)`.\n\n**Equivalents** NAG `f01gb` (`nag_real_mat_exp_frechet`); `Lapack.expmFrechet`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01gb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_exp_frechet",
+     "spec": "val nag_real_mat_exp_frechet : Tensor.f64 * Tensor.f64 -> {value : Tensor.f64, frechet : Tensor.f64}",
+     "doc": "`nag_real_mat_exp_frechet (a, e)` computes real `expm` and Frechet derivative (`f01gb`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_exp_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01hb",
+     "spec": "val f01hb : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`f01hb (a, e)` computes complex `expm(A)` and its Frechet derivative `L_exp(A, E)`.\n\n**Equivalents** NAG `f01hb` (`nag_complex_mat_exp_frechet`); `Lapack.expmFrechetComplex`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01hb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_exp_frechet",
+     "spec": "val nag_complex_mat_exp_frechet : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`nag_complex_mat_exp_frechet (a, e)` computes complex `expm` and Frechet derivative (`f01hb`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_exp_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01jd",
+     "spec": "val f01jd : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`f01jd (a, e)` computes real `logm(A)` and its Frechet derivative `L_log(A, E)`.\n\n**Equivalents** NAG `f01jd` (`nag_real_mat_log_frechet`); `Lapack.logmFrechetReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01jd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_log_frechet",
+     "spec": "val nag_real_mat_log_frechet : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`nag_real_mat_log_frechet (a, e)` computes real `logm` and Frechet derivative (`f01jd`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_log_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01kd",
+     "spec": "val f01kd : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`f01kd (a, e)` computes complex `logm(A)` and its Frechet derivative `L_log(A, E)`.\n\n**Equivalents** NAG `f01kd` (`nag_complex_mat_log_frechet`); `Lapack.logmFrechet`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01kd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_log_frechet",
+     "spec": "val nag_complex_mat_log_frechet : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`nag_complex_mat_log_frechet (a, e)` computes complex `logm` and Frechet derivative (`f01kd`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_log_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01jf",
+     "spec": "val f01jf : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`f01jf (a, e)` computes real `sqrtm(A)` and its Frechet derivative `L_sqrt(A, E)`.\n\n**Equivalents** NAG `f01jf` (`nag_real_mat_sqrt_frechet`); `Lapack.sqrtmFrechetReal`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01jf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_sqrt_frechet",
+     "spec": "val nag_real_mat_sqrt_frechet : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`nag_real_mat_sqrt_frechet (a, e)` computes real `sqrtm` and Frechet derivative (`f01jf`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_sqrt_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01kf",
+     "spec": "val f01kf : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`f01kf (a, e)` computes complex `sqrtm(A)` and its Frechet derivative `L_sqrt(A, E)`.\n\n**Equivalents** NAG `f01kf` (`nag_complex_mat_sqrt_frechet`); `Lapack.sqrtmFrechet`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01kf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_sqrt_frechet",
+     "spec": "val nag_complex_mat_sqrt_frechet : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`nag_complex_mat_sqrt_frechet (a, e)` computes complex `sqrtm` and Frechet derivative (`f01kf`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_sqrt_frechet"
+    },
+    {
+     "kind": "val",
+     "name": "f01ga",
+     "spec": "val f01ga : Tensor.f64 -> real",
+     "doc": "`f01ga a` estimates the 1-norm condition number of `expm(A)`.\n\n**Equivalents** NAG `f01ga` (`nag_real_mat_exp_cond`); `Lapack.expmCond`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_exp_cond",
+     "spec": "val nag_real_mat_exp_cond : Tensor.f64 -> real",
+     "doc": "`nag_real_mat_exp_cond a` estimates the 1-norm condition number of `expm(A)` (`f01ga`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_real_mat_exp_cond"
+    },
+    {
+     "kind": "val",
+     "name": "f01jc",
+     "spec": "val f01jc : Tensor.c128 -> real",
+     "doc": "`f01jc a` estimates the 1-norm condition number of `logm(A)`.\n\n**Equivalents** NAG `f01jc` (`nag_complex_mat_log_cond`); `Lapack.logmCond`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01jc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_log_cond",
+     "spec": "val nag_complex_mat_log_cond : Tensor.c128 -> real",
+     "doc": "`nag_complex_mat_log_cond a` estimates the 1-norm condition number of `logm(A)` (`f01jc`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_log_cond"
+    },
+    {
+     "kind": "val",
+     "name": "f01je",
+     "spec": "val f01je : Tensor.c128 -> real",
+     "doc": "`f01je a` estimates the 1-norm condition number of `sqrtm(A)`.\n\n**Equivalents** NAG `f01je` (`nag_complex_mat_sqrt_cond`); `Lapack.sqrtmCond`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01je"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_mat_sqrt_cond",
+     "spec": "val nag_complex_mat_sqrt_cond : Tensor.c128 -> real",
+     "doc": "`nag_complex_mat_sqrt_cond a` estimates the 1-norm condition number of `sqrtm(A)` (`f01je`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_complex_mat_sqrt_cond"
+    },
+    {
+     "kind": "val",
+     "name": "f01fa",
+     "spec": "val f01fa : {side : side} -> 'a Tensor.t -> {u : 'a Tensor.t, p : 'a Tensor.t}",
+     "doc": "`f01fa {side} a` computes the polar decomposition of `a`.\n\n**Equivalents** `Lapack.polar`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_polar",
+     "spec": "val nag_polar : {side : side} -> 'a Tensor.t -> {u : 'a Tensor.t, p : 'a Tensor.t}",
+     "doc": "`nag_polar {side} a` computes the polar decomposition of `a` (`f01fa`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_polar"
+    },
+    {
+     "kind": "val",
+     "name": "f01fb",
+     "spec": "val f01fb : 'a Tensor.t * 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f01fb (a, b, c)` solves Sylvester equation `A X + X B = C`.\n\n**Equivalents** `Lapack.sylvester`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sylvester",
+     "spec": "val nag_sylvester : 'a Tensor.t * 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sylvester (a, b, c)` solves Sylvester equation `A X + X B = C` (`f01fb`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_sylvester"
+    },
+    {
+     "kind": "val",
+     "name": "f01ag",
+     "spec": "val f01ag : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f01ag (a, q)` solves continuous Lyapunov equation `A X + X A^H = Q`.\n\n**Equivalents** `Lapack.lyapunovContinuous`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lyapunov_continuous",
+     "spec": "val nag_lyapunov_continuous : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_lyapunov_continuous (a, q)` solves continuous Lyapunov equation (`f01ag`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_lyapunov_continuous"
+    },
+    {
+     "kind": "val",
+     "name": "f01ah",
+     "spec": "val f01ah : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f01ah (a, q)` solves discrete Lyapunov equation `A X A^H - X + Q = 0`.\n\n**Equivalents** `Lapack.lyapunovDiscrete`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lyapunov_discrete",
+     "spec": "val nag_lyapunov_discrete : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_lyapunov_discrete (a, q)` solves discrete Lyapunov equation (`f01ah`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_lyapunov_discrete"
+    },
+    {
+     "kind": "val",
+     "name": "f01ab",
+     "spec": "val f01ab : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`f01ab args` solves the continuous-time algebraic Riccati equation (CARE).\n\n**Equivalents** `Lapack.care`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_care",
+     "spec": "val nag_care : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`nag_care args` solves the continuous-time algebraic Riccati equation (`f01ab`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_care"
+    },
+    {
+     "kind": "val",
+     "name": "f01ac",
+     "spec": "val f01ac : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`f01ac args` solves the discrete-time algebraic Riccati equation (DARE).\n\n**Equivalents** `Lapack.dare`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dare",
+     "spec": "val nag_dare : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`nag_dare args` solves the discrete-time algebraic Riccati equation (`f01ac`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_dare"
+    },
+    {
+     "kind": "val",
+     "name": "f01za",
+     "spec": "val f01za : {uplo : uplo} -> 'a Tensor.t -> 'a packed",
+     "doc": "`f01za {uplo} a` packs triangle `uplo` of `a` into 1-D packed storage.\n\n**Equivalents** `Lapack.fullToPacked`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_full_to_packed",
+     "spec": "val nag_full_to_packed : {uplo : uplo} -> 'a Tensor.t -> 'a packed",
+     "doc": "`nag_full_to_packed {uplo} a` packs triangle `uplo` of `a` (`f01za`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_full_to_packed"
+    },
+    {
+     "kind": "val",
+     "name": "f01zb",
+     "spec": "val f01zb : {kind : pack_kind} -> 'a packed -> 'a Tensor.t",
+     "doc": "`f01zb {kind} ap` expands packed matrix `ap` into full square storage.\n\n**Equivalents** `Lapack.packedToFull`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01zb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_packed_to_full",
+     "spec": "val nag_packed_to_full : {kind : pack_kind} -> 'a packed -> 'a Tensor.t",
+     "doc": "`nag_packed_to_full {kind} ap` expands packed matrix `ap` (`f01zb`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_packed_to_full"
+    },
+    {
+     "kind": "val",
+     "name": "f01zc",
+     "spec": "val f01zc : {kl : int, ku : int} -> 'a Tensor.t -> 'a banded",
+     "doc": "`f01zc {kl, ku} a` extracts general banded matrix from full 2-D `a`.\n\n**Equivalents** `Lapack.fullToBanded`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01zc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_full_to_banded",
+     "spec": "val nag_full_to_banded : {kl : int, ku : int} -> 'a Tensor.t -> 'a banded",
+     "doc": "`nag_full_to_banded {kl, ku} a` extracts banded matrix (`f01zc`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_full_to_banded"
+    },
+    {
+     "kind": "val",
+     "name": "f01zd",
+     "spec": "val f01zd : 'a banded -> 'a Tensor.t",
+     "doc": "`f01zd ab` expands general banded matrix `ab` into full 2-D storage.\n\n**Equivalents** `Lapack.bandedToFull`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01zd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_banded_to_full",
+     "spec": "val nag_banded_to_full : 'a banded -> 'a Tensor.t",
+     "doc": "`nag_banded_to_full ab` expands banded matrix `ab` (`f01zd`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_banded_to_full"
+    },
+    {
+     "kind": "val",
+     "name": "f01ze",
+     "spec": "val f01ze : {transr : trans, uplo : uplo} -> 'a Tensor.t -> 'a rfp",
+     "doc": "`f01ze {transr, uplo} a` converts triangle `uplo` of `a` into RFP format.\n\n**Equivalents** `Lapack.fullToRfp`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01ze"
+    },
+    {
+     "kind": "val",
+     "name": "nag_full_to_rfp",
+     "spec": "val nag_full_to_rfp : {transr : trans, uplo : uplo} -> 'a Tensor.t -> 'a rfp",
+     "doc": "`nag_full_to_rfp {transr, uplo} a` converts `a` into RFP format (`f01ze`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_full_to_rfp"
+    },
+    {
+     "kind": "val",
+     "name": "f01zf",
+     "spec": "val f01zf : {kind : pack_kind} -> 'a rfp -> 'a Tensor.t",
+     "doc": "`f01zf {kind} rf` expands RFP matrix `rf` into full square storage.\n\n**Equivalents** `Lapack.rfpToFull`.\n\n",
+     "page": "sig/NAG_F01.md#val-f01zf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rfp_to_full",
+     "spec": "val nag_rfp_to_full : {kind : pack_kind} -> 'a rfp -> 'a Tensor.t",
+     "doc": "`nag_rfp_to_full {kind} rf` expands RFP matrix `rf` (`f01zf`).\n\n",
+     "page": "sig/NAG_F01.md#val-nag_rfp_to_full"
+    }
+   ]
+  },
+  "NAG_F02": {
+   "doc": "NAG Mark 31.1 Chapter `F02` eigenvalues, eigenvectors, SVD, and quadratic/\npolynomial eigenvalue problem drivers compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F02` (`f02fa`, `f02ha`, `f02ea`, `f02ga`,\n`f02bj`, `f02gj`, `f02fd`, `f02we`, `f02xe`, `f02jc`, `f02jd`); `Lapack`.\n\n",
+   "page": "sig/NAG_F02.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Lapack.uplo",
+     "doc": "Triangle selector (`Lapack.uplo`).\n\n",
+     "page": "sig/NAG_F02.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "gen_eig_type",
+     "spec": "type gen_eig_type = Lapack.gen_eig_type",
+     "doc": "Generalized symmetric eigenproblem type (`Lapack.gen_eig_type`).\n\n",
+     "page": "sig/NAG_F02.md#type-gen_eig_type"
+    },
+    {
+     "kind": "type",
+     "name": "svd_mode",
+     "spec": "type svd_mode = Lapack.svd_mode",
+     "doc": "SVD output mode (`Lapack.svd_mode`).\n\n",
+     "page": "sig/NAG_F02.md#type-svd_mode"
+    },
+    {
+     "kind": "type",
+     "name": "svd_algo",
+     "spec": "type svd_algo = Lapack.svd_algo",
+     "doc": "SVD algorithm selector (`Lapack.svd_algo`).\n\n",
+     "page": "sig/NAG_F02.md#type-svd_algo"
+    },
+    {
+     "kind": "val",
+     "name": "f02fa",
+     "spec": "val f02fa : {uplo : uplo} -> Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`f02fa {uplo} a` computes all eigenvalues and eigenvectors of real symmetric `a`.\n\n**Equivalents** NAG `f02fa` (`nag_real_symm_all_eigenvalues`); `Lapack.eigh`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_symm_all_eigenvalues",
+     "spec": "val nag_real_symm_all_eigenvalues : {uplo : uplo} -> Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`nag_real_symm_all_eigenvalues {uplo} a` solves real symmetric EVD (`f02fa`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_symm_all_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02ha",
+     "spec": "val f02ha : {uplo : uplo} -> Tensor.c128 -> {values : Tensor.f64, vectors : Tensor.c128}",
+     "doc": "`f02ha {uplo} a` computes all eigenvalues and eigenvectors of Hermitian `a`.\n\n**Equivalents** NAG `f02ha` (`nag_hermitian_all_eigenvalues`); `Lapack.eigh`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_hermitian_all_eigenvalues",
+     "spec": "val nag_hermitian_all_eigenvalues : {uplo : uplo} -> Tensor.c128 -> {values : Tensor.f64, vectors : Tensor.c128}",
+     "doc": "`nag_hermitian_all_eigenvalues {uplo} a` solves Hermitian EVD (`f02ha`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_hermitian_all_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02ea",
+     "spec": "val f02ea : Tensor.f64 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`f02ea a` computes eigenvalues and left/right eigenvectors of general real `a`.\n\n**Equivalents** NAG `f02ea` (`nag_real_general_eigenvalues`); `Lapack.eigBoth`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_general_eigenvalues",
+     "spec": "val nag_real_general_eigenvalues : Tensor.f64 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`nag_real_general_eigenvalues a` solves real general EVD with left and right vectors (`f02ea`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_general_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02ga",
+     "spec": "val f02ga : Tensor.c128 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`f02ga a` computes eigenvalues and left/right eigenvectors of general complex `a`.\n\n**Equivalents** NAG `f02ga` (`nag_complex_general_eigenvalues`); `Lapack.eigBothComplex`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_general_eigenvalues",
+     "spec": "val nag_complex_general_eigenvalues : Tensor.c128 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`nag_complex_general_eigenvalues a` solves complex general EVD (`f02ga`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_complex_general_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02bj",
+     "spec": "val f02bj : Tensor.f64 * Tensor.f64 -> {alpha : Tensor.c128, beta : Tensor.f64, rightVectors : Tensor.c128, leftVectors : Tensor.c128 option}",
+     "doc": "`f02bj (a, b)` solves real generalized eigenproblem `beta A x = alpha B x`.\n\n**Equivalents** NAG `f02bj` (`nag_real_gen_eigenvalues`); `Lapack.eigGen`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02bj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_gen_eigenvalues",
+     "spec": "val nag_real_gen_eigenvalues : Tensor.f64 * Tensor.f64 -> {alpha : Tensor.c128, beta : Tensor.f64, rightVectors : Tensor.c128, leftVectors : Tensor.c128 option}",
+     "doc": "`nag_real_gen_eigenvalues (a, b)` solves real generalized EVD (`f02bj`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_gen_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02gj",
+     "spec": "val f02gj : Tensor.c128 * Tensor.c128 -> {alpha : Tensor.c128, beta : Tensor.c128, rightVectors : Tensor.c128, leftVectors : Tensor.c128 option}",
+     "doc": "`f02gj (a, b)` solves complex generalized eigenproblem `beta A x = alpha B x`.\n\n**Equivalents** NAG `f02gj` (`nag_complex_gen_eigenvalues`); `Lapack.eigGenComplex`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02gj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_gen_eigenvalues",
+     "spec": "val nag_complex_gen_eigenvalues : Tensor.c128 * Tensor.c128 -> {alpha : Tensor.c128, beta : Tensor.c128, rightVectors : Tensor.c128, leftVectors : Tensor.c128 option}",
+     "doc": "`nag_complex_gen_eigenvalues (a, b)` solves complex generalized EVD (`f02gj`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_complex_gen_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02fd",
+     "spec": "val f02fd : {uplo : uplo, itype : gen_eig_type} -> Tensor.f64 * Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`f02fd {uplo, itype} (a, b)` solves generalized real symmetric EVD for SPD `b`.\n\n**Equivalents** NAG `f02fd` (`nag_real_symm_gen_eigenvalues`); `Lapack.eighGen`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02fd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_symm_gen_eigenvalues",
+     "spec": "val nag_real_symm_gen_eigenvalues : {uplo : uplo, itype : gen_eig_type} -> Tensor.f64 * Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`nag_real_symm_gen_eigenvalues {uplo, itype} (a, b)` solves generalized symmetric EVD (`f02fd`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_symm_gen_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f02we",
+     "spec": "val f02we : {mode : svd_mode, algo : svd_algo} -> Tensor.f64 -> {u : Tensor.f64, s : Tensor.f64, vh : Tensor.f64}",
+     "doc": "`f02we {mode, algo} a` computes the real singular value decomposition of `a`.\n\n**Equivalents** NAG `f02we` (`nag_real_svd`); `Lapack.svd`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02we"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_svd",
+     "spec": "val nag_real_svd : {mode : svd_mode, algo : svd_algo} -> Tensor.f64 -> {u : Tensor.f64, s : Tensor.f64, vh : Tensor.f64}",
+     "doc": "`nag_real_svd {mode, algo} a` computes real SVD (`f02we`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_svd"
+    },
+    {
+     "kind": "val",
+     "name": "f02xe",
+     "spec": "val f02xe : {mode : svd_mode, algo : svd_algo} -> Tensor.c128 -> {u : Tensor.c128, s : Tensor.f64, vh : Tensor.c128}",
+     "doc": "`f02xe {mode, algo} a` computes the complex singular value decomposition of `a`.\n\n**Equivalents** NAG `f02xe` (`nag_complex_svd`); `Lapack.svd`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02xe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_svd",
+     "spec": "val nag_complex_svd : {mode : svd_mode, algo : svd_algo} -> Tensor.c128 -> {u : Tensor.c128, s : Tensor.f64, vh : Tensor.c128}",
+     "doc": "`nag_complex_svd {mode, algo} a` computes complex SVD (`f02xe`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_complex_svd"
+    },
+    {
+     "kind": "val",
+     "name": "f02jc",
+     "spec": "val f02jc : {m : Tensor.f64, c : Tensor.f64, k : Tensor.f64} -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, leftVectors : Tensor.c128,\n  backwardErrors : Tensor.f64\n}",
+     "doc": "`f02jc {m, c, k}` solves quadratic eigenvalue problem `(lambda^2 M + lambda C + K) x = 0`.\n\n**Equivalents** NAG `f02jc` (`nag_real_quad_eigenproblem`); `Lapack.qep`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02jc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_quad_eigenproblem",
+     "spec": "val nag_real_quad_eigenproblem : {m : Tensor.f64, c : Tensor.f64, k : Tensor.f64} -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, leftVectors : Tensor.c128,\n  backwardErrors : Tensor.f64\n}",
+     "doc": "`nag_real_quad_eigenproblem {m, c, k}` solves real QEP (`f02jc`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_quad_eigenproblem"
+    },
+    {
+     "kind": "val",
+     "name": "f02jd",
+     "spec": "val f02jd : Tensor.f64 list -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, backwardErrors : Tensor.f64\n}",
+     "doc": "`f02jd coeffs` solves polynomial eigenvalue problem `(sum_j lambda^j A_j) x = 0`.\n\n**Equivalents** NAG `f02jd` (`nag_real_poly_eigenproblem`); `Lapack.pep`.\n\n",
+     "page": "sig/NAG_F02.md#val-f02jd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_poly_eigenproblem",
+     "spec": "val nag_real_poly_eigenproblem : Tensor.f64 list -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, backwardErrors : Tensor.f64\n}",
+     "doc": "`nag_real_poly_eigenproblem coeffs` solves real PEP (`f02jd`).\n\n",
+     "page": "sig/NAG_F02.md#val-nag_real_poly_eigenproblem"
+    }
+   ]
+  },
+  "NAG_F03": {
+   "doc": "NAG Mark 31.1 Chapter `F03` determinants of general, SPD, and banded\nmatrices compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F03` (`f03af`, `f03ba`, `f03ae`, `f03ag`,\n`f03ah`); `Lapack`.\n\n",
+   "page": "sig/NAG_F03.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "banded",
+     "spec": "type 'a banded = 'a Blas.banded",
+     "doc": "General banded matrix descriptor (`Blas.banded`).\n\n",
+     "page": "sig/NAG_F03.md#type-banded"
+    },
+    {
+     "kind": "type",
+     "name": "sym_banded",
+     "spec": "type 'a sym_banded = 'a Blas.sym_banded",
+     "doc": "Symmetric/Hermitian banded matrix descriptor (`Blas.sym_banded`).\n\n",
+     "page": "sig/NAG_F03.md#type-sym_banded"
+    },
+    {
+     "kind": "val",
+     "name": "f03af",
+     "spec": "val f03af : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f03af a` computes the determinant of square matrix `a`.\n\n**Equivalents** NAG `f03af` (`nag_real_gen_det`); `Lapack.det`.\n\n",
+     "page": "sig/NAG_F03.md#val-f03af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_gen_det",
+     "spec": "val nag_real_gen_det : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_real_gen_det a` computes the determinant of `a` (`f03af`).\n\n",
+     "page": "sig/NAG_F03.md#val-nag_real_gen_det"
+    },
+    {
+     "kind": "val",
+     "name": "f03ba",
+     "spec": "val f03ba : 'a Tensor.t -> {sign : 'a Tensor.t, logabsdet : Tensor.f64}",
+     "doc": "`f03ba a` computes overflow-safe `{sign, logabsdet}` of `a`.\n\n**Equivalents** NAG `f03ba` (`nag_real_gen_slogdet`); `Lapack.slogdet`.\n\n",
+     "page": "sig/NAG_F03.md#val-f03ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_gen_slogdet",
+     "spec": "val nag_real_gen_slogdet : 'a Tensor.t -> {sign : 'a Tensor.t, logabsdet : Tensor.f64}",
+     "doc": "`nag_real_gen_slogdet a` computes `{sign, logabsdet}` of `a` (`f03ba`).\n\n",
+     "page": "sig/NAG_F03.md#val-nag_real_gen_slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "f03ae",
+     "spec": "val f03ae : Tensor.f64 -> real",
+     "doc": "`f03ae a` computes `ln(det(A))` of real SPD matrix `a` via Cholesky.\n\n**Equivalents** NAG `f03ae` (`nag_real_posdef_logdet`); `Lapack.cholesky`.\n\n",
+     "page": "sig/NAG_F03.md#val-f03ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_posdef_logdet",
+     "spec": "val nag_real_posdef_logdet : Tensor.f64 -> real",
+     "doc": "`nag_real_posdef_logdet a` computes `ln(det(A))` of real SPD `a` (`f03ae`).\n\n",
+     "page": "sig/NAG_F03.md#val-nag_real_posdef_logdet"
+    },
+    {
+     "kind": "val",
+     "name": "f03ag",
+     "spec": "val f03ag : 'a banded -> {sign : 'a, logabsdet : real}",
+     "doc": "`f03ag ab` computes `{sign, logabsdet}` of square general banded matrix `ab`.\n\n**Equivalents** NAG `f03ag` (`nag_real_banded_slogdet`); `Lapack.bandedSlogdet`.\n\n",
+     "page": "sig/NAG_F03.md#val-f03ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_banded_slogdet",
+     "spec": "val nag_real_banded_slogdet : 'a banded -> {sign : 'a, logabsdet : real}",
+     "doc": "`nag_real_banded_slogdet ab` computes `{sign, logabsdet}` of banded `ab` (`f03ag`).\n\n",
+     "page": "sig/NAG_F03.md#val-nag_real_banded_slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "f03ah",
+     "spec": "val f03ah : 'a sym_banded -> real",
+     "doc": "`f03ah ab` computes `ln(det(A))` of SPD/HPD banded matrix `ab`.\n\n**Equivalents** NAG `f03ah` (`nag_real_banded_posdef_logdet`); `Lapack.bandedSpdSlogdet`.\n\n",
+     "page": "sig/NAG_F03.md#val-f03ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_banded_posdef_logdet",
+     "spec": "val nag_real_banded_posdef_logdet : 'a sym_banded -> real",
+     "doc": "`nag_real_banded_posdef_logdet ab` computes `ln(det(A))` of SPD banded `ab` (`f03ah`).\n\n",
+     "page": "sig/NAG_F03.md#val-nag_real_banded_posdef_logdet"
+    }
+   ]
+  },
+  "NAG_F04": {
+   "doc": "NAG Mark 31.1 Chapter `F04` simultaneous linear equations, Toeplitz\nLevinson-Durbin/Trench solvers, and expert iterative refinement facade.\n\n**Equivalents** NAG Mark 31.1 `F04` (`f04aa`, `f04ba`, `f04bc`, `f04bd`,\n`f04be`, `f04ea`, `f04eb`, `f04ec`, `f04ff`, `f04fg`, `f04fh`, `f04ja`);\n`Lapack`.\n\n",
+   "page": "sig/NAG_F04.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Lapack.uplo",
+     "doc": "Triangle selector (`Lapack.uplo`).\n\n",
+     "page": "sig/NAG_F04.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "expert_solve_result",
+     "spec": "type 'a expert_solve_result = 'a Lapack.expert_solve_result",
+     "doc": "Expert solver result record (`Lapack.expert_solve_result`).\n\n",
+     "page": "sig/NAG_F04.md#type-expert_solve_result"
+    },
+    {
+     "kind": "val",
+     "name": "f04aa",
+     "spec": "val f04aa : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f04aa a` computes the matrix inverse `A^-1`.\n\n**Equivalents** NAG `f04aa` (`nag_real_mat_inv`); `Lapack.inv`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_inv",
+     "spec": "val nag_real_mat_inv : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_real_mat_inv a` computes `A^-1` (`f04aa`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_mat_inv"
+    },
+    {
+     "kind": "val",
+     "name": "f04ba",
+     "spec": "val f04ba : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f04ba (a, b)` solves linear system `A X = B` via partial-pivoted LU.\n\n**Equivalents** NAG `f04ba` (`nag_real_lin_eqn`); `Lapack.solve`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_lin_eqn",
+     "spec": "val nag_real_lin_eqn : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_real_lin_eqn (a, b)` solves `A X = B` (`f04ba`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_lin_eqn"
+    },
+    {
+     "kind": "val",
+     "name": "f04bc",
+     "spec": "val f04bc : {equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f04bc {equilibrate} (a, b)` solves `A X = B` with iterative refinement and Skeel error bounds.\n\n**Equivalents** NAG `f04bc` (`nag_real_lin_eqn_expert`); `Lapack.gesvx`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_lin_eqn_expert",
+     "spec": "val nag_real_lin_eqn_expert : {equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_real_lin_eqn_expert {equilibrate} (a, b)` solves `A X = B` with refinement (`f04bc`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_lin_eqn_expert"
+    },
+    {
+     "kind": "val",
+     "name": "f04bd",
+     "spec": "val f04bd : {uplo : uplo, equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f04bd {uplo, equilibrate} (a, b)` solves SPD/HPD `A X = B` with iterative refinement.\n\n**Equivalents** NAG `f04bd` (`nag_real_posdef_lin_eqn_expert`); `Lapack.posvx`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_posdef_lin_eqn_expert",
+     "spec": "val nag_real_posdef_lin_eqn_expert : {uplo : uplo, equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_real_posdef_lin_eqn_expert opts (a, b)` solves SPD/HPD `A X = B` (`f04bd`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_posdef_lin_eqn_expert"
+    },
+    {
+     "kind": "val",
+     "name": "f04be",
+     "spec": "val f04be : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f04be {uplo} (a, b)` solves symmetric `A X = B` with Bunch-Kaufman and iterative refinement.\n\n**Equivalents** NAG `f04be` (`nag_real_symm_lin_eqn_expert`); `Lapack.sysvx`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_symm_lin_eqn_expert",
+     "spec": "val nag_real_symm_lin_eqn_expert : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_real_symm_lin_eqn_expert {uplo} (a, b)` solves symmetric `A X = B` (`f04be`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_symm_lin_eqn_expert"
+    },
+    {
+     "kind": "val",
+     "name": "f04ea",
+     "spec": "val f04ea : {lower : 'a Tensor.t, diag : 'a Tensor.t, upper : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f04ea args` solves a general tridiagonal system in O(n).\n\n**Equivalents** NAG `f04ea` (`nag_real_tridiag_lin_eqn`); `Lapack.solveTridiagonal`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_tridiag_lin_eqn",
+     "spec": "val nag_real_tridiag_lin_eqn : {lower : 'a Tensor.t, diag : 'a Tensor.t, upper : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_real_tridiag_lin_eqn args` solves a general tridiagonal system (`f04ea`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_tridiag_lin_eqn"
+    },
+    {
+     "kind": "val",
+     "name": "f04eb",
+     "spec": "val f04eb : {diag : 'a Tensor.t, offDiag : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f04eb args` solves an SPD/HPD tridiagonal system in O(n).\n\n**Equivalents** NAG `f04eb` (`nag_real_spd_tridiag_lin_eqn`); `Lapack.solveSpdTridiagonal`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_spd_tridiag_lin_eqn",
+     "spec": "val nag_real_spd_tridiag_lin_eqn : {diag : 'a Tensor.t, offDiag : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_real_spd_tridiag_lin_eqn args` solves an SPD/HPD tridiagonal system (`f04eb`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_spd_tridiag_lin_eqn"
+    },
+    {
+     "kind": "val",
+     "name": "f04ec",
+     "spec": "val f04ec : {kl : int, ku : int, ab : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f04ec args` solves a general banded system in `[kl + ku + 1, n]` band layout.\n\n**Equivalents** NAG `f04ec` (`nag_real_banded_lin_eqn`); `Lapack.solveBanded`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_banded_lin_eqn",
+     "spec": "val nag_real_banded_lin_eqn : {kl : int, ku : int, ab : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_real_banded_lin_eqn args` solves a general banded system (`f04ec`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_banded_lin_eqn"
+    },
+    {
+     "kind": "val",
+     "name": "f04ff",
+     "spec": "val f04ff : {firstCol : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f04ff {firstCol, rhs}` solves a symmetric/Hermitian Toeplitz system via Levinson-Durbin.\n\n**Equivalents** NAG `f04ff` (`nag_real_symm_toeplitz_solve`); `Lapack.solveToeplitz`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04ff"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_symm_toeplitz_solve",
+     "spec": "val nag_real_symm_toeplitz_solve : {firstCol : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_real_symm_toeplitz_solve args` solves a symmetric Toeplitz system (`f04ff`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_symm_toeplitz_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f04fg",
+     "spec": "val f04fg : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f04fg {firstCol, firstRow, rhs}` solves a general nonsymmetric Toeplitz system in O(n^2).\n\n**Equivalents** NAG `f04fg` (`nag_real_gen_toeplitz_solve`); `Lapack.solveToeplitz`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04fg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_gen_toeplitz_solve",
+     "spec": "val nag_real_gen_toeplitz_solve : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_real_gen_toeplitz_solve args` solves a general Toeplitz system (`f04fg`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_gen_toeplitz_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f04fh",
+     "spec": "val f04fh : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f04fh {firstCol, firstRow}` computes the explicit inverse of a Toeplitz matrix via Trench.\n\n**Equivalents** NAG `f04fh` (`nag_real_toeplitz_inv`); `Lapack.invToeplitz`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04fh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_toeplitz_inv",
+     "spec": "val nag_real_toeplitz_inv : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_real_toeplitz_inv args` computes explicit Toeplitz inverse (`f04fh`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_toeplitz_inv"
+    },
+    {
+     "kind": "val",
+     "name": "f04ja",
+     "spec": "val f04ja : {rcond : real option} -> 'a Tensor.t * 'a Tensor.t -> {\n  solution : 'a Tensor.t,\n  residuals : Tensor.f64,\n  rank : Tensor.i64,\n  singularValues : Tensor.f64\n}",
+     "doc": "`f04ja {rcond} (a, b)` solves minimum-norm linear least squares `min ||A X - B||_2`.\n\n**Equivalents** NAG `f04ja` (`nag_real_lin_lsq`); `Lapack.lstsq`.\n\n",
+     "page": "sig/NAG_F04.md#val-f04ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_lin_lsq",
+     "spec": "val nag_real_lin_lsq : {rcond : real option} -> 'a Tensor.t * 'a Tensor.t -> {\n  solution : 'a Tensor.t,\n  residuals : Tensor.f64,\n  rank : Tensor.i64,\n  singularValues : Tensor.f64\n}",
+     "doc": "`nag_real_lin_lsq {rcond} (a, b)` solves minimum-norm least squares (`f04ja`).\n\n",
+     "page": "sig/NAG_F04.md#val-nag_real_lin_lsq"
+    }
+   ]
+  },
+  "NAG_F05": {
+   "doc": "NAG Mark 31.1 Chapter `F05` vector and matrix orthogonalization facade.\n\n**Equivalents** NAG Mark 31.1 `F05` (`f05aa`, `f05ab`); `Lapack.orth`.\n\n",
+   "page": "sig/NAG_F05.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "f05aa",
+     "spec": "val f05aa : {tol : real option} -> 'a Tensor.t -> {q : 'a Tensor.t, rank : int}",
+     "doc": "`f05aa {tol} a` computes an orthonormal basis `{q, rank}` via reorthogonalized Modified Gram-Schmidt.\n\n**Equivalents** NAG `f05aa` (`nag_gram_schmidt`); `Lapack.orth`.\n\n",
+     "page": "sig/NAG_F05.md#val-f05aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_gram_schmidt",
+     "spec": "val nag_gram_schmidt : {tol : real option} -> 'a Tensor.t -> {q : 'a Tensor.t, rank : int}",
+     "doc": "`nag_gram_schmidt {tol} a` orthogonalizes columns via MGS with reorthogonalization (`f05aa`).\n\n",
+     "page": "sig/NAG_F05.md#val-nag_gram_schmidt"
+    },
+    {
+     "kind": "val",
+     "name": "f05ab",
+     "spec": "val f05ab : {tol : real option} -> 'a Tensor.t -> {q : 'a Tensor.t, rank : int}",
+     "doc": "`f05ab {tol} a` computes an orthonormal basis `{q, rank}` via pivoted Householder QR.\n\n**Equivalents** NAG `f05ab` (`nag_householder_orth`); `Lapack.orth`.\n\n",
+     "page": "sig/NAG_F05.md#val-f05ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_householder_orth",
+     "spec": "val nag_householder_orth : {tol : real option} -> 'a Tensor.t -> {q : 'a Tensor.t, rank : int}",
+     "doc": "`nag_householder_orth {tol} a` orthogonalizes columns via Householder QR (`f05ab`).\n\n",
+     "page": "sig/NAG_F05.md#val-nag_householder_orth"
+    }
+   ]
+  },
+  "NAG_F06": {
+   "doc": "NAG Mark 31.1 Chapter `F06` linear algebra support (BLAS Levels 1-3,\ndense, banded, packed, and Givens rotations) compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F06` (`f06ea`\\-`f06yg`, banded `f06pb`\\-`f06pk`,\npacked `f06pe`\\-`f06ss`, modified Givens `f06bc`/`f06eq`); `Blas`.\n\n",
+   "page": "sig/NAG_F06.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "trans",
+     "spec": "type trans = Blas.trans",
+     "doc": "Transpose selector (`Blas.trans`).\n\n",
+     "page": "sig/NAG_F06.md#type-trans"
+    },
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Blas.uplo",
+     "doc": "Triangle selector (`Blas.uplo`).\n\n",
+     "page": "sig/NAG_F06.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "side",
+     "spec": "type side = Blas.side",
+     "doc": "Side selector (`Blas.side`).\n\n",
+     "page": "sig/NAG_F06.md#type-side"
+    },
+    {
+     "kind": "type",
+     "name": "diag",
+     "spec": "type diag = Blas.diag",
+     "doc": "Diagonal selector (`Blas.diag`).\n\n",
+     "page": "sig/NAG_F06.md#type-diag"
+    },
+    {
+     "kind": "type",
+     "name": "rotm_params",
+     "spec": "type rotm_params = Blas.rotm_params",
+     "doc": "Modified Givens parameters (`Blas.rotm_params`).\n\n",
+     "page": "sig/NAG_F06.md#type-rotm_params"
+    },
+    {
+     "kind": "type",
+     "name": "banded",
+     "spec": "type 'a banded = 'a Blas.banded",
+     "doc": "General banded matrix (`Blas.banded`).\n\n",
+     "page": "sig/NAG_F06.md#type-banded"
+    },
+    {
+     "kind": "type",
+     "name": "sym_banded",
+     "spec": "type 'a sym_banded = 'a Blas.sym_banded",
+     "doc": "Symmetric/Hermitian/triangular banded matrix (`Blas.sym_banded`).\n\n",
+     "page": "sig/NAG_F06.md#type-sym_banded"
+    },
+    {
+     "kind": "type",
+     "name": "packed",
+     "spec": "type 'a packed = 'a Blas.packed",
+     "doc": "Packed triangular/symmetric/Hermitian matrix (`Blas.packed`).\n\n",
+     "page": "sig/NAG_F06.md#type-packed"
+    },
+    {
+     "kind": "val",
+     "name": "f06ea",
+     "spec": "val f06ea : 'a Tensor.t * 'a Tensor.t -> 'a",
+     "doc": "`f06ea (x, y)` computes unconjugated inner product `sum x_i y_i`.\n\n**Equivalents** NAG `f06ea` (`nag_ddot`); `Blas.dot`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ddot",
+     "spec": "val nag_ddot : 'a Tensor.t * 'a Tensor.t -> 'a",
+     "doc": "`nag_ddot (x, y)` computes unconjugated inner product (`f06ea`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_ddot"
+    },
+    {
+     "kind": "val",
+     "name": "f06ec",
+     "spec": "val f06ec : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f06ec args` computes `alpha * x + y`.\n\n**Equivalents** NAG `f06ec` (`nag_daxpy`); `Blas.axpy`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_daxpy",
+     "spec": "val nag_daxpy : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_daxpy args` computes `alpha * x + y` (`f06ec`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_daxpy"
+    },
+    {
+     "kind": "val",
+     "name": "f06ed",
+     "spec": "val f06ed : 'a * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06ed (alpha, x)` scales vector `x` by `alpha`.\n\n**Equivalents** NAG `f06ed` (`nag_dscal`); `Blas.scal`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dscal",
+     "spec": "val nag_dscal : 'a * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dscal (alpha, x)` scales vector `x` by `alpha` (`f06ed`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dscal"
+    },
+    {
+     "kind": "val",
+     "name": "f06ej",
+     "spec": "val f06ej : 'a Tensor.t -> real",
+     "doc": "`f06ej x` computes Euclidean 2-norm `||x||_2`.\n\n**Equivalents** NAG `f06ej` (`nag_dnrm2`); `Blas.nrm2`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ej"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dnrm2",
+     "spec": "val nag_dnrm2 : 'a Tensor.t -> real",
+     "doc": "`nag_dnrm2 x` computes Euclidean 2-norm (`f06ej`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dnrm2"
+    },
+    {
+     "kind": "val",
+     "name": "f06ek",
+     "spec": "val f06ek : 'a Tensor.t -> real",
+     "doc": "`f06ek x` computes BLAS 1-norm `asum(x)`.\n\n**Equivalents** NAG `f06ek` (`nag_dasum`); `Blas.asum`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ek"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dasum",
+     "spec": "val nag_dasum : 'a Tensor.t -> real",
+     "doc": "`nag_dasum x` computes BLAS 1-norm (`f06ek`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dasum"
+    },
+    {
+     "kind": "val",
+     "name": "f06jl",
+     "spec": "val f06jl : 'a Tensor.t -> int",
+     "doc": "`f06jl x` returns 0-based index of maximum-magnitude element.\n\n**Equivalents** NAG `f06jl` (`nag_idamax`); `Blas.iamax`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06jl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_idamax",
+     "spec": "val nag_idamax : 'a Tensor.t -> int",
+     "doc": "`nag_idamax x` returns 0-based index of maximum-magnitude element (`f06jl`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_idamax"
+    },
+    {
+     "kind": "val",
+     "name": "f06ba",
+     "spec": "val f06ba : real * real -> {c : real, s : real, r : real, z : real}",
+     "doc": "`f06ba (a, b)` constructs a Givens plane rotation.\n\n**Equivalents** NAG `f06ba` (`nag_drotg`); `Blas.rotg`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_drotg",
+     "spec": "val nag_drotg : real * real -> {c : real, s : real, r : real, z : real}",
+     "doc": "`nag_drotg (a, b)` constructs a Givens plane rotation (`f06ba`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_drotg"
+    },
+    {
+     "kind": "val",
+     "name": "f06ep",
+     "spec": "val f06ep : {c : real, s : real, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`f06ep args` applies a Givens rotation to vectors `x` and `y`.\n\n**Equivalents** NAG `f06ep` (`nag_drot`); `Blas.rot`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ep"
+    },
+    {
+     "kind": "val",
+     "name": "nag_drot",
+     "spec": "val nag_drot : {c : real, s : real, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`nag_drot args` applies a Givens rotation (`f06ep`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_drot"
+    },
+    {
+     "kind": "val",
+     "name": "f06bc",
+     "spec": "val f06bc : {d1 : real, d2 : real, x1 : real, y1 : real} -> {d1 : real, d2 : real, x1 : real, params : rotm_params}",
+     "doc": "`f06bc args` constructs a Gentleman modified Givens rotation.\n\n**Equivalents** NAG `f06bc` (`nag_drotmg`); `Blas.rotmg`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_drotmg",
+     "spec": "val nag_drotmg : {d1 : real, d2 : real, x1 : real, y1 : real} -> {d1 : real, d2 : real, x1 : real, params : rotm_params}",
+     "doc": "`nag_drotmg args` constructs a modified Givens rotation (`f06bc`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_drotmg"
+    },
+    {
+     "kind": "val",
+     "name": "f06eq",
+     "spec": "val f06eq : {params : rotm_params, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`f06eq args` applies a modified Givens rotation to `x` and `y`.\n\n**Equivalents** NAG `f06eq` (`nag_drotm`); `Blas.rotm`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06eq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_drotm",
+     "spec": "val nag_drotm : {params : rotm_params, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`nag_drotm args` applies a modified Givens rotation (`f06eq`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_drotm"
+    },
+    {
+     "kind": "val",
+     "name": "f06pa",
+     "spec": "val f06pa : {trans : trans, alpha : 'a, a : 'a Tensor.t, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06pa args` computes dense general matrix-vector product `alpha op(A) x + beta y`.\n\n**Equivalents** NAG `f06pa` (`nag_dgemv`); `Blas.gemv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgemv",
+     "spec": "val nag_dgemv : {trans : trans, alpha : 'a, a : 'a Tensor.t, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_dgemv args` computes dense `gemv` (`f06pa`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dgemv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pb",
+     "spec": "val f06pb : {trans : trans, alpha : 'a, a : 'a banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06pb args` computes banded matrix-vector product `alpha op(A) x + beta y`.\n\n**Equivalents** NAG `f06pb` (`nag_dgbmv`); `Blas.gbmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgbmv",
+     "spec": "val nag_dgbmv : {trans : trans, alpha : 'a, a : 'a banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_dgbmv args` computes banded `gbmv` (`f06pb`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dgbmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pd",
+     "spec": "val f06pd : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06pd args` computes symmetric banded matrix-vector product.\n\n**Equivalents** NAG `f06pd` (`nag_dsbmv`); `Blas.sbmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsbmv",
+     "spec": "val nag_dsbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_dsbmv args` computes symmetric banded `sbmv` (`f06pd`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dsbmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06sd",
+     "spec": "val f06sd : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06sd args` computes Hermitian banded matrix-vector product.\n\n**Equivalents** NAG `f06sd` (`nag_zhbmv`); `Blas.hbmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06sd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhbmv",
+     "spec": "val nag_zhbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_zhbmv args` computes Hermitian banded `hbmv` (`f06sd`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_zhbmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pg",
+     "spec": "val f06pg : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06pg opts (a, x)` computes triangular banded matrix-vector product.\n\n**Equivalents** NAG `f06pg` (`nag_dtbmv`); `Blas.tbmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtbmv",
+     "spec": "val nag_dtbmv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtbmv opts (a, x)` computes triangular banded `tbmv` (`f06pg`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dtbmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pk",
+     "spec": "val f06pk : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06pk opts (a, x)` solves triangular banded system `op(A) y = x`.\n\n**Equivalents** NAG `f06pk` (`nag_dtbsv`); `Blas.tbsv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtbsv",
+     "spec": "val nag_dtbsv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtbsv opts (a, x)` solves triangular banded `tbsv` (`f06pk`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dtbsv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pe",
+     "spec": "val f06pe : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06pe args` computes packed symmetric matrix-vector product.\n\n**Equivalents** NAG `f06pe` (`nag_dspmv`); `Blas.spmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dspmv",
+     "spec": "val nag_dspmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_dspmv args` computes packed symmetric `spmv` (`f06pe`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dspmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06se",
+     "spec": "val f06se : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06se args` computes packed Hermitian matrix-vector product.\n\n**Equivalents** NAG `f06se` (`nag_zhpmv`); `Blas.hpmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06se"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhpmv",
+     "spec": "val nag_zhpmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_zhpmv args` computes packed Hermitian `hpmv` (`f06se`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_zhpmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06ph",
+     "spec": "val f06ph : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06ph opts (ap, x)` computes packed triangular matrix-vector product.\n\n**Equivalents** NAG `f06ph` (`nag_dtpmv`); `Blas.tpmv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ph"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtpmv",
+     "spec": "val nag_dtpmv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtpmv opts (ap, x)` computes packed triangular `tpmv` (`f06ph`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dtpmv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pl",
+     "spec": "val f06pl : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06pl opts (ap, x)` solves packed triangular system `op(A) y = x`.\n\n**Equivalents** NAG `f06pl` (`nag_dtpsv`); `Blas.tpsv`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtpsv",
+     "spec": "val nag_dtpsv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtpsv opts (ap, x)` solves packed triangular `tpsv` (`f06pl`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dtpsv"
+    },
+    {
+     "kind": "val",
+     "name": "f06pq",
+     "spec": "val f06pq : {alpha : 'a, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`f06pq args` computes packed symmetric rank-1 update `spr`.\n\n**Equivalents** NAG `f06pq` (`nag_dspr`); `Blas.spr`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06pq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dspr",
+     "spec": "val nag_dspr : {alpha : 'a, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`nag_dspr args` computes packed symmetric rank-1 update (`f06pq`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dspr"
+    },
+    {
+     "kind": "val",
+     "name": "f06sq",
+     "spec": "val f06sq : {alpha : real, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`f06sq args` computes packed Hermitian rank-1 update `hpr`.\n\n**Equivalents** NAG `f06sq` (`nag_zhpr`); `Blas.hpr`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06sq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhpr",
+     "spec": "val nag_zhpr : {alpha : real, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`nag_zhpr args` computes packed Hermitian rank-1 update (`f06sq`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_zhpr"
+    },
+    {
+     "kind": "val",
+     "name": "f06ps",
+     "spec": "val f06ps : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`f06ps args` computes packed symmetric rank-2 update `spr2`.\n\n**Equivalents** NAG `f06ps` (`nag_dspr2`); `Blas.spr2`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ps"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dspr2",
+     "spec": "val nag_dspr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`nag_dspr2 args` computes packed symmetric rank-2 update (`f06ps`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dspr2"
+    },
+    {
+     "kind": "val",
+     "name": "f06ss",
+     "spec": "val f06ss : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`f06ss args` computes packed Hermitian rank-2 update `hpr2`.\n\n**Equivalents** NAG `f06ss` (`nag_zhpr2`); `Blas.hpr2`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ss"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhpr2",
+     "spec": "val nag_zhpr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`nag_zhpr2 args` computes packed Hermitian rank-2 update (`f06ss`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_zhpr2"
+    },
+    {
+     "kind": "val",
+     "name": "f06ya",
+     "spec": "val f06ya : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f06ya args` computes general matrix-matrix product `alpha op(A) op(B) + beta C`.\n\n**Equivalents** NAG `f06ya` (`nag_dgemm`); `Blas.gemm`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06ya"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgemm",
+     "spec": "val nag_dgemm : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_dgemm args` computes `gemm` (`f06ya`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dgemm"
+    },
+    {
+     "kind": "val",
+     "name": "f06yg",
+     "spec": "val f06yg : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f06yg opts (a, b)` solves triangular matrix system `op(A) X = alpha B` or `X op(A) = alpha B`.\n\n**Equivalents** NAG `f06yg` (`nag_dtrsm`); `Blas.trsm`.\n\n",
+     "page": "sig/NAG_F06.md#val-f06yg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtrsm",
+     "spec": "val nag_dtrsm : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtrsm opts (a, b)` solves triangular matrix system (`f06yg`).\n\n",
+     "page": "sig/NAG_F06.md#val-nag_dtrsm"
+    }
+   ]
+  },
+  "NAG_F07": {
+   "doc": "NAG Mark 31.1 Chapter `F07` LAPACK linear equations compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F07` (`f07aa`\\-`f07te`, banded `f07hd`/`f07he`,\npacked `f07gd`\\-`f07qe`, equilibration `f07aq`/`f07fq`, condition `f07ag`/\n`f07fg`, expert `f07ab`/`f07fb`/`f07mb`, Cholesky rank-1 updates); `Lapack`.\n\n",
+   "page": "sig/NAG_F07.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Lapack.uplo",
+     "doc": "Triangle selector (`Lapack.uplo`).\n\n",
+     "page": "sig/NAG_F07.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_norm",
+     "spec": "type matrix_norm = Lapack.matrix_norm",
+     "doc": "Matrix norm selector (`Lapack.matrix_norm`).\n\n",
+     "page": "sig/NAG_F07.md#type-matrix_norm"
+    },
+    {
+     "kind": "type",
+     "name": "sym_banded",
+     "spec": "type 'a sym_banded = 'a Blas.sym_banded",
+     "doc": "Symmetric/Hermitian banded matrix (`Blas.sym_banded`).\n\n",
+     "page": "sig/NAG_F07.md#type-sym_banded"
+    },
+    {
+     "kind": "type",
+     "name": "packed",
+     "spec": "type 'a packed = 'a Blas.packed",
+     "doc": "Packed triangular/symmetric/Hermitian matrix (`Blas.packed`).\n\n",
+     "page": "sig/NAG_F07.md#type-packed"
+    },
+    {
+     "kind": "type",
+     "name": "packed_ldlt",
+     "spec": "type 'a packed_ldlt = 'a Lapack.packed_ldlt",
+     "doc": "Packed Bunch-Kaufman factorization (`Lapack.packed_ldlt`).\n\n",
+     "page": "sig/NAG_F07.md#type-packed_ldlt"
+    },
+    {
+     "kind": "type",
+     "name": "expert_solve_result",
+     "spec": "type 'a expert_solve_result = 'a Lapack.expert_solve_result",
+     "doc": "Expert solver result (`Lapack.expert_solve_result`).\n\n",
+     "page": "sig/NAG_F07.md#type-expert_solve_result"
+    },
+    {
+     "kind": "val",
+     "name": "f07ad",
+     "spec": "val f07ad : 'a Tensor.t -> {p : Tensor.i64, l : 'a Tensor.t, u : 'a Tensor.t}",
+     "doc": "`f07ad a` computes partial-pivoted LU factorization `A[..., p, :] = L @ U`.\n\n**Equivalents** NAG `f07ad` (`nag_dgetrf`); `Lapack.lu`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgetrf",
+     "spec": "val nag_dgetrf : 'a Tensor.t -> {p : Tensor.i64, l : 'a Tensor.t, u : 'a Tensor.t}",
+     "doc": "`nag_dgetrf a` computes LU factorization (`f07ad`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dgetrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07aa",
+     "spec": "val f07aa : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07aa (a, b)` solves linear system `A X = B`.\n\n**Equivalents** NAG `f07aa` (`nag_dgesv`); `Lapack.solve`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgesv",
+     "spec": "val nag_dgesv : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dgesv (a, b)` solves `A X = B` (`f07aa`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dgesv"
+    },
+    {
+     "kind": "val",
+     "name": "f07ab",
+     "spec": "val f07ab : {equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f07ab {equilibrate} (a, b)` solves `A X = B` via expert driver with iterative refinement.\n\n**Equivalents** NAG `f07ab` (`nag_dgesvx`); `Lapack.gesvx`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgesvx",
+     "spec": "val nag_dgesvx : {equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_dgesvx {equilibrate} (a, b)` solves `A X = B` via `gesvx` (`f07ab`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dgesvx"
+    },
+    {
+     "kind": "val",
+     "name": "f07ag",
+     "spec": "val f07ag : {norm : matrix_norm} -> 'a Tensor.t -> real",
+     "doc": "`f07ag {norm} a` estimates reciprocal 1-norm or inf-norm condition number.\n\n**Equivalents** NAG `f07ag` (`nag_dgecon`); `Lapack.gecon`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgecon",
+     "spec": "val nag_dgecon : {norm : matrix_norm} -> 'a Tensor.t -> real",
+     "doc": "`nag_dgecon {norm} a` estimates reciprocal condition number (`f07ag`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dgecon"
+    },
+    {
+     "kind": "val",
+     "name": "f07aq",
+     "spec": "val f07aq : 'a Tensor.t -> {r : Tensor.f64, c : Tensor.f64, rowcnd : real, colcnd : real, amax : real}",
+     "doc": "`f07aq a` computes row and column equilibration scale factors.\n\n**Equivalents** NAG `f07aq` (`nag_dgeequ`); `Lapack.geequ`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07aq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgeequ",
+     "spec": "val nag_dgeequ : 'a Tensor.t -> {r : Tensor.f64, c : Tensor.f64, rowcnd : real, colcnd : real, amax : real}",
+     "doc": "`nag_dgeequ a` computes row and column equilibration factors (`f07aq`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dgeequ"
+    },
+    {
+     "kind": "val",
+     "name": "f07fd",
+     "spec": "val f07fd : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07fd {uplo} a` computes the dense Cholesky factor of SPD/HPD `a`.\n\n**Equivalents** NAG `f07fd` (`nag_dpotrf`); `Lapack.cholesky`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpotrf",
+     "spec": "val nag_dpotrf : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dpotrf {uplo} a` computes dense Cholesky factor (`f07fd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpotrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07fe",
+     "spec": "val f07fe : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07fe {uplo} (fac, b)` solves `A X = B` given dense Cholesky factor `fac`.\n\n**Equivalents** NAG `f07fe` (`nag_dpotrs`); `Lapack.choleskySolve`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpotrs",
+     "spec": "val nag_dpotrs : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dpotrs {uplo} (fac, b)` solves given Cholesky factor (`f07fe`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpotrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07fj",
+     "spec": "val f07fj : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07fj {uplo} fac` computes `A^-1` given dense Cholesky factor `fac`.\n\n**Equivalents** NAG `f07fj` (`nag_dpotri`); `Lapack.choleskyInv`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpotri",
+     "spec": "val nag_dpotri : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dpotri {uplo} fac` computes `A^-1` from Cholesky factor (`f07fj`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpotri"
+    },
+    {
+     "kind": "val",
+     "name": "f07fb",
+     "spec": "val f07fb : {uplo : uplo, equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f07fb {uplo, equilibrate} (a, b)` solves SPD/HPD `A X = B` via expert Cholesky driver.\n\n**Equivalents** NAG `f07fb` (`nag_dposvx`); `Lapack.posvx`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dposvx",
+     "spec": "val nag_dposvx : {uplo : uplo, equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_dposvx opts (a, b)` solves SPD/HPD `A X = B` via `posvx` (`f07fb`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dposvx"
+    },
+    {
+     "kind": "val",
+     "name": "f07fg",
+     "spec": "val f07fg : {uplo : uplo} -> 'a Tensor.t -> real",
+     "doc": "`f07fg {uplo} a` estimates reciprocal 1-norm condition number of SPD/HPD `a`.\n\n**Equivalents** NAG `f07fg` (`nag_dpocon`); `Lapack.pocon`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpocon",
+     "spec": "val nag_dpocon : {uplo : uplo} -> 'a Tensor.t -> real",
+     "doc": "`nag_dpocon {uplo} a` estimates SPD reciprocal condition number (`f07fg`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpocon"
+    },
+    {
+     "kind": "val",
+     "name": "f07fq",
+     "spec": "val f07fq : 'a Tensor.t -> {s : Tensor.f64, scond : real, amax : real}",
+     "doc": "`f07fq a` computes diagonal equilibration scale factors for SPD/HPD `a`.\n\n**Equivalents** NAG `f07fq` (`nag_dpoequ`); `Lapack.poequ`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07fq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpoequ",
+     "spec": "val nag_dpoequ : 'a Tensor.t -> {s : Tensor.f64, scond : real, amax : real}",
+     "doc": "`nag_dpoequ a` computes SPD diagonal equilibration factors (`f07fq`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpoequ"
+    },
+    {
+     "kind": "val",
+     "name": "f07gd",
+     "spec": "val f07gd : 'a packed -> 'a packed",
+     "doc": "`f07gd ap` computes the packed Cholesky factorization of SPD/HPD `ap`.\n\n**Equivalents** NAG `f07gd` (`nag_dpptrf`); `Lapack.pptrf`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07gd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpptrf",
+     "spec": "val nag_dpptrf : 'a packed -> 'a packed",
+     "doc": "`nag_dpptrf ap` computes packed Cholesky factor (`f07gd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpptrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07ge",
+     "spec": "val f07ge : 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07ge (fac, b)` solves `A X = B` given packed Cholesky factor `fac`.\n\n**Equivalents** NAG `f07ge` (`nag_dpptrs`); `Lapack.pptrs`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07ge"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpptrs",
+     "spec": "val nag_dpptrs : 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dpptrs (fac, b)` solves given packed Cholesky factor (`f07ge`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpptrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07hd",
+     "spec": "val f07hd : 'a sym_banded -> 'a sym_banded",
+     "doc": "`f07hd ab` computes the banded Cholesky factorization of SPD/HPD `ab`.\n\n**Equivalents** NAG `f07hd` (`nag_dpbtrf`); `Lapack.pbtrf`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07hd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpbtrf",
+     "spec": "val nag_dpbtrf : 'a sym_banded -> 'a sym_banded",
+     "doc": "`nag_dpbtrf ab` computes banded Cholesky factor (`f07hd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpbtrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07he",
+     "spec": "val f07he : 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07he (fac, b)` solves `A X = B` given banded Cholesky factor `fac`.\n\n**Equivalents** NAG `f07he` (`nag_dpbtrs`); `Lapack.pbtrs`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07he"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dpbtrs",
+     "spec": "val nag_dpbtrs : 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dpbtrs (fac, b)` solves given banded Cholesky factor (`f07he`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dpbtrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07md",
+     "spec": "val f07md : {uplo : uplo} -> 'a Tensor.t -> {l : 'a Tensor.t, d : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`f07md {uplo} a` computes dense Bunch-Kaufman factorization of symmetric/Hermitian `a`.\n\n**Equivalents** NAG `f07md` (`nag_dsytrf`); `Lapack.ldlt`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07md"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsytrf",
+     "spec": "val nag_dsytrf : {uplo : uplo} -> 'a Tensor.t -> {l : 'a Tensor.t, d : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`nag_dsytrf {uplo} a` computes dense Bunch-Kaufman factorization (`f07md`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dsytrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07mb",
+     "spec": "val f07mb : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`f07mb {uplo} (a, b)` solves symmetric `A X = B` via expert Bunch-Kaufman driver.\n\n**Equivalents** NAG `f07mb` (`nag_dsysvx`); `Lapack.sysvx`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07mb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsysvx",
+     "spec": "val nag_dsysvx : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`nag_dsysvx {uplo} (a, b)` solves symmetric `A X = B` via `sysvx` (`f07mb`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dsysvx"
+    },
+    {
+     "kind": "val",
+     "name": "f07pd",
+     "spec": "val f07pd : 'a packed -> 'a packed_ldlt",
+     "doc": "`f07pd ap` computes packed symmetric Bunch-Kaufman factorization.\n\n**Equivalents** NAG `f07pd` (`nag_dsptrf`); `Lapack.sptrf`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07pd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsptrf",
+     "spec": "val nag_dsptrf : 'a packed -> 'a packed_ldlt",
+     "doc": "`nag_dsptrf ap` computes packed symmetric Bunch-Kaufman factor (`f07pd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dsptrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07pe",
+     "spec": "val f07pe : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07pe (fac, b)` solves symmetric `A X = B` given packed factor `fac`.\n\n**Equivalents** NAG `f07pe` (`nag_dsptrs`); `Lapack.sptrs`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07pe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsptrs",
+     "spec": "val nag_dsptrs : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dsptrs (fac, b)` solves packed symmetric system (`f07pe`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dsptrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07qd",
+     "spec": "val f07qd : 'a packed -> 'a packed_ldlt",
+     "doc": "`f07qd ap` computes packed Hermitian Bunch-Kaufman factorization.\n\n**Equivalents** NAG `f07qd` (`nag_zhptrf`); `Lapack.hptrf`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07qd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhptrf",
+     "spec": "val nag_zhptrf : 'a packed -> 'a packed_ldlt",
+     "doc": "`nag_zhptrf ap` computes packed Hermitian Bunch-Kaufman factor (`f07qd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_zhptrf"
+    },
+    {
+     "kind": "val",
+     "name": "f07qe",
+     "spec": "val f07qe : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07qe (fac, b)` solves Hermitian `A X = B` given packed factor `fac`.\n\n**Equivalents** NAG `f07qe` (`nag_zhptrs`); `Lapack.hptrs`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07qe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zhptrs",
+     "spec": "val nag_zhptrs : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_zhptrs (fac, b)` solves packed Hermitian system (`f07qe`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_zhptrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07te",
+     "spec": "val f07te : {uplo : uplo, trans : Blas.trans, unitDiag : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f07te opts (a, b)` solves triangular system `op(A) X = B`.\n\n**Equivalents** NAG `f07te` (`nag_dtrtrs`); `Lapack.solveTriangular`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07te"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtrtrs",
+     "spec": "val nag_dtrtrs : {uplo : uplo, trans : Blas.trans, unitDiag : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_dtrtrs opts (a, b)` solves triangular system (`f07te`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_dtrtrs"
+    },
+    {
+     "kind": "val",
+     "name": "f07cu",
+     "spec": "val f07cu : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`f07cu {uplo} (fac, x)` computes rank-1 Cholesky update for `A + x x^T`.\n\n**Equivalents** `Lapack.cholUpdate`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07cu"
+    },
+    {
+     "kind": "val",
+     "name": "nag_chol_update",
+     "spec": "val nag_chol_update : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_chol_update {uplo} (fac, x)` computes rank-1 Cholesky update (`f07cu`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_chol_update"
+    },
+    {
+     "kind": "val",
+     "name": "f07cd",
+     "spec": "val f07cd : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`f07cd {uplo} (fac, x)` computes rank-1 Cholesky downdate for `A - x x^T`.\n\n**Equivalents** `Lapack.cholDowndate`.\n\n",
+     "page": "sig/NAG_F07.md#val-f07cd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_chol_downdate",
+     "spec": "val nag_chol_downdate : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_chol_downdate {uplo} (fac, x)` computes rank-1 Cholesky downdate (`f07cd`).\n\n",
+     "page": "sig/NAG_F07.md#val-nag_chol_downdate"
+    }
+   ]
+  },
+  "NAG_F08": {
+   "doc": "NAG Mark 31.1 Chapter `F08` LAPACK least squares, GQR/GRQ, GSVD, banded/\ntridiagonal/subset symmetric EVD, ordered Schur/QZ, and condition numbers\ncompatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F08` (`f08ae`\\-`f08yb`, `f08va` `dggsvd3`,\n`f08za` `dgglse`, `f08zb` `dggglm`, `f08ha` `dsbev`, `f08jc` `dstevr`,\n`f08fc` `dsyevr`, `f08qa` `dtrsen`, `f08ya` `dtgsen`, `f08qb` `dtrsna`);\n`Lapack`.\n\n",
+   "page": "sig/NAG_F08.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uplo",
+     "spec": "type uplo = Lapack.uplo",
+     "doc": "Triangle selector (`Lapack.uplo`).\n\n",
+     "page": "sig/NAG_F08.md#type-uplo"
+    },
+    {
+     "kind": "type",
+     "name": "qr_mode",
+     "spec": "type qr_mode = Lapack.qr_mode",
+     "doc": "QR output mode (`Lapack.qr_mode`).\n\n",
+     "page": "sig/NAG_F08.md#type-qr_mode"
+    },
+    {
+     "kind": "type",
+     "name": "svd_mode",
+     "spec": "type svd_mode = Lapack.svd_mode",
+     "doc": "SVD output mode (`Lapack.svd_mode`).\n\n",
+     "page": "sig/NAG_F08.md#type-svd_mode"
+    },
+    {
+     "kind": "type",
+     "name": "svd_algo",
+     "spec": "type svd_algo = Lapack.svd_algo",
+     "doc": "SVD algorithm selector (`Lapack.svd_algo`).\n\n",
+     "page": "sig/NAG_F08.md#type-svd_algo"
+    },
+    {
+     "kind": "type",
+     "name": "eig_range",
+     "spec": "type eig_range = Lapack.eig_range",
+     "doc": "Symmetric eigenvalue subset range (`Lapack.eig_range`).\n\n",
+     "page": "sig/NAG_F08.md#type-eig_range"
+    },
+    {
+     "kind": "type",
+     "name": "sym_banded",
+     "spec": "type 'a sym_banded = 'a Blas.sym_banded",
+     "doc": "Symmetric/Hermitian banded matrix (`Blas.sym_banded`).\n\n",
+     "page": "sig/NAG_F08.md#type-sym_banded"
+    },
+    {
+     "kind": "val",
+     "name": "f08ae",
+     "spec": "val f08ae : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t}",
+     "doc": "`f08ae {mode} a` computes Householder QR factorization `A = Q @ R`.\n\n**Equivalents** NAG `f08ae` (`nag_dgeqrf`); `Lapack.qr`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgeqrf",
+     "spec": "val nag_dgeqrf : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t}",
+     "doc": "`nag_dgeqrf {mode} a` computes QR factorization (`f08ae`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgeqrf"
+    },
+    {
+     "kind": "val",
+     "name": "f08be",
+     "spec": "val f08be : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`f08be {mode} a` computes column-pivoted QR factorization.\n\n**Equivalents** NAG `f08be` (`nag_dgeqp3`); `Lapack.qrPivoted`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgeqp3",
+     "spec": "val nag_dgeqp3 : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`nag_dgeqp3 {mode} a` computes column-pivoted QR (`f08be`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgeqp3"
+    },
+    {
+     "kind": "val",
+     "name": "f08ah",
+     "spec": "val f08ah : {mode : qr_mode} -> 'a Tensor.t -> {l : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`f08ah {mode} a` computes LQ factorization `A = L @ Q`.\n\n**Equivalents** NAG `f08ah` (`nag_dgelqf`); `Lapack.lq`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgelqf",
+     "spec": "val nag_dgelqf : {mode : qr_mode} -> 'a Tensor.t -> {l : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`nag_dgelqf {mode} a` computes LQ factorization (`f08ah`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgelqf"
+    },
+    {
+     "kind": "val",
+     "name": "f08aj",
+     "spec": "val f08aj : {mode : qr_mode} -> 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`f08aj {mode} a` computes RQ factorization `A = R @ Q`.\n\n**Equivalents** NAG `f08aj` (`nag_dgerqf`); `Lapack.rq`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgerqf",
+     "spec": "val nag_dgerqf : {mode : qr_mode} -> 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`nag_dgerqf {mode} a` computes RQ factorization (`f08aj`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgerqf"
+    },
+    {
+     "kind": "val",
+     "name": "f08ze",
+     "spec": "val f08ze : 'a Tensor.t * 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`f08ze (a, b)` computes generalized QR factorization of `(a, b)`.\n\n**Equivalents** NAG `f08ze` (`nag_dggqrf`); `Lapack.gqr`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ze"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dggqrf",
+     "spec": "val nag_dggqrf : 'a Tensor.t * 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`nag_dggqrf (a, b)` computes generalized QR (`f08ze`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dggqrf"
+    },
+    {
+     "kind": "val",
+     "name": "f08zh",
+     "spec": "val f08zh : 'a Tensor.t * 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`f08zh (a, b)` computes generalized RQ factorization of `(a, b)`.\n\n**Equivalents** NAG `f08zh` (`nag_dggrqf`); `Lapack.grq`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08zh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dggrqf",
+     "spec": "val nag_dggrqf : 'a Tensor.t * 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`nag_dggrqf (a, b)` computes generalized RQ (`f08zh`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dggrqf"
+    },
+    {
+     "kind": "val",
+     "name": "f08za",
+     "spec": "val f08za : {a : 'a Tensor.t, b : 'a Tensor.t, c : 'a Tensor.t, d : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f08za args` solves equality-constrained least squares `min ||A x - c||_2` s.t. `B x = d`.\n\n**Equivalents** NAG `f08za` (`nag_dgglse`); `Lapack.gglse`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgglse",
+     "spec": "val nag_dgglse : {a : 'a Tensor.t, b : 'a Tensor.t, c : 'a Tensor.t, d : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_dgglse args` solves equality-constrained LS (`f08za`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgglse"
+    },
+    {
+     "kind": "val",
+     "name": "f08zb",
+     "spec": "val f08zb : {a : 'a Tensor.t, b : 'a Tensor.t, d : 'a Tensor.t} -> {x : 'a Tensor.t, y : 'a Tensor.t}",
+     "doc": "`f08zb args` solves general Gauss-Markov linear model `min ||y||_2` s.t. `d = A x + B y`.\n\n**Equivalents** NAG `f08zb` (`nag_dggglm`); `Lapack.ggglm`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08zb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dggglm",
+     "spec": "val nag_dggglm : {a : 'a Tensor.t, b : 'a Tensor.t, d : 'a Tensor.t} -> {x : 'a Tensor.t, y : 'a Tensor.t}",
+     "doc": "`nag_dggglm args` solves Gauss-Markov linear model (`f08zb`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dggglm"
+    },
+    {
+     "kind": "val",
+     "name": "f08va",
+     "spec": "val f08va : Tensor.f64 * Tensor.f64 -> {\n  u : Tensor.f64, v : Tensor.f64, q : Tensor.f64,\n  c : Tensor.f64, s : Tensor.f64, r : Tensor.f64,\n  k : int, l : int\n}",
+     "doc": "`f08va (a, b)` computes generalized SVD `ggsvd3` of real matrix pair `(a, b)`.\n\n**Equivalents** NAG `f08va` (`nag_dggsvd3`); `Lapack.ggsvd3`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08va"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dggsvd3",
+     "spec": "val nag_dggsvd3 : Tensor.f64 * Tensor.f64 -> {\n  u : Tensor.f64, v : Tensor.f64, q : Tensor.f64,\n  c : Tensor.f64, s : Tensor.f64, r : Tensor.f64,\n  k : int, l : int\n}",
+     "doc": "`nag_dggsvd3 (a, b)` computes generalized SVD (`f08va`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dggsvd3"
+    },
+    {
+     "kind": "val",
+     "name": "f08kb",
+     "spec": "val f08kb : {mode : svd_mode, algo : svd_algo} -> 'a Tensor.t -> {u : 'a Tensor.t, s : Tensor.f64, vh : 'a Tensor.t}",
+     "doc": "`f08kb opts a` computes singular value decomposition of `a`.\n\n**Equivalents** NAG `f08kb` (`nag_dgesvd`); `Lapack.svd`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08kb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgesvd",
+     "spec": "val nag_dgesvd : {mode : svd_mode, algo : svd_algo} -> 'a Tensor.t -> {u : 'a Tensor.t, s : Tensor.f64, vh : 'a Tensor.t}",
+     "doc": "`nag_dgesvd opts a` computes SVD (`f08kb`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgesvd"
+    },
+    {
+     "kind": "val",
+     "name": "f08fa",
+     "spec": "val f08fa : {uplo : uplo} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`f08fa {uplo} a` computes all eigenpairs of symmetric/Hermitian `a`.\n\n**Equivalents** NAG `f08fa` (`nag_dsyev`); `Lapack.eigh`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsyev",
+     "spec": "val nag_dsyev : {uplo : uplo} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`nag_dsyev {uplo} a` computes all symmetric/Hermitian eigenpairs (`f08fa`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dsyev"
+    },
+    {
+     "kind": "val",
+     "name": "f08fb",
+     "spec": "val f08fb : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`f08fb opts a` computes selected symmetric/Hermitian eigenpairs via `syevx`.\n\n**Equivalents** NAG `f08fb` (`nag_dsyevx`); `Lapack.syevx`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsyevx",
+     "spec": "val nag_dsyevx : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`nag_dsyevx opts a` computes selected symmetric eigenpairs (`f08fb`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dsyevx"
+    },
+    {
+     "kind": "val",
+     "name": "f08fc",
+     "spec": "val f08fc : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`f08fc opts a` computes selected symmetric/Hermitian eigenpairs via MRRR (`syevr`).\n\n**Equivalents** NAG `f08fc` (`nag_dsyevr`); `Lapack.syevr`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsyevr",
+     "spec": "val nag_dsyevr : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`nag_dsyevr opts a` computes selected symmetric eigenpairs via MRRR (`f08fc`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dsyevr"
+    },
+    {
+     "kind": "val",
+     "name": "f08ha",
+     "spec": "val f08ha : 'a sym_banded -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`f08ha ab` computes all eigenpairs of symmetric/Hermitian banded matrix `ab`.\n\n**Equivalents** NAG `f08ha` (`nag_dsbev`); `Lapack.sbev`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsbev",
+     "spec": "val nag_dsbev : 'a sym_banded -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`nag_dsbev ab` computes symmetric banded eigenpairs (`f08ha`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dsbev"
+    },
+    {
+     "kind": "val",
+     "name": "f08jc",
+     "spec": "val f08jc : {range : eig_range, abstol : real option} -> {diag : Tensor.f64, offDiag : Tensor.f64} -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`f08jc opts tri` computes selected eigenpairs of symmetric tridiagonal matrix `tri`.\n\n**Equivalents** NAG `f08jc` (`nag_dstevr`); `Lapack.stevr`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08jc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dstevr",
+     "spec": "val nag_dstevr : {range : eig_range, abstol : real option} -> {diag : Tensor.f64, offDiag : Tensor.f64} -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`nag_dstevr opts tri` computes tridiagonal eigenpairs via MRRR (`f08jc`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dstevr"
+    },
+    {
+     "kind": "val",
+     "name": "f08pa",
+     "spec": "val f08pa : Tensor.f64 -> {t : Tensor.f64, z : Tensor.f64, values : Tensor.c128}",
+     "doc": "`f08pa a` computes real Schur decomposition of `a`.\n\n**Equivalents** NAG `f08pa` (`nag_dgees`); `Lapack.schurReal`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08pa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgees",
+     "spec": "val nag_dgees : Tensor.f64 -> {t : Tensor.f64, z : Tensor.f64, values : Tensor.c128}",
+     "doc": "`nag_dgees a` computes real Schur decomposition (`f08pa`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgees"
+    },
+    {
+     "kind": "val",
+     "name": "f08na",
+     "spec": "val f08na : Tensor.f64 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`f08na a` computes eigenvalues and left/right eigenvectors of real `a`.\n\n**Equivalents** NAG `f08na` (`nag_dgeev`); `Lapack.eigBoth`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08na"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgeev",
+     "spec": "val nag_dgeev : Tensor.f64 -> {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128}",
+     "doc": "`nag_dgeev a` computes real general eigenvalues and left/right vectors (`f08na`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgeev"
+    },
+    {
+     "kind": "val",
+     "name": "f08qa",
+     "spec": "val f08qa : {t : Tensor.f64, z : Tensor.f64, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.f64, z : Tensor.f64, values : Tensor.c128, m : int, s : real, sep : real\n}",
+     "doc": "`f08qa args` reorders real Schur form moving selected eigenvalues first.\n\n**Equivalents** NAG `f08qa` (`nag_dtrsen`); `Lapack.trsenReal`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08qa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtrsen",
+     "spec": "val nag_dtrsen : {t : Tensor.f64, z : Tensor.f64, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.f64, z : Tensor.f64, values : Tensor.c128, m : int, s : real, sep : real\n}",
+     "doc": "`nag_dtrsen args` reorders real Schur form (`f08qa`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dtrsen"
+    },
+    {
+     "kind": "val",
+     "name": "f08ua",
+     "spec": "val f08ua : {t : Tensor.c128, z : Tensor.c128, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.c128, z : Tensor.c128, values : Tensor.c128, m : int, s : real, sep : real\n}",
+     "doc": "`f08ua args` reorders complex Schur form moving selected eigenvalues first.\n\n**Equivalents** NAG `f08ua` (`nag_ztrsen`); `Lapack.trsenComplex`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ua"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ztrsen",
+     "spec": "val nag_ztrsen : {t : Tensor.c128, z : Tensor.c128, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.c128, z : Tensor.c128, values : Tensor.c128, m : int, s : real, sep : real\n}",
+     "doc": "`nag_ztrsen args` reorders complex Schur form (`f08ua`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_ztrsen"
+    },
+    {
+     "kind": "val",
+     "name": "f08qb",
+     "spec": "val f08qb : {t : Tensor.f64, z : Tensor.f64} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`f08qb args` computes eigenvalue and eigenvector condition numbers for real Schur form.\n\n**Equivalents** NAG `f08qb` (`nag_dtrsna`); `Lapack.trsnaReal`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08qb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtrsna",
+     "spec": "val nag_dtrsna : {t : Tensor.f64, z : Tensor.f64} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`nag_dtrsna args` computes real Schur condition numbers (`f08qb`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dtrsna"
+    },
+    {
+     "kind": "val",
+     "name": "f08ub",
+     "spec": "val f08ub : {t : Tensor.c128, z : Tensor.c128} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`f08ub args` computes eigenvalue and eigenvector condition numbers for complex Schur form.\n\n**Equivalents** NAG `f08ub` (`nag_ztrsna`); `Lapack.trsnaComplex`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ub"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ztrsna",
+     "spec": "val nag_ztrsna : {t : Tensor.c128, z : Tensor.c128} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`nag_ztrsna args` computes complex Schur condition numbers (`f08ub`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_ztrsna"
+    },
+    {
+     "kind": "val",
+     "name": "f08wa",
+     "spec": "val f08wa : Tensor.f64 * Tensor.f64 -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64\n}",
+     "doc": "`f08wa (a, b)` computes generalized real Schur/QZ decomposition.\n\n**Equivalents** NAG `f08wa` (`nag_dgges`); `Lapack.qzReal`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08wa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgges",
+     "spec": "val nag_dgges : Tensor.f64 * Tensor.f64 -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64\n}",
+     "doc": "`nag_dgges (a, b)` computes real QZ decomposition (`f08wa`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dgges"
+    },
+    {
+     "kind": "val",
+     "name": "f08ya",
+     "spec": "val f08ya : {aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n             select : TensorDtype.complex128 * real -> bool} -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64, m : int, pl : real, pr : real\n}",
+     "doc": "`f08ya args` reorders real QZ decomposition moving selected eigenvalue pairs first.\n\n**Equivalents** NAG `f08ya` (`nag_dtgsen`); `Lapack.tgsenReal`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08ya"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dtgsen",
+     "spec": "val nag_dtgsen : {aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n                  select : TensorDtype.complex128 * real -> bool} -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64, m : int, pl : real, pr : real\n}",
+     "doc": "`nag_dtgsen args` reorders real QZ decomposition (`f08ya`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_dtgsen"
+    },
+    {
+     "kind": "val",
+     "name": "f08yb",
+     "spec": "val f08yb : {aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n             select : TensorDtype.complex128 * TensorDtype.complex128 -> bool} -> {\n  aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n  alpha : Tensor.c128, beta : Tensor.c128, m : int, pl : real, pr : real\n}",
+     "doc": "`f08yb args` reorders complex QZ decomposition moving selected eigenvalue pairs first.\n\n**Equivalents** NAG `f08yb` (`nag_ztgsen`); `Lapack.tgsenComplex`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08yb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ztgsen",
+     "spec": "val nag_ztgsen : {aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n                  select : TensorDtype.complex128 * TensorDtype.complex128 -> bool} -> {\n  aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n  alpha : Tensor.c128, beta : Tensor.c128, m : int, pl : real, pr : real\n}",
+     "doc": "`nag_ztgsen args` reorders complex QZ decomposition (`f08yb`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_ztgsen"
+    },
+    {
+     "kind": "val",
+     "name": "f08qu",
+     "spec": "val f08qu : {q : Tensor.f64, r : Tensor.f64, u : Tensor.f64, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`f08qu args` performs DGKS rank-1 QR update `Q R + u v^T`.\n\n**Equivalents** `Lapack.qrUpdate`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08qu"
+    },
+    {
+     "kind": "val",
+     "name": "nag_qr_update",
+     "spec": "val nag_qr_update : {q : Tensor.f64, r : Tensor.f64, u : Tensor.f64, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`nag_qr_update args` performs rank-1 QR update (`f08qu`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_qr_update"
+    },
+    {
+     "kind": "val",
+     "name": "f08qi",
+     "spec": "val f08qi : {q : Tensor.f64, r : Tensor.f64, col : int, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`f08qi args` inserts column `v` at index `col` into QR factorization `(q, r)`.\n\n**Equivalents** `Lapack.qrInsertCol`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08qi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_qr_insert_col",
+     "spec": "val nag_qr_insert_col : {q : Tensor.f64, r : Tensor.f64, col : int, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`nag_qr_insert_col args` inserts a column into QR factorization (`f08qi`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_qr_insert_col"
+    },
+    {
+     "kind": "val",
+     "name": "f08qd",
+     "spec": "val f08qd : {q : Tensor.f64, r : Tensor.f64, col : int} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`f08qd args` deletes column `col` from QR factorization `(q, r)`.\n\n**Equivalents** `Lapack.qrDeleteCol`.\n\n",
+     "page": "sig/NAG_F08.md#val-f08qd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_qr_delete_col",
+     "spec": "val nag_qr_delete_col : {q : Tensor.f64, r : Tensor.f64, col : int} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`nag_qr_delete_col args` deletes a column from QR factorization (`f08qd`).\n\n",
+     "page": "sig/NAG_F08.md#val-nag_qr_delete_col"
+    }
+   ]
+  },
+  "NAG_F10": {
+   "doc": "NAG Mark 31.1 Chapter `F10` Randomized Numerical Linear Algebra facade.\n\n**Equivalents** NAG Mark 31.1 `F10` (`f10ca`, `f10da`); `RandLinAlg`.\n\n",
+   "page": "sig/NAG_F10.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sketch_kind",
+     "spec": "type sketch_kind = RandLinAlg.sketch_kind",
+     "doc": "Sketch distribution selector (`RandLinAlg.sketch_kind`).\n\n",
+     "page": "sig/NAG_F10.md#type-sketch_kind"
+    },
+    {
+     "kind": "val",
+     "name": "f10ca",
+     "spec": "val f10ca : {rank : int, oversample : int, powerIter : int, sketch : sketch_kind} ->\n            Tensor.f64 -> Random.gen ->\n            {u : Tensor.f64, s : Tensor.f64, vt : Tensor.f64} * Random.gen",
+     "doc": "`f10ca opts a gen` computes a deterministic truncated randomized SVD of `a`.\n\n**Equivalents** NAG `f10ca` (`nag_rand_svd`); `RandLinAlg.rsvd`.\n\n",
+     "page": "sig/NAG_F10.md#val-f10ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_svd",
+     "spec": "val nag_rand_svd : {rank : int, oversample : int, powerIter : int, sketch : sketch_kind} ->\n                   Tensor.f64 -> Random.gen ->\n                   {u : Tensor.f64, s : Tensor.f64, vt : Tensor.f64} * Random.gen",
+     "doc": "`nag_rand_svd opts a gen` computes truncated randomized SVD (`f10ca`).\n\n",
+     "page": "sig/NAG_F10.md#val-nag_rand_svd"
+    },
+    {
+     "kind": "val",
+     "name": "f10da",
+     "spec": "val f10da : {targetDim : int} -> Tensor.f64 -> Random.gen -> Tensor.f64 * Random.gen",
+     "doc": "`f10da {targetDim} a gen` computes fast `O(m n log n)` SRDCT random projection of `a`.\n\n**Equivalents** NAG `f10da` (`nag_rand_dct_proj`); `RandLinAlg.dctProjection`.\n\n",
+     "page": "sig/NAG_F10.md#val-f10da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_dct_proj",
+     "spec": "val nag_rand_dct_proj : {targetDim : int} -> Tensor.f64 -> Random.gen -> Tensor.f64 * Random.gen",
+     "doc": "`nag_rand_dct_proj {targetDim} a gen` computes SRDCT random projection (`f10da`).\n\n",
+     "page": "sig/NAG_F10.md#val-nag_rand_dct_proj"
+    },
+    {
+     "kind": "val",
+     "name": "f10cb",
+     "spec": "val f10cb : {tol : real, maxRank : int, blockSize : int, powerIter : int} ->\n            Tensor.f64 -> Random.gen ->\n            {q : Tensor.f64, b : Tensor.f64, rank : int, residualNorm : real} * Random.gen",
+     "doc": "`f10cb opts a gen` computes adaptive fixed-precision randomized QB factorization of `a`.\n\n**Equivalents** `RandLinAlg.randQb`.\n\n",
+     "page": "sig/NAG_F10.md#val-f10cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_qb",
+     "spec": "val nag_rand_qb : {tol : real, maxRank : int, blockSize : int, powerIter : int} ->\n                  Tensor.f64 -> Random.gen ->\n                  {q : Tensor.f64, b : Tensor.f64, rank : int, residualNorm : real} * Random.gen",
+     "doc": "`nag_rand_qb opts a gen` computes adaptive randomized QB factorization (`f10cb`).\n\n",
+     "page": "sig/NAG_F10.md#val-nag_rand_qb"
+    },
+    {
+     "kind": "val",
+     "name": "f10cc",
+     "spec": "val f10cc : {rank : int, oversample : int} -> Tensor.f64 -> Random.gen ->\n            {u : Tensor.f64, values : Tensor.f64} * Random.gen",
+     "doc": "`f10cc opts a gen` computes stabilized SPSD Nystrom low-rank approximation of `a`.\n\n**Equivalents** `RandLinAlg.nystrom`.\n\n",
+     "page": "sig/NAG_F10.md#val-f10cc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_nystrom",
+     "spec": "val nag_rand_nystrom : {rank : int, oversample : int} -> Tensor.f64 -> Random.gen ->\n                       {u : Tensor.f64, values : Tensor.f64} * Random.gen",
+     "doc": "`nag_rand_nystrom opts a gen` computes stabilized SPSD Nystrom approximation (`f10cc`).\n\n",
+     "page": "sig/NAG_F10.md#val-nag_rand_nystrom"
+    }
+   ]
+  },
+  "NAG_F16": {
+   "doc": "NAG Mark 31.1 Chapter `F16` Further Linear Algebra Support (BLAS Technical\nForum extensions: extended-precision `DotAcc` inner products &amp; GEMV, matrix\nnorms/scaling, and integer vector operations) compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `F16` (`f16ea`, `f16ga`, `f16pa`, `f16sa`,\n`f16ra`, `f16qa`, `f16da`\\-`f16dt`); `Blas`.\n\n",
+   "page": "sig/NAG_F16.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "trans",
+     "spec": "type trans = Blas.trans",
+     "doc": "Matrix transpose selector (`Blas.trans`).\n\n",
+     "page": "sig/NAG_F16.md#type-trans"
+    },
+    {
+     "kind": "type",
+     "name": "side",
+     "spec": "type side = Blas.side",
+     "doc": "Side selector (`Blas.side`).\n\n",
+     "page": "sig/NAG_F16.md#type-side"
+    },
+    {
+     "kind": "type",
+     "name": "acc_prec",
+     "spec": "type acc_prec = Blas.acc_prec",
+     "doc": "Extended accumulation precision mode (`Blas.acc_prec`).\n\n",
+     "page": "sig/NAG_F16.md#type-acc_prec"
+    },
+    {
+     "kind": "type",
+     "name": "mat_norm_kind",
+     "spec": "type mat_norm_kind = Blas.mat_norm_kind",
+     "doc": "Matrix norm kind (`Blas.mat_norm_kind`).\n\n",
+     "page": "sig/NAG_F16.md#type-mat_norm_kind"
+    },
+    {
+     "kind": "val",
+     "name": "f16ea",
+     "spec": "val f16ea : {prec : acc_prec} -> Tensor.f64 * Tensor.f64 -> real",
+     "doc": "`f16ea {prec} (x, y)` computes extended-precision real inner product via `DotAcc`.\n\n**Equivalents** NAG `f16ea` (`nag_ddot_ex`); `Blas.dotEx`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ddot_ex",
+     "spec": "val nag_ddot_ex : {prec : acc_prec} -> Tensor.f64 * Tensor.f64 -> real",
+     "doc": "`nag_ddot_ex {prec} (x, y)` computes extended-precision real dot (`f16ea`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_ddot_ex"
+    },
+    {
+     "kind": "val",
+     "name": "f16ga",
+     "spec": "val f16ga : {conj : bool, prec : acc_prec} -> Tensor.c128 * Tensor.c128 -> TensorDtype.complex128",
+     "doc": "`f16ga {conj, prec} (x, y)` computes extended-precision complex inner product via `DotAcc`.\n\n**Equivalents** NAG `f16ga` (`nag_zdot_ex`); `Blas.dotComplexEx`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zdot_ex",
+     "spec": "val nag_zdot_ex : {conj : bool, prec : acc_prec} -> Tensor.c128 * Tensor.c128 -> TensorDtype.complex128",
+     "doc": "`nag_zdot_ex {conj, prec} (x, y)` computes extended-precision complex dot (`f16ga`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_zdot_ex"
+    },
+    {
+     "kind": "val",
+     "name": "f16pa",
+     "spec": "val f16pa : {trans : trans, alpha : real, a : Tensor.f64, x : Tensor.f64, beta : real, y : Tensor.f64 option, prec : acc_prec} -> Tensor.f64",
+     "doc": "`f16pa args` computes extended-precision real `alpha op(A) x + beta y` via `DotAcc`.\n\n**Equivalents** NAG `f16pa` (`nag_dgemv_ex`); `Blas.gemvEx`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16pa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgemv_ex",
+     "spec": "val nag_dgemv_ex : {trans : trans, alpha : real, a : Tensor.f64, x : Tensor.f64, beta : real, y : Tensor.f64 option, prec : acc_prec} -> Tensor.f64",
+     "doc": "`nag_dgemv_ex args` computes extended-precision real `gemv` (`f16pa`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_dgemv_ex"
+    },
+    {
+     "kind": "val",
+     "name": "f16sa",
+     "spec": "val f16sa : {trans : trans, alpha : TensorDtype.complex128, a : Tensor.c128, x : Tensor.c128, beta : TensorDtype.complex128, y : Tensor.c128 option, prec : acc_prec} -> Tensor.c128",
+     "doc": "`f16sa args` computes extended-precision complex `alpha op(A) x + beta y` via `DotAcc`.\n\n**Equivalents** NAG `f16sa` (`nag_zgemv_ex`); `Blas.gemvComplexEx`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16sa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zgemv_ex",
+     "spec": "val nag_zgemv_ex : {trans : trans, alpha : TensorDtype.complex128, a : Tensor.c128, x : Tensor.c128, beta : TensorDtype.complex128, y : Tensor.c128 option, prec : acc_prec} -> Tensor.c128",
+     "doc": "`nag_zgemv_ex args` computes extended-precision complex `gemv` (`f16sa`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_zgemv_ex"
+    },
+    {
+     "kind": "val",
+     "name": "f16ra",
+     "spec": "val f16ra : mat_norm_kind -> 'a Tensor.t -> real",
+     "doc": "`f16ra kind a` computes matrix norm `kind` (`Fro`/`One`/`Inf`/`Max`).\n\n**Equivalents** NAG `f16ra` (`nag_ge_norm`); `Blas.geNorm`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16ra"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ge_norm",
+     "spec": "val nag_ge_norm : mat_norm_kind -> 'a Tensor.t -> real",
+     "doc": "`nag_ge_norm kind a` computes matrix norm `kind` (`f16ra`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_ge_norm"
+    },
+    {
+     "kind": "val",
+     "name": "f16qa",
+     "spec": "val f16qa : {alpha : 'a, beta : 'a, a : 'a Tensor.t, b : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`f16qa args` computes scaled matrix linear combination `alpha A + beta B`.\n\n**Equivalents** NAG `f16qa` (`nag_ge_scale`); `Blas.geScale`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16qa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ge_scale",
+     "spec": "val nag_ge_scale : {alpha : 'a, beta : 'a, a : 'a Tensor.t, b : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`nag_ge_scale args` computes scaled matrix combination (`f16qa`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_ge_scale"
+    },
+    {
+     "kind": "val",
+     "name": "f16da",
+     "spec": "val f16da : {side : side, d : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`f16da args` scales rows (`Left`) or columns (`Right`) of `a` by vector `d`.\n\n**Equivalents** NAG `f16da` (`nag_ge_scale_diag`); `Blas.geScaleDiag`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ge_scale_diag",
+     "spec": "val nag_ge_scale_diag : {side : side, d : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`nag_ge_scale_diag args` applies diagonal row/column scaling (`f16da`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_ge_scale_diag"
+    },
+    {
+     "kind": "val",
+     "name": "f16db",
+     "spec": "val f16db : Tensor.i64 -> Int64.int",
+     "doc": "`f16db x` computes exact sum of 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16db` (`nag_int_sum`); `Blas.intSum`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_sum",
+     "spec": "val nag_int_sum : Tensor.i64 -> Int64.int",
+     "doc": "`nag_int_sum x` sums 1-D `i64` tensor (`f16db`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_sum"
+    },
+    {
+     "kind": "val",
+     "name": "f16dc",
+     "spec": "val f16dc : Tensor.i64 -> Int64.int",
+     "doc": "`f16dc x` computes sum of absolute values of 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16dc` (`nag_int_asum`); `Blas.intAsum`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_asum",
+     "spec": "val nag_int_asum : Tensor.i64 -> Int64.int",
+     "doc": "`nag_int_asum x` computes integer L1 norm (`f16dc`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_asum"
+    },
+    {
+     "kind": "val",
+     "name": "f16dn",
+     "spec": "val f16dn : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`f16dn x` returns index and value of maximum element of 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16dn` (`nag_int_max_val`); `Blas.intMaxVal`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_max_val",
+     "spec": "val nag_int_max_val : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`nag_int_max_val x` returns maximum index and value (`f16dn`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_max_val"
+    },
+    {
+     "kind": "val",
+     "name": "f16dp",
+     "spec": "val f16dp : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`f16dp x` returns index and value of minimum element of 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16dp` (`nag_int_min_val`); `Blas.intMinVal`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_min_val",
+     "spec": "val nag_int_min_val : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`nag_int_min_val x` returns minimum index and value (`f16dp`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_min_val"
+    },
+    {
+     "kind": "val",
+     "name": "f16dq",
+     "spec": "val f16dq : Tensor.i64 -> int",
+     "doc": "`f16dq x` returns 0-based index of maximum absolute element of 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16dq` (`nag_int_iamax`); `Blas.intIamax`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_iamax",
+     "spec": "val nag_int_iamax : Tensor.i64 -> int",
+     "doc": "`nag_int_iamax x` returns index of maximum absolute element (`f16dq`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_iamax"
+    },
+    {
+     "kind": "val",
+     "name": "f16dr",
+     "spec": "val f16dr : Tensor.i64 * Tensor.i64 -> Int64.int",
+     "doc": "`f16dr (x, y)` computes `Int64.int` inner product of 1-D `i64` tensors.\n\n**Equivalents** NAG `f16dr` (`nag_int_dot`); `Blas.intDot`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dr"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_dot",
+     "spec": "val nag_int_dot : Tensor.i64 * Tensor.i64 -> Int64.int",
+     "doc": "`nag_int_dot (x, y)` computes integer inner product (`f16dr`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_dot"
+    },
+    {
+     "kind": "val",
+     "name": "f16ds",
+     "spec": "val f16ds : {alpha : Int64.int, x : Tensor.i64, y : Tensor.i64} -> Tensor.i64",
+     "doc": "`f16ds args` computes `alpha * x + y` on 1-D `i64` tensors.\n\n**Equivalents** NAG `f16ds` (`nag_int_axpy`); `Blas.intAxpy`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16ds"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_axpy",
+     "spec": "val nag_int_axpy : {alpha : Int64.int, x : Tensor.i64, y : Tensor.i64} -> Tensor.i64",
+     "doc": "`nag_int_axpy args` computes integer `axpy` (`f16ds`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_axpy"
+    },
+    {
+     "kind": "val",
+     "name": "f16dt",
+     "spec": "val f16dt : Int64.int * Tensor.i64 -> Tensor.i64",
+     "doc": "`f16dt (alpha, x)` computes `alpha * x` on 1-D `i64` tensor `x`.\n\n**Equivalents** NAG `f16dt` (`nag_int_scal`); `Blas.intScal`.\n\n",
+     "page": "sig/NAG_F16.md#val-f16dt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_scal",
+     "spec": "val nag_int_scal : Int64.int * Tensor.i64 -> Tensor.i64",
+     "doc": "`nag_int_scal (alpha, x)` scales integer vector (`f16dt`).\n\n",
+     "page": "sig/NAG_F16.md#val-nag_int_scal"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagF01": "NAG_F01",
+  "NagF02": "NAG_F02",
+  "NagF03": "NAG_F03",
+  "NagF04": "NAG_F04",
+  "NagF05": "NAG_F05",
+  "NagF06": "NAG_F06",
+  "NagF07": "NAG_F07",
+  "NagF08": "NAG_F08",
+  "NagF10": "NAG_F10",
+  "NagF16": "NAG_F16"
+ }
+}

@@ -3,6 +3,7 @@ BLAS	signature			required	declared	lib/tensor/blas_sig.sml
 DYN_TENSOR	signature			required	declared	lib/tensor/dyn_tensor_sig.sml
 EINSUM	signature			required	declared	lib/tensor/einsum_sig.sml
 LAPACK	signature			required	declared	lib/tensor/lapack_sig.sml
+RAND_LINALG	signature			required	declared	lib/tensor/rand_linalg_sig.sml
 TENSOR	signature			required	declared	lib/tensor/tensor_sig.sml
 TENSOR_DTYPE	signature			required	declared	lib/tensor/tensor_dtype_sig.sml
 TENSOR_ERROR	signature			required	declared	lib/tensor/tensor_error_sig.sml
@@ -14,6 +15,7 @@ Blas	structure	BLAS		required	claimed	lib/tensor/blas.sml
 DynTensor	structure	DYN_TENSOR		required	claimed	lib/tensor/dyn_tensor.sml
 Einsum	structure	EINSUM		required	claimed	lib/tensor/einsum.sml
 Lapack	structure	LAPACK		required	claimed	lib/tensor/lapack.sml
+RandLinAlg	structure	RAND_LINALG		required	claimed	lib/tensor/rand_linalg.sml
 Tensor	structure	TENSOR		required	claimed	lib/tensor/tensor.sml
 TensorDtype	structure	TENSOR_DTYPE		required	claimed	lib/tensor/tensor_dtype.sml
 TensorError	structure	TENSOR_ERROR		required	claimed	lib/tensor/tensor_error.sml

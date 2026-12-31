@@ -1,0 +1,22 @@
+# Published Optimization Benchmark Certified Optima
+# Sources: More-Garbow-Hillstrom (1981), Hock-Schittkowski (1981), Netlib/HiGHS LP & MILP
+# Columns: id, suite, n, opt_obj, opt_x_csv, obj_tol, x_tol, source
+id	suite	n	opt_obj	opt_x_csv	obj_tol	x_tol	source
+MGH01_Rosenbrock	MGH	2	0.0	1.0,1.0	1e-10	1e-5	More_Garbow_Hillstrom_1981
+MGH02_FreudensteinRoth	MGH	2	0.0	5.0,4.0	1e-10	1e-5	More_Garbow_Hillstrom_1981
+MGH05_Beale	MGH	2	0.0	3.0,0.5	1e-10	1e-5	More_Garbow_Hillstrom_1981
+MGH07_HelicalValley	MGH	3	0.0	1.0,0.0,0.0	1e-10	1e-5	More_Garbow_Hillstrom_1981
+MGH13_PowellSingular	MGH	4	0.0	0.0,0.0,0.0,0.0	1e-6	1e-2	More_Garbow_Hillstrom_1981
+MGH14_Wood	MGH	4	0.0	1.0,1.0,1.0,1.0	1e-9	1e-4	More_Garbow_Hillstrom_1981
+HS1	HS	2	0.0	1.0,1.0	1e-8	1e-4	Hock_Schittkowski_1981
+HS2_global	HS	2	0.0504261878868705	1.22437074864771,1.5	1e-6	1e-4	Hock_Schittkowski_1981
+HS6	HS	2	0.0	1.0,1.0	1e-8	1e-4	Hock_Schittkowski_1981
+HS7	HS	2	-1.7320508075688772	0.0,1.7320508075688772	1e-6	1e-4	Hock_Schittkowski_1981
+HS14	HS	2	1.3934649806893	0.822875655532,0.911437827766	1e-6	1e-4	Hock_Schittkowski_1981
+HS21	HS	2	-99.96	2.0,0.0	1e-6	1e-4	Hock_Schittkowski_1981
+HS35	HS	3	0.1111111111111111	1.333333333333,0.777777777778,0.444444444444	1e-6	1e-4	Hock_Schittkowski_1981
+HS71	HS	4	17.014017289156	1.0,4.742999641809,3.821149981788,1.379408289756	1e-5	1e-3	Hock_Schittkowski_1981
+LP_Blend2D	LP	2	-36.0	2.0,6.0	1e-8	1e-7	Canonical_LP_HiGHS
+LP_Diet3D	LP	3	26.0	7.0,0.0,3.0	1e-8	1e-7	Canonical_LP_HiGHS
+MILP_Knap5	MILP	5	50.0	0.0,1.0,1.0,0.0,0.0	1e-6	1e-6	Canonical_MILP_HiGHS
+MILP_Mixed3	MILP	3	-23.0	0.0,2.0,5.0	1e-6	1e-6	Canonical_MILP_HiGHS

@@ -972,6 +972,19 @@ slow	lib/compat/magma/group/group_compat_test	24.9
 slow	lib/compat/magma/lie/lie_compat_test	22.0
 slow	lib/compat/magma/magma_unified_test	63.0
 slow	lib/compat/magma/rep/rep_compat_test	16.3
+slow	lib/compat/nag/@check	4.5
+slow	lib/compat/nag/@examples	5.3
+slow	lib/compat/nag/base/base_compat_test	5.3
+slow	lib/compat/nag/core/core_compat_test	7.9
+slow	lib/compat/nag/diffeq/diffeq_compat_test	19.0
+slow	lib/compat/nag/finance/finance_compat_test	21.3
+slow	lib/compat/nag/interp/interp_compat_test	18.3
+slow	lib/compat/nag/linalg/linalg_compat_test	15.5
+slow	lib/compat/nag/nag_compat_test	64.8
+slow	lib/compat/nag/opt/opt_compat_test	32.6
+slow	lib/compat/nag/pde/pde_compat_test	30.9
+slow	lib/compat/nag/sparsefft/sparsefft_compat_test	30.5
+slow	lib/compat/nag/stats/stats_compat_test	22.8
 slow	lib/compat/pari/pari_core	42.2
 slow	lib/compat/pari/pari_plot_suite	43.4
 slow	lib/compat/pari/pari_upper	84.5
@@ -1105,7 +1118,10 @@ slow	lib/examples/logic/sat_modal_and_fol_prover	15.2
 slow	lib/examples/logic/signatures_mixfix_and_unification	11.2
 slow	lib/examples/markdown/site_frontmatter	8.2
 slow	lib/examples/math/ag_goppa_code	8.9
+slow	lib/examples/math/chemical_dae_pde	4.4
 slow	lib/examples/math/elliptic_curves_bsd_and_heegner	68.0
+slow	lib/examples/math/exotic_options_desk	10.2
+slow	lib/examples/math/fem_mesh_poisson	9.0
 slow	lib/examples/math/galois_group_atlas	21.2
 slow	lib/examples/math/genus2_chabauty	15.6
 slow	lib/examples/math/hilbert_algebraic_mf	14.9
@@ -1113,6 +1129,9 @@ slow	lib/examples/math/invariant_scheme	5.7
 slow	lib/examples/math/modular_forms_and_lfunctions	83.8
 slow	lib/examples/math/nt_factoring_and_ecpp	18.6
 slow	lib/examples/math/number_fields_and_class_groups	55.5
+slow	lib/examples/math/portfolio_conic_opt	6.5
+slow	lib/examples/math/scattered_surface_fit	5.9
+slow	lib/examples/math/time_series_changepoints	12.6
 slow	lib/examples/math/toric_quantum	6.0
 slow	lib/examples/mathml/office_omml_odf_bridge	7.0
 slow	lib/examples/mathml/parse_validate_and_render	7.1
@@ -1216,6 +1235,7 @@ slow	lib/fft/autograd/@examples	11.5
 slow	lib/fft/autograd/grad_fft_test	14.4
 slow	lib/fft/core_plan_test	11.0
 slow	lib/fft/dct_harmonic_test	9.6
+slow	lib/fft/nag_fft_wavelet_test	8.7
 slow	lib/fft/nufft_ntt_test	7.4
 slow	lib/fft/plot/@examples	23.6
 slow	lib/fft/plot/plot_test	31.7
@@ -1232,6 +1252,7 @@ slow	lib/finance/legal_contracts	6.0
 slow	lib/finance/mc_xva_risk	38.5
 slow	lib/finance/money_curves	6.1
 slow	lib/finance/monte_carlo_test	13.4
+slow	lib/finance/option_pricing_test	29.5
 slow	lib/finance/pricing_engines	10.8
 slow	lib/finance/props	12.3
 slow	lib/finance/security	11.9
@@ -1255,6 +1276,7 @@ slow	lib/font/shape_gpos	10.7
 slow	lib/geom2d/@examples	5.1
 slow	lib/geom2d/arc	4.4
 slow	lib/geom2d/earcut	8.5
+slow	lib/geom2d/fem_mesh_test	5.8
 slow	lib/geom2d/mesh	11.2
 slow	lib/geom2d/props	4.5
 slow	lib/geom3d/frustum_plane	5.0
@@ -1544,6 +1566,7 @@ slow	lib/markdown/props	9.8
 slow	lib/markdown/spec	6.1
 slow	lib/markdown/update	10.7
 slow	lib/math/@bomb-bound	62.7
+slow	lib/math/@nag-bomb-bound	70.8
 slow	lib/math/algebra/core	5.1
 slow	lib/math/algebra/props	7.5
 slow	lib/math/algebra/repl_test	5.1
@@ -1574,6 +1597,8 @@ slow	lib/math/curve/ell_arith_db	296.9
 slow	lib/math/curve/hyperell_suite	107.6
 slow	lib/math/curve/props	18.9
 slow	lib/math/data/@bomb-bound	4.4
+slow	lib/math/diffeq/diffeq_test	19.9
+slow	lib/math/diffeq/props	18.1
 slow	lib/math/float/@examples	15.3
 slow	lib/math/float/complex_special	4.4
 slow	lib/math/float/linalg_spline	6.0
@@ -1581,6 +1606,8 @@ slow	lib/math/float/m1_unification_test	9.4
 slow	lib/math/float/ode	5.5
 slow	lib/math/float/optimize	4.5
 slow	lib/math/float/props	8.0
+slow	lib/math/float/roots_series_quad_test	13.5
+slow	lib/math/float/special_nag_test	10.3
 slow	lib/math/funfield/funfield_advanced_test	25.9
 slow	lib/math/funfield/funfield_core_test	11.8
 slow	lib/math/funfield/props	17.4
@@ -1592,6 +1619,8 @@ slow	lib/math/group/pc_gpc_test	18.3
 slow	lib/math/group/perm_test	16.2
 slow	lib/math/group/props	15.2
 slow	lib/math/group/standalone_group_test	4.9
+slow	lib/math/interp/interp_test	19.7
+slow	lib/math/interp/props	18.3
 slow	lib/math/lfun/lfun_hgm	126.1
 slow	lib/math/lfun/lfun_hgm_ext_test	123.6
 slow	lib/math/lfun/props	29.0
@@ -1616,6 +1645,7 @@ slow	lib/math/modform/modform_p7_part1_test	31.9
 slow	lib/math/modform/modform_p7_part2_test	51.8
 slow	lib/math/modform/modsym_padic	84.9
 slow	lib/math/modform/props	37.7
+slow	lib/math/nag-bench	52.6
 slow	lib/math/ncalg/ncalg_adv_test	13.2
 slow	lib/math/ncalg/ncalg_core_test	13.2
 slow	lib/math/ncalg/props	15.6
@@ -1638,6 +1668,9 @@ slow	lib/math/nt/comb_ext_test	4.7
 slow	lib/math/nt/prime_factor	29.6
 slow	lib/math/nt/props	6.1
 slow	lib/math/nt/qfb_ext_test	6.3
+slow	lib/math/opt/opt_conic_test	26.0
+slow	lib/math/opt/opt_nlp_or_test	39.0
+slow	lib/math/opt/props	26.9
 slow	lib/math/padic/local_field_test	12.0
 slow	lib/math/padic/local_gal_rep_test	13.5
 slow	lib/math/padic/padic	90.5
@@ -1645,6 +1678,8 @@ slow	lib/math/padic/padic_ext_test	9.4
 slow	lib/math/padic/props	9.0
 slow	lib/math/padic/repl_test	8.2
 slow	lib/math/padic/slope_ring_test	7.5
+slow	lib/math/pde/pde_test	37.2
+slow	lib/math/pde/props	29.9
 slow	lib/math/poly/@examples	4.6
 slow	lib/math/poly/factor_special_mpoly	43.5
 slow	lib/math/poly/groebner_test	6.2
@@ -1725,6 +1760,7 @@ slow	lib/mesh/props	29.9
 slow	lib/mesh/remesh_diff_param	24.2
 slow	lib/mesh/repair_opt	19.4
 slow	lib/mesh/spatial_bvh	11.1
+slow	lib/mesh/tet_quality_test	5.6
 slow	lib/midi/@examples	11.9
 slow	lib/midi/bench	6.1
 slow	lib/midi/edit_build_text	6.0
@@ -1956,6 +1992,7 @@ slow	lib/sparse/io/io_test	19.8
 slow	lib/sparse/io_pretty_test	12.5
 slow	lib/sparse/mat_algebra_test	12.1
 slow	lib/sparse/mat_formats_test	11.5
+slow	lib/sparse/nag_sparse_test	30.0
 slow	lib/sparse/order_test	11.6
 slow	lib/sparse/plot/plot_test	46.4
 slow	lib/sparse/precond_krylov_test	24.1
@@ -1993,6 +2030,8 @@ slow	lib/stats/io/@examples	34.6
 slow	lib/stats/io/stats_io_test	22.1
 slow	lib/stats/mcmc_bayesian_test	20.1
 slow	lib/stats/mixed_econ_causal_test	23.4
+slow	lib/stats/multivar/multivar_test	16.7
+slow	lib/stats/nag_stats_test	31.9
 slow	lib/stats/plot/@examples	21.6
 slow	lib/stats/plot/stats_plot_test	37.8
 slow	lib/stats/pretty_repl_test	23.8
@@ -2040,6 +2079,7 @@ slow	lib/tensor/lapack_core_test	11.6
 slow	lib/tensor/lapack_qz_func_test	12.0
 slow	lib/tensor/lapack_scaling_schur_regression_test	10.9
 slow	lib/tensor/lapack_spectral_test	11.9
+slow	lib/tensor/nag_linalg_test	17.4
 slow	lib/tensor/nn_ops_test	7.1
 slow	lib/tensor/npy_pretty_test	7.8
 slow	lib/tensor/ops_test	8.0

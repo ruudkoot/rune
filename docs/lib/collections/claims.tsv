@@ -16,6 +16,7 @@ ORD_MAP	signature			required	declared	lib/collections/ord_map_sig.sml
 ORD_SET	signature			required	declared	lib/collections/ord_set_sig.sml
 PRIORITY_QUEUE	signature			required	declared	lib/collections/priority_queue_sig.sml
 QUEUE	signature			required	declared	lib/collections/queue_sig.sml
+RANK	signature			required	declared	lib/collections/rank_sig.sml
 VECTOR_SORT	signature			required	declared	lib/collections/vector_sort_sig.sml
 ArraySort	structure	ARRAY_SORT		required	claimed	lib/collections/array_sort.sml
 BinarySearch	structure	BINARY_SEARCH		required	claimed	lib/collections/binary_search.sml
@@ -35,6 +36,7 @@ OrdMapFn	functor	ORD_MAP		required	claimed	lib/collections/ord_map.sml
 OrdSetFn	functor	ORD_SET		required	claimed	lib/collections/ord_set.sml
 PriorityQueue	structure	PRIORITY_QUEUE		required	claimed	lib/collections/priority_queue.sml
 Queue	structure	QUEUE		required	claimed	lib/collections/queue.sml
+Rank	structure	RANK		required	claimed	lib/collections/rank.sml
 StringIntern	structure	INTERN_TABLE	where type key = string	required	claimed	lib/collections/intern_table.sml
 StringMap	structure	ORD_MAP	where type key = string	required	claimed	lib/collections/ord_map.sml
 StringSet	structure	ORD_SET	where type item = string	required	claimed	lib/collections/ord_set.sml

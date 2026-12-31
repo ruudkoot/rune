@@ -134,4 +134,74 @@ sig
 
      Raises: `StatsError.Error` on non-finite `x`, `df < 1`, or invalid `knots`. *)
   val naturalSplineBasis : {df : int, knots : real vector option} -> Tensor.f64 -> Tensor.f64
+
+  (* ---- Immutable Handle-Based Formula & Design-Matrix Builder (`G22`) ---- *)
+
+  (* Variable metadata kind registered in an immutable formula handle (`g22ya`). *)
+  datatype var_kind =
+      VarNumeric                                          (* Continuous numeric predictor or response variable. *)
+    | VarFactor of {levels : int, contrast : contrast_kind} (* Categorical factor coded in `0..levels-1` with contrast encoding. *)
+
+  (* Named variable descriptor for `createHandle`. *)
+  type var_spec = {name : string, kind : var_kind}
+
+  (* Immutable formula specification and submodel builder handle (zero mutable state). *)
+  type handle_t
+
+  (* `createHandle {limits, vars, formula}` creates an immutable `G22` formula handle validated under `limits`.
+
+     Raises: `StatsError.Error` on duplicate variable names, invalid factor levels, invalid formula, or limit violation.
+
+     Equivalents: NAG `g22ya` (`nag_lm_formula_init`). *)
+  val createHandle : {
+    limits : StatsLimits.t,
+    vars : var_spec vector,
+    formula : string
+  } -> handle_t
+
+  (* `withFormula (h, formula)` returns an updated immutable handle with a new parsed formula validated against `h`'s limits.
+
+     Raises: `StatsError.Error` on invalid formula or limit violation. *)
+  val withFormula : handle_t * string -> handle_t
+
+  (* `addTerm (h, term)` returns a new handle with Wilkinson term string `term` added to `h`'s current model.
+
+     Raises: `StatsError.Error` on invalid term or limit violation.
+
+     Equivalents: NAG `g22ya` incremental submodel builder. *)
+  val addTerm : handle_t * string -> handle_t
+
+  (* `dropTerm (h, term)` returns a new handle with Wilkinson term string `term` removed from `h`'s current model.
+
+     Raises: `StatsError.Error` on invalid term or limit violation. *)
+  val dropTerm : handle_t * string -> handle_t
+
+  (* `withContrast (h, varName, kind)` returns a new handle overriding the contrast coding of categorical variable `varName`.
+
+     Raises: `StatsError.Error` if `varName` is unknown or not a categorical factor. *)
+  val withContrast : handle_t * string * contrast_kind -> handle_t
+
+  (* `handleFormula h` returns the parsed `formula` currently held by `h`. *)
+  val handleFormula : handle_t -> formula
+
+  (* `handleTermNames h` returns the expanded fixed-effect term names of `h`. *)
+  val handleTermNames : handle_t -> string vector
+
+  (* `buildDesignMatrix h data` constructs the `[n, p]` design matrix `x`, optional response `y`, optional `offset`, and column labels for `Regression`/`Glm`/`MixedEffects`.
+
+     Enforces `h`'s `StatsLimits.t` pre-allocation caps on sample count, column count, and byte footprint before allocation.
+
+     Raises: `StatsError.Error` on missing variables, length mismatch, out-of-range factor codes, non-finite values, or limit violation.
+
+     Equivalents: NAG `g22za` (`nag_lm_design_matrix`); R `stats::model.matrix`. *)
+  val buildDesignMatrix : handle_t -> {
+    numeric : (string * Tensor.f64) list,
+    categorical : (string * int vector) list
+  } -> {
+    x : Tensor.f64,
+    y : Tensor.f64 option,
+    offset : Tensor.f64 option,
+    columnNames : string vector,
+    termIndices : int vector
+  }
 end

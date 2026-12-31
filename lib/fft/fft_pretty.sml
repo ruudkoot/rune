@@ -193,6 +193,7 @@ struct
     | Wavelet.Bior (nr, nd) => "bior" ^ Int.toString nr ^ "." ^ Int.toString nd
     | Wavelet.Rbio (nr, nd) => "rbio" ^ Int.toString nr ^ "." ^ Int.toString nd
     | Wavelet.Dmey => "dmey"
+    | Wavelet.Beylkin => "beylkin"
     | Wavelet.CustomBank {name, ...} => "custom:" ^ name
 
   fun borderModeToString (m : Wavelet.border_mode) : string =

@@ -220,11 +220,11 @@ struct
       val () = need (List.length logTicks >= 4, "VizScale.Log10 produced too few ticks")
 
       (* ---- Panel 0: Adaptive 1D pole splitting (tan x, 1/x) + Special.besselJ0 + cubic Spline ---- *)
-      val knotXs = Vector.fromList [~3.5, ~2.5, ~1.5, ~0.5, 0.5, 1.5, 2.5, 3.5]
-      val knotYs = Vector.map Special.besselJ0 knotXs
+      val knotXs = RealVector.fromList [~3.5, ~2.5, ~1.5, ~0.5, 0.5, 1.5, 2.5, 3.5]
+      val knotYs = RealVector.map Special.besselJ0 knotXs
       val splineJ0 = Spline.fit Spline.NotAKnotCubic (knotXs, knotYs)
-      val knotPts = Vector.tabulate (Vector.length knotXs, fn i =>
-        (Vector.sub (knotXs, i), Vector.sub (knotYs, i)))
+      val knotPts = Vector.tabulate (RealVector.length knotXs, fn i =>
+        (RealVector.sub (knotXs, i), RealVector.sub (knotYs, i)))
       val () = need (approx (1.0e~12, Spline.eval (splineJ0, 0.5), Special.besselJ0 0.5),
                      "NotAKnotCubic spline did not interpolate knot x = 0.5")
 
@@ -271,11 +271,11 @@ struct
       }
       val vdpCheck = Ode.solveIvp stiffOpts {
         rhs = fn (_, st) =>
-          let val (dx, dy) = vdpField (Vector.sub (st, 0), Vector.sub (st, 1))
-          in Vector.fromList [dx, dy] end,
+          let val (dx, dy) = vdpField (RealVector.sub (st, 0), RealVector.sub (st, 1))
+          in RealVector.fromList [dx, dy] end,
         t0 = 0.0,
         t1 = 8.0,
-        y0 = Vector.fromList [0.5, 0.0]
+        y0 = RealVector.fromList [0.5, 0.0]
       }
       val () = need (#status vdpCheck = Ode.Completed andalso #stepsTaken vdpCheck > 10,
                      "Rosenbrock23Stiff Van der Pol ODE solve did not complete")

@@ -1,0 +1,846 @@
+{
+ "signatures": {
+  "NAG_E04": {
+   "doc": "NAG Mark 31.1 Chapter `E04` compatibility facade covering the immutable\nhandle-based Optimization Modelling Suite (`e04ra`\\-`e04zz`), MPS/SDPA/binary\ncodecs (`e04sa`, `e04sb`), LP/QP/SOCP/SDP/NLP/NLLS/DFO solvers (`e04mt`,\n`e04pt`, `e04st`, `e04sr`, `e04sv`, `e04kf`, `e04gg`, `e04gn`, `e04jd`/\n`e04je`, `e04ff`/`e04fg`), derivative checker (`e04ya`), legacy aliases\n(`e04ab`, `e04cb`, `e04dg`, `e04fc`, `e04mf`, `e04nc`, `e04nf`, `e04nk`,\n`e04nq`, `e04uc`, `e04uf`, `e04wd`), and pure step-state reverse\ncommunication (`revInit`, `revStep`).\n\n**Equivalents** NAG Mark 31.1 `E04`; `OptModel`, `OptCodec`, `OptIo`,\n`OptAutograd`, `OptLp`, `OptQp`, `OptSocp`, `OptSdp`, `OptNlp`, `OptNls`,\n`OptDfo`, `OptPretty`, `Optimize`.\n\n",
+   "page": "sig/NAG_E04.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "noms_handle",
+     "spec": "type noms_handle = OptModel.t",
+     "doc": "Immutable NOMS optimization handle backed directly by `OptModel` (zero mutable references).\n\n",
+     "page": "sig/NAG_E04.md#type-noms_handle"
+    },
+    {
+     "kind": "type",
+     "name": "rev_state",
+     "spec": "type rev_state",
+     "doc": "Pure immutable reverse-communication solver state (`irevcm` adapter, zero mutable references).\n\n",
+     "page": "sig/NAG_E04.md#type-rev_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "rev_action",
+     "spec": "datatype rev_action =\n    RevEvalObjGrad of RealVector.vector\n  | RevDone of OptNlp.solution",
+     "doc": "Action requested from the caller by the pure reverse-communication adapter.\n\n",
+     "page": "sig/NAG_E04.md#type-rev_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "rev_response",
+     "spec": "datatype rev_response =\n    RevObjGrad of {\n      obj : real,\n      grad : RealVector.vector\n    }",
+     "doc": "Caller response supplying objective and gradient values to `revStep`.\n\n",
+     "page": "sig/NAG_E04.md#type-rev_response"
+    },
+    {
+     "kind": "val",
+     "name": "e04ra",
+     "spec": "val e04ra : int -> noms_handle",
+     "doc": "`e04ra n` initializes an immutable NOMS handle with `n` unbounded continuous variables.\n\n**Equivalents** NAG `e04ra` (`nag_opt_handle_init`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ra"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_init",
+     "spec": "val nag_opt_handle_init : int -> noms_handle",
+     "doc": "`nag_opt_handle_init n` initializes an immutable NOMS handle (`e04ra`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_init"
+    },
+    {
+     "kind": "val",
+     "name": "e04re",
+     "spec": "val e04re : {coeffs : RealVector.vector, offset : real} -> noms_handle -> noms_handle",
+     "doc": "`e04re spec h` sets the linear objective coefficients and offset on handle `h`.\n\n**Equivalents** NAG `e04re` (`nag_opt_handle_set_linobj`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04re"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_linobj",
+     "spec": "val nag_opt_handle_set_linobj : {coeffs : RealVector.vector, offset : real} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_linobj spec h` sets the linear objective on `h` (`e04re`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_linobj"
+    },
+    {
+     "kind": "val",
+     "name": "e04rf",
+     "spec": "val e04rf : {lin : RealVector.vector option, quad : SparseMat.f64} -> noms_handle -> noms_handle",
+     "doc": "`e04rf spec h` sets linear and symmetric sparse quadratic objective terms on `h`.\n\n**Equivalents** NAG `e04rf` (`nag_opt_handle_set_quadobj`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_quadobj",
+     "spec": "val nag_opt_handle_set_quadobj : {lin : RealVector.vector option, quad : SparseMat.f64} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_quadobj spec h` sets the quadratic objective on `h` (`e04rf`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_quadobj"
+    },
+    {
+     "kind": "val",
+     "name": "e04rg",
+     "spec": "val e04rg : OptModel.nonlin_obj -> noms_handle -> noms_handle",
+     "doc": "`e04rg obj h` attaches a smooth nonlinear objective callback bundle to `h`.\n\n**Equivalents** NAG `e04rg` (`nag_opt_handle_set_nlnobj`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_nlnobj",
+     "spec": "val nag_opt_handle_set_nlnobj : OptModel.nonlin_obj -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_nlnobj obj h` attaches a nonlinear objective to `h` (`e04rg`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_nlnobj"
+    },
+    {
+     "kind": "val",
+     "name": "e04rh",
+     "spec": "val e04rh : {lower : RealVector.vector, upper : RealVector.vector} -> noms_handle -> noms_handle",
+     "doc": "`e04rh bounds h` sets simple box bounds for all variables in `h`.\n\n**Equivalents** NAG `e04rh` (`nag_opt_handle_set_simplebounds`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_simplebounds",
+     "spec": "val nag_opt_handle_set_simplebounds : {lower : RealVector.vector, upper : RealVector.vector} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_simplebounds bounds h` sets simple variable bounds (`e04rh`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_simplebounds"
+    },
+    {
+     "kind": "val",
+     "name": "e04rj",
+     "spec": "val e04rj : OptModel.lin_con list -> noms_handle -> noms_handle",
+     "doc": "`e04rj cons h` appends a list of linear constraints to `h`.\n\n**Equivalents** NAG `e04rj` (`nag_opt_handle_set_linconstr`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_linconstr",
+     "spec": "val nag_opt_handle_set_linconstr : OptModel.lin_con list -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_linconstr cons h` appends linear constraints to `h` (`e04rj`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_linconstr"
+    },
+    {
+     "kind": "val",
+     "name": "e04rk",
+     "spec": "val e04rk : OptModel.nonlin_con -> noms_handle -> noms_handle",
+     "doc": "`e04rk con h` appends a nonlinear vector constraint block to `h`.\n\n**Equivalents** NAG `e04rk` (`nag_opt_handle_set_nlnconstr`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_nlnconstr",
+     "spec": "val nag_opt_handle_set_nlnconstr : OptModel.nonlin_con -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_nlnconstr con h` appends nonlinear constraints to `h` (`e04rk`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_nlnconstr"
+    },
+    {
+     "kind": "val",
+     "name": "e04rl",
+     "spec": "val e04rl : OptModel.quad_con -> noms_handle -> noms_handle",
+     "doc": "`e04rl con h` appends a quadratic constraint to `h`.\n\n**Equivalents** NAG `e04rl` (`nag_opt_handle_set_qconstr`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_qconstr",
+     "spec": "val nag_opt_handle_set_qconstr : OptModel.quad_con -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_qconstr con h` appends a quadratic constraint to `h` (`e04rl`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_qconstr"
+    },
+    {
+     "kind": "val",
+     "name": "e04rm",
+     "spec": "val e04rm : {\n  evalRes : RealVector.vector -> RealVector.vector,\n  evalJac : (RealVector.vector -> Tensor.f64) option\n} -> noms_handle -> noms_handle",
+     "doc": "`e04rm spec h` configures a nonlinear least-squares objective `0.5 ||r(x)||_2^2` on `h`.\n\n**Equivalents** NAG `e04rm` (`nag_opt_handle_set_nlnls`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_nlnls",
+     "spec": "val nag_opt_handle_set_nlnls : {\n  evalRes : RealVector.vector -> RealVector.vector,\n  evalJac : (RealVector.vector -> Tensor.f64) option\n} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_nlnls spec h` configures an NLLS objective on `h` (`e04rm`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_nlnls"
+    },
+    {
+     "kind": "val",
+     "name": "e04rn",
+     "spec": "val e04rn : OptModel.sdp_con -> noms_handle -> noms_handle",
+     "doc": "`e04rn con h` appends a linear or bilinear matrix inequality (SDP/BMI) constraint to `h`.\n\n**Equivalents** NAG `e04rn` (`nag_opt_handle_set_linmatineq`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_linmatineq",
+     "spec": "val nag_opt_handle_set_linmatineq : OptModel.sdp_con -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_linmatineq con h` appends an SDP/BMI matrix inequality (`e04rn`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_linmatineq"
+    },
+    {
+     "kind": "val",
+     "name": "e04rp",
+     "spec": "val e04rp : {idx : int, kind : OptModel.var_kind} -> noms_handle -> noms_handle",
+     "doc": "`e04rp spec h` sets the integrality kind (`Continuous`, `Integer`, `Binary`) of variable `idx`.\n\n**Equivalents** NAG `e04rp` (`nag_opt_handle_set_property`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_property",
+     "spec": "val nag_opt_handle_set_property : {idx : int, kind : OptModel.var_kind} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_property spec h` sets a variable integrality kind (`e04rp`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_property"
+    },
+    {
+     "kind": "val",
+     "name": "e04rq",
+     "spec": "val e04rq : OptModel.soc_con -> noms_handle -> noms_handle",
+     "doc": "`e04rq con h` appends a standard or rotated second-order cone constraint to `h`.\n\n**Equivalents** NAG `e04rq` (`nag_opt_handle_set_qconstr_fac`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_qconstr_fac",
+     "spec": "val nag_opt_handle_set_qconstr_fac : OptModel.soc_con -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_qconstr_fac con h` appends a second-order cone constraint (`e04rq`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_qconstr_fac"
+    },
+    {
+     "kind": "val",
+     "name": "e04rr",
+     "spec": "val e04rr : {name : string option, sense : OptLp.sense} -> noms_handle -> noms_handle",
+     "doc": "`e04rr spec h` sets model name and optimization sense (`Minimize` or `Maximize`) on `h`.\n\n**Equivalents** NAG `e04rr` (`nag_opt_handle_set_group`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rr"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_group",
+     "spec": "val nag_opt_handle_set_group : {name : string option, sense : OptLp.sense} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_group spec h` sets model sense and name (`e04rr`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_group"
+    },
+    {
+     "kind": "val",
+     "name": "e04rs",
+     "spec": "val e04rs : (RealVector.vector -> SparseMat.f64) -> noms_handle -> noms_handle",
+     "doc": "`e04rs hess h` attaches or replaces the sparse objective Hessian callback on `h`.\n\n**Equivalents** NAG `e04rs` (`nag_opt_handle_set_nlnhess`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rs"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_nlnhess",
+     "spec": "val nag_opt_handle_set_nlnhess : (RealVector.vector -> SparseMat.f64) -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_nlnhess hess h` attaches an objective Hessian callback (`e04rs`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_nlnhess"
+    },
+    {
+     "kind": "val",
+     "name": "e04rt",
+     "spec": "val e04rt : {idx : int, lower : real, upper : real} -> noms_handle -> noms_handle",
+     "doc": "`e04rt spec h` updates the lower and upper bounds of a single variable `idx`.\n\n**Equivalents** NAG `e04rt` (`nag_opt_handle_set_bound`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_set_bound",
+     "spec": "val nag_opt_handle_set_bound : {idx : int, lower : real, upper : real} -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_set_bound spec h` updates a single variable's bounds (`e04rt`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_set_bound"
+    },
+    {
+     "kind": "val",
+     "name": "e04ru",
+     "spec": "val e04ru : noms_handle -> string",
+     "doc": "`e04ru h` formats a human-readable summary string of handle `h` via `OptPretty`.\n\n**Equivalents** NAG `e04ru` (`nag_opt_handle_print`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ru"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_print",
+     "spec": "val nag_opt_handle_print : noms_handle -> string",
+     "doc": "`nag_opt_handle_print h` formats handle `h` (`e04ru`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_print"
+    },
+    {
+     "kind": "val",
+     "name": "e04rv",
+     "spec": "val e04rv : string * noms_handle -> noms_handle",
+     "doc": "`e04rv (key, h)` enables boolean solver option `key` (`true`) on handle `h`.\n\n**Equivalents** NAG `e04rv` (`nag_opt_handle_enable`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_enable",
+     "spec": "val nag_opt_handle_enable : string * noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_enable (key, h)` enables option `key` on `h` (`e04rv`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_enable"
+    },
+    {
+     "kind": "val",
+     "name": "e04rw",
+     "spec": "val e04rw : string * noms_handle -> noms_handle",
+     "doc": "`e04rw (key, h)` disables boolean solver option `key` (`false`) on handle `h`.\n\n**Equivalents** NAG `e04rw` (`nag_opt_handle_disable`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rw"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_disable",
+     "spec": "val nag_opt_handle_disable : string * noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_disable (key, h)` disables option `key` on `h` (`e04rw`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_disable"
+    },
+    {
+     "kind": "val",
+     "name": "e04rx",
+     "spec": "val e04rx : noms_handle -> OptModel.summary",
+     "doc": "`e04rx h` returns structural summary metadata and inferred problem class of `h`.\n\n**Equivalents** NAG `e04rx` (`nag_opt_handle_get_info`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rx"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_get_info",
+     "spec": "val nag_opt_handle_get_info : noms_handle -> OptModel.summary",
+     "doc": "`nag_opt_handle_get_info h` returns model summary metadata (`e04rx`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_get_info"
+    },
+    {
+     "kind": "val",
+     "name": "e04ry",
+     "spec": "val e04ry : string * noms_handle -> OptModel.option_val option",
+     "doc": "`e04ry (key, h)` queries solver option `key` on handle `h`.\n\n**Equivalents** NAG `e04ry` (`nag_opt_handle_opt_get`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ry"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_opt_get",
+     "spec": "val nag_opt_handle_opt_get : string * noms_handle -> OptModel.option_val option",
+     "doc": "`nag_opt_handle_opt_get (key, h)` queries an option on `h` (`e04ry`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_opt_get"
+    },
+    {
+     "kind": "val",
+     "name": "e04rz",
+     "spec": "val e04rz : noms_handle -> unit",
+     "doc": "`e04rz h` is a pure no-op lifecycle terminator for immutable handle `h`.\n\n**Equivalents** NAG `e04rz` (`nag_opt_handle_free`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04rz"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_free",
+     "spec": "val nag_opt_handle_free : noms_handle -> unit",
+     "doc": "`nag_opt_handle_free h` releases immutable handle `h` as a no-op (`e04rz`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_free"
+    },
+    {
+     "kind": "val",
+     "name": "e04zm",
+     "spec": "val e04zm : string * OptModel.option_val -> noms_handle -> noms_handle",
+     "doc": "`e04zm (key, value) h` sets typed solver option `key` to `value` on handle `h`.\n\n**Equivalents** NAG `e04zm` (`nag_opt_handle_opt_set`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04zm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_opt_set",
+     "spec": "val nag_opt_handle_opt_set : string * OptModel.option_val -> noms_handle -> noms_handle",
+     "doc": "`nag_opt_handle_opt_set (key, value) h` sets a solver option on `h` (`e04zm`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_opt_set"
+    },
+    {
+     "kind": "val",
+     "name": "e04sa",
+     "spec": "val e04sa : OptLimits.t -> string -> noms_handle",
+     "doc": "`e04sa lim text` parses MPS or SDPA text (auto-detecting `ENDATA` vs SDPA) into an immutable handle.\n\n**Equivalents** NAG `e04sa` (`nag_opt_read_sdpa` / `nag_opt_read_mps`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04sa"
+    },
+    {
+     "kind": "val",
+     "name": "e04saFile",
+     "spec": "val e04saFile : OptLimits.t -> string -> noms_handle",
+     "doc": "`e04saFile lim path` reads a plain or `.gz` MPS/QPS/SDPA/binary file into an immutable handle via `OptIo`.\n\n",
+     "page": "sig/NAG_E04.md#val-e04safile"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_read_sdpa",
+     "spec": "val nag_opt_read_sdpa : OptLimits.t -> string -> noms_handle",
+     "doc": "`nag_opt_read_sdpa lim text` parses SDPA sparse text into an immutable handle (`e04sa`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_read_sdpa"
+    },
+    {
+     "kind": "val",
+     "name": "e04sb",
+     "spec": "val e04sb : noms_handle -> Word8Vector.vector",
+     "doc": "`e04sb h` encodes handle `h` into a compact deterministic binary byte vector via `OptCodec`.\n\n**Equivalents** NAG `e04sb` (`nag_opt_handle_snapshot`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04sb"
+    },
+    {
+     "kind": "val",
+     "name": "e04sbDecode",
+     "spec": "val e04sbDecode : OptLimits.t -> Word8Vector.vector -> noms_handle",
+     "doc": "`e04sbDecode lim bytes` decodes a binary snapshot byte vector back into an immutable handle.\n\n",
+     "page": "sig/NAG_E04.md#val-e04sbdecode"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_snapshot",
+     "spec": "val nag_opt_handle_snapshot : noms_handle -> Word8Vector.vector",
+     "doc": "`nag_opt_handle_snapshot h` encodes handle `h` into a binary snapshot (`e04sb`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_snapshot"
+    },
+    {
+     "kind": "val",
+     "name": "e04mt",
+     "spec": "val e04mt : noms_handle -> OptModel.solution",
+     "doc": "`e04mt h` solves an LP handle using sparse primal-dual IPM (`OptLp`).\n\n**Equivalents** NAG `e04mt` (`nag_opt_handle_solve_lp_ipm`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04mt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_lp_ipm",
+     "spec": "val nag_opt_handle_solve_lp_ipm : noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_lp_ipm h` solves an LP handle via IPM (`e04mt`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_lp_ipm"
+    },
+    {
+     "kind": "val",
+     "name": "e04pt",
+     "spec": "val e04pt : noms_handle -> OptModel.solution",
+     "doc": "`e04pt h` solves a QP, QCQP, or SOCP handle via `OptModel` dispatch.\n\n**Equivalents** NAG `e04pt` (`nag_opt_handle_solve_socp`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04pt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_socp",
+     "spec": "val nag_opt_handle_solve_socp : noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_socp h` solves a QP/QCQP/SOCP handle (`e04pt`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_socp"
+    },
+    {
+     "kind": "val",
+     "name": "e04st",
+     "spec": "val e04st : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`e04st (x0, h)` solves a general smooth NLP handle via IPOPT-class IPM (`OptNlp`).\n\n**Equivalents** NAG `e04st` (`nag_opt_handle_solve_ipopt`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04st"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_ipopt",
+     "spec": "val nag_opt_handle_solve_ipopt : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_ipopt (x0, h)` solves an NLP handle via IPM (`e04st`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_ipopt"
+    },
+    {
+     "kind": "val",
+     "name": "e04sr",
+     "spec": "val e04sr : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`e04sr (x0, h)` solves a general smooth NLP handle via active-set SQP (`OptNlp`).\n\n**Equivalents** NAG `e04sr` (`nag_opt_handle_solve_sqp`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04sr"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_sqp",
+     "spec": "val nag_opt_handle_solve_sqp : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_sqp (x0, h)` solves an NLP handle via SQP (`e04sr`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_sqp"
+    },
+    {
+     "kind": "val",
+     "name": "e04sv",
+     "spec": "val e04sv : noms_handle -> OptModel.solution",
+     "doc": "`e04sv h` solves an SDP or BMI-SDP handle via `OptSdp` / PENNON.\n\n**Equivalents** NAG `e04sv` (`nag_opt_handle_solve_pennon`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04sv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_pennon",
+     "spec": "val nag_opt_handle_solve_pennon : noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_pennon h` solves an SDP/BMI-SDP handle (`e04sv`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_pennon"
+    },
+    {
+     "kind": "val",
+     "name": "e04kf",
+     "spec": "val e04kf : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`e04kf (x0, h)` solves a box-constrained smooth handle via first-order active-set L-BFGS-B.\n\n**Equivalents** NAG `e04kf` (`nag_opt_handle_solve_bounds_foas`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04kf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_bounds_foas",
+     "spec": "val nag_opt_handle_solve_bounds_foas : RealVector.vector * noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_bounds_foas (x0, h)` solves a box-constrained handle via FOAS (`e04kf`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_bounds_foas"
+    },
+    {
+     "kind": "val",
+     "name": "e04gg",
+     "spec": "val e04gg : OptNls.options -> OptNls.problem -> OptNls.solution",
+     "doc": "`e04gg opts prob` solves bound-constrained nonlinear least squares via TRF/Dogbox (`OptNls`).\n\n**Equivalents** NAG `e04gg` (`nag_opt_handle_solve_bxnl`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04gg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_bxnl",
+     "spec": "val nag_opt_handle_solve_bxnl : OptNls.options -> OptNls.problem -> OptNls.solution",
+     "doc": "`nag_opt_handle_solve_bxnl opts prob` solves bound-constrained NLLS (`e04gg`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_bxnl"
+    },
+    {
+     "kind": "val",
+     "name": "e04gn",
+     "spec": "val e04gn : OptNls.options -> OptNls.data_fit_problem -> OptNls.solution",
+     "doc": "`e04gn opts prob` solves general constrained robust data fitting (`OptNls`).\n\n**Equivalents** NAG `e04gn` (`nag_opt_handle_solve_nldf`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04gn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_nldf",
+     "spec": "val nag_opt_handle_solve_nldf : OptNls.options -> OptNls.data_fit_problem -> OptNls.solution",
+     "doc": "`nag_opt_handle_solve_nldf opts prob` solves robust data fitting (`e04gn`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_nldf"
+    },
+    {
+     "kind": "val",
+     "name": "e04jd",
+     "spec": "val e04jd : OptDfo.options -> {\n  sense : OptLp.sense,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real\n} -> OptDfo.solution",
+     "doc": "`e04jd opts prob` solves bound-constrained derivative-free optimization via Powell BOBYQA (`OptDfo`).\n\n**Equivalents** NAG `e04jd` (`nag_opt_handle_solve_dfno`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04jd"
+    },
+    {
+     "kind": "val",
+     "name": "e04je",
+     "spec": "val e04je : OptDfo.options -> {\n  sense : OptLp.sense,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real\n} -> OptDfo.solution",
+     "doc": "`e04je opts prob` solves bound-constrained derivative-free optimization via BOBYQA (`e04jd`).\n\n**Equivalents** NAG `e04je` (`nag_opt_handle_solve_bobyqa`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04je"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_dfno",
+     "spec": "val nag_opt_handle_solve_dfno : OptDfo.options -> {\n  sense : OptLp.sense,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real\n} -> OptDfo.solution",
+     "doc": "`nag_opt_handle_solve_dfno opts prob` solves bound-constrained DFO via BOBYQA (`e04jd`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_dfno"
+    },
+    {
+     "kind": "val",
+     "name": "e04ff",
+     "spec": "val e04ff : OptDfo.options -> {\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  m : int,\n  evalRes : RealVector.vector -> RealVector.vector\n} -> OptDfo.ls_solution",
+     "doc": "`e04ff opts prob` solves derivative-free nonlinear least squares via DFO-LS (`OptDfo`).\n\n**Equivalents** NAG `e04ff` (`nag_opt_handle_solve_dfo_ls`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ff"
+    },
+    {
+     "kind": "val",
+     "name": "e04fg",
+     "spec": "val e04fg : OptDfo.options -> {\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  m : int,\n  evalRes : RealVector.vector -> RealVector.vector\n} -> OptDfo.ls_solution",
+     "doc": "`e04fg opts prob` solves derivative-free bound-constrained NLLS via DFO-LS (`e04ff`).\n\n**Equivalents** NAG `e04fg` (`nag_opt_handle_solve_dfo_ls_bounds`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04fg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_dfo_ls",
+     "spec": "val nag_opt_handle_solve_dfo_ls : OptDfo.options -> {\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  m : int,\n  evalRes : RealVector.vector -> RealVector.vector\n} -> OptDfo.ls_solution",
+     "doc": "`nag_opt_handle_solve_dfo_ls opts prob` solves derivative-free NLLS via DFO-LS (`e04ff`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_handle_solve_dfo_ls"
+    },
+    {
+     "kind": "val",
+     "name": "e04ya",
+     "spec": "val e04ya : OptAutograd.check_options -> {\n  f : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  fComplex : (Complex.t vector -> Complex.t) option\n} -> RealVector.vector -> OptAutograd.check_report",
+     "doc": "`e04ya opts spec x` verifies analytic gradients against numerical finite differences (`OptAutograd`).\n\n**Equivalents** NAG `e04ya` (`nag_opt_check_deriv`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ya"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_check_deriv",
+     "spec": "val nag_opt_check_deriv : OptAutograd.check_options -> {\n  f : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  fComplex : (Complex.t vector -> Complex.t) option\n} -> RealVector.vector -> OptAutograd.check_report",
+     "doc": "`nag_opt_check_deriv opts spec x` checks analytic gradients (`e04ya`).\n\n",
+     "page": "sig/NAG_E04.md#val-nag_opt_check_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "e04ab",
+     "spec": "val e04ab : {f : real -> real, a : real, b : real, tol : real, maxIter : int} -> Optimize.min1d_result",
+     "doc": "`e04ab spec` performs 1-D bounded derivative-free minimization via Brent's method (`Optimize`).\n\n**Equivalents** NAG `e04ab` (`nag_opt_one_var_no_deriv`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04ab"
+    },
+    {
+     "kind": "val",
+     "name": "e04cb",
+     "spec": "val e04cb : OptDfo.options -> {\n  sense : OptLp.sense,\n  x0 : RealVector.vector,\n  step : RealVector.vector option,\n  evalObj : RealVector.vector -> real\n} -> OptDfo.solution",
+     "doc": "`e04cb opts prob` performs unconstrained Nelder-Mead simplex minimization (`OptDfo`).\n\n**Equivalents** NAG `e04cb` (`nag_opt_simplex`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04cb"
+    },
+    {
+     "kind": "val",
+     "name": "e04dg",
+     "spec": "val e04dg : {\n  objective : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  gradTol : real,\n  maxIter : int\n} -> Optimize.opt_result",
+     "doc": "`e04dg spec` performs Polak-Ribiere+ conjugate gradient minimization (`Optimize`).\n\n**Equivalents** NAG `e04dg` (`nag_opt_conj_grad`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04dg"
+    },
+    {
+     "kind": "val",
+     "name": "e04fc",
+     "spec": "val e04fc : {\n  residuals : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> Optimize.opt_result",
+     "doc": "`e04fc spec` solves unconstrained nonlinear least squares via Levenberg-Marquardt (`Optimize`).\n\n**Equivalents** NAG `e04fc` (`nag_opt_lsq_no_deriv`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04fc"
+    },
+    {
+     "kind": "val",
+     "name": "e04mf",
+     "spec": "val e04mf : OptLp.options -> OptLp.problem -> OptLp.solution",
+     "doc": "`e04mf opts prob` solves a linear program via dual revised simplex (`OptLp`).\n\n**Equivalents** NAG `e04mf` (`nag_opt_lp_solve`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04mf"
+    },
+    {
+     "kind": "val",
+     "name": "e04nc",
+     "spec": "val e04nc : {\n  a : Tensor.f64,\n  b : RealVector.vector,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  tol : real option,\n  maxIter : int option,\n  limits : OptLimits.t option\n} -> OptQp.lsq_solution",
+     "doc": "`e04nc spec` solves bounded-variable linear least squares via Stark-Parker BVLS (`OptQp`).\n\n**Equivalents** NAG `e04nc` (`nag_opt_lsq_lin_constr`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04nc"
+    },
+    {
+     "kind": "val",
+     "name": "e04nf",
+     "spec": "val e04nf : OptQp.options -> OptQp.problem -> OptQp.solution",
+     "doc": "`e04nf opts prob` solves a quadratic program via active-set QP (`OptQp`).\n\n**Equivalents** NAG `e04nf` (`nag_opt_qp_solve`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04nf"
+    },
+    {
+     "kind": "val",
+     "name": "e04nk",
+     "spec": "val e04nk : OptQp.options -> OptQp.problem -> OptQp.solution",
+     "doc": "`e04nk opts prob` solves a sparse quadratic program via `OptQp`.\n\n**Equivalents** NAG `e04nk` (`nag_opt_qp_sparse`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04nk"
+    },
+    {
+     "kind": "val",
+     "name": "e04nq",
+     "spec": "val e04nq : OptQp.options -> OptQp.problem -> OptQp.solution",
+     "doc": "`e04nq opts prob` solves a sparse convex quadratic program via `OptQp`.\n\n**Equivalents** NAG `e04nq` (`nag_opt_qp_sparse_sqp`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04nq"
+    },
+    {
+     "kind": "val",
+     "name": "e04uc",
+     "spec": "val e04uc : OptNlp.options -> OptNlp.problem -> OptNlp.solution",
+     "doc": "`e04uc opts prob` solves a dense/general smooth NLP via active-set SQP (`OptNlp`).\n\n**Equivalents** NAG `e04uc` (`nag_opt_nlp_solve`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04uc"
+    },
+    {
+     "kind": "val",
+     "name": "e04uf",
+     "spec": "val e04uf : OptNlp.options -> OptNlp.problem -> OptNlp.solution",
+     "doc": "`e04uf opts prob` solves a smooth NLP via active-set SQP (`e04uc`).\n\n**Equivalents** NAG `e04uf` (`nag_opt_nlp_sqp`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04uf"
+    },
+    {
+     "kind": "val",
+     "name": "e04wd",
+     "spec": "val e04wd : OptNlp.options -> OptNlp.problem -> OptNlp.solution",
+     "doc": "`e04wd opts prob` solves a sparse smooth NLP via active-set SQP (`OptNlp`).\n\n**Equivalents** NAG `e04wd` (`nag_opt_nlp_sparse_sqp`).\n\n",
+     "page": "sig/NAG_E04.md#val-e04wd"
+    },
+    {
+     "kind": "val",
+     "name": "revInit",
+     "spec": "val revInit : {\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> rev_state * rev_action",
+     "doc": "`revInit spec` initializes a pure immutable reverse-communication box-constrained optimizer.\n\nReturns `(state, action)` requesting the first objective and gradient evaluation at `x0`.\n\n",
+     "page": "sig/NAG_E04.md#val-revinit"
+    },
+    {
+     "kind": "val",
+     "name": "revStep",
+     "spec": "val revStep : rev_state * rev_response -> rev_state * rev_action",
+     "doc": "`revStep (state, response)` advances the pure reverse-communication optimizer by one evaluation step.\n\nReturns `(state', action')` with either the next evaluation point or the final `OptNlp` solution.\n\n",
+     "page": "sig/NAG_E04.md#val-revstep"
+    }
+   ]
+  },
+  "NAG_E05": {
+   "doc": "NAG Mark 31.1 Chapter `E05` Global Optimization compatibility facade\ncovering deterministic Multi-Level Coordinate Search (`e05jb`), Particle\nSwarm Optimization (`e05sa`, `e05sb`), Multi-Start Constrained Local\nOptimization (`e05uc`), Differential Evolution, Dual Annealing, and\nGaussian Process Bayesian Optimization over `OptGlobal`.\n\n**Equivalents** NAG Mark 31.1 `E05` (`e05jb`, `e05sa`, `e05sb`, `e05uc`);\n`OptGlobal`.\n\n",
+   "page": "sig/NAG_E05.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "e05jb",
+     "spec": "val e05jb : OptGlobal.mcs_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`e05jb opts prob` performs deterministic Huyer-Neumaier Multi-Level Coordinate Search (`OptGlobal`).\n\n**Equivalents** NAG `e05jb` (`nag_glopt_bnd_mcs_solve`).\n\n",
+     "page": "sig/NAG_E05.md#val-e05jb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_bnd_mcs_solve",
+     "spec": "val nag_glopt_bnd_mcs_solve : OptGlobal.mcs_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_bnd_mcs_solve opts prob` runs deterministic MCS (`e05jb`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_bnd_mcs_solve"
+    },
+    {
+     "kind": "val",
+     "name": "e05sa",
+     "spec": "val e05sa : OptGlobal.pso_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`e05sa opts prob` performs bound-constrained Particle Swarm Optimization (`OptGlobal`).\n\n**Equivalents** NAG `e05sa` (`nag_glopt_bnd_pso`).\n\n",
+     "page": "sig/NAG_E05.md#val-e05sa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_bnd_pso",
+     "spec": "val nag_glopt_bnd_pso : OptGlobal.pso_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_bnd_pso opts prob` runs bound-constrained PSO (`e05sa`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_bnd_pso"
+    },
+    {
+     "kind": "val",
+     "name": "e05sb",
+     "spec": "val e05sb : OptGlobal.pso_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`e05sb opts prob` performs nonlinearly constrained Particle Swarm Optimization (`OptGlobal`).\n\n**Equivalents** NAG `e05sb` (`nag_glopt_nlp_pso`).\n\n",
+     "page": "sig/NAG_E05.md#val-e05sb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_nlp_pso",
+     "spec": "val nag_glopt_nlp_pso : OptGlobal.pso_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_nlp_pso opts prob` runs constrained PSO (`e05sb`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_nlp_pso"
+    },
+    {
+     "kind": "val",
+     "name": "e05uc",
+     "spec": "val e05uc : OptGlobal.multistart_options -> OptNlp.problem -> OptGlobal.multistart_solution",
+     "doc": "`e05uc opts prob` performs QMC multi-start clustered constrained SQP/IPM (`OptGlobal`).\n\n**Equivalents** NAG `e05uc` (`nag_glopt_nlp_multistart_sqp`).\n\n",
+     "page": "sig/NAG_E05.md#val-e05uc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_nlp_multistart_sqp",
+     "spec": "val nag_glopt_nlp_multistart_sqp : OptGlobal.multistart_options -> OptNlp.problem -> OptGlobal.multistart_solution",
+     "doc": "`nag_glopt_nlp_multistart_sqp opts prob` runs multi-start constrained NLP (`e05uc`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_nlp_multistart_sqp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_de",
+     "spec": "val nag_glopt_de : OptGlobal.de_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_de opts prob` performs Differential Evolution (`OptGlobal`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_dual_annealing",
+     "spec": "val nag_glopt_dual_annealing : OptGlobal.da_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_dual_annealing opts prob` performs Dual Annealing (`OptGlobal`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_dual_annealing"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_bayes_opt",
+     "spec": "val nag_glopt_bayes_opt : OptGlobal.bo_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_bayes_opt opts prob` performs standalone GP Bayesian Optimization (`OptGlobal`).\n\n",
+     "page": "sig/NAG_E05.md#val-nag_glopt_bayes_opt"
+    }
+   ]
+  },
+  "NAG_H": {
+   "doc": "NAG Mark 31.1 Chapter `H` Operations Research compatibility facade covering\nsparse branch-and-cut MILP (`h02bk`), outer-approximation and B&amp;B MINLP\n(`h02da`), Transportation (`h03ab`), Traveling Salesman (`h03bb`), exact\nbest-k-subset branch-and-bound (`h05aa`, `h05ab`), linear assignment, and\n0-1 / bounded knapsack over `OptMilp`, `OptMinlp`, and `OptOr`.\n\n**Equivalents** NAG Mark 31.1 `H` (`h02bk`, `h02da`, `h03ab`, `h03bb`,\n`h05aa`, `h05ab`); `OptMilp`, `OptMinlp`, `OptOr`.\n\n",
+   "page": "sig/NAG_H.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "h02bk",
+     "spec": "val h02bk : OptMilp.options -> OptMilp.problem -> OptMilp.solution",
+     "doc": "`h02bk opts prob` solves a sparse Mixed-Integer Linear Program via branch-and-cut (`OptMilp`).\n\n**Equivalents** NAG `h02bk` (`nag_mip_ilp_sparse`).\n\n",
+     "page": "sig/NAG_H.md#val-h02bk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_ilp_sparse",
+     "spec": "val nag_mip_ilp_sparse : OptMilp.options -> OptMilp.problem -> OptMilp.solution",
+     "doc": "`nag_mip_ilp_sparse opts prob` solves a sparse MILP (`h02bk`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_ilp_sparse"
+    },
+    {
+     "kind": "val",
+     "name": "h02da",
+     "spec": "val h02da : OptMinlp.options -> OptMinlp.problem -> OptMinlp.solution",
+     "doc": "`h02da opts prob` solves a Mixed-Integer Nonlinear Program via Outer Approximation or B&amp;B (`OptMinlp`).\n\n**Equivalents** NAG `h02da` (`nag_mip_minlp`).\n\n",
+     "page": "sig/NAG_H.md#val-h02da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_minlp",
+     "spec": "val nag_mip_minlp : OptMinlp.options -> OptMinlp.problem -> OptMinlp.solution",
+     "doc": "`nag_mip_minlp opts prob` solves a MINLP (`h02da`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_minlp"
+    },
+    {
+     "kind": "val",
+     "name": "h03ab",
+     "spec": "val h03ab : {\n  supply : RealVector.vector,\n  demand : RealVector.vector,\n  cost : Tensor.f64,\n  limits : OptLimits.t option\n} -> OptOr.transport_result",
+     "doc": "`h03ab spec` solves a transportation problem via Network Simplex (`OptOr`).\n\n**Equivalents** NAG `h03ab` (`nag_mip_transportation`).\n\n",
+     "page": "sig/NAG_H.md#val-h03ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_transportation",
+     "spec": "val nag_mip_transportation : {\n  supply : RealVector.vector,\n  demand : RealVector.vector,\n  cost : Tensor.f64,\n  limits : OptLimits.t option\n} -> OptOr.transport_result",
+     "doc": "`nag_mip_transportation spec` solves a transportation problem (`h03ab`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_transportation"
+    },
+    {
+     "kind": "val",
+     "name": "h03bb",
+     "spec": "val h03bb : {\n  dist : Tensor.f64,\n  method : OptOr.tsp_method option,\n  limits : OptLimits.t option\n} -> OptOr.tsp_result",
+     "doc": "`h03bb spec` solves a symmetric or asymmetric Traveling Salesman Problem (`OptOr`).\n\n**Equivalents** NAG `h03bb` (`nag_mip_tsp`).\n\n",
+     "page": "sig/NAG_H.md#val-h03bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_tsp",
+     "spec": "val nag_mip_tsp : {\n  dist : Tensor.f64,\n  method : OptOr.tsp_method option,\n  limits : OptLimits.t option\n} -> OptOr.tsp_result",
+     "doc": "`nag_mip_tsp spec` solves a Traveling Salesman Problem (`h03bb`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_tsp"
+    },
+    {
+     "kind": "val",
+     "name": "h05aa",
+     "spec": "val h05aa : {\n  n : int,\n  k : int,\n  numBest : int,\n  sense : OptLp.sense,\n  monotonicity : OptOr.monotonicity,\n  eval : int list -> real,\n  limits : OptLimits.t option\n} -> OptOr.subset_result",
+     "doc": "`h05aa spec` finds the best `numBest` subsets of cardinality `k` via exact branch-and-bound (`OptOr`).\n\n**Equivalents** NAG `h05aa` (`nag_mip_best_subset_given_size`).\n\n",
+     "page": "sig/NAG_H.md#val-h05aa"
+    },
+    {
+     "kind": "val",
+     "name": "h05ab",
+     "spec": "val h05ab : {\n  n : int,\n  k : int,\n  numBest : int,\n  sense : OptLp.sense,\n  monotonicity : OptOr.monotonicity,\n  eval : int list -> real,\n  limits : OptLimits.t option\n} -> OptOr.subset_result",
+     "doc": "`h05ab spec` finds the best `numBest` subsets of cardinality `k` (`h05aa`).\n\n**Equivalents** NAG `h05ab` (`nag_mip_best_subset_given_size_monotone`).\n\n",
+     "page": "sig/NAG_H.md#val-h05ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_best_subset_given_size",
+     "spec": "val nag_mip_best_subset_given_size : {\n  n : int,\n  k : int,\n  numBest : int,\n  sense : OptLp.sense,\n  monotonicity : OptOr.monotonicity,\n  eval : int list -> real,\n  limits : OptLimits.t option\n} -> OptOr.subset_result",
+     "doc": "`nag_mip_best_subset_given_size spec` finds optimal k-subsets (`h05aa`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_best_subset_given_size"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_assignment",
+     "spec": "val nag_mip_assignment : {\n  sense : OptLp.sense,\n  cost : Tensor.f64,\n  method : OptOr.assign_method option,\n  limits : OptLimits.t option\n} -> OptOr.assignment_result",
+     "doc": "`nag_mip_assignment spec` solves rectangular linear sum assignment (`OptOr`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_assignment"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_knapsack01",
+     "spec": "val nag_mip_knapsack01 : {\n  values : RealVector.vector,\n  weights : RealVector.vector,\n  capacity : real,\n  limits : OptLimits.t option\n} -> OptOr.knapsack_result",
+     "doc": "`nag_mip_knapsack01 spec` solves exact 0-1 knapsack (`OptOr`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_knapsack01"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_knapsack_bounded",
+     "spec": "val nag_mip_knapsack_bounded : {\n  values : RealVector.vector,\n  weights : RealVector.vector,\n  upper : int vector,\n  capacity : real,\n  limits : OptLimits.t option\n} -> OptOr.knapsack_result",
+     "doc": "`nag_mip_knapsack_bounded spec` solves exact bounded integer knapsack (`OptOr`).\n\n",
+     "page": "sig/NAG_H.md#val-nag_mip_knapsack_bounded"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagE04": "NAG_E04",
+  "NagE05": "NAG_E05",
+  "NagH": "NAG_H"
+ }
+}

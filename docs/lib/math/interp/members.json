@@ -1,0 +1,1427 @@
+{
+ "signatures": {
+  "BSPLINE_FIT": {
+   "doc": "FITPACK-style 1D B-spline curve and 2D tensor-product B-spline surface\nfitting: fixed-knot weighted least squares via banded Givens QR with SVD\nfallback, Dierckx automatic-knot smoothing splines, exact evaluation,\narbitrary-order partial derivatives, definite integrals, and\nshape-constrained B-spline fitting.\n\n**Equivalents** NAG Mark 31.1 `E02` (`e02ba`, `e02bb`, `e02bc`, `e02bd`,\n`e02be`, `e02bf`, `e02bg`, `e02da`, `e02db`, `e02dc`, `e02dd`, `e02de`,\n`e02df`); SciPy `scipy.interpolate.splrep`, `splev`, `splint`, `bisplrep`,\n`bisplev`.\n\n",
+   "page": "sig/BSPLINE_FIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type curve",
+     "doc": "Immutable 1D B-spline curve handle.\n\n",
+     "page": "sig/BSPLINE_FIT.md#type-curve"
+    },
+    {
+     "kind": "type",
+     "name": "surface",
+     "spec": "type surface",
+     "doc": "Immutable 2D tensor-product B-spline surface handle.\n\n",
+     "page": "sig/BSPLINE_FIT.md#type-surface"
+    },
+    {
+     "kind": "datatype",
+     "name": "shape_constraint",
+     "spec": "datatype shape_constraint =\n    NonNegative\n  | MonotoneIncreasing\n  | MonotoneDecreasing\n  | Convex\n  | Concave\n  | ClampLeft of {value : real, deriv : real option}\n  | ClampRight of {value : real, deriv : real option}\n  | Bounds of {lower : real option, upper : real option}",
+     "doc": "Linear or shape constraint applied to 1D B-spline coefficients in `fitCurveConstrained`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#type-shape_constraint"
+    },
+    {
+     "kind": "val",
+     "name": "fromKnotsCoeffs",
+     "spec": "val fromKnotsCoeffs : {\n  knots : RealVector.vector,\n  coeffs : RealVector.vector,\n  degree : int,\n  extrap : Spline.extrap_mode\n} -> curve",
+     "doc": "`fromKnotsCoeffs cfg` wraps an existing validated knot vector and coefficient vector as a `curve`.\n\n**Raises** `InterpError.Error` on invalid knots, degree, or coefficient length mismatch.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fromknotscoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "fitCurveLS",
+     "spec": "val fitCurveLS : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int,\n  lo : real option,\n  hi : real option,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> curve",
+     "doc": "`fitCurveLS cfg` fits a fixed-knot weighted least-squares 1D B-spline curve via banded Givens QR with SVD fallback.\n\n**Raises** `InterpError.Error` on mismatched lengths, non-positive weights, invalid degree/knots, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02ba`; SciPy `LSQUnivariateSpline`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitcurvels"
+    },
+    {
+     "kind": "val",
+     "name": "fitCurveSmooth",
+     "spec": "val fitCurveSmooth : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  smoothing : real,\n  lo : real option,\n  hi : real option,\n  maxInteriorKnots : int option,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> curve",
+     "doc": "`fitCurveSmooth cfg` computes a Dierckx FITPACK automatic-knot smoothing 1D B-spline with weighted residual at most `smoothing`.\n\nSelects interior knots adaptively and solves for the smoothing parameter by rational interpolation.\n\n**Raises** `InterpError.Error` on negative `smoothing`, invalid inputs, insufficient data, non-convergence, or exceeded limits.\n\n**Equivalents** NAG `e02be`; SciPy `splrep`, `UnivariateSpline`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitcurvesmooth"
+    },
+    {
+     "kind": "val",
+     "name": "fitCurveConstrained",
+     "spec": "val fitCurveConstrained : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int,\n  lo : real option,\n  hi : real option,\n  constraints : shape_constraint list,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> curve",
+     "doc": "`fitCurveConstrained cfg` fits a weighted least-squares 1D B-spline curve subject to `constraints` via active-set QP.\n\n**Raises** `InterpError.Error` on infeasible constraints, invalid inputs, non-convergence, or exceeded limits.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitcurveconstrained"
+    },
+    {
+     "kind": "val",
+     "name": "curveKnots",
+     "spec": "val curveKnots : curve -> RealVector.vector",
+     "doc": "`curveKnots c` returns the full clamped knot vector of `c`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-curveknots"
+    },
+    {
+     "kind": "val",
+     "name": "curveCoeffs",
+     "spec": "val curveCoeffs : curve -> RealVector.vector",
+     "doc": "`curveCoeffs c` returns the B-spline control coefficients of `c`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-curvecoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "curveDegree",
+     "spec": "val curveDegree : curve -> int",
+     "doc": "`curveDegree c` returns the polynomial degree `k` of `c`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-curvedegree"
+    },
+    {
+     "kind": "val",
+     "name": "curveDomain",
+     "spec": "val curveDomain : curve -> real * real",
+     "doc": "`curveDomain c` returns the boundary knot interval `(tLo, tHi)` of `c`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-curvedomain"
+    },
+    {
+     "kind": "val",
+     "name": "curveResidual",
+     "spec": "val curveResidual : curve -> real",
+     "doc": "`curveResidual c` returns the weighted squared residual sum of `c` at fit time (`0.0` for `fromKnotsCoeffs`).\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-curveresidual"
+    },
+    {
+     "kind": "val",
+     "name": "evalCurve",
+     "spec": "val evalCurve : curve * real -> real",
+     "doc": "`evalCurve (c, x)` evaluates 1D B-spline `c` at `x`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n**Equivalents** NAG `e02bb`; SciPy `splev`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-evalcurve"
+    },
+    {
+     "kind": "val",
+     "name": "evalCurveBatch",
+     "spec": "val evalCurveBatch : curve * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalCurveBatch (c, xs)` evaluates `c` at every element of `f64` tensor `xs`, preserving shape.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if any element of `xs` is non-finite.\n\n**Equivalents** NAG `e02bf`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-evalcurvebatch"
+    },
+    {
+     "kind": "val",
+     "name": "derivCurve",
+     "spec": "val derivCurve : curve * int * real -> real",
+     "doc": "`derivCurve (c, order, x)` evaluates the `order`\\-th derivative of `c` at `x`.\n\n**Raises** `InterpError.Error` if `order < 0` or `x` is non-finite.\n\n**Equivalents** NAG `e02bg`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-derivcurve"
+    },
+    {
+     "kind": "val",
+     "name": "derivCurveAll",
+     "spec": "val derivCurveAll : curve * int * real -> RealVector.vector",
+     "doc": "`derivCurveAll (c, maxOrder, x)` evaluates derivatives of orders `0 .. maxOrder` of `c` at `x`.\n\n**Raises** `InterpError.Error` if `maxOrder < 0` or `x` is non-finite.\n\n**Equivalents** NAG `e02bc`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-derivcurveall"
+    },
+    {
+     "kind": "val",
+     "name": "integrateCurve",
+     "spec": "val integrateCurve : curve * real * real -> real",
+     "doc": "`integrateCurve (c, a, b)` computes the exact definite integral of `c` over `[a, b]`.\n\n**Raises** `InterpError.Error` if `a` or `b` is non-finite.\n\n**Equivalents** NAG `e02bd`; SciPy `splint`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-integratecurve"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceFromKnotsCoeffs",
+     "spec": "val surfaceFromKnotsCoeffs : {\n  knotsX : RealVector.vector,\n  knotsY : RealVector.vector,\n  coeffs : Tensor.f64,\n  degreeX : int,\n  degreeY : int,\n  extrap : Spline.extrap_mode\n} -> surface",
+     "doc": "`surfaceFromKnotsCoeffs cfg` wraps validated 2D knot vectors and `[nx, ny]` coefficient matrix as a `surface`.\n\n**Raises** `InterpError.Error` on invalid knots, degrees, or coefficient shape mismatch.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfacefromknotscoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "fitSurfaceLS",
+     "spec": "val fitSurfaceLS : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int,\n  xRange : (real * real) option,\n  yRange : (real * real) option,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> surface",
+     "doc": "`fitSurfaceLS cfg` fits a fixed-knot weighted least-squares 2D B-spline surface to scattered `(xs, ys, zs)` data.\n\n**Raises** `InterpError.Error` on mismatched lengths, invalid knots/degrees, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02da`; SciPy `LSQBivariateSpline`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitsurfacels"
+    },
+    {
+     "kind": "val",
+     "name": "fitSurfaceGridLS",
+     "spec": "val fitSurfaceGridLS : {\n  xGrid : RealVector.vector,\n  yGrid : RealVector.vector,\n  zGrid : Tensor.f64,\n  weightsX : RealVector.vector option,\n  weightsY : RealVector.vector option,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> surface",
+     "doc": "`fitSurfaceGridLS cfg` fits a fixed-knot weighted least-squares 2D B-spline surface on rectangular grid `xGrid x yGrid`.\n\n**Raises** `InterpError.Error` on shape mismatch, unsorted grids, invalid knots/degrees, or exceeded limits.\n\n**Equivalents** NAG `e02dc`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitsurfacegridls"
+    },
+    {
+     "kind": "val",
+     "name": "fitSurfaceSmooth",
+     "spec": "val fitSurfaceSmooth : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int,\n  smoothing : real,\n  xRange : (real * real) option,\n  yRange : (real * real) option,\n  maxInteriorKnotsX : int option,\n  maxInteriorKnotsY : int option,\n  extrap : Spline.extrap_mode option,\n  limits : InterpLimits.t option\n} -> surface",
+     "doc": "`fitSurfaceSmooth cfg` computes a Dierckx FITPACK automatic-knot smoothing 2D B-spline surface with weighted residual at most `smoothing`.\n\n**Raises** `InterpError.Error` on negative `smoothing`, invalid inputs, insufficient data, or exceeded limits.\n\n**Equivalents** NAG `e02dd`; SciPy `bisplrep`, `SmoothBivariateSpline`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-fitsurfacesmooth"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceKnotsX",
+     "spec": "val surfaceKnotsX : surface -> RealVector.vector",
+     "doc": "`surfaceKnotsX s` returns the X-axis full knot vector of `s`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfaceknotsx"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceKnotsY",
+     "spec": "val surfaceKnotsY : surface -> RealVector.vector",
+     "doc": "`surfaceKnotsY s` returns the Y-axis full knot vector of `s`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfaceknotsy"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceCoeffs",
+     "spec": "val surfaceCoeffs : surface -> Tensor.f64",
+     "doc": "`surfaceCoeffs s` returns the `[nx, ny]` B-spline coefficient tensor of `s`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfacecoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceDegrees",
+     "spec": "val surfaceDegrees : surface -> int * int",
+     "doc": "`surfaceDegrees s` returns `(degreeX, degreeY)` of `s`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfacedegrees"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceDomain",
+     "spec": "val surfaceDomain : surface -> (real * real) * (real * real)",
+     "doc": "`surfaceDomain s` returns `((xLo, xHi), (yLo, yHi))` of `s`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfacedomain"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceResidual",
+     "spec": "val surfaceResidual : surface -> real",
+     "doc": "`surfaceResidual s` returns the weighted squared residual sum of `s` at fit time.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-surfaceresidual"
+    },
+    {
+     "kind": "val",
+     "name": "evalSurface",
+     "spec": "val evalSurface : surface * real * real -> real",
+     "doc": "`evalSurface (s, x, y)` evaluates 2D B-spline surface `s` at `(x, y)`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` or `y` is non-finite.\n\n**Equivalents** NAG `e02db`; SciPy `bisplev`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-evalsurface"
+    },
+    {
+     "kind": "val",
+     "name": "evalSurfaceBatch",
+     "spec": "val evalSurfaceBatch : surface * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalSurfaceBatch (s, points)` evaluates `s` over `[..., 2]` tensor `points`, returning shape `[...]`.\n\n**Raises** `InterpError.Error` on shape mismatch or non-finite inputs.\n\n**Equivalents** NAG `e02de`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-evalsurfacebatch"
+    },
+    {
+     "kind": "val",
+     "name": "evalSurfaceGrid",
+     "spec": "val evalSurfaceGrid : surface * RealVector.vector * RealVector.vector -> Tensor.f64",
+     "doc": "`evalSurfaceGrid (s, xs, ys)` evaluates `s` on the separable grid `xs x ys`, returning shape `[length xs, length ys]`.\n\n**Raises** `InterpError.Error` on non-finite grid coordinates.\n\n**Equivalents** NAG `e02df`.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-evalsurfacegrid"
+    },
+    {
+     "kind": "val",
+     "name": "derivSurface",
+     "spec": "val derivSurface : surface * {dx : int, dy : int} * (real * real) -> real",
+     "doc": "`derivSurface (s, {dx, dy}, (x, y))` evaluates the mixed partial derivative `d^(dx+dy) s / (dx^dx dy^dy)` at `(x, y)`.\n\n**Raises** `InterpError.Error` if `dx < 0`, `dy < 0`, or `(x, y)` is non-finite.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-derivsurface"
+    },
+    {
+     "kind": "val",
+     "name": "gradSurface",
+     "spec": "val gradSurface : surface * (real * real) -> real * real",
+     "doc": "`gradSurface (s, (x, y))` returns the analytical gradient `(ds/dx, ds/dy)` at `(x, y)`.\n\n**Raises** `InterpError.Error` if `x` or `y` is non-finite.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-gradsurface"
+    },
+    {
+     "kind": "val",
+     "name": "integrateSurface",
+     "spec": "val integrateSurface : surface * {xLo : real, xHi : real, yLo : real, yHi : real} -> real",
+     "doc": "`integrateSurface (s, {xLo, xHi, yLo, yHi})` computes the exact double integral of `s` over `[xLo, xHi] x [yLo, yHi]`.\n\n**Raises** `InterpError.Error` on non-finite bounds.\n\n",
+     "page": "sig/BSPLINE_FIT.md#val-integratesurface"
+    }
+   ]
+  },
+  "CHEB_FIT": {
+   "doc": "1D and 2D Chebyshev series representation, Clenshaw evaluation, Forsythe\northogonal polynomial weighted least-squares fitting, exact Chebyshev\ndifferentiation and integration recurrences, and monomial basis conversion.\n\nSeries use the standard mathematical convention `p(x) = sum_{j=0}^d c_j T_j(u)`\nwith normalized coordinate `u = (2*x - (a + b)) / (b - a)` on `[a, b]`.\n\n**Equivalents** NAG Mark 31.1 `E02` (`e02ad`, `e02ae`, `e02af`, `e02ag`,\n`e02ah`, `e02aj`, `e02ak`, `e02ca`, `e02cb`); NumPy\n`numpy.polynomial.chebyshev`.\n\n",
+   "page": "sig/CHEB_FIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "poly1d",
+     "spec": "type poly1d",
+     "doc": "Immutable 1D Chebyshev series on `[a, b]`.\n\n",
+     "page": "sig/CHEB_FIT.md#type-poly1d"
+    },
+    {
+     "kind": "type",
+     "name": "poly2d",
+     "spec": "type poly2d",
+     "doc": "Immutable 2D tensor-product Chebyshev series on `[aX, bX] x [aY, bY]`.\n\n",
+     "page": "sig/CHEB_FIT.md#type-poly2d"
+    },
+    {
+     "kind": "type",
+     "name": "fit1d_result",
+     "spec": "type fit1d_result = {\n  poly : poly1d,\n  residualSumSq : real,\n  rmsResidual : real\n}",
+     "doc": "Summary returned by 1D Chebyshev least-squares fitting.\n\n",
+     "page": "sig/CHEB_FIT.md#type-fit1d_result"
+    },
+    {
+     "kind": "type",
+     "name": "fit2d_result",
+     "spec": "type fit2d_result = {\n  poly : poly2d,\n  residualSumSq : real,\n  rmsResidual : real\n}",
+     "doc": "Summary returned by 2D Chebyshev least-squares fitting.\n\n",
+     "page": "sig/CHEB_FIT.md#type-fit2d_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs1d",
+     "spec": "val fromCoeffs1d : {\n  coeffs : RealVector.vector,\n  a : real,\n  b : real\n} -> poly1d",
+     "doc": "`fromCoeffs1d {coeffs, a, b}` constructs a 1D Chebyshev series from standard coefficients `c_0 .. c_d` on `[a, b]`.\n\n**Raises** `InterpError.Error` on empty `coeffs`, `a >= b`, or non-finite inputs.\n\n",
+     "page": "sig/CHEB_FIT.md#val-fromcoeffs1d"
+    },
+    {
+     "kind": "val",
+     "name": "coeffs1d",
+     "spec": "val coeffs1d : poly1d -> RealVector.vector",
+     "doc": "`coeffs1d p` returns the Chebyshev coefficient vector `[c_0, ..., c_d]` of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-coeffs1d"
+    },
+    {
+     "kind": "val",
+     "name": "domain1d",
+     "spec": "val domain1d : poly1d -> real * real",
+     "doc": "`domain1d p` returns the normalization interval `(a, b)` of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-domain1d"
+    },
+    {
+     "kind": "val",
+     "name": "degree1d",
+     "spec": "val degree1d : poly1d -> int",
+     "doc": "`degree1d p` returns the degree `d` of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-degree1d"
+    },
+    {
+     "kind": "val",
+     "name": "eval1d",
+     "spec": "val eval1d : poly1d * real -> real",
+     "doc": "`eval1d (p, x)` evaluates 1D Chebyshev series `p` at `x` via Clenshaw's recurrence.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n**Equivalents** NAG `e02ae`, `e02ak`; NumPy `chebval`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-eval1d"
+    },
+    {
+     "kind": "val",
+     "name": "eval1dBatch",
+     "spec": "val eval1dBatch : poly1d * Tensor.f64 -> Tensor.f64",
+     "doc": "`eval1dBatch (p, xs)` evaluates `p` across every element of `f64` tensor `xs`, preserving shape.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if any input is non-finite.\n\n",
+     "page": "sig/CHEB_FIT.md#val-eval1dbatch"
+    },
+    {
+     "kind": "val",
+     "name": "fit1d",
+     "spec": "val fit1d : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  domain : (real * real) option,\n  limits : InterpLimits.t option\n} -> fit1d_result",
+     "doc": "`fit1d cfg` fits a degree-`degree` weighted least-squares Chebyshev series via Forsythe three-term orthogonal polynomials.\n\n**Raises** `InterpError.Error` on invalid degree, mismatched lengths, non-positive weights, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02ad`; NumPy `chebfit`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-fit1d"
+    },
+    {
+     "kind": "val",
+     "name": "fit1dAllDegrees",
+     "spec": "val fit1dAllDegrees : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  maxDegree : int,\n  domain : (real * real) option,\n  limits : InterpLimits.t option\n} -> fit1d_result vector",
+     "doc": "`fit1dAllDegrees cfg` returns Forsythe weighted least-squares fits for every degree `0 .. maxDegree`.\n\n**Raises** `InterpError.Error` on invalid degree, mismatched lengths, non-positive weights, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02ad`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-fit1dalldegrees"
+    },
+    {
+     "kind": "val",
+     "name": "interp1d",
+     "spec": "val interp1d : {\n  f : real -> real,\n  a : real,\n  b : real,\n  degree : int\n} -> poly1d",
+     "doc": "`interp1d {f, a, b, degree}` builds the degree-`degree` Chebyshev-Lobatto interpolant of `f` on `[a, b]`.\n\n**Raises** `InterpError.Error` on `degree < 0`, `a >= b`, or non-finite values.\n\n**Equivalents** NAG `e02af`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-interp1d"
+    },
+    {
+     "kind": "val",
+     "name": "deriv1d",
+     "spec": "val deriv1d : poly1d -> poly1d",
+     "doc": "`deriv1d p` returns the exact derivative Chebyshev series `p'` on the same domain.\n\n**Equivalents** NAG `e02ah`; NumPy `chebder`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-deriv1d"
+    },
+    {
+     "kind": "val",
+     "name": "antideriv1d",
+     "spec": "val antideriv1d : poly1d * real -> poly1d",
+     "doc": "`antideriv1d (p, constAtA)` returns the exact antiderivative Chebyshev series `P` with `P(a) = constAtA`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `constAtA` is non-finite.\n\n**Equivalents** NAG `e02aj`; NumPy `chebint`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-antideriv1d"
+    },
+    {
+     "kind": "val",
+     "name": "integrate1d",
+     "spec": "val integrate1d : poly1d * real * real -> real",
+     "doc": "`integrate1d (p, x0, x1)` computes the exact definite integral of `p` from `x0` to `x1`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x0` or `x1` is non-finite.\n\n",
+     "page": "sig/CHEB_FIT.md#val-integrate1d"
+    },
+    {
+     "kind": "val",
+     "name": "toShiftedMonomial",
+     "spec": "val toShiftedMonomial : poly1d -> RealVector.vector",
+     "doc": "`toShiftedMonomial p` converts `p` into power-basis coefficients in normalized coordinate `u in [-1, 1]`.\n\n**Equivalents** NumPy `cheb2poly`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-toshiftedmonomial"
+    },
+    {
+     "kind": "val",
+     "name": "toMonomial",
+     "spec": "val toMonomial : poly1d -> RealVector.vector",
+     "doc": "`toMonomial p` converts `p` into standard power-basis coefficients `[a_0, ..., a_d]` in `x`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-tomonomial"
+    },
+    {
+     "kind": "val",
+     "name": "fromMonomial",
+     "spec": "val fromMonomial : {\n  coeffs : RealVector.vector,\n  a : real,\n  b : real\n} -> poly1d",
+     "doc": "`fromMonomial {coeffs, a, b}` converts standard power-basis coefficients in `x` into a Chebyshev series on `[a, b]`.\n\n**Raises** `InterpError.Error` on empty `coeffs`, `a >= b`, or non-finite inputs.\n\n",
+     "page": "sig/CHEB_FIT.md#val-frommonomial"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs2d",
+     "spec": "val fromCoeffs2d : {\n  coeffs : Tensor.f64,\n  xRange : real * real,\n  yRange : real * real\n} -> poly2d",
+     "doc": "`fromCoeffs2d cfg` constructs a 2D tensor-product Chebyshev series from `[dx+1, dy+1]` matrix `coeffs`.\n\n**Raises** `InterpError.Error` on invalid shape, domains, or non-finite entries.\n\n",
+     "page": "sig/CHEB_FIT.md#val-fromcoeffs2d"
+    },
+    {
+     "kind": "val",
+     "name": "coeffs2d",
+     "spec": "val coeffs2d : poly2d -> Tensor.f64",
+     "doc": "`coeffs2d p` returns the `[dx+1, dy+1]` Chebyshev coefficient matrix of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-coeffs2d"
+    },
+    {
+     "kind": "val",
+     "name": "domain2d",
+     "spec": "val domain2d : poly2d -> (real * real) * (real * real)",
+     "doc": "`domain2d p` returns `((aX, bX), (aY, bY))` of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-domain2d"
+    },
+    {
+     "kind": "val",
+     "name": "degrees2d",
+     "spec": "val degrees2d : poly2d -> int * int",
+     "doc": "`degrees2d p` returns `(degreeX, degreeY)` of `p`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-degrees2d"
+    },
+    {
+     "kind": "val",
+     "name": "eval2d",
+     "spec": "val eval2d : poly2d * (real * real) -> real",
+     "doc": "`eval2d (p, (x, y))` evaluates 2D Chebyshev series `p` at `(x, y)` via nested Clenshaw recurrences.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` or `y` is non-finite.\n\n**Equivalents** NAG `e02cb`; NumPy `chebval2d`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-eval2d"
+    },
+    {
+     "kind": "val",
+     "name": "eval2dBatch",
+     "spec": "val eval2dBatch : poly2d * Tensor.f64 -> Tensor.f64",
+     "doc": "`eval2dBatch (p, points)` evaluates `p` over `[..., 2]` tensor `points`, returning shape `[...]`.\n\n**Raises** `InterpError.Error` on trailing shape mismatch or non-finite inputs.\n\n",
+     "page": "sig/CHEB_FIT.md#val-eval2dbatch"
+    },
+    {
+     "kind": "val",
+     "name": "fit2d",
+     "spec": "val fit2d : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int,\n  xRange : (real * real) option,\n  yRange : (real * real) option,\n  limits : InterpLimits.t option\n} -> fit2d_result",
+     "doc": "`fit2d cfg` fits a weighted least-squares 2D Chebyshev series to scattered `(xs, ys, zs)` samples.\n\n**Raises** `InterpError.Error` on invalid degrees, mismatched lengths, non-positive weights, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02ca`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-fit2d"
+    },
+    {
+     "kind": "val",
+     "name": "deriv2d",
+     "spec": "val deriv2d : poly2d * {dx : int, dy : int} -> poly2d",
+     "doc": "`deriv2d (p, {dx, dy})` computes the exact mixed partial derivative Chebyshev series of order `(dx, dy)`.\n\n**Raises** `InterpError.Error` if `dx < 0` or `dy < 0`.\n\n",
+     "page": "sig/CHEB_FIT.md#val-deriv2d"
+    },
+    {
+     "kind": "val",
+     "name": "grad2d",
+     "spec": "val grad2d : poly2d * (real * real) -> real * real",
+     "doc": "`grad2d (p, (x, y))` computes the exact gradient `(dp/dx, dp/dy)` of `p` at `(x, y)`.\n\n**Raises** `InterpError.Error` if `x` or `y` is non-finite.\n\n",
+     "page": "sig/CHEB_FIT.md#val-grad2d"
+    },
+    {
+     "kind": "val",
+     "name": "integrate2d",
+     "spec": "val integrate2d : poly2d * {xLo : real, xHi : real, yLo : real, yHi : real} -> real",
+     "doc": "`integrate2d (p, {xLo, xHi, yLo, yHi})` computes the exact double integral of `p` over `[xLo, xHi] x [yLo, yHi]`.\n\n**Raises** `InterpError.Error` on non-finite bounds.\n\n",
+     "page": "sig/CHEB_FIT.md#val-integrate2d"
+    }
+   ]
+  },
+  "INTERP_1D": {
+   "doc": "One-dimensional advanced interpolation: Berrut-Trefethen barycentric\nLagrange and Chebyshev interpolation, pole-free Floater-Hormann rational\ninterpolation, osculatory Newton-Hermite interpolation, and arbitrary-degree\nbanded interpolating B-splines.\n\n**Equivalents** NAG Mark 31.1 `E01` (`e01ae`, `e01ba`, `e01be`, `e01bf`,\n`e01bg`, `e01bh`); SciPy `scipy.interpolate.BarycentricInterpolator`,\n`scipy.interpolate.make_interp_spline`.\n\n",
+   "page": "sig/INTERP_1D.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable fitted one-dimensional interpolant handle.\n\n",
+     "page": "sig/INTERP_1D.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "cheb_node_kind",
+     "spec": "datatype cheb_node_kind =\n    ChebFirstKind\n  | ChebSecondKind",
+     "doc": "Chebyshev node family for `chebyshevNodes` and `barycentricChebyshev`.\n\n",
+     "page": "sig/INTERP_1D.md#type-cheb_node_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "bspline_bc",
+     "spec": "datatype bspline_bc =\n    NotAKnot\n  | Natural\n  | Clamped of real * real\n  | Periodic",
+     "doc": "Boundary condition for arbitrary-degree 1D interpolating B-splines.\n\n",
+     "page": "sig/INTERP_1D.md#type-bspline_bc"
+    },
+    {
+     "kind": "val",
+     "name": "chebyshevNodes",
+     "spec": "val chebyshevNodes : {\n  a : real,\n  b : real,\n  n : int,\n  kind : cheb_node_kind\n} -> RealVector.vector",
+     "doc": "`chebyshevNodes {a, b, n, kind}` generates `n` ascending Chebyshev nodes on `[a, b]`.\n\n**Raises** `InterpError.Error` if `a >= b`, bounds are non-finite, or `n < 1` (or `n < 2` for `ChebSecondKind`).\n\n",
+     "page": "sig/INTERP_1D.md#val-chebyshevnodes"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricLagrange",
+     "spec": "val barycentricLagrange : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`barycentricLagrange {xs, ys, limits}` builds a Berrut-Trefethen barycentric Lagrange interpolant.\n\n**Raises** `InterpError.Error` on mismatched lengths, duplicate or non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/INTERP_1D.md#val-barycentriclagrange"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricChebyshev",
+     "spec": "val barycentricChebyshev : {\n  a : real,\n  b : real,\n  ys : RealVector.vector,\n  kind : cheb_node_kind,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`barycentricChebyshev {a, b, ys, kind, limits}` builds an O(n)-weight Chebyshev barycentric interpolant on `[a, b]`.\n\n**Raises** `InterpError.Error` on invalid interval, empty `ys`, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/INTERP_1D.md#val-barycentricchebyshev"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricRational",
+     "spec": "val barycentricRational : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  order : int,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`barycentricRational {xs, ys, order, limits}` builds a pole-free Floater-Hormann rational interpolant of blending order `order`.\n\nNodes `xs` must be strictly increasing, with `0 <= order < length xs`.\n\n**Raises** `InterpError.Error` on unsorted/duplicate nodes, invalid `order`, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/INTERP_1D.md#val-barycentricrational"
+    },
+    {
+     "kind": "val",
+     "name": "hermite",
+     "spec": "val hermite : {\n  nodes : {x : real, derivs : RealVector.vector} vector,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`hermite {nodes, limits}` builds an osculatory Newton-Hermite polynomial matching arbitrary derivative orders at each node.\n\nEach entry `{x, derivs}` supplies `f(x), f'(x), ..., f^(m-1)(x)` at distinct node `x`.\n\n**Raises** `InterpError.Error` on empty/duplicate nodes, empty `derivs`, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e01ae`.\n\n",
+     "page": "sig/INTERP_1D.md#val-hermite"
+    },
+    {
+     "kind": "val",
+     "name": "bsplineInterp",
+     "spec": "val bsplineInterp : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  degree : int,\n  bc : bspline_bc,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`bsplineInterp {xs, ys, degree, bc, limits}` builds a degree-`degree` interpolating B-spline via banded linear solve.\n\nNodes `xs` must be strictly increasing and satisfy `length xs >= degree + 1`.\n\n**Raises** `InterpError.Error` on invalid degree, unsorted/duplicate nodes, singular system, or exceeded limits.\n\n**Equivalents** NAG `e01ba`; SciPy `make_interp_spline`.\n\n",
+     "page": "sig/INTERP_1D.md#val-bsplineinterp"
+    },
+    {
+     "kind": "val",
+     "name": "fromSpline",
+     "spec": "val fromSpline : Spline.t -> t",
+     "doc": "`fromSpline s` wraps a `Spline` cubic, PCHIP, or Akima interpolant as an `Interp1d.t`.\n\n",
+     "page": "sig/INTERP_1D.md#val-fromspline"
+    },
+    {
+     "kind": "val",
+     "name": "domain",
+     "spec": "val domain : t -> real * real",
+     "doc": "`domain p` returns the bounding interval `(xMin, xMax)` of `p`.\n\n",
+     "page": "sig/INTERP_1D.md#val-domain"
+    },
+    {
+     "kind": "val",
+     "name": "kindName",
+     "spec": "val kindName : t -> string",
+     "doc": "`kindName p` returns a short descriptive method tag for `p`.\n\n",
+     "page": "sig/INTERP_1D.md#val-kindname"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * real -> real",
+     "doc": "`eval (p, x)` evaluates `p` at scalar point `x`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n",
+     "page": "sig/INTERP_1D.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBatch",
+     "spec": "val evalBatch : t * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalBatch (p, xs)` evaluates `p` at every element of `f64` tensor `xs`, preserving shape.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if any coordinate is non-finite.\n\n",
+     "page": "sig/INTERP_1D.md#val-evalbatch"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t * real -> real",
+     "doc": "`deriv (p, x)` evaluates the first derivative `p'(x)` at `x`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n",
+     "page": "sig/INTERP_1D.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "derivOrder",
+     "spec": "val derivOrder : t * int * real -> real",
+     "doc": "`derivOrder (p, order, x)` evaluates the `order`\\-th derivative of `p` at `x`.\n\n**Raises** `InterpError.Error` if `order < 0` or `x` is non-finite.\n\n",
+     "page": "sig/INTERP_1D.md#val-derivorder"
+    },
+    {
+     "kind": "val",
+     "name": "integrate",
+     "spec": "val integrate : t * real * real -> real",
+     "doc": "`integrate (p, a, b)` computes the definite integral of `p` over `[a, b]`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `a` or `b` is non-finite.\n\n",
+     "page": "sig/INTERP_1D.md#val-integrate"
+    }
+   ]
+  },
+  "INTERP_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception shared across\n`lib/math/interp` and `lib/compat/nag/interp`.\n\n**Equivalents** NAG Mark 31.1 `E01`/`E02` error diagnostics (`IFAIL`);\nSciPy `scipy.interpolate` exceptions; `TensorError`.\n\n",
+   "page": "sig/INTERP_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidInput\n  | UnsortedNodes\n  | DuplicateNodes\n  | InsufficientData\n  | SingularSystem\n  | ConvergenceFailure\n  | LimitExceeded\n  | NonFiniteInput",
+     "doc": "Diagnostic error classification for interpolation and fitting routines.\n\n",
+     "page": "sig/INTERP_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/INTERP_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all interpolation and fitting failures.\n\n",
+     "page": "sig/INTERP_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n",
+     "page": "sig/INTERP_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/INTERP_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/INTERP_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "INTERP_GRID": {
+   "doc": "Arbitrary-dimension regular-grid interpolation supporting nearest-neighbor,\nmultilinear, Catmull-Rom cubic convolution, C2 bicubic/nD cubic splines,\nand arbitrary-degree tensor-product B-splines with exact gradients and\naxis-aligned box integration.\n\n**Equivalents** NAG Mark 31.1 `E01` (`e01da`); SciPy\n`scipy.interpolate.RegularGridInterpolator`, `RectBivariateSpline`.\n\n",
+   "page": "sig/INTERP_GRID.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable fitted regular-grid interpolant handle.\n\n",
+     "page": "sig/INTERP_GRID.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Nearest\n  | Linear\n  | CatmullRom\n  | CubicSpline\n  | TensorBSpline of int",
+     "doc": "Separable interpolation kernel applied along every grid axis.\n\n",
+     "page": "sig/INTERP_GRID.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "bounds_mode",
+     "spec": "datatype bounds_mode =\n    BoundsError\n  | BoundsClamp\n  | BoundsExtrap\n  | BoundsFill of real",
+     "doc": "Out-of-bounds query handling outside the grid domain box.\n\n",
+     "page": "sig/INTERP_GRID.md#type-bounds_mode"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {\n  axes : RealVector.vector vector,\n  values : Tensor.f64,\n  method : method,\n  bounds : bounds_mode,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`create {axes, values, method, bounds, limits}` builds an n-dimensional regular-grid interpolant.\n\nEach axis in `axes` must be strictly increasing; `values` must have shape matching the axis lengths.\n\n**Raises** `InterpError.Error` on shape mismatch, unsorted axes, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/INTERP_GRID.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "bicubic",
+     "spec": "val bicubic : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : Tensor.f64,\n  bounds : bounds_mode,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`bicubic {xs, ys, zs, bounds, limits}` builds a 2D C2 bicubic spline interpolant on `[xs] x [ys]`.\n\n**Raises** `InterpError.Error` on shape mismatch, unsorted axes, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e01da`; SciPy `RectBivariateSpline`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-bicubic"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : t -> int",
+     "doc": "`dim g` returns the number of spatial dimensions of `g`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : t -> int list",
+     "doc": "`shape g` returns the grid extents along each axis of `g`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "axes",
+     "spec": "val axes : t -> RealVector.vector vector",
+     "doc": "`axes g` returns the strictly increasing coordinate vectors of `g`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-axes"
+    },
+    {
+     "kind": "val",
+     "name": "methodName",
+     "spec": "val methodName : t -> string",
+     "doc": "`methodName g` returns a short descriptive name of `g`'s interpolation method.\n\n",
+     "page": "sig/INTERP_GRID.md#val-methodname"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * RealVector.vector -> real",
+     "doc": "`eval (g, point)` evaluates `g` at `d`\\-dimensional coordinate vector `point`.\n\n**Raises** `InterpError.Error` on dimension mismatch, non-finite coordinates, or out-of-bounds under `BoundsError`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBatch",
+     "spec": "val evalBatch : t * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalBatch (g, points)` evaluates `g` at batch tensor `points` of shape `[..., d]`, returning shape `[...]`.\n\n**Raises** `InterpError.Error` on trailing dimension mismatch, non-finite coordinates, or out-of-bounds under `BoundsError`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-evalbatch"
+    },
+    {
+     "kind": "val",
+     "name": "grad",
+     "spec": "val grad : t * RealVector.vector -> RealVector.vector",
+     "doc": "`grad (g, point)` computes the analytical gradient vector `(df/dx_0, ..., df/dx_{d-1})` at `point`.\n\n**Raises** `InterpError.Error` on dimension mismatch, non-finite coordinates, or out-of-bounds under `BoundsError`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-grad"
+    },
+    {
+     "kind": "val",
+     "name": "partialDeriv",
+     "spec": "val partialDeriv : t * int vector * RealVector.vector -> real",
+     "doc": "`partialDeriv (g, orders, point)` computes the mixed partial derivative specified by per-axis derivative `orders`.\n\n**Raises** `InterpError.Error` on dimension mismatch, negative orders, non-finite coordinates, or out-of-bounds under `BoundsError`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-partialderiv"
+    },
+    {
+     "kind": "val",
+     "name": "integrate",
+     "spec": "val integrate : t * RealVector.vector * RealVector.vector -> real",
+     "doc": "`integrate (g, lo, hi)` computes the exact definite integral of `g` over axis-aligned box `[lo, hi]`.\n\n**Raises** `InterpError.Error` on dimension mismatch, non-finite bounds, or out-of-bounds under `BoundsError`.\n\n",
+     "page": "sig/INTERP_GRID.md#val-integrate"
+    }
+   ]
+  },
+  "INTERP_LIMITS": {
+   "doc": "Pre-allocation and solver resource bounds shared across `lib/math/interp`\nto guard against oversized grids, knot bombs, and runaway iterations.\n\n**Equivalents** `TensorLimits`; `SparseLimits`.\n\n**See also** `INTERP_ERROR`\n\n",
+   "page": "sig/INTERP_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxNodes : int,\n  maxDim : int,\n  maxDegree : int,\n  maxKnots : int,\n  maxIter : int,\n  maxCells : IntInf.int\n}",
+     "doc": "Pre-allocation and iteration bounds for interpolation and fitting routines.\n\n",
+     "page": "sig/INTERP_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds suitable for general scientific computing workloads.\n\n",
+     "page": "sig/INTERP_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds safe under tight 16 MiB fixed-heap budgets.\n\n",
+     "page": "sig/INTERP_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale problems.\n\n",
+     "page": "sig/INTERP_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every field in `lim` is strictly positive.\n\n**Raises** `InterpError.Error` with `InterpError.LimitExceeded` if any bound is non-positive.\n\n",
+     "page": "sig/INTERP_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "INTERP_PRETTY": {
+   "doc": "Pretty-printing layout documents and summaries for `lib/math/interp`\ninterpolants, B-spline curves and surfaces, Chebyshev polynomials, Remez\ncertificates, and rational approximants using `lib/pretty`.\n\n**Equivalents** `TensorPretty`; `SparsePretty`.\n\n",
+   "page": "sig/INTERP_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxItems : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling numeric precision, item truncation, and line width.\n\n",
+     "page": "sig/INTERP_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`precision = 6`, `maxItems = 8`, `lineWidth = 80`).\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "doc1d",
+     "spec": "val doc1d : print_options -> Interp1d.t -> unit Pretty.doc",
+     "doc": "`doc1d opts p` builds a `unit Pretty.doc` summarizing 1D interpolant `p`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-doc1d"
+    },
+    {
+     "kind": "val",
+     "name": "docGrid",
+     "spec": "val docGrid : print_options -> InterpGrid.t -> unit Pretty.doc",
+     "doc": "`docGrid opts g` builds a `unit Pretty.doc` summarizing regular-grid interpolant `g`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docgrid"
+    },
+    {
+     "kind": "val",
+     "name": "docScattered",
+     "spec": "val docScattered : print_options -> InterpScattered.t -> unit Pretty.doc",
+     "doc": "`docScattered opts s` builds a `unit Pretty.doc` summarizing scattered interpolant `s`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docscattered"
+    },
+    {
+     "kind": "val",
+     "name": "docCurve",
+     "spec": "val docCurve : print_options -> BSplineFit.curve -> unit Pretty.doc",
+     "doc": "`docCurve opts c` builds a `unit Pretty.doc` summarizing 1D B-spline curve `c`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-doccurve"
+    },
+    {
+     "kind": "val",
+     "name": "docSurface",
+     "spec": "val docSurface : print_options -> BSplineFit.surface -> unit Pretty.doc",
+     "doc": "`docSurface opts s` builds a `unit Pretty.doc` summarizing 2D B-spline surface `s`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docsurface"
+    },
+    {
+     "kind": "val",
+     "name": "docCheb1d",
+     "spec": "val docCheb1d : print_options -> ChebFit.poly1d -> unit Pretty.doc",
+     "doc": "`docCheb1d opts p` builds a `unit Pretty.doc` summarizing 1D Chebyshev series `p`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-doccheb1d"
+    },
+    {
+     "kind": "val",
+     "name": "docCheb2d",
+     "spec": "val docCheb2d : print_options -> ChebFit.poly2d -> unit Pretty.doc",
+     "doc": "`docCheb2d opts p` builds a `unit Pretty.doc` summarizing 2D Chebyshev series `p`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-doccheb2d"
+    },
+    {
+     "kind": "val",
+     "name": "docRemez",
+     "spec": "val docRemez : print_options -> MinimaxFit.remez_result -> unit Pretty.doc",
+     "doc": "`docRemez opts r` builds a `unit Pretty.doc` summarizing Remez minimax certificate `r`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docremez"
+    },
+    {
+     "kind": "val",
+     "name": "docRational",
+     "spec": "val docRational : print_options -> RationalApprox.t -> unit Pretty.doc",
+     "doc": "`docRational opts r` builds a `unit Pretty.doc` summarizing real rational approximant `r`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docrational"
+    },
+    {
+     "kind": "val",
+     "name": "docRationalComplex",
+     "spec": "val docRationalComplex : print_options -> RationalApprox.complex_t -> unit Pretty.doc",
+     "doc": "`docRationalComplex opts r` builds a `unit Pretty.doc` summarizing complex rational approximant `r`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-docrationalcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "toString1d",
+     "spec": "val toString1d : Interp1d.t -> string",
+     "doc": "`toString1d p` renders `p` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostring1d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringGrid",
+     "spec": "val toStringGrid : InterpGrid.t -> string",
+     "doc": "`toStringGrid g` renders `g` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringgrid"
+    },
+    {
+     "kind": "val",
+     "name": "toStringScattered",
+     "spec": "val toStringScattered : InterpScattered.t -> string",
+     "doc": "`toStringScattered s` renders `s` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringscattered"
+    },
+    {
+     "kind": "val",
+     "name": "toStringCurve",
+     "spec": "val toStringCurve : BSplineFit.curve -> string",
+     "doc": "`toStringCurve c` renders `c` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringcurve"
+    },
+    {
+     "kind": "val",
+     "name": "toStringSurface",
+     "spec": "val toStringSurface : BSplineFit.surface -> string",
+     "doc": "`toStringSurface s` renders `s` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringsurface"
+    },
+    {
+     "kind": "val",
+     "name": "toStringCheb1d",
+     "spec": "val toStringCheb1d : ChebFit.poly1d -> string",
+     "doc": "`toStringCheb1d p` renders `p` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringcheb1d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringCheb2d",
+     "spec": "val toStringCheb2d : ChebFit.poly2d -> string",
+     "doc": "`toStringCheb2d p` renders `p` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringcheb2d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringRemez",
+     "spec": "val toStringRemez : MinimaxFit.remez_result -> string",
+     "doc": "`toStringRemez r` renders `r` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringremez"
+    },
+    {
+     "kind": "val",
+     "name": "toStringRational",
+     "spec": "val toStringRational : RationalApprox.t -> string",
+     "doc": "`toStringRational r` renders `r` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringrational"
+    },
+    {
+     "kind": "val",
+     "name": "toStringRationalComplex",
+     "spec": "val toStringRationalComplex : RationalApprox.complex_t -> string",
+     "doc": "`toStringRationalComplex r` renders `r` using `defaultOptions`.\n\n",
+     "page": "sig/INTERP_PRETTY.md#val-tostringrationalcomplex"
+    }
+   ]
+  },
+  "INTERP_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Interp1d.t`, `InterpGrid.t`, `InterpScattered.t`, `BSplineFit.curve`,\n`BSplineFit.surface`, `ChebFit.poly1d`, `ChebFit.poly2d`,\n`RationalApprox.t`, and `RationalApprox.complex_t`.\n\nWhen `lib/math/interp` is loaded in `rune-repl`, `InterpRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `TensorRepl`; `SparseRepl`.\n\n",
+   "page": "sig/INTERP_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : InterpPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for `lib/math/interp`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> InterpPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the active REPL formatting options for `lib/math/interp`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "pretty1d",
+     "spec": "val pretty1d : int -> unit -> Interp1d.t -> Compiler.pretty",
+     "doc": "`pretty1d depth args p` formats `Interp1d.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-pretty1d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGrid",
+     "spec": "val prettyGrid : int -> unit -> InterpGrid.t -> Compiler.pretty",
+     "doc": "`prettyGrid depth args g` formats `InterpGrid.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettygrid"
+    },
+    {
+     "kind": "val",
+     "name": "prettyScattered",
+     "spec": "val prettyScattered : int -> unit -> InterpScattered.t -> Compiler.pretty",
+     "doc": "`prettyScattered depth args s` formats `InterpScattered.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettyscattered"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCurve",
+     "spec": "val prettyCurve : int -> unit -> BSplineFit.curve -> Compiler.pretty",
+     "doc": "`prettyCurve depth args c` formats `BSplineFit.curve` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettycurve"
+    },
+    {
+     "kind": "val",
+     "name": "prettySurface",
+     "spec": "val prettySurface : int -> unit -> BSplineFit.surface -> Compiler.pretty",
+     "doc": "`prettySurface depth args s` formats `BSplineFit.surface` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettysurface"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCheb1d",
+     "spec": "val prettyCheb1d : int -> unit -> ChebFit.poly1d -> Compiler.pretty",
+     "doc": "`prettyCheb1d depth args p` formats `ChebFit.poly1d` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettycheb1d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCheb2d",
+     "spec": "val prettyCheb2d : int -> unit -> ChebFit.poly2d -> Compiler.pretty",
+     "doc": "`prettyCheb2d depth args p` formats `ChebFit.poly2d` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettycheb2d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRational",
+     "spec": "val prettyRational : int -> unit -> RationalApprox.t -> Compiler.pretty",
+     "doc": "`prettyRational depth args r` formats `RationalApprox.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettyrational"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRationalComplex",
+     "spec": "val prettyRationalComplex : int -> unit -> RationalApprox.complex_t -> Compiler.pretty",
+     "doc": "`prettyRationalComplex depth args r` formats `RationalApprox.complex_t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/INTERP_REPL.md#val-prettyrationalcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all nine `lib/math/interp` `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/INTERP_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "INTERP_SCATTERED": {
+   "doc": "Scattered 2D, 3D, and n-dimensional interpolation backed by a pure KD-tree\nspatial index: Renka modified quadratic and cubic Shepard, polynomial-augmented\nRadial Basis Functions (thin-plate spline, multiquadric, inverse multiquadric,\nGaussian, polyharmonic, Wendland C2/C4), 2D/3D Delaunay linear, 2D C1\nClough-Tocher macro-elements, and 2D Sibson natural-neighbor interpolation.\n\n**Equivalents** NAG Mark 31.1 `E01` (`e01sa`, `e01sb`, `e01sg`, `e01sh`,\n`e01tg`, `e01th`, `e01zg`, `e01zh`, `e01zm`); SciPy\n`scipy.interpolate.RBFInterpolator`, `LinearNDInterpolator`,\n`CloughTocher2DInterpolator`.\n\n",
+   "page": "sig/INTERP_SCATTERED.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable scattered-data interpolant handle.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "kdtree",
+     "spec": "type kdtree",
+     "doc": "Immutable balanced KD-tree spatial index over n-dimensional points.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#type-kdtree"
+    },
+    {
+     "kind": "datatype",
+     "name": "shepard_order",
+     "spec": "datatype shepard_order =\n    ShepardQuadratic\n  | ShepardCubic",
+     "doc": "Local nodal Taylor polynomial degree for Renka modified Shepard interpolation.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#type-shepard_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "rbf_kernel",
+     "spec": "datatype rbf_kernel =\n    ThinPlateSpline\n  | Multiquadric of real\n  | InverseMultiquadric of real\n  | Gaussian of real\n  | Polyharmonic of int\n  | WendlandC2 of real\n  | WendlandC4 of real",
+     "doc": "Radial basis function kernel family for `rbf` (`e01zm`).\n\n",
+     "page": "sig/INTERP_SCATTERED.md#type-rbf_kernel"
+    },
+    {
+     "kind": "val",
+     "name": "buildKdTree",
+     "spec": "val buildKdTree : {\n  points : Tensor.f64,\n  limits : InterpLimits.t option\n} -> kdtree",
+     "doc": "`buildKdTree {points, limits}` constructs an immutable balanced KD-tree over `[n, d]` matrix `points`.\n\n**Raises** `InterpError.Error` on invalid shape, empty points, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-buildkdtree"
+    },
+    {
+     "kind": "val",
+     "name": "knn",
+     "spec": "val knn : kdtree * RealVector.vector * int -> (int * real) vector",
+     "doc": "`knn (tree, query, k)` returns up to `k` nearest `(siteIndex, sqDist)` pairs ordered by ascending distance.\n\n**Raises** `InterpError.Error` on dimension mismatch, negative `k`, or non-finite query.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-knn"
+    },
+    {
+     "kind": "val",
+     "name": "radiusSearch",
+     "spec": "val radiusSearch : kdtree * RealVector.vector * real -> (int * real) vector",
+     "doc": "`radiusSearch (tree, query, radius)` returns all `(siteIndex, sqDist)` pairs within Euclidean `radius`.\n\n**Raises** `InterpError.Error` on dimension mismatch, negative or non-finite `radius`, or non-finite query.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-radiussearch"
+    },
+    {
+     "kind": "val",
+     "name": "shepard",
+     "spec": "val shepard : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  order : shepard_order,\n  nq : int option,\n  nw : int option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`shepard cfg` builds a Renka modified quadratic or cubic Shepard interpolant in 2D, 3D, or nD.\n\nUses local weighted least-squares nodal polynomials over `nq` neighbors blended by compact Franke-Little weights over `nw` neighbors.\n\n**Raises** `InterpError.Error` on shape mismatch, duplicate sites, insufficient data, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e01sg`, `e01tg`, `e01zg`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-shepard"
+    },
+    {
+     "kind": "val",
+     "name": "rbf",
+     "spec": "val rbf : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  kernel : rbf_kernel,\n  polyDegree : int option,\n  smoothing : real,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`rbf cfg` builds a polynomial-augmented radial basis function interpolant via symmetric indefinite factorization.\n\nWhen `polyDegree` is `NONE`, selects the minimal polynomial degree needed for conditional positive definiteness; `SOME ~1` disables polynomial terms.\n\n**Raises** `InterpError.Error` on invalid parameters, duplicate or collinear/singular sites, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e01zm`; SciPy `RBFInterpolator`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-rbf"
+    },
+    {
+     "kind": "val",
+     "name": "delaunayLinear",
+     "spec": "val delaunayLinear : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  fillValue : real option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`delaunayLinear cfg` builds a piecewise-linear interpolant over a 2D Delaunay triangulation or 3D Delaunay tetrahedralization.\n\nQueries outside the convex hull return `fillValue` (`NaN` by default).\n\n**Raises** `InterpError.Error` on unsupported dimension (other than 2 or 3), duplicate/degenerate sites, insufficient data, or exceeded limits.\n\n**Equivalents** SciPy `LinearNDInterpolator`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-delaunaylinear"
+    },
+    {
+     "kind": "val",
+     "name": "cloughTocher2d",
+     "spec": "val cloughTocher2d : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  grads : Tensor.f64 option,\n  fillValue : real option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`cloughTocher2d cfg` builds a C1 Clough-Tocher macro-element cubic 2D interpolant over Delaunay triangles.\n\nEstimates vertex gradients by local weighted quadratic fitting when `grads` is `NONE`, and returns `fillValue` (`NaN` by default) outside the convex hull.\n\n**Raises** `InterpError.Error` on non-2D inputs, duplicate/collinear sites, mismatched `grads`, or exceeded limits.\n\n**Equivalents** NAG `e01sa`; SciPy `CloughTocher2DInterpolator`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-cloughtocher2d"
+    },
+    {
+     "kind": "val",
+     "name": "naturalNeighbor2d",
+     "spec": "val naturalNeighbor2d : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  fillValue : real option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`naturalNeighbor2d cfg` builds a Sibson natural-neighbor 2D interpolant over clipped Voronoi cells.\n\nReturns `fillValue` (`NaN` by default) outside the convex hull.\n\n**Raises** `InterpError.Error` on non-2D inputs, duplicate/collinear sites, insufficient data, or exceeded limits.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-naturalneighbor2d"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : t -> int",
+     "doc": "`dim s` returns the spatial dimension of `s`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "numPoints",
+     "spec": "val numPoints : t -> int",
+     "doc": "`numPoints s` returns the number of scattered data sites in `s`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-numpoints"
+    },
+    {
+     "kind": "val",
+     "name": "methodName",
+     "spec": "val methodName : t -> string",
+     "doc": "`methodName s` returns a short descriptive method tag for `s`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-methodname"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * RealVector.vector -> real",
+     "doc": "`eval (s, point)` evaluates `s` at `d`\\-dimensional coordinate vector `point`.\n\n**Raises** `InterpError.Error` on dimension mismatch or non-finite coordinates.\n\n**Equivalents** NAG `e01sb`, `e01sh`, `e01th`, `e01zh`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBatch",
+     "spec": "val evalBatch : t * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalBatch (s, points)` evaluates `s` over batch tensor `points` of shape `[..., d]`, returning shape `[...]`.\n\n**Raises** `InterpError.Error` on trailing dimension mismatch or non-finite coordinates.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-evalbatch"
+    },
+    {
+     "kind": "val",
+     "name": "grad",
+     "spec": "val grad : t * RealVector.vector -> RealVector.vector",
+     "doc": "`grad (s, point)` evaluates the gradient vector of `s` at `d`\\-dimensional `point`.\n\n**Raises** `InterpError.Error` on dimension mismatch or non-finite coordinates.\n\n**Equivalents** NAG `e01sh`, `e01th`, `e01zh`.\n\n",
+     "page": "sig/INTERP_SCATTERED.md#val-grad"
+    }
+   ]
+  },
+  "MINIMAX_FIT": {
+   "doc": "Discrete L1 and L-infinity linear fitting (Barrodale-Roberts / Barrodale-Phillips\nsimplex with optional `FloatSimplex` optimality certification) and continuous\nChebyshev minimax polynomial approximation via the second Remez exchange\nalgorithm with exact equioscillation certificates.\n\n**Equivalents** NAG Mark 31.1 `E02` (`e02al`, `e02ga`, `e02gc`); Barrodale-Roberts\nACM TOMS 478; Barrodale-Phillips ACM TOMS 495.\n\n",
+   "page": "sig/MINIMAX_FIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "l1_result",
+     "spec": "type l1_result = {\n  coeffs : RealVector.vector,\n  l1Norm : real,\n  residuals : RealVector.vector,\n  rank : int,\n  iterations : int\n}",
+     "doc": "Result of a discrete L1 linear regression `min ||A x - y||_1`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#type-l1_result"
+    },
+    {
+     "kind": "type",
+     "name": "linf_result",
+     "spec": "type linf_result = {\n  coeffs : RealVector.vector,\n  maxError : real,\n  residuals : RealVector.vector,\n  rank : int,\n  iterations : int\n}",
+     "doc": "Result of a discrete L-infinity linear regression `min ||A x - y||_inf`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#type-linf_result"
+    },
+    {
+     "kind": "type",
+     "name": "linf_poly_result",
+     "spec": "type linf_poly_result = {\n  poly : ChebFit.poly1d,\n  maxError : real,\n  residuals : RealVector.vector,\n  iterations : int\n}",
+     "doc": "Result of a discrete L-infinity polynomial fit in Chebyshev basis.\n\n",
+     "page": "sig/MINIMAX_FIT.md#type-linf_poly_result"
+    },
+    {
+     "kind": "type",
+     "name": "remez_result",
+     "spec": "type remez_result = {\n  poly : ChebFit.poly1d,\n  maxError : real,\n  levelError : real,\n  referenceNodes : RealVector.vector,\n  referenceErrors : RealVector.vector,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result and equioscillation certificate from the continuous second Remez exchange algorithm.\n\n",
+     "page": "sig/MINIMAX_FIT.md#type-remez_result"
+    },
+    {
+     "kind": "val",
+     "name": "fitL1",
+     "spec": "val fitL1 : {\n  design : Tensor.f64,\n  rhs : RealVector.vector,\n  limits : InterpLimits.t option\n} -> l1_result",
+     "doc": "`fitL1 {design, rhs, limits}` solves the overdetermined discrete L1 linear fit `min_x ||design @ x - rhs||_1`.\n\n**Raises** `InterpError.Error` on shape mismatch, non-finite inputs, non-convergence, or exceeded limits.\n\n**Equivalents** NAG `e02ga`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-fitl1"
+    },
+    {
+     "kind": "val",
+     "name": "fitLinf",
+     "spec": "val fitLinf : {\n  design : Tensor.f64,\n  rhs : RealVector.vector,\n  limits : InterpLimits.t option\n} -> linf_result",
+     "doc": "`fitLinf {design, rhs, limits}` solves the overdetermined discrete L-infinity linear fit `min_x ||design @ x - rhs||_inf`.\n\n**Raises** `InterpError.Error` on shape mismatch, non-finite inputs, non-convergence, or exceeded limits.\n\n**Equivalents** NAG `e02gc`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-fitlinf"
+    },
+    {
+     "kind": "val",
+     "name": "fitLinfPoly",
+     "spec": "val fitLinfPoly : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  degree : int,\n  domain : (real * real) option,\n  limits : InterpLimits.t option\n} -> linf_poly_result",
+     "doc": "`fitLinfPoly cfg` fits a degree-`degree` Chebyshev polynomial minimizing `max_i |y_i - p(x_i)|` over discrete nodes.\n\n**Raises** `InterpError.Error` on invalid degree, mismatched lengths, insufficient data, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02al`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-fitlinfpoly"
+    },
+    {
+     "kind": "val",
+     "name": "remez",
+     "spec": "val remez : {\n  f : real -> real,\n  a : real,\n  b : real,\n  degree : int,\n  tol : real option,\n  maxIter : int option,\n  limits : InterpLimits.t option\n} -> remez_result",
+     "doc": "`remez cfg` computes the best uniform (minimax) polynomial approximation of degree `degree` to `f` on `[a, b]`.\n\nExecutes the second Remez exchange algorithm and returns an equioscillation certificate with `degree + 2` alternating extrema where `levelError <= trueError <= maxError`.\n\n**Raises** `InterpError.Error` on invalid interval/degree, non-finite function values, singular exchange, or exceeded limits.\n\n**Equivalents** NAG `e02al`.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-remez"
+    },
+    {
+     "kind": "val",
+     "name": "verifyOptimumL1",
+     "spec": "val verifyOptimumL1 : {\n  design : Tensor.f64,\n  rhs : RealVector.vector\n} -> real",
+     "doc": "`verifyOptimumL1 {design, rhs}` computes the exact LP lower bound for `min ||design @ x - rhs||_1` via `FloatSimplex`.\n\n**Raises** `InterpError.Error` on shape mismatch, non-finite inputs, or simplex budget exhaustion.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-verifyoptimuml1"
+    },
+    {
+     "kind": "val",
+     "name": "verifyOptimumLinf",
+     "spec": "val verifyOptimumLinf : {\n  design : Tensor.f64,\n  rhs : RealVector.vector\n} -> real",
+     "doc": "`verifyOptimumLinf {design, rhs}` computes the exact LP lower bound for `min ||design @ x - rhs||_inf` via `FloatSimplex`.\n\n**Raises** `InterpError.Error` on shape mismatch, non-finite inputs, or simplex budget exhaustion.\n\n",
+     "page": "sig/MINIMAX_FIT.md#val-verifyoptimumlinf"
+    }
+   ]
+  },
+  "RATIONAL_APPROX": {
+   "doc": "Floating-point rational approximation: Gonnet-Guttel-Trefethen SVD-stabilized\nRobust Pade approximants (immune to Froissart doublets) and Nakatsukasa-Sete-\nTrefethen real and complex AAA barycentric rational approximants with exact\npole, residue, and zero extraction.\n\n**Equivalents** NAG Mark 31.1 `E02` (`e02ra`, `e02rb`); SciPy\n`scipy.interpolate.pade`; Chebfun `padeapprox`, `aaa`.\n\n",
+   "page": "sig/RATIONAL_APPROX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable real-valued rational approximant (Pade or real AAA).\n\n",
+     "page": "sig/RATIONAL_APPROX.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "complex_t",
+     "spec": "type complex_t",
+     "doc": "Immutable complex-valued rational approximant (complex AAA or promoted real rational).\n\n",
+     "page": "sig/RATIONAL_APPROX.md#type-complex_t"
+    },
+    {
+     "kind": "datatype",
+     "name": "repr_kind",
+     "spec": "datatype repr_kind =\n    ReprPade\n  | ReprAaa",
+     "doc": "Representation family of a rational approximant.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#type-repr_kind"
+    },
+    {
+     "kind": "val",
+     "name": "pade",
+     "spec": "val pade : {\n  coeffs : RealVector.vector,\n  numDeg : int,\n  denDeg : int,\n  tol : real option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`pade cfg` computes the SVD-stabilized Robust Pade approximant of type `(numDeg, denDeg)` from Taylor coefficients `coeffs`.\n\nAutomatically deflates near-singular Toeplitz blocks to eliminate Froissart doublets and normalizes `den[0] = 1.0`.\n\n**Raises** `InterpError.Error` on negative degrees, insufficient `coeffs`, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG `e02ra`; SciPy `scipy.interpolate.pade`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-pade"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolyQuotient",
+     "spec": "val fromPolyQuotient : {\n  num : RealVector.vector,\n  den : RealVector.vector\n} -> t",
+     "doc": "`fromPolyQuotient {num, den}` constructs a `ReprPade` rational approximant directly from polynomial coefficients.\n\n**Raises** `InterpError.Error` on empty/zero denominator or non-finite coefficients.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-frompolyquotient"
+    },
+    {
+     "kind": "val",
+     "name": "aaa",
+     "spec": "val aaa : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  tol : real option,\n  maxTerms : int option,\n  cleanup : bool option,\n  limits : InterpLimits.t option\n} -> t",
+     "doc": "`aaa cfg` computes a real Nakatsukasa-Sete-Trefethen AAA rational approximant on sample points `(xs, ys)`.\n\nPerforms greedy Loewner SVD selection and optional Froissart doublet cleanup.\n\n**Raises** `InterpError.Error` on mismatched/empty inputs, duplicate nodes, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-aaa"
+    },
+    {
+     "kind": "val",
+     "name": "aaaComplex",
+     "spec": "val aaaComplex : {\n  zs : Complex.t vector,\n  fs : Complex.t vector,\n  tol : real option,\n  maxTerms : int option,\n  cleanup : bool option,\n  limits : InterpLimits.t option\n} -> complex_t",
+     "doc": "`aaaComplex cfg` computes a complex Nakatsukasa-Sete-Trefethen AAA rational approximant on complex points `(zs, fs)`.\n\n**Raises** `InterpError.Error` on mismatched/empty inputs, duplicate nodes, non-finite inputs, or exceeded limits.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-aaacomplex"
+    },
+    {
+     "kind": "val",
+     "name": "toComplex",
+     "spec": "val toComplex : t -> complex_t",
+     "doc": "`toComplex r` lifts real rational approximant `r` into a `complex_t`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-tocomplex"
+    },
+    {
+     "kind": "val",
+     "name": "kind",
+     "spec": "val kind : t -> repr_kind",
+     "doc": "`kind r` returns whether `r` is stored in `ReprPade` or `ReprAaa` form.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-kind"
+    },
+    {
+     "kind": "val",
+     "name": "degrees",
+     "spec": "val degrees : t -> int * int",
+     "doc": "`degrees r` returns `(numDegree, denDegree)` of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-degrees"
+    },
+    {
+     "kind": "val",
+     "name": "padeCoeffs",
+     "spec": "val padeCoeffs : t -> {num : RealVector.vector, den : RealVector.vector} option",
+     "doc": "`padeCoeffs r` returns `SOME {num, den}` when `r` is `ReprPade`, or `NONE` for `ReprAaa`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-padecoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "aaaData",
+     "spec": "val aaaData : t -> {\n  nodes : RealVector.vector,\n  values : RealVector.vector,\n  weights : RealVector.vector\n} option",
+     "doc": "`aaaData r` returns `SOME {nodes, values, weights}` when `r` is `ReprAaa`, or `NONE` for `ReprPade`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-aaadata"
+    },
+    {
+     "kind": "val",
+     "name": "maxError",
+     "spec": "val maxError : t -> real",
+     "doc": "`maxError r` returns the achieved sample maximum error (`0.0` for Pade).\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-maxerror"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * real -> real",
+     "doc": "`eval (r, x)` evaluates real rational approximant `r` at scalar `x`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n**Equivalents** NAG `e02rb`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBatch",
+     "spec": "val evalBatch : t * Tensor.f64 -> Tensor.f64",
+     "doc": "`evalBatch (r, xs)` evaluates `r` across every element of `f64` tensor `xs`, preserving shape.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if any element is non-finite.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-evalbatch"
+    },
+    {
+     "kind": "val",
+     "name": "evalRealAsComplex",
+     "spec": "val evalRealAsComplex : t * Complex.t -> Complex.t",
+     "doc": "`evalRealAsComplex (r, z)` evaluates real rational approximant `r` at complex point `z`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-evalrealascomplex"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t * real -> real",
+     "doc": "`deriv (r, x)` evaluates the first derivative `r'(x)` at scalar `x`.\n\n**Raises** `InterpError.Error` with `InterpError.NonFiniteInput` if `x` is non-finite.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "poles",
+     "spec": "val poles : t -> Complex.t vector",
+     "doc": "`poles r` returns the finite complex poles of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-poles"
+    },
+    {
+     "kind": "val",
+     "name": "residues",
+     "spec": "val residues : t -> (Complex.t * Complex.t) vector",
+     "doc": "`residues r` returns the complex `(pole, residue)` pairs of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-residues"
+    },
+    {
+     "kind": "val",
+     "name": "zeros",
+     "spec": "val zeros : t -> Complex.t vector",
+     "doc": "`zeros r` returns the finite complex zeros of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-zeros"
+    },
+    {
+     "kind": "val",
+     "name": "evalComplex",
+     "spec": "val evalComplex : complex_t * Complex.t -> Complex.t",
+     "doc": "`evalComplex (r, z)` evaluates complex rational approximant `r` at `z`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-evalcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "maxErrorComplex",
+     "spec": "val maxErrorComplex : complex_t -> real",
+     "doc": "`maxErrorComplex r` returns the achieved sample maximum error of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-maxerrorcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "aaaComplexData",
+     "spec": "val aaaComplexData : complex_t -> {\n  nodes : Complex.t vector,\n  values : Complex.t vector,\n  weights : Complex.t vector\n} option",
+     "doc": "`aaaComplexData r` returns `SOME {nodes, values, weights}` when `r` is in AAA form.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-aaacomplexdata"
+    },
+    {
+     "kind": "val",
+     "name": "polesComplex",
+     "spec": "val polesComplex : complex_t -> Complex.t vector",
+     "doc": "`polesComplex r` returns the finite complex poles of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-polescomplex"
+    },
+    {
+     "kind": "val",
+     "name": "residuesComplex",
+     "spec": "val residuesComplex : complex_t -> (Complex.t * Complex.t) vector",
+     "doc": "`residuesComplex r` returns the complex `(pole, residue)` pairs of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-residuescomplex"
+    },
+    {
+     "kind": "val",
+     "name": "zerosComplex",
+     "spec": "val zerosComplex : complex_t -> Complex.t vector",
+     "doc": "`zerosComplex r` returns the finite complex zeros of `r`.\n\n",
+     "page": "sig/RATIONAL_APPROX.md#val-zeroscomplex"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BSplineFit": "BSPLINE_FIT",
+  "ChebFit": "CHEB_FIT",
+  "Interp1d": "INTERP_1D",
+  "InterpError": "INTERP_ERROR",
+  "InterpGrid": "INTERP_GRID",
+  "InterpLimits": "INTERP_LIMITS",
+  "InterpPretty": "INTERP_PRETTY",
+  "InterpRepl": "INTERP_REPL",
+  "InterpScattered": "INTERP_SCATTERED",
+  "MinimaxFit": "MINIMAX_FIT",
+  "RationalApprox": "RATIONAL_APPROX"
+ }
+}

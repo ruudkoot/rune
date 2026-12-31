@@ -19,11 +19,13 @@ structure TensorOptimize :> TENSOR_OPTIMIZE
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`TensorOptimize`](../str/TensorOptimize.md) | Continuous nonlinear optimization over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameter tensors wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` over [`Tensor.toRealVector`](../sig/TENSOR.md#val-torealvector) and [`Tensor.fromRealVector`](../sig/TENSOR.md#val-fromrealvector). | [lib/tensor/tensor\_optimize.sml](../../../../lib/tensor/tensor_optimize.sml) |
+| [`TensorOptimize`](../str/TensorOptimize.md) | Continuous nonlinear optimization over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameter tensors wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` zero-copy over [`Tensor.toRealVector`](../sig/TENSOR.md#val-torealvector) and [`Tensor.fromRealVector`](../sig/TENSOR.md#val-fromrealvector), translating any internal `MathError.Error` cleanly into [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error). | [lib/tensor/tensor\_optimize.sml](../../../../lib/tensor/tensor_optimize.sml) |
 
-Continuous nonlinear optimization over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameter tensors:
-L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized OWL-QN, and
-Polak-Ribiere+ conjugate gradients, built over `lib/math/float` [`Optimize`](../../math/float/str/Optimize.md).
+Continuous nonlinear optimization over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameters.
+
+Provides L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized
+OWL-QN, and Polak-Ribiere+ conjugate gradients, built zero-copy over
+`lib/math/float` [`Optimize`](../../math/float/str/Optimize.md) and unified strictly on [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error).
 
 **Equivalents** SciPy `scipy.optimize.minimize` (`L-BFGS-B`, `CG`);
 PyTorch `torch.optim.LBFGS`; Julia `Optim.jl`.
@@ -115,7 +117,7 @@ val lbfgs : {
 
 `lbfgs spec` minimizes `objective` over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameters via limited-memory BFGS with strong Wolfe line search.
 
-**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) on shape/finiteness mismatch or [`MathError.Error`](../../math/algebra/sig/MATH_ERROR.md#exn-error) on invalid solver parameters.
+**Raises** [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error) on invalid parameters, shape mismatch, or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -145,7 +147,7 @@ val lbfgsB : {
 
 `lbfgsB spec` minimizes `objective` over [`Tensor.f64`](../sig/TENSOR.md#type-f64) subject to elementwise box bounds `lower <= x <= upper`.
 
-**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) or [`MathError.Error`](../../math/algebra/sig/MATH_ERROR.md#exn-error) on invalid bounds, shape mismatch, or non-finite values.
+**Raises** [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error) on invalid bounds, shape mismatch, or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -176,7 +178,7 @@ val owlqn : {
 
 `owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over [`Tensor.f64`](../sig/TENSOR.md#type-f64) via Orthant-Wise L-BFGS.
 
-**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) or [`MathError.Error`](../../math/algebra/sig/MATH_ERROR.md#exn-error) on invalid weights, shape mismatch, or non-finite values.
+**Raises** [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error) on invalid weights, shape mismatch, or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -203,7 +205,7 @@ val conjugateGradient : {
 
 `conjugateGradient spec` minimizes `objective` over [`Tensor.f64`](../sig/TENSOR.md#type-f64) via Polak-Ribiere+ conjugate gradients with Powell restarts.
 
-**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) or [`MathError.Error`](../../math/algebra/sig/MATH_ERROR.md#exn-error) on invalid parameters or non-finite values.
+**Raises** [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error) on invalid parameters, shape mismatch, or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |

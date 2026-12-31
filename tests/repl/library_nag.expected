@@ -1,0 +1,16 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/random, lib/rational, lib/math/algebra, lib/math/float
+- val it = 3.14159265359 : real
+- loaded lib/unicode, lib/binary, lib/io, lib/calendar, lib/compat/nag/base
+- already loaded compat/nag/base
+- val it = 3.14159265359 : real
+- val it = 1.0 : real
+- val it = #[1.0, 2.0, 3.0] : real vector
+- loaded lib/compat/nag/core
+- already loaded compat/nag/core
+- val it = 0.84270079295 : real
+- val it = 1.0 : real
+- val it = 2.0 : real
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: NagX01.nag_pi
+- 

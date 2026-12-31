@@ -1,13 +1,16 @@
-(* 1-D and 2-D discrete, stationary, packet, and FFT-accelerated continuous
-   wavelet transforms, shrinkage denoising, and Torrence-Compo Cone-of-Influence.
+(* 1-D, 2-D, and 3-D discrete, stationary, MODWT, packet, Sweldens lifting,
+   and FFT-accelerated continuous wavelet transforms, shrinkage denoising, and
+   Torrence-Compo Cone-of-Influence.
 
-   Supports exact PyWavelets (`pywt`) filter banks for Haar, Daubechies
-   (`db1`..`db20`), Symlets (`sym2`..`sym20`), Coiflets (`coif1`..`coif5`),
-   Discrete Meyer (`dmey`), all 15 Biorthogonal / Reverse-Biorthogonal spline
-   pairs, custom QMF/biorthogonal banks, and all 7 boundary extension modes.
+   Supports exact PyWavelets (`pywt`) and NAG `C09` filter banks for Haar,
+   Daubechies (`db1`..`db20`), Symlets (`sym2`..`sym20`), Coiflets
+   (`coif1`..`coif5`), Discrete Meyer (`dmey`), Beylkin (`beylkin`, 18-tap),
+   all 15 Biorthogonal / Reverse-Biorthogonal spline pairs, custom banks, and
+   all 7 boundary extension modes.
 
-   Equivalents: `PyWavelets` (`pywt`), Julia `Wavelets.jl` /
-   `ContinuousWavelets.jl`, MATLAB Wavelet Toolbox, and R `wavelets`.
+   Equivalents: NAG Mark 31.1 `C09` (`c09aa`-`c09fd`), `PyWavelets` (`pywt`),
+   Julia `Wavelets.jl` / `ContinuousWavelets.jl`, MATLAB Wavelet Toolbox, and
+   R `wavelets`.
 
    Area: Numerical computing and statistics *)
 signature WAVELET =
@@ -21,6 +24,7 @@ sig
     | Bior of int * int                                                     (* Biorthogonal spline wavelet (`(1,1)..(6,8)` matching PyWavelets). *)
     | Rbio of int * int                                                     (* Reverse-biorthogonal spline wavelet swapping decomposition and reconstruction. *)
     | Dmey                                                                  (* 62-tap FIR discrete approximation of the Meyer wavelet. *)
+    | Beylkin                                                               (* 18-tap Beylkin orthonormal wavelet (`c09aa`). *)
     | CustomBank of {name : string, decLo : real vector,
                      decHi : real vector, recLo : real vector,
                      recHi : real vector}                                   (* User-supplied even-length 4-filter QMF or biorthogonal filter bank. *)
@@ -94,6 +98,32 @@ sig
 
   (* Opaque 1-D wavelet packet decomposition tree produced by `wpdec`. *)
   type wp_tree
+
+  (* Opaque 2-D quadtree wavelet packet decomposition tree produced by `wpdec2`. *)
+  type wp2_tree
+
+  (* Single-level 3-D separable DWT subbands over the last three axes (`F64` or `F32`). *)
+  type 'a dwt3_coeffs = {
+    aaa : 'a Tensor.t,  (* Low-Low-Low approximation subband. *)
+    aad : 'a Tensor.t,  (* Low-Low-High detail subband. *)
+    ada : 'a Tensor.t,  (* Low-High-Low detail subband. *)
+    add : 'a Tensor.t,  (* Low-High-High detail subband. *)
+    daa : 'a Tensor.t,  (* High-Low-Low detail subband. *)
+    dad : 'a Tensor.t,  (* High-Low-High detail subband. *)
+    dda : 'a Tensor.t,  (* High-High-Low detail subband. *)
+    ddd : 'a Tensor.t   (* High-High-High detail subband. *)
+  }
+
+  (* Seven 3-D detail subbands for one decomposition level of `wavedec3` / `waverec3`. *)
+  type 'a detail3 = {
+    aad : 'a Tensor.t,  (* Low-Low-High detail subband. *)
+    ada : 'a Tensor.t,  (* Low-High-Low detail subband. *)
+    add : 'a Tensor.t,  (* Low-High-High detail subband. *)
+    daa : 'a Tensor.t,  (* High-Low-Low detail subband. *)
+    dad : 'a Tensor.t,  (* High-Low-High detail subband. *)
+    dda : 'a Tensor.t,  (* High-High-Low detail subband. *)
+    ddd : 'a Tensor.t   (* High-High-High detail subband. *)
+  }
 
   (* ---- Filter Banks & Level Helpers ---- *)
 
@@ -297,4 +327,154 @@ sig
 
      Example: `Tensor.shape (coi {wavelet = Morlet 6.0, n = 64, dt = 0.01}) = [64]` *)
   val coi : {wavelet : cwt_wavelet, n : int, dt : real} -> Tensor.f64
+
+  (* ---- 3-D Discrete & Multilevel Wavelet Transforms (`C09` `c09fa`-`c09fd`) ---- *)
+
+  (* `dwt3d opts x` computes the single-level 3-D separable DWT over the last three axes of `F64` or `F32` tensor `x`.
+
+     Returns all eight subbands `{aaa, aad, ada, add, daa, dad, dda, ddd}` matching PyWavelets dwtn.
+
+     Equivalents: NAG `c09fa`, `pywt.dwtn`
+
+     Raises: `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val dwt3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> 'a Tensor.t -> 'a dwt3_coeffs
+
+  (* `idwt3d opts coeffs` reconstructs a 3-D (or batched) `F64` or `F32` tensor from optional subbands.
+
+     Equivalents: NAG `c09fb`, `pywt.idwtn`
+
+     Raises: `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val idwt3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {
+    aaa : 'a Tensor.t option,
+    aad : 'a Tensor.t option,
+    ada : 'a Tensor.t option,
+    add : 'a Tensor.t option,
+    daa : 'a Tensor.t option,
+    dad : 'a Tensor.t option,
+    dda : 'a Tensor.t option,
+    ddd : 'a Tensor.t option
+  } -> 'a Tensor.t
+
+  (* `wavedec3 opts x` computes the multilevel 3-D separable DWT returning `{aaa, details = [lvl_n, ..., lvl_1]}`.
+
+     Supports `F64` and `F32` tensors of rank `>= 3` across all seven border modes.
+
+     Equivalents: NAG `c09fc`, `pywt.wavedecn`
+
+     Raises: `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val wavedec3 : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> 'a Tensor.t -> {aaa : 'a Tensor.t, details : 'a detail3 list}
+
+  (* `waverec3 opts coeffs` reconstructs a 3-D (or batched) `F64` or `F32` tensor from `wavedec3` output.
+
+     Equivalents: NAG `c09fd`, `pywt.waverecn`
+
+     Raises: `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val waverec3 : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {aaa : 'a Tensor.t, details : 'a detail3 list} -> 'a Tensor.t
+
+  (* ---- 2-D Quadtree Wavelet Packets ---- *)
+
+  (* `wpdec2 opts x` builds a full quadtree 2-D wavelet packet tree up to `maxLevel`.
+
+     Child paths use `"a"` (LL), `"h"` (LH), `"v"` (HL), and `"d"` (HH).
+
+     Equivalents: `pywt.WaveletPacket2D`
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val wpdec2 : {wavelet : family, mode : border_mode, maxLevel : int option, limits : FftError.limits} -> Tensor.f64 -> wp2_tree
+
+  (* `wprec2 tree` reconstructs the full 2-D tensor from the leaves of quadtree `tree`.
+
+     Raises: `FftError.FftError` (`FftError.LimitExceeded`). *)
+  val wprec2 : wp2_tree -> Tensor.f64
+
+  (* `wpLevel2 tree` returns the maximum decomposition depth of 2-D packet `tree`. *)
+  val wpLevel2 : wp2_tree -> int
+
+  (* `wpNode2 tree path` returns the 2-D coefficient tensor at quadtree path `path` over `#"a"`, `#"h"`, `#"v"`, `#"d"`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument`) if `path` is malformed or absent. *)
+  val wpNode2 : wp2_tree -> string -> Tensor.f64
+
+  (* `wpPaths2 tree level` returns all `4^level` packet paths at depth `level`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument`) if `level < 0` or `level > wpLevel2 tree`. *)
+  val wpPaths2 : wp2_tree -> int -> string list
+
+  (* `wpBestBasis2 tree entropy` selects the minimum-cost orthogonal 2-D packet cover via Coifman-Wickerhauser pruning.
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument`) on invalid `entropy` parameters. *)
+  val wpBestBasis2 : wp2_tree -> entropy_kind -> string list
+
+  (* `wpReconstructFrom2 tree overrides` reconstructs the 2-D tensor after substituting subbands at `overrides`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument` or `FftError.ShapeMismatch`). *)
+  val wpReconstructFrom2 : wp2_tree -> (string * Tensor.f64) list -> Tensor.f64
+
+  (* ---- Sweldens Integer-to-Integer & Real Lifting Wavelets ---- *)
+
+  (* `liftingForward53 x` computes the lossless integer-to-integer CDF 5/3 lifting transform of 1-D `Tensor.i64` `x`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape` or `FftError.InvalidLength`). *)
+  val liftingForward53 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}
+
+  (* `liftingInverse53 {approx, detail}` exactly inverts `liftingForward53` bit-for-bit over `Tensor.i64`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.ShapeMismatch`). *)
+  val liftingInverse53 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64
+
+  (* `liftingForward97 x` computes the lossless integer-to-integer rounded CDF 9/7 Sweldens lifting transform of 1-D `x`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape` or `FftError.InvalidLength`). *)
+  val liftingForward97 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}
+
+  (* `liftingInverse97 {approx, detail}` exactly inverts `liftingForward97` bit-for-bit over `Tensor.i64`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.ShapeMismatch`). *)
+  val liftingInverse97 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64
+
+  (* `liftingForward97F64 x` computes the floating-point CDF 9/7 Sweldens lifting transform with exact scaling `K`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.NonFiniteInput`). *)
+  val liftingForward97F64 : Tensor.f64 -> {approx : Tensor.f64, detail : Tensor.f64}
+
+  (* `liftingInverse97F64 {approx, detail}` inverts `liftingForward97F64` over `Tensor.f64`.
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`). *)
+  val liftingInverse97F64 : {approx : Tensor.f64, detail : Tensor.f64} -> Tensor.f64
+
+  (* ---- Maximal Overlap Discrete Wavelet Transform (`MODWT`, NAG `c09da`/`c09ea`) ---- *)
+
+  (* `modwt1d opts x` computes the 1-D Maximal Overlap DWT returning `{cA, details = [W_J, ..., W_1]}`.
+
+     Supports arbitrary positive lengths (including odd and prime lengths) with
+     exact circular shift alignment and Parseval energy conservation for orthogonal banks.
+
+     Equivalents: NAG `c09da`, Percival & Walden (2000) MODWT
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val modwt1d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : Tensor.f64 list}
+
+  (* `imodwt1d opts coeffs` exactly inverts a 1-D MODWT decomposition `{cA, details}`.
+
+     Equivalents: NAG `c09db`, Percival & Walden (2000) IMODWT
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val imodwt1d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : Tensor.f64 list} -> Tensor.f64
+
+  (* `modwt2d opts x` computes the 2-D Maximal Overlap DWT returning `{cA, details = [lvl_J, ..., lvl_1]}`.
+
+     Supports arbitrary positive 2-D dimensions with exact circular shift alignment
+     and Parseval energy conservation for orthogonal wavelets.
+
+     Equivalents: NAG `c09ea`
+
+     Raises: `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val modwt2d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}
+
+  (* `imodwt2d opts coeffs` exactly inverts a 2-D MODWT decomposition `{cA, details}`.
+
+     Equivalents: NAG `c09eb`
+
+     Raises: `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`). *)
+  val imodwt2d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64
 end

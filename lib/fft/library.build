@@ -9,6 +9,7 @@ exports (signature FFT_ERROR, structure FftError,
          signature FFT, structure Fft,
          signature DCT, structure Dct,
          signature HARMONIC, structure Harmonic,
+         signature FGT, structure Fgt,
          signature NUFFT, structure Nufft,
          signature SPECTRAL_WINDOW, structure SpectralWindow,
          signature FFT_CONV, structure FftConv,
@@ -34,6 +35,8 @@ annotate "demand" in
   dct.sml
   harmonic_sig.sml
   harmonic.sml
+  fgt_sig.sml
+  fgt.sml
   nufft_sig.sml
   nufft.sml
   spectral_window_sig.sml

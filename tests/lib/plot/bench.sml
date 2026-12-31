@@ -122,14 +122,14 @@ struct
       Ode.solveIvp opts {
         rhs = fn (_, y) =>
           let
-            val y0 = Vector.sub (y, 0)
-            val y1 = Vector.sub (y, 1)
+            val y0 = RealVector.sub (y, 0)
+            val y1 = RealVector.sub (y, 1)
           in
-            Vector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0]
+            RealVector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0]
           end,
         t0 = 0.0,
         t1 = 2000.0,
-        y0 = Vector.fromList [2.0, 0.0]
+        y0 = RealVector.fromList [2.0, 0.0]
       }
     end
 
@@ -507,7 +507,7 @@ struct
     in
       check ("Van der Pol mu=1000 Rosenbrock23Stiff completes accurately",
              #status sol = Ode.Completed
-             andalso Real.abs (Vector.sub (yEnd, 0) - 1.70616773) < 1.0e~2);
+             andalso Real.abs (RealVector.sub (yEnd, 0) - 1.70616773) < 1.0e~2);
       check ("Stats.kde1d and Stats.loess return finite estimates",
              Vector.length (#densities kde) = 64
              andalso #bw kde > 0.0
@@ -637,7 +637,7 @@ struct
     in
       printMdRow ("math/ode-stiff-vdp (Rosenbrock23 mu=1000)", "[0, 2000]", vdpMs,
                   fmt 0 (ratePerSec (Real.fromInt steps, vdpMs)) ^ " step/s",
-                  Int.toString steps ^ " steps, y0=" ^ fmt 5 (Vector.sub (yEnd, 0)));
+                  Int.toString steps ^ " steps, y0=" ^ fmt 5 (RealVector.sub (yEnd, 0)));
       printMdRow ("stats/core-kde1d (SheatherJones)", "n=1000, grid=256", kdeMs,
                   fmt 1 (ratePerSec (1.0, kdeMs)) ^ " fit/s",
                   "bw=" ^ fmt 4 (#bw kde) ^ ", " ^ Int.toString (Vector.length (#densities kde)) ^ " pts");

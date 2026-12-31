@@ -735,31 +735,31 @@ struct
               val sol = Ode.solveIvp capped {
                 rhs = fn (t, yv) =>
                   let
-                    val v = rhs3 (t, G3.pt3 (Vector.sub (yv, 0), Vector.sub (yv, 1), Vector.sub (yv, 2)))
+                    val v = rhs3 (t, G3.pt3 (RealVector.sub (yv, 0), RealVector.sub (yv, 1), RealVector.sub (yv, 2)))
                             handle _ => G3.vec3 (nan, nan, nan)
                   in
-                    Vector.fromList [#dx v, #dy v, #dz v]
+                    RealVector.fromList [#dx v, #dy v, #dz v]
                   end,
                 t0 = t0,
                 t1 = t1,
-                y0 = Vector.fromList [#x p0, #y p0, #z p0]
+                y0 = RealVector.fromList [#x p0, #y p0, #z p0]
               }
               val () = remStepsR := Int.max (0, !remStepsR - Int.max (1, #stepsTaken sol))
               val ts = #ts sol
-              val nt = Vector.length ts
+              val nt = RealVector.length ts
             in
               if nt < 2 then NONE
               else
                 let
-                  val tEnd = Vector.sub (ts, nt - 1)
+                  val tEnd = RealVector.sub (ts, nt - 1)
                   val nSamp = Int.min (600, Int.max (nt, 200))
                   fun collect (k, acc) =
                     if k > nSamp then List.rev acc
                     else
                       let
                         val t = lerpSafe (t0, tEnd, Real.fromInt k / Real.fromInt nSamp)
-                        val yv = #eval sol t handle _ => Vector.fromList [nan, nan, nan]
-                        val p = G3.pt3 (Vector.sub (yv, 0), Vector.sub (yv, 1), Vector.sub (yv, 2))
+                        val yv = #eval sol t handle _ => RealVector.fromList [nan, nan, nan]
+                        val p = G3.pt3 (RealVector.sub (yv, 0), RealVector.sub (yv, 1), RealVector.sub (yv, 2))
                       in
                         if isFinitePt3 p then collect (k + 1, p :: acc)
                         else List.rev acc

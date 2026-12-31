@@ -195,22 +195,13 @@ struct
   fun runNelderMead {objective : RealVector.vector -> real, initial : RealVector.vector,
                      step : RealVector.vector, tol : real, maxIter : int}
     : {params : RealVector.vector, objective : real, iterations : int, converged : bool} =
-    let
-      fun toBoxed (v : RealVector.vector) : real vector =
-        Vector.tabulate (RealVector.length v, fn i => RealVector.sub (v, i))
-      fun fromBoxed (v : real vector) : RealVector.vector =
-        RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
-      val res = Optimize.nelderMead {
-        objective = fn v => objective (fromBoxed v),
-        initial = toBoxed initial,
-        step = toBoxed step,
-        tol = tol,
-        maxIter = maxIter
-      }
-    in
-      {params = fromBoxed (#params res), objective = #objective res,
-       iterations = #iterations res, converged = #converged res}
-    end
+    Optimize.nelderMead {
+      objective = objective,
+      initial = initial,
+      step = step,
+      tol = tol,
+      maxIter = maxIter
+    }
 
   (* ---- Input Validation ---- *)
 

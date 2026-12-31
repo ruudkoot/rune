@@ -11,6 +11,7 @@ SPARSE_EXACT	signature			required	declared	lib/sparse/sparse_exact_sig.sml
 SPARSE_FUNC	signature			required	declared	lib/sparse/sparse_func_sig.sml
 SPARSE_HB	signature			required	declared	lib/sparse/sparse_hb_sig.sml
 SPARSE_KRYLOV	signature			required	declared	lib/sparse/sparse_krylov_sig.sml
+SPARSE_KRYLOV_REV	signature			required	declared	lib/sparse/sparse_krylov_rev_sig.sml
 SPARSE_LDLT	signature			required	declared	lib/sparse/sparse_ldlt_sig.sml
 SPARSE_LIMITS	signature			required	declared	lib/sparse/sparse_limits_sig.sml
 SPARSE_LU	signature			required	declared	lib/sparse/sparse_lu_sig.sml
@@ -35,6 +36,7 @@ SparseExact	structure	SPARSE_EXACT		required	claimed	lib/sparse/sparse_exact.sml
 SparseFunc	structure	SPARSE_FUNC		required	claimed	lib/sparse/sparse_func.sml
 SparseHb	structure	SPARSE_HB		required	claimed	lib/sparse/sparse_hb.sml
 SparseKrylov	structure	SPARSE_KRYLOV		required	claimed	lib/sparse/sparse_krylov.sml
+SparseKrylovRev	structure	SPARSE_KRYLOV_REV		required	claimed	lib/sparse/sparse_krylov_rev.sml
 SparseLdlt	structure	SPARSE_LDLT		required	claimed	lib/sparse/sparse_ldlt.sml
 SparseLimits	structure	SPARSE_LIMITS		required	claimed	lib/sparse/sparse_limits.sml
 SparseLu	structure	SPARSE_LU		required	claimed	lib/sparse/sparse_lu.sml

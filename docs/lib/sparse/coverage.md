@@ -12,25 +12,26 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SPARSE_BUILD`](sig/SPARSE_BUILD.md) | 35 | 35 | 100% | 28 | 28 |
 | [`SPARSE_CHOL`](sig/SPARSE_CHOL.md) | 15 | 15 | 100% | 11 | 11 |
 | [`SPARSE_DIRECT`](sig/SPARSE_DIRECT.md) | 8 | 8 | 100% | 4 | 4 |
-| [`SPARSE_EIGEN`](sig/SPARSE_EIGEN.md) | 26 | 26 | 100% | 11 | 11 |
+| [`SPARSE_EIGEN`](sig/SPARSE_EIGEN.md) | 55 | 55 | 100% | 22 | 22 |
 | [`SPARSE_ERROR`](sig/SPARSE_ERROR.md) | 7 | 7 | 100% | 3 | 3 |
 | [`SPARSE_EXACT`](sig/SPARSE_EXACT.md) | 16 | 16 | 100% | 14 | 14 |
 | [`SPARSE_FUNC`](sig/SPARSE_FUNC.md) | 10 | 10 | 100% | 5 | 5 |
 | [`SPARSE_HB`](sig/SPARSE_HB.md) | 8 | 8 | 100% | 5 | 5 |
 | [`SPARSE_KRYLOV`](sig/SPARSE_KRYLOV.md) | 20 | 20 | 100% | 15 | 15 |
+| [`SPARSE_KRYLOV_REV`](sig/SPARSE_KRYLOV_REV.md) | 14 | 14 | 100% | 8 | 8 |
 | [`SPARSE_LDLT`](sig/SPARSE_LDLT.md) | 16 | 16 | 100% | 10 | 10 |
 | [`SPARSE_LIMITS`](sig/SPARSE_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
 | [`SPARSE_LU`](sig/SPARSE_LU.md) | 16 | 16 | 100% | 12 | 12 |
 | [`SPARSE_MAT`](sig/SPARSE_MAT.md) | 110 | 110 | 100% | 100 | 100 |
 | [`SPARSE_MTX`](sig/SPARSE_MTX.md) | 9 | 9 | 100% | 5 | 5 |
 | [`SPARSE_ORDER`](sig/SPARSE_ORDER.md) | 21 | 21 | 100% | 20 | 20 |
-| [`SPARSE_PRECOND`](sig/SPARSE_PRECOND.md) | 16 | 16 | 100% | 9 | 9 |
+| [`SPARSE_PRECOND`](sig/SPARSE_PRECOND.md) | 26 | 26 | 100% | 14 | 14 |
 | [`SPARSE_PRETTY`](sig/SPARSE_PRETTY.md) | 14 | 14 | 100% | 12 | 12 |
 | [`SPARSE_QR`](sig/SPARSE_QR.md) | 16 | 16 | 100% | 12 | 12 |
 | [`SPARSE_REPL`](sig/SPARSE_REPL.md) | 7 | 7 | 100% | 6 | 6 |
 | [`SPARSE_TENSOR`](sig/SPARSE_TENSOR.md) | 46 | 46 | 100% | 36 | 36 |
 | [`SPARSE_TNS`](sig/SPARSE_TNS.md) | 6 | 6 | 100% | 5 | 5 |
-| **all** | 483 | 483 | 100% | 373 | 373 |
+| **all** | 536 | 536 | 100% | 397 | 397 |
 
 ## Members a signature describes
 
@@ -39,7 +40,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-27 structures have a page, with 483 members, of which 483 (100%) are described by a signature.
+28 structures have a page, with 536 members, of which 536 (100%) are described by a signature.
 
 ---
 

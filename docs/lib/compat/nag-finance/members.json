@@ -1,0 +1,657 @@
+{
+ "signatures": {
+  "NAG_S30": {
+   "doc": "NAG Mark 31.1 Chapter `S30` financial option pricing compatibility facade.\n\nShallow delegation over `OptionPricing` exposing canonical NAG `S30` short\nnames (`s30aa`..`s30sb`) and descriptive `nag_opt_*` long-name aliases.\n\n**Equivalents** NAG Mark 31.1 `S30` (`s30aa`, `s30ab`, `s30ba`..`s30bd`,\n`s30ca`..`s30cd`, `s30fa`, `s30fb`, `s30ja`, `s30jb`, `s30na`..`s30nc`,\n`s30qc`, `s30qd`, `s30sa`, `s30sb`).\n\n",
+   "page": "sig/NAG_S30.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "call_put",
+     "spec": "type call_put = Instrument.call_put",
+     "doc": "Option payoff parity (`Instrument.call_put`).\n\n",
+     "page": "sig/NAG_S30.md#type-call_put"
+    },
+    {
+     "kind": "type",
+     "name": "greeks",
+     "spec": "type greeks = OptionPricing.greeks",
+     "doc": "Price plus first- and second-order analytical option Greeks (`OptionPricing.greeks`).\n\n",
+     "page": "sig/NAG_S30.md#type-greeks"
+    },
+    {
+     "kind": "type",
+     "name": "barrier_kind",
+     "spec": "type barrier_kind = OptionPricing.barrier_kind",
+     "doc": "Single-barrier activation direction and knock-in / knock-out style (`OptionPricing.barrier_kind`).\n\n",
+     "page": "sig/NAG_S30.md#type-barrier_kind"
+    },
+    {
+     "kind": "type",
+     "name": "double_barrier_kind",
+     "spec": "type double_barrier_kind = OptionPricing.double_barrier_kind",
+     "doc": "Double-barrier knock-out or knock-in style (`OptionPricing.double_barrier_kind`).\n\n",
+     "page": "sig/NAG_S30.md#type-double_barrier_kind"
+    },
+    {
+     "kind": "type",
+     "name": "lookback_kind",
+     "spec": "type lookback_kind = OptionPricing.lookback_kind",
+     "doc": "Lookback strike convention (`OptionPricing.lookback_kind`).\n\n",
+     "page": "sig/NAG_S30.md#type-lookback_kind"
+    },
+    {
+     "kind": "type",
+     "name": "heston_params",
+     "spec": "type heston_params = OptionPricing.heston_params",
+     "doc": "Heston (1993) stochastic-volatility parameter record (`OptionPricing.heston_params`).\n\n",
+     "page": "sig/NAG_S30.md#type-heston_params"
+    },
+    {
+     "kind": "type",
+     "name": "heston_segment",
+     "spec": "type heston_segment = OptionPricing.heston_segment",
+     "doc": "Piecewise-constant Heston term-structure segment (`OptionPricing.heston_segment`).\n\n",
+     "page": "sig/NAG_S30.md#type-heston_segment"
+    },
+    {
+     "kind": "type",
+     "name": "heston_quote",
+     "spec": "type heston_quote = OptionPricing.heston_quote",
+     "doc": "Market option quote for Heston calibration (`OptionPricing.heston_quote`).\n\n",
+     "page": "sig/NAG_S30.md#type-heston_quote"
+    },
+    {
+     "kind": "type",
+     "name": "heston_calibration_result",
+     "spec": "type heston_calibration_result = OptionPricing.heston_calibration_result",
+     "doc": "Heston calibration result record (`OptionPricing.heston_calibration_result`).\n\n",
+     "page": "sig/NAG_S30.md#type-heston_calibration_result"
+    },
+    {
+     "kind": "type",
+     "name": "merton_jump_params",
+     "spec": "type merton_jump_params = OptionPricing.merton_jump_params",
+     "doc": "Merton (1976) lognormal jump-diffusion parameters (`OptionPricing.merton_jump_params`).\n\n",
+     "page": "sig/NAG_S30.md#type-merton_jump_params"
+    },
+    {
+     "kind": "type",
+     "name": "bates_params",
+     "spec": "type bates_params = OptionPricing.bates_params",
+     "doc": "Bates (1996) jump-stochastic-volatility parameters (`OptionPricing.bates_params`).\n\n",
+     "page": "sig/NAG_S30.md#type-bates_params"
+    },
+    {
+     "kind": "type",
+     "name": "tree_method",
+     "spec": "type tree_method = OptionPricing.tree_method",
+     "doc": "Binomial tree lattice method (`OptionPricing.tree_method`).\n\n",
+     "page": "sig/NAG_S30.md#type-tree_method"
+    },
+    {
+     "kind": "type",
+     "name": "tree_result",
+     "spec": "type tree_result = OptionPricing.tree_result",
+     "doc": "Binomial tree price and Greeks (`OptionPricing.tree_result`).\n\n",
+     "page": "sig/NAG_S30.md#type-tree_result"
+    },
+    {
+     "kind": "type",
+     "name": "curran_result",
+     "spec": "type curran_result = OptionPricing.curran_result",
+     "doc": "Curran (1994) arithmetic Asian price and bounds (`OptionPricing.curran_result`).\n\n",
+     "page": "sig/NAG_S30.md#type-curran_result"
+    },
+    {
+     "kind": "type",
+     "name": "chooser_kind",
+     "spec": "type chooser_kind = OptionPricing.chooser_kind",
+     "doc": "Rubinstein chooser option specification (`OptionPricing.chooser_kind`).\n\n",
+     "page": "sig/NAG_S30.md#type-chooser_kind"
+    },
+    {
+     "kind": "type",
+     "name": "compound_kind",
+     "spec": "type compound_kind = OptionPricing.compound_kind",
+     "doc": "Geske compound option payoff style (`OptionPricing.compound_kind`).\n\n",
+     "page": "sig/NAG_S30.md#type-compound_kind"
+    },
+    {
+     "kind": "type",
+     "name": "spread_method",
+     "spec": "type spread_method = OptionPricing.spread_method",
+     "doc": "Spread option approximation method (`OptionPricing.spread_method`).\n\n",
+     "page": "sig/NAG_S30.md#type-spread_method"
+    },
+    {
+     "kind": "type",
+     "name": "exchange_greeks",
+     "spec": "type exchange_greeks = OptionPricing.exchange_greeks",
+     "doc": "Margrabe exchange option price and multi-asset Greeks (`OptionPricing.exchange_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#type-exchange_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "s30aa",
+     "spec": "val s30aa : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30aa spec` computes the Black-Scholes-Merton European option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30aa` (`nag_opt_bsm_price`); `OptionPricing.blackScholes`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30aa"
+    },
+    {
+     "kind": "val",
+     "name": "s30ab",
+     "spec": "val s30ab : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30ab spec` computes the Black-Scholes-Merton European option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ab` (`nag_opt_bsm_greeks`); `OptionPricing.blackScholes`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30ab"
+    },
+    {
+     "kind": "val",
+     "name": "s30ba",
+     "spec": "val s30ba : {\n  kind : call_put,\n  spot : real,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30ba spec` computes the floating-strike lookback option price.\n\n**Raises** `FinanceError.Error` on invalid parameters or extremum ordering.\n\n**Equivalents** NAG `s30ba` (`nag_opt_lookback_fl_price`); `OptionPricing.lookback`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30ba"
+    },
+    {
+     "kind": "val",
+     "name": "s30bb",
+     "spec": "val s30bb : {\n  kind : call_put,\n  spot : real,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30bb spec` computes the floating-strike lookback option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters or extremum ordering.\n\n**Equivalents** NAG `s30bb` (`nag_opt_lookback_fl_greeks`); `OptionPricing.lookback`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30bb"
+    },
+    {
+     "kind": "val",
+     "name": "s30bc",
+     "spec": "val s30bc : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30bc spec` computes the fixed-strike lookback option price.\n\n**Raises** `FinanceError.Error` on invalid parameters or extremum ordering.\n\n**Equivalents** NAG `s30bc` (`nag_opt_lookback_fx_price`); `OptionPricing.lookback`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30bc"
+    },
+    {
+     "kind": "val",
+     "name": "s30bd",
+     "spec": "val s30bd : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30bd spec` computes the fixed-strike lookback option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters or extremum ordering.\n\n**Equivalents** NAG `s30bd` (`nag_opt_lookback_fx_greeks`); `OptionPricing.lookback`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30bd"
+    },
+    {
+     "kind": "val",
+     "name": "s30ca",
+     "spec": "val s30ca : {\n  kind : call_put,\n  payout : real,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30ca spec` computes the cash-or-nothing binary option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ca` (`nag_opt_binary_cash_price`); `OptionPricing.digital`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30ca"
+    },
+    {
+     "kind": "val",
+     "name": "s30cb",
+     "spec": "val s30cb : {\n  kind : call_put,\n  payout : real,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30cb spec` computes the cash-or-nothing binary option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cb` (`nag_opt_binary_cash_greeks`); `OptionPricing.digital`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30cb"
+    },
+    {
+     "kind": "val",
+     "name": "s30cc",
+     "spec": "val s30cc : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30cc spec` computes the asset-or-nothing binary option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cc` (`nag_opt_binary_asset_price`); `OptionPricing.digital`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30cc"
+    },
+    {
+     "kind": "val",
+     "name": "s30cd",
+     "spec": "val s30cd : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30cd spec` computes the asset-or-nothing binary option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cd` (`nag_opt_binary_asset_greeks`); `OptionPricing.digital`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30cd"
+    },
+    {
+     "kind": "val",
+     "name": "s30fa",
+     "spec": "val s30fa : {\n  kind : call_put,\n  barrierKind : barrier_kind,\n  spot : real,\n  strike : real,\n  barrierLevel : real,\n  rebate : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30fa spec` computes the Reiner-Rubinstein single-barrier option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30fa` (`nag_opt_barrier_price`); `OptionPricing.barrier`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30fa"
+    },
+    {
+     "kind": "val",
+     "name": "s30fb",
+     "spec": "val s30fb : {\n  kind : call_put,\n  barrierKind : barrier_kind,\n  spot : real,\n  strike : real,\n  barrierLevel : real,\n  rebate : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30fb spec` computes the Reiner-Rubinstein single-barrier option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30fb` (`nag_opt_barrier_greeks`); `OptionPricing.barrier`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30fb"
+    },
+    {
+     "kind": "val",
+     "name": "s30ja",
+     "spec": "val s30ja : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : merton_jump_params\n} -> real",
+     "doc": "`s30ja spec` computes the Merton (1976) jump-diffusion European option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ja` (`nag_opt_jumpdiff_price`); `OptionPricing.mertonJump`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30ja"
+    },
+    {
+     "kind": "val",
+     "name": "s30jb",
+     "spec": "val s30jb : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : merton_jump_params\n} -> greeks",
+     "doc": "`s30jb spec` computes the Merton (1976) jump-diffusion European option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30jb` (`nag_opt_jumpdiff_greeks`); `OptionPricing.mertonJump`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30jb"
+    },
+    {
+     "kind": "val",
+     "name": "s30na",
+     "spec": "val s30na : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : heston_params\n} -> real",
+     "doc": "`s30na spec` computes the Heston stochastic-volatility European option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30na` (`nag_opt_heston_price`); `OptionPricing.heston`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30na"
+    },
+    {
+     "kind": "val",
+     "name": "s30nb",
+     "spec": "val s30nb : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : heston_params\n} -> greeks",
+     "doc": "`s30nb spec` computes the Heston stochastic-volatility European option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30nb` (`nag_opt_heston_greeks`); `OptionPricing.heston`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30nb"
+    },
+    {
+     "kind": "val",
+     "name": "s30nc",
+     "spec": "val s30nc : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  v0 : real,\n  segments : heston_segment vector\n} -> real",
+     "doc": "`s30nc spec` computes the piecewise-constant term-structure Heston European option price.\n\n**Raises** `FinanceError.Error` on invalid segments or parameters.\n\n**Equivalents** NAG `s30nc` (`nag_opt_heston_term_price`); `OptionPricing.hestonTermStructure`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30nc"
+    },
+    {
+     "kind": "val",
+     "name": "s30qc",
+     "spec": "val s30qc : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30qc spec` computes the Bjerksund-Stensland (2002) American option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30qc` (`nag_opt_amer_bs_price`); `OptionPricing.americanBjerksundStensland`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30qc"
+    },
+    {
+     "kind": "val",
+     "name": "s30qd",
+     "spec": "val s30qd : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30qd spec` computes the Bjerksund-Stensland (2002) American option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30qd` (`nag_opt_amer_bs_greeks`); `OptionPricing.americanBjerksundStensland`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30qd"
+    },
+    {
+     "kind": "val",
+     "name": "s30sa",
+     "spec": "val s30sa : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30sa spec` computes the continuous geometric-average Asian option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30sa` (`nag_opt_asian_geom_price`); `OptionPricing.asianGeometric`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30sa"
+    },
+    {
+     "kind": "val",
+     "name": "s30sb",
+     "spec": "val s30sb : {\n  kind : call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`s30sb spec` computes the continuous geometric-average Asian option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30sb` (`nag_opt_asian_geom_greeks`); `OptionPricing.asianGeometric`.\n\n",
+     "page": "sig/NAG_S30.md#val-s30sb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bsm_price",
+     "spec": "val nag_opt_bsm_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_bsm_price spec` computes the Black-Scholes-Merton European option price (`s30aa`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30aa` (`nag_opt_bsm_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_bsm_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bsm_greeks",
+     "spec": "val nag_opt_bsm_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_bsm_greeks spec` computes Black-Scholes-Merton price and Greeks (`s30ab`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ab` (`nag_opt_bsm_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_bsm_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bsm_grid",
+     "spec": "val nag_opt_bsm_grid : {\n  limits : FinanceLimits.t, kind : call_put, spot : real,\n  strikes : Tensor.f64, expiries : Tensor.f64,\n  rate : real, divYield : real, vol : real\n} -> Tensor.f64",
+     "doc": "`nag_opt_bsm_grid spec` evaluates Black-Scholes-Merton prices over a 2D strike-expiry grid.\n\n**Raises** `FinanceError.Error` on shape, parameter, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30aa` vectorized grid; `OptionPricing.blackScholesGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_bsm_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_lookback_fl_price",
+     "spec": "val nag_opt_lookback_fl_price : {\n  kind : call_put, spot : real, extremum : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_lookback_fl_price spec` computes the floating-strike lookback price (`s30ba`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ba` (`nag_opt_lookback_fl_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_lookback_fl_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_lookback_fl_greeks",
+     "spec": "val nag_opt_lookback_fl_greeks : {\n  kind : call_put, spot : real, extremum : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_lookback_fl_greeks spec` computes floating-strike lookback price and Greeks (`s30bb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30bb` (`nag_opt_lookback_fl_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_lookback_fl_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_lookback_fx_price",
+     "spec": "val nag_opt_lookback_fx_price : {\n  kind : call_put, spot : real, strike : real, extremum : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_lookback_fx_price spec` computes the fixed-strike lookback price (`s30bc`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30bc` (`nag_opt_lookback_fx_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_lookback_fx_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_lookback_fx_greeks",
+     "spec": "val nag_opt_lookback_fx_greeks : {\n  kind : call_put, spot : real, strike : real, extremum : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_lookback_fx_greeks spec` computes fixed-strike lookback price and Greeks (`s30bd`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30bd` (`nag_opt_lookback_fx_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_lookback_fx_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_lookback_grid",
+     "spec": "val nag_opt_lookback_grid : {\n  limits : FinanceLimits.t, kind : call_put, lookbackKind : lookback_kind,\n  spot : real, strikes : Tensor.f64, expiries : Tensor.f64,\n  extremum : real, rate : real, divYield : real, vol : real\n} -> Tensor.f64",
+     "doc": "`nag_opt_lookback_grid spec` evaluates lookback prices over a 2D strike-expiry grid.\n\n**Raises** `FinanceError.Error` on shape, parameter, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.lookbackGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_lookback_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_binary_cash_price",
+     "spec": "val nag_opt_binary_cash_price : {\n  kind : call_put, payout : real, spot : real, strike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_binary_cash_price spec` computes the cash-or-nothing binary price (`s30ca`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ca` (`nag_opt_binary_cash_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_binary_cash_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_binary_cash_greeks",
+     "spec": "val nag_opt_binary_cash_greeks : {\n  kind : call_put, payout : real, spot : real, strike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_binary_cash_greeks spec` computes cash-or-nothing binary price and Greeks (`s30cb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cb` (`nag_opt_binary_cash_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_binary_cash_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_binary_asset_price",
+     "spec": "val nag_opt_binary_asset_price : {\n  kind : call_put, spot : real, strike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_binary_asset_price spec` computes the asset-or-nothing binary price (`s30cc`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cc` (`nag_opt_binary_asset_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_binary_asset_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_binary_asset_greeks",
+     "spec": "val nag_opt_binary_asset_greeks : {\n  kind : call_put, spot : real, strike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_binary_asset_greeks spec` computes asset-or-nothing binary price and Greeks (`s30cd`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30cd` (`nag_opt_binary_asset_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_binary_asset_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_gap_price",
+     "spec": "val nag_opt_gap_price : {\n  kind : call_put, spot : real, payoffStrike : real, triggerStrike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_gap_price spec` computes the European gap option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.gap`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_gap_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_gap_greeks",
+     "spec": "val nag_opt_gap_greeks : {\n  kind : call_put, spot : real, payoffStrike : real, triggerStrike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_gap_greeks spec` computes the European gap option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.gap`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_gap_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_supershare_price",
+     "spec": "val nag_opt_supershare_price : {\n  spot : real, lowerStrike : real, upperStrike : real,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_supershare_price spec` computes the Hakansson supershare option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.supershare`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_supershare_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_barrier_price",
+     "spec": "val nag_opt_barrier_price : {\n  kind : call_put, barrierKind : barrier_kind, spot : real, strike : real,\n  barrierLevel : real, rebate : real, rate : real, divYield : real,\n  vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_barrier_price spec` computes the single-barrier option price (`s30fa`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30fa` (`nag_opt_barrier_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_barrier_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_barrier_greeks",
+     "spec": "val nag_opt_barrier_greeks : {\n  kind : call_put, barrierKind : barrier_kind, spot : real, strike : real,\n  barrierLevel : real, rebate : real, rate : real, divYield : real,\n  vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_barrier_greeks spec` computes single-barrier price and Greeks (`s30fb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30fb` (`nag_opt_barrier_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_barrier_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_barrier_discrete_greeks",
+     "spec": "val nag_opt_barrier_discrete_greeks : {\n  kind : call_put, barrierKind : barrier_kind, spot : real, strike : real,\n  barrierLevel : real, rebate : real, monitoringSteps : int,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_barrier_discrete_greeks spec` computes BGK discrete-monitoring single-barrier price and Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.barrierDiscrete`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_barrier_discrete_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_barrier_grid",
+     "spec": "val nag_opt_barrier_grid : {\n  limits : FinanceLimits.t, kind : call_put, barrierKind : barrier_kind,\n  spot : real, strikes : Tensor.f64, expiries : Tensor.f64,\n  barrierLevel : real, rebate : real, rate : real, divYield : real, vol : real\n} -> Tensor.f64",
+     "doc": "`nag_opt_barrier_grid spec` evaluates single-barrier prices over a 2D strike-expiry grid.\n\n**Raises** `FinanceError.Error` on shape, parameter, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.barrierGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_barrier_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_double_barrier_price",
+     "spec": "val nag_opt_double_barrier_price : {\n  kind : call_put, doubleBarrierKind : double_barrier_kind,\n  spot : real, strike : real, lowerBarrier : real, upperBarrier : real,\n  rebate : real, monitoringSteps : int option,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_double_barrier_price spec` computes the Ikeda-Kunitomo double-barrier option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.doubleBarrier`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_double_barrier_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_double_barrier_greeks",
+     "spec": "val nag_opt_double_barrier_greeks : {\n  kind : call_put, doubleBarrierKind : double_barrier_kind,\n  spot : real, strike : real, lowerBarrier : real, upperBarrier : real,\n  rebate : real, monitoringSteps : int option,\n  rate : real, divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_double_barrier_greeks spec` computes double-barrier price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.doubleBarrier`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_double_barrier_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_jumpdiff_price",
+     "spec": "val nag_opt_jumpdiff_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : merton_jump_params\n} -> real",
+     "doc": "`nag_opt_jumpdiff_price spec` computes the Merton jump-diffusion price (`s30ja`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ja` (`nag_opt_jumpdiff_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_jumpdiff_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_jumpdiff_greeks",
+     "spec": "val nag_opt_jumpdiff_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : merton_jump_params\n} -> greeks",
+     "doc": "`nag_opt_jumpdiff_greeks spec` computes Merton jump-diffusion price and Greeks (`s30jb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30jb` (`nag_opt_jumpdiff_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_jumpdiff_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bates_price",
+     "spec": "val nag_opt_bates_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : bates_params\n} -> real",
+     "doc": "`nag_opt_bates_price spec` computes the Bates (1996) jump-stochastic-volatility option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.bates`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_bates_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bates_greeks",
+     "spec": "val nag_opt_bates_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : bates_params\n} -> greeks",
+     "doc": "`nag_opt_bates_greeks spec` computes Bates (1996) price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.bates`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_bates_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_price",
+     "spec": "val nag_opt_heston_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : heston_params\n} -> real",
+     "doc": "`nag_opt_heston_price spec` computes the Heston stochastic-volatility price (`s30na`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30na` (`nag_opt_heston_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_greeks",
+     "spec": "val nag_opt_heston_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, params : heston_params\n} -> greeks",
+     "doc": "`nag_opt_heston_greeks spec` computes Heston price and analytical Greeks (`s30nb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30nb` (`nag_opt_heston_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_grid",
+     "spec": "val nag_opt_heston_grid : {\n  limits : FinanceLimits.t, kind : call_put, spot : real,\n  strikes : Tensor.f64, expiries : Tensor.f64,\n  rate : real, divYield : real, params : heston_params\n} -> Tensor.f64",
+     "doc": "`nag_opt_heston_grid spec` evaluates Heston prices over a 2D strike-expiry grid.\n\n**Raises** `FinanceError.Error` on shape, parameter, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.hestonGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_term_price",
+     "spec": "val nag_opt_heston_term_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, v0 : real, segments : heston_segment vector\n} -> real",
+     "doc": "`nag_opt_heston_term_price spec` computes term-structure Heston option price (`s30nc`).\n\n**Raises** `FinanceError.Error` on invalid segments or parameters.\n\n**Equivalents** NAG `s30nc` (`nag_opt_heston_term_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_term_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_term_greeks",
+     "spec": "val nag_opt_heston_term_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, expiry : real, v0 : real, segments : heston_segment vector\n} -> greeks",
+     "doc": "`nag_opt_heston_term_greeks spec` computes term-structure Heston price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid segments or parameters.\n\n**Equivalents** `OptionPricing.hestonTermStructure`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_term_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_heston_calibrate",
+     "spec": "val nag_opt_heston_calibrate : {\n  spot : real, rate : real, divYield : real, quotes : heston_quote vector,\n  initial : heston_params option, maxIter : int, tol : real\n} -> heston_calibration_result",
+     "doc": "`nag_opt_heston_calibrate spec` calibrates Heston parameters to market option quotes.\n\n**Raises** `FinanceError.Error` on invalid quotes or tolerances.\n\n**Equivalents** `OptionPricing.hestonCalibrate`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_heston_calibrate"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_bs_price",
+     "spec": "val nag_opt_amer_bs_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_amer_bs_price spec` computes the Bjerksund-Stensland American price (`s30qc`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30qc` (`nag_opt_amer_bs_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_bs_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_bs_greeks",
+     "spec": "val nag_opt_amer_bs_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_amer_bs_greeks spec` computes Bjerksund-Stensland American price and Greeks (`s30qd`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30qd` (`nag_opt_amer_bs_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_bs_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_grid",
+     "spec": "val nag_opt_amer_grid : {\n  limits : FinanceLimits.t, kind : call_put, spot : real,\n  strikes : Tensor.f64, expiries : Tensor.f64,\n  rate : real, divYield : real, vol : real\n} -> Tensor.f64",
+     "doc": "`nag_opt_amer_grid spec` evaluates American option prices over a 2D strike-expiry grid.\n\n**Raises** `FinanceError.Error` on shape, parameter, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.americanGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_baw_price",
+     "spec": "val nag_opt_amer_baw_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_amer_baw_price spec` computes the Barone-Adesi-Whaley American option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.americanBaw`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_baw_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_baw_greeks",
+     "spec": "val nag_opt_amer_baw_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_amer_baw_greeks spec` computes Barone-Adesi-Whaley American price and Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.americanBaw`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_baw_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_amer_tree",
+     "spec": "val nag_opt_amer_tree : {\n  kind : call_put, method : tree_method, steps : int, richardson : bool,\n  spot : real, strike : real, rate : real, divYield : real, vol : real, expiry : real\n} -> tree_result",
+     "doc": "`nag_opt_amer_tree spec` prices an American option on a CRR or Leisen-Reimer binomial tree.\n\n**Raises** `FinanceError.Error` on invalid parameters or step count.\n\n**Equivalents** `OptionPricing.americanTree`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_amer_tree"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_asian_geom_price",
+     "spec": "val nag_opt_asian_geom_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_asian_geom_price spec` computes the geometric Asian option price (`s30sa`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30sa` (`nag_opt_asian_geom_price`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_asian_geom_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_asian_geom_greeks",
+     "spec": "val nag_opt_asian_geom_greeks : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_asian_geom_greeks spec` computes geometric Asian price and Greeks (`s30sb`).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30sb` (`nag_opt_asian_geom_greeks`).\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_asian_geom_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_asian_arith_price",
+     "spec": "val nag_opt_asian_arith_price : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_asian_arith_price spec` computes the Turnbull-Wakeman arithmetic Asian price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.asianArithmetic`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_asian_arith_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_asian_arith_curran",
+     "spec": "val nag_opt_asian_arith_curran : {\n  kind : call_put, spot : real, strike : real, rate : real,\n  divYield : real, vol : real, expiry : real\n} -> curran_result",
+     "doc": "`nag_opt_asian_arith_curran spec` computes the Curran conditioning arithmetic Asian price and bounds.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.asianArithmeticCurran`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_asian_arith_curran"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_chooser_price",
+     "spec": "val nag_opt_chooser_price : {\n  chooserKind : chooser_kind, spot : real, choiceTime : real,\n  rate : real, divYield : real, vol : real\n} -> real",
+     "doc": "`nag_opt_chooser_price spec` computes the Rubinstein simple or complex chooser option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.chooser`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_chooser_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_compound_price",
+     "spec": "val nag_opt_compound_price : {\n  compoundKind : compound_kind, spot : real, strike1 : real, strike2 : real,\n  expiry1 : real, expiry2 : real, rate : real, divYield : real, vol : real\n} -> real",
+     "doc": "`nag_opt_compound_price spec` computes the Geske compound option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.compound`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_compound_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_forward_start_price",
+     "spec": "val nag_opt_forward_start_price : {\n  kind : call_put, spot : real, strikeRatio : real, startTime : real,\n  expiry : real, rate : real, divYield : real, vol : real\n} -> real",
+     "doc": "`nag_opt_forward_start_price spec` computes the Rubinstein forward-start option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.forwardStart`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_forward_start_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_forward_start_greeks",
+     "spec": "val nag_opt_forward_start_greeks : {\n  kind : call_put, spot : real, strikeRatio : real, startTime : real,\n  expiry : real, rate : real, divYield : real, vol : real\n} -> greeks",
+     "doc": "`nag_opt_forward_start_greeks spec` computes forward-start price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.forwardStart`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_forward_start_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_exchange_greeks",
+     "spec": "val nag_opt_exchange_greeks : {\n  spot1 : real, spot2 : real, quantity1 : real, quantity2 : real,\n  divYield1 : real, divYield2 : real, vol1 : real, vol2 : real,\n  corr : real, expiry : real\n} -> exchange_greeks",
+     "doc": "`nag_opt_exchange_greeks spec` computes the Margrabe exchange option price and multi-asset Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.exchange`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_exchange_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_spread_price",
+     "spec": "val nag_opt_spread_price : {\n  kind : call_put, method : spread_method, spot1 : real, spot2 : real,\n  strike : real, rate : real, divYield1 : real, divYield2 : real,\n  vol1 : real, vol2 : real, corr : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_spread_price spec` computes the two-asset spread option price (Kirk or Bjerksund-Stensland).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.spread`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_spread_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_quanto_price",
+     "spec": "val nag_opt_quanto_price : {\n  kind : call_put, spot : real, strike : real, fixedFxRate : real,\n  domRate : real, forRate : real, forDivYield : real,\n  assetVol : real, fxVol : real, fxCorr : real, expiry : real\n} -> real",
+     "doc": "`nag_opt_quanto_price spec` computes the Reiner fixed-FX quanto option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.quanto`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_quanto_price"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_quanto_greeks",
+     "spec": "val nag_opt_quanto_greeks : {\n  kind : call_put, spot : real, strike : real, fixedFxRate : real,\n  domRate : real, forRate : real, forDivYield : real,\n  assetVol : real, fxVol : real, fxCorr : real, expiry : real\n} -> greeks",
+     "doc": "`nag_opt_quanto_greeks spec` computes the Reiner quanto option price and analytical Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** `OptionPricing.quanto`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_quanto_greeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_implied_vol_black",
+     "spec": "val nag_opt_implied_vol_black : {\n  kind : call_put, forward : real, strike : real,\n  discountFactor : real, expiry : real, targetPrice : real\n} -> real",
+     "doc": "`nag_opt_implied_vol_black spec` computes machine-precision Black-76 implied volatility.\n\n**Raises** `FinanceError.Error` on arbitrage-bound violation or invalid inputs.\n\n**Equivalents** `OptionPricing.impliedVolBlack`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_implied_vol_black"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_implied_vol_black_grid",
+     "spec": "val nag_opt_implied_vol_black_grid : {\n  limits : FinanceLimits.t, kind : call_put, forwards : Tensor.f64,\n  strikes : Tensor.f64, expiries : Tensor.f64,\n  discountFactors : Tensor.f64, targetPrices : Tensor.f64\n} -> Tensor.f64",
+     "doc": "`nag_opt_implied_vol_black_grid spec` inverts a 2D strike-expiry grid of Black-76 prices.\n\n**Raises** `FinanceError.Error` on shape, arbitrage-bound, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.impliedVolBlackGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_implied_vol_black_grid"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_implied_vol_normal",
+     "spec": "val nag_opt_implied_vol_normal : {\n  kind : call_put, forward : real, strike : real,\n  discountFactor : real, expiry : real, targetPrice : real\n} -> real",
+     "doc": "`nag_opt_implied_vol_normal spec` computes Bachelier normal implied volatility.\n\n**Raises** `FinanceError.Error` on arbitrage-bound violation or invalid inputs.\n\n**Equivalents** `OptionPricing.impliedVolNormal`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_implied_vol_normal"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_implied_vol_normal_grid",
+     "spec": "val nag_opt_implied_vol_normal_grid : {\n  limits : FinanceLimits.t, kind : call_put, forwards : Tensor.f64,\n  strikes : Tensor.f64, expiries : Tensor.f64,\n  discountFactors : Tensor.f64, targetPrices : Tensor.f64\n} -> Tensor.f64",
+     "doc": "`nag_opt_implied_vol_normal_grid spec` inverts a 2D strike-expiry grid of Bachelier prices.\n\n**Raises** `FinanceError.Error` on shape, arbitrage-bound, or `FinanceLimits.t` violation.\n\n**Equivalents** `OptionPricing.impliedVolNormalGrid`.\n\n",
+     "page": "sig/NAG_S30.md#val-nag_opt_implied_vol_normal_grid"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagS30": "NAG_S30"
+ }
+}

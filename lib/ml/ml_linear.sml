@@ -887,6 +887,47 @@ struct
        Tensor.fromRealVector ([t], RealArray.vector bOut))
     end
 
+  (* ---- Shared `StatsMultivar` Boundary Adapter ---- *)
+
+  fun mapStatsError (StatsError.Error {code, message}) =
+        let
+          val mlCode =
+            case code of
+              StatsError.InvalidConfig => MlError.InvalidConfig
+            | StatsError.InvalidInput => MlError.InvalidInput
+            | StatsError.ShapeMismatch => MlError.ShapeMismatch
+            | StatsError.NonFiniteInput => MlError.NonFiniteInput
+            | StatsError.EmptyData => MlError.EmptyData
+            | StatsError.InsufficientData => MlError.InvalidInput
+            | StatsError.RankDeficient => MlError.SingularCovariance
+            | StatsError.SingularMatrix => MlError.SingularCovariance
+            | StatsError.ConvergenceFailure => MlError.ConvergenceFailure
+            | StatsError.LimitExceeded => MlError.LimitExceeded
+            | StatsError.InvalidFormat => MlError.InvalidFormat
+            | StatsError.UnsupportedOperation => MlError.UnsupportedOperation
+            | _ => MlError.InvalidInput
+        in
+          MlError.fail (mlCode, message)
+        end
+    | mapStatsError ex = raise ex
+
+  val mlStatsLimits : StatsLimits.t = {
+    maxSamples = #maxSamples MlError.defaultLimits,
+    maxFeatures = #maxFeatures MlError.defaultLimits,
+    maxGroups = #maxClusters MlError.defaultLimits,
+    maxChains = #maxChains StatsLimits.default,
+    maxDraws = #maxDraws StatsLimits.default,
+    maxTreeDepth = #maxTreeDepth StatsLimits.default,
+    maxFormulaDepth = #maxFormulaDepth StatsLimits.default,
+    maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+    maxLag = #maxLag StatsLimits.default,
+    maxOrder = #maxOrder StatsLimits.default,
+    maxIter = #maxIter MlError.defaultLimits,
+    maxExactStates = #maxExactStates StatsLimits.default,
+    maxBytes = #maxBytes MlError.defaultLimits,
+    maxJsonDepth = #maxJsonDepth MlError.defaultLimits
+  }
+
   fun fitRidgeWeighted ({alpha, fitIntercept, tol, maxIter} : {alpha : real, fitIntercept : bool, tol : real, maxIter : int})
                        (d : MlMatrix.design, y : Tensor.f64, wOpt : Tensor.f64 option) : ridge_model =
     let
@@ -896,8 +937,28 @@ struct
       val (n, p) = validateDesign d
       val (isMulti, t, yMat) = checkTarget1dOr2d (n, y)
     in
-      case d of
-        MlMatrix.Dense x =>
+      case (d, wOpt, isMulti) of
+        (MlMatrix.Dense x, NONE, false) =>
+          let
+            val res =
+              (StatsMultivar.ridgeFit {
+                limits = mlStatsLimits,
+                x = x,
+                y = Tensor.reshape (yMat, [n]),
+                lambda = alpha,
+                fitIntercept = fitIntercept
+              })
+              handle ex => mapStatsError ex
+          in
+            {
+              coef = #coef res,
+              intercept = Tensor.fromRealVector ([1], RealVector.fromList [#intercept res]),
+              alpha = alpha,
+              nFeatures = p,
+              isMulti = false
+            }
+          end
+      | (MlMatrix.Dense x, _, _) =>
           let
             val xc0 = Tensor.contiguous x
             val (xWork, yWork, xMeanOpt, yMeanOpt) =
@@ -949,7 +1010,7 @@ struct
               isMulti = isMulti
             }
           end
-      | MlMatrix.Sparse a =>
+      | (MlMatrix.Sparse a, _, _) =>
           let
             val wUseOpt = Option.map (fn _ => MlMatrix.validateWeights (n, wOpt)) wOpt
             val (coef2d, interceptVec) =
@@ -1691,181 +1752,32 @@ struct
       val prep = prepareCentered1d (x, y, fitIntercept, NONE)
       val n = #n prep
       val p = #p prep
-      val xcRv = #xcRv prep
-      val ycRv = #ycRv prep
+      val xcMat = Tensor.fromRealVector ([n, p], #xcRv prep)
+      val ycVec = Tensor.fromRealVector ([n], #ycRv prep)
       val nEff = if fitIntercept then Int.max (1, n - 1) else n
       val maxSteps =
         case nNonZeroCoefs of
           NONE => Int.min (nEff, p)
         | SOME k => Int.min (k, Int.min (nEff, p))
-      val wArr = RealArray.array (p, 0.0)
-      val rArr = RealArray.tabulate (n, fn i => RealVector.sub (ycRv, i))
-      val activeFlag = Array.array (p, false)
-      val stepsDone = ref 0
-      fun computeCorr () : RealArray.array =
-        let
-          val c = RealArray.array (p, 0.0)
-          fun rowLp i =
-            if i >= n then c
-            else
-              let
-                val ri = RealArray.sub (rArr, i)
-                val base = i * p
-                fun colLp j =
-                  if j >= p then ()
-                  else
-                    (RealArray.update (c, j, RealArray.sub (c, j) + RealVector.sub (xcRv, base + j) * ri);
-                     colLp (j + 1))
-              in
-                colLp 0;
-                rowLp (i + 1)
-              end
-        in
-          rowLp 0
-        end
-
-      fun loop (activeRev : (int * real) list, k : int) : unit =
-        if k >= maxSteps then ()
-        else
-          let
-            val corr = computeCorr ()
-            fun findBest (j, bestJ, bestAbs) =
-              if j >= p then (bestJ, bestAbs)
-              else if Array.sub (activeFlag, j) then findBest (j + 1, bestJ, bestAbs)
-              else
-                let val av = Real.abs (RealArray.sub (corr, j))
-                in if av > bestAbs then findBest (j + 1, j, av) else findBest (j + 1, bestJ, bestAbs) end
-            val (jBest, maxC) = findBest (0, ~1, ~1.0)
-          in
-            if jBest < 0 orelse maxC <= 1.0e~12 then ()
-            else
-              let
-                val () = Array.update (activeFlag, jBest, true)
-                val sBest = if RealArray.sub (corr, jBest) >= 0.0 then 1.0 else ~1.0
-                val activeRev' = (jBest, sBest) :: activeRev
-                val k' = k + 1
-                val activeVec = Vector.fromList (List.rev activeRev')
-                val xA = Tensor.tabulate TensorDtype.f64 ([n, k'], fn [i, m] =>
-                  let val (colIdx, sgn) = Vector.sub (activeVec, m)
-                  in sgn * RealVector.sub (xcRv, i * p + colIdx) end
-                  | _ => 0.0)
-                val gA = Blas.gemm {
-                  transA = Blas.Trans,
-                  transB = Blas.NoTrans,
-                  alpha = 1.0,
-                  a = xA,
-                  b = xA,
-                  beta = 0.0,
-                  c = NONE
-                }
-                val onesK = Tensor.ones TensorDtype.f64 [k', 1]
-                val zOpt =
-                  (SOME (let val ch = Lapack.cholesky {uplo = Lapack.Lower} gA
-                         in Lapack.choleskySolve {uplo = Lapack.Lower} (ch, onesK) end))
-                  handle TensorError.TensorError _ => NONE
-              in
-                case zOpt of
-                  NONE =>
-                    (* Collinear candidate feature: keep marked visited and continue. *)
-                    loop (activeRev, k)
-                | SOME zTen =>
-                    let
-                      val sumZ = Tensor.item (Tensor.sum {axes = NONE, keepdims = false} zTen)
-                    in
-                      if not (Real.isFinite sumZ) orelse sumZ <= 1.0e~24 then
-                        loop (activeRev, k)
-                      else
-                        let
-                          val aa = 1.0 / Math.sqrt sumZ
-                          val wA = Tensor.mul (zTen, Tensor.scalar TensorDtype.f64 aa) (* [k', 1] *)
-                          val uA = Tensor.reshape (Blas.matmul (xA, wA), [n])
-                          val uARv = Tensor.toRealVector (Tensor.contiguous uA)
-                          val wARv = Tensor.toRealVector (Tensor.contiguous wA)
-                          val aCorr = RealArray.array (p, 0.0)
-                          val () =
-                            let
-                              fun rLp i =
-                                if i >= n then ()
-                                else
-                                  let
-                                    val ui = RealVector.sub (uARv, i)
-                                    val base = i * p
-                                    fun cLp j =
-                                      if j >= p then ()
-                                      else
-                                        (RealArray.update (aCorr, j,
-                                           RealArray.sub (aCorr, j) + RealVector.sub (xcRv, base + j) * ui);
-                                         cLp (j + 1))
-                                  in
-                                    cLp 0;
-                                    rLp (i + 1)
-                                  end
-                            in rLp 0 end
-                          val cMax = Real.abs (RealArray.sub (corr, jBest))
-                          val gammaMax = cMax / aa
-                          val gamma =
-                            if k' >= maxSteps orelse k' >= p then gammaMax
-                            else
-                              let
-                                fun minGamma (j, gCur) =
-                                  if j >= p then gCur
-                                  else if Array.sub (activeFlag, j) then minGamma (j + 1, gCur)
-                                  else
-                                    let
-                                      val cj = RealArray.sub (corr, j)
-                                      val aj = RealArray.sub (aCorr, j)
-                                      val d1 = aa - aj
-                                      val d2 = aa + aj
-                                      val g1 =
-                                        if d1 > 1.0e~12 then
-                                          let val cand = (cMax - cj) / d1
-                                          in if cand > 0.0 andalso cand < gCur then cand else gCur end
-                                        else gCur
-                                      val g2 =
-                                        if d2 > 1.0e~12 then
-                                          let val cand = (cMax + cj) / d2
-                                          in if cand > 0.0 andalso cand < g1 then cand else g1 end
-                                        else g1
-                                    in
-                                      minGamma (j + 1, g2)
-                                    end
-                              in
-                                minGamma (0, gammaMax)
-                              end
-                          fun updW m =
-                            if m >= k' then ()
-                            else
-                              let
-                                val (colIdx, sgn) = Vector.sub (activeVec, m)
-                                val delta = gamma * sgn * RealVector.sub (wARv, m)
-                              in
-                                RealArray.update (wArr, colIdx, RealArray.sub (wArr, colIdx) + delta);
-                                updW (m + 1)
-                              end
-                          fun updR i =
-                            if i >= n then ()
-                            else
-                              (RealArray.update (rArr, i, RealArray.sub (rArr, i) - gamma * RealVector.sub (uARv, i));
-                               updR (i + 1))
-                        in
-                          updW 0;
-                          updR 0;
-                          stepsDone := !stepsDone + 1;
-                          loop (activeRev', k')
-                        end
-                    end
-              end
-          end
-
-      val () = loop ([], 0)
-      val wRv = RealArray.vector wArr
+      val {alphas, coefPath, ...} =
+        (StatsMultivar.larsPath {
+          limits = mlStatsLimits,
+          x = xcMat,
+          y = ycVec,
+          lassoMode = false,
+          maxSteps = SOME maxSteps
+        })
+        handle ex => mapStatsError ex
+      val mKnots = RealVector.length alphas
+      val lastCol = Tensor.contiguous (Tensor.slice (coefPath, [Tensor.All, Tensor.Idx (mKnots - 1)]))
+      val wRv = Tensor.toRealVector lastCol
       val b = if fitIntercept then #ymVal prep - rvDot (#xmRv prep, wRv) else 0.0
     in
       {
         coef = Tensor.fromRealVector ([p], wRv),
         intercept = Tensor.fromRealVector ([1], RealVector.fromList [b]),
         dualGap = 0.0,
-        nIter = !stepsDone,
+        nIter = Int.max (0, mKnots - 1),
         nFeatures = p
       }
     end

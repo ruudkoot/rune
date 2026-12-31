@@ -2601,25 +2601,25 @@ struct
   fun clampedExp (u : real) : real =
     Math.exp (Real.max (~50.0, Real.min (50.0, u)))
 
-  fun fdGrad (f : real vector -> real, x : real vector) : real vector =
+  fun fdGrad (f : RealVector.vector -> real, x : RealVector.vector) : RealVector.vector =
     let
-      val d = Vector.length x
+      val d = RealVector.length x
       val arr = RealArray.array (d, 0.0)
       fun loop j =
         if j >= d then ()
         else
           let
-            val xj = Vector.sub (x, j)
+            val xj = RealVector.sub (x, j)
             val h = 1.0e~6 * Real.max (1.0, Real.abs xj)
-            val xp = Vector.tabulate (d, fn i => if i = j then xj + h else Vector.sub (x, i))
-            val xm = Vector.tabulate (d, fn i => if i = j then xj - h else Vector.sub (x, i))
+            val xp = RealVector.tabulate (d, fn i => if i = j then xj + h else RealVector.sub (x, i))
+            val xm = RealVector.tabulate (d, fn i => if i = j then xj - h else RealVector.sub (x, i))
           in
             RealArray.update (arr, j, (f xp - f xm) / (2.0 * h));
             loop (j + 1)
           end
       val () = loop 0
     in
-      Vector.tabulate (d, fn i => RealArray.sub (arr, i))
+      RealArray.vector arr
     end
 
   fun sumLogPdf (mkDist : real vector -> Dist.t, xs : RealVector.vector, params : real vector) : real =
@@ -2636,9 +2636,13 @@ struct
   fun optimizeMle (mkDist : real vector -> Dist.t, init : real vector, toParams : real vector -> real vector,
                    xs : RealVector.vector, n : int) =
     let
-      fun nllUnc u =
+      fun rvToBoxed (rv : RealVector.vector) : real vector =
+        Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
+      fun boxedToRv (v : real vector) : RealVector.vector =
+        RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
+      fun nllUnc (u : RealVector.vector) : real =
         let
-          val p = toParams u
+          val p = toParams (rvToBoxed u)
           val d = mkDist p
           fun loop (i, acc) =
             if i >= n then acc
@@ -2651,13 +2655,13 @@ struct
       val opt = Optimize.lbfgs {
         objective = nllUnc,
         grad = fn u => fdGrad (nllUnc, u),
-        initial = init,
+        initial = boxedToRv init,
         historySize = 8,
         gradTol = 1.0e~9,
         stepTol = 1.0e~12,
         maxIter = 200
       }
-      val pHat = toParams (#params opt)
+      val pHat = toParams (rvToBoxed (#params opt))
       val dHat = mkDist pHat
       val ll = ~( #objective opt )
       val k = Vector.length pHat
@@ -4603,9 +4607,9 @@ struct
               val uRows = List.tabulate (n, fn i =>
                 Tensor.fromRealVector ([d], RealVector.tabulate (d, fn j => RealVector.sub (u, i * d + j))))
               (* Profile likelihood over nu = 2 + exp(eta) *)
-              fun nllNu v =
+              fun nllNu (v : RealVector.vector) =
                 let
-                  val eta = Vector.sub (v, 0)
+                  val eta = RealVector.sub (v, 0)
                   val df = 2.0 + Math.exp (Real.max (~5.0, Real.min (6.0, eta)))
                   val td = Dist.StudentT {df = df}
                   val sumLl = List.foldl (fn (ui, acc) =>
@@ -4624,13 +4628,13 @@ struct
               val opt = Optimize.lbfgs {
                 objective = nllNu,
                 grad = fn v => fdGrad (nllNu, v),
-                initial = Vector.fromList [Math.ln 6.0],
+                initial = RealVector.fromList [Math.ln 6.0],
                 historySize = 5,
                 gradTol = 1.0e~6,
                 stepTol = 1.0e~8,
                 maxIter = 40
               }
-              val dfHat = 2.0 + Math.exp (Real.max (~5.0, Real.min (6.0, Vector.sub (#params opt, 0))))
+              val dfHat = 2.0 + Math.exp (Real.max (~5.0, Real.min (6.0, RealVector.sub (#params opt, 0))))
             in
               TCopula {df = dfHat, corr = corr}
             end
@@ -4639,9 +4643,9 @@ struct
               val () = if d <> 2 then StatsError.fail (StatsError.ShapeMismatch, "Clayton copula requires 2 columns") else ()
               val tau = Real.max (0.02, Real.min (0.95, kendallTauPair (u, n, 2, 0, 1)))
               val th0 = tauToTheta (CopulaClayton, tau)
-              fun nll v =
+              fun nll (v : RealVector.vector) =
                 let
-                  val th = Math.exp (Real.max (~8.0, Real.min (6.0, Vector.sub (v, 0))))
+                  val th = Math.exp (Real.max (~8.0, Real.min (6.0, RealVector.sub (v, 0))))
                   val cop = Clayton {theta = th}
                   fun lp (i, acc) =
                     if i >= n then acc
@@ -4654,20 +4658,20 @@ struct
                 end
               val opt = Optimize.lbfgs {
                 objective = nll, grad = fn v => fdGrad (nll, v),
-                initial = Vector.fromList [Math.ln th0], historySize = 5,
+                initial = RealVector.fromList [Math.ln th0], historySize = 5,
                 gradTol = 1.0e~7, stepTol = 1.0e~10, maxIter = 50
               }
             in
-              Clayton {theta = Math.exp (Real.max (~8.0, Real.min (6.0, Vector.sub (#params opt, 0))))}
+              Clayton {theta = Math.exp (Real.max (~8.0, Real.min (6.0, RealVector.sub (#params opt, 0))))}
             end
         | CopulaGumbel =>
             let
               val () = if d <> 2 then StatsError.fail (StatsError.ShapeMismatch, "Gumbel copula requires 2 columns") else ()
               val tau = Real.max (0.0, Real.min (0.95, kendallTauPair (u, n, 2, 0, 1)))
               val th0 = Real.max (1.01, tauToTheta (CopulaGumbel, tau))
-              fun nll v =
+              fun nll (v : RealVector.vector) =
                 let
-                  val th = 1.0 + Math.exp (Real.max (~8.0, Real.min (5.0, Vector.sub (v, 0))))
+                  val th = 1.0 + Math.exp (Real.max (~8.0, Real.min (5.0, RealVector.sub (v, 0))))
                   val cop = Gumbel {theta = th}
                   fun lp (i, acc) =
                     if i >= n then acc
@@ -4680,11 +4684,11 @@ struct
                 end
               val opt = Optimize.lbfgs {
                 objective = nll, grad = fn v => fdGrad (nll, v),
-                initial = Vector.fromList [Math.ln (th0 - 1.0)], historySize = 5,
+                initial = RealVector.fromList [Math.ln (th0 - 1.0)], historySize = 5,
                 gradTol = 1.0e~7, stepTol = 1.0e~10, maxIter = 50
               }
             in
-              Gumbel {theta = 1.0 + Math.exp (Real.max (~8.0, Real.min (5.0, Vector.sub (#params opt, 0))))}
+              Gumbel {theta = 1.0 + Math.exp (Real.max (~8.0, Real.min (5.0, RealVector.sub (#params opt, 0))))}
             end
         | CopulaFrank =>
             let
@@ -4694,9 +4698,9 @@ struct
                 if Real.abs tau < 0.02 then (if tau >= 0.0 then 0.02 else ~0.02)
                 else Real.max (~0.95, Real.min (0.95, tau))
               val th0 = tauToTheta (CopulaFrank, tauClamped)
-              fun nll v =
+              fun nll (v : RealVector.vector) =
                 let
-                  val th = Vector.sub (v, 0)
+                  val th = RealVector.sub (v, 0)
                 in
                   if Real.abs th < 1.0e~6 then 1.0e100
                   else
@@ -4714,12 +4718,22 @@ struct
                 end
               val opt = Optimize.lbfgs {
                 objective = nll, grad = fn v => fdGrad (nll, v),
-                initial = Vector.fromList [th0], historySize = 5,
+                initial = RealVector.fromList [th0], historySize = 5,
                 gradTol = 1.0e~7, stepTol = 1.0e~10, maxIter = 50
               }
-              val thHat = Vector.sub (#params opt, 0)
+              val thHat = RealVector.sub (#params opt, 0)
             in
               Frank {theta = if Real.abs thHat < 1.0e~6 then th0 else thHat}
             end
       end)
+
+  val bivNormalCdf = StatsMvProb.bivNormalCdf
+  val mvNormalCdf = StatsMvProb.mvNormalCdf
+  val mvStudentTCdf = StatsMvProb.mvStudentTCdf
+  val studentizedRangeCdf = StatsMvProb.studentizedRangeCdf
+  val studentizedRangeQuantile = StatsMvProb.studentizedRangeQuantile
+  val ksDistCdf = StatsMvProb.ksDistCdf
+  val ksDistSf = StatsMvProb.ksDistSf
+  val andersonDarlingCdf = StatsMvProb.andersonDarlingCdf
+  val andersonDarlingSf = StatsMvProb.andersonDarlingSf
 end

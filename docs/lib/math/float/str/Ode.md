@@ -24,10 +24,10 @@ What each means is on [`ODE`](../sig/ODE.md); the types are this structure's own
 | --- | --- | --- |
 | datatype | [`method`](../sig/ODE.md#type-method) | `DormandPrince45` &#124; `Rosenbrock23Stiff` |
 | type | [`options`](../sig/ODE.md#type-options) | `{atol : real, initialStep : real option, maxStep : real option, maxSteps : int, method : method, minStep : real, rtol : real}` |
-| type | [`solution`](../sig/ODE.md#type-solution) | `{eval : real -> real vector, status : status, stepsTaken : int, ts : real vector, ys : real vector vector}` |
+| type | [`solution`](../sig/ODE.md#type-solution) | `{eval : real -> RealVector.vector, status : status, stepsTaken : int, ts : RealVector.vector, ys : RealVector.vector vector}` |
 | datatype | [`status`](../sig/ODE.md#type-status) | `Completed` &#124; `StepLimitReached` &#124; `StepUnderflow` &#124; `StiffOrNonFinite` |
 | val | [`defaultOptions`](../sig/ODE.md#val-defaultoptions) | `options` |
-| val | [`solveIvp`](../sig/ODE.md#val-solveivp) | `options -> {rhs : real * real vector -> real vector, t0 : real, t1 : real, y0 : real vector} -> solution` |
+| val | [`solveIvp`](../sig/ODE.md#val-solveivp) | `options -> {rhs : real * RealVector.vector -> RealVector.vector, t0 : real, t1 : real, y0 : RealVector.vector} -> solution` |
 
 ---
 

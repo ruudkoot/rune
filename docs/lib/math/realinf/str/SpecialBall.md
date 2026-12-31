@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPECIAL_BALL`](../sig/SPECIAL_BALL.md) |
 | Status | required |
-| Members | 118 |
+| Members | 122 |
 | Tests | not listed |
 | Source | [lib/math/realinf/special\_ball.sml](../../../../../lib/math/realinf/special_ball.sml) |
 
@@ -110,6 +110,10 @@ What each means is on [`SPECIAL_BALL`](../sig/SPECIAL_BALL.md); the types are th
 | val | [`logIntLi`](../sig/SPECIAL_BALL.md#val-logintli) | `int -> RealBall.t -> RealBall.t` |
 | val | [`lowerGammaComplex`](../sig/SPECIAL_BALL.md#val-lowergammacomplex) | `int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t` |
 | val | [`lowerGammaReal`](../sig/SPECIAL_BALL.md#val-lowergammareal) | `int -> RealBall.t * RealBall.t -> RealBall.t` |
+| val | [`mathieuA`](../sig/SPECIAL_BALL.md#val-mathieua) | `int -> int * RealBall.t -> RealBall.t` |
+| val | [`mathieuB`](../sig/SPECIAL_BALL.md#val-mathieub) | `int -> int * RealBall.t -> RealBall.t` |
+| val | [`mathieuCe`](../sig/SPECIAL_BALL.md#val-mathieuce) | `int -> int * RealBall.t * RealBall.t -> RealBall.t` |
+| val | [`mathieuSe`](../sig/SPECIAL_BALL.md#val-mathieuse) | `int -> int * RealBall.t * RealBall.t -> RealBall.t` |
 | val | [`polygammaComplex`](../sig/SPECIAL_BALL.md#val-polygammacomplex) | `int -> int * ComplexBall.t -> ComplexBall.t` |
 | val | [`polygammaReal`](../sig/SPECIAL_BALL.md#val-polygammareal) | `int -> int * RealBall.t -> RealBall.t` |
 | val | [`polylogComplex`](../sig/SPECIAL_BALL.md#val-polylogcomplex) | `int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t` |

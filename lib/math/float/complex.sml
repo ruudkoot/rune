@@ -39,7 +39,7 @@ struct
 
   fun absSq ({re, im} : t) = re * re + im * im
 
-  fun hypot (x, y) =
+  fun hypotReal (x, y) =
     if isInf x orelse isInf y then Real.posInf
     else if Real.isNan x orelse Real.isNan y then nan
     else
@@ -55,7 +55,27 @@ struct
           in m * Math.sqrt (1.0 + r * r) end
       end
 
-  fun abs ({re, im} : t) = hypot (re, im)
+  fun abs ({re, im} : t) = hypotReal (re, im)
+
+  fun hypot ({re = a, im = b} : t, {re = c, im = d} : t) : real =
+    if isInf a orelse isInf b orelse isInf c orelse isInf d then Real.posInf
+    else if Real.isNan a orelse Real.isNan b orelse Real.isNan c orelse Real.isNan d then nan
+    else
+      let
+        val m = Real.max (Real.max (Real.abs a, Real.abs b),
+                          Real.max (Real.abs c, Real.abs d))
+      in
+        if Real.== (m, 0.0) then 0.0
+        else
+          let
+            val a' = a / m
+            val b' = b / m
+            val c' = c / m
+            val d' = d / m
+          in
+            m * Math.sqrt (a' * a' + b' * b' + c' * c' + d' * d')
+          end
+      end
 
   fun logAbs ({re, im} : t) =
     if isInf re orelse isInf im then Real.posInf
@@ -154,8 +174,126 @@ struct
       let val r = Math.exp re
       in {re = r * Math.cos im, im = r * Math.sin im} end
 
+  (* Cancellation-free real exp(x) - 1 and ln(1 + x) helpers. *)
+  fun expm1Real (x : real) : real =
+    if Real.isNan x then nan
+    else if isInf x then (if x > 0.0 then Real.posInf else ~1.0)
+    else if Real.== (x, 0.0) then x
+    else if Real.abs x < 0.5 then
+      let
+        val s =
+          1.0 + x * (0.5 + x * (1.0 / 6.0 + x * (1.0 / 24.0 + x * (1.0 / 120.0
+          + x * (1.0 / 720.0 + x * (1.0 / 5040.0 + x * (1.0 / 40320.0
+          + x * (1.0 / 362880.0 + x * (1.0 / 3628800.0
+          + x * (1.0 / 39916800.0 + x * (1.0 / 479001600.0
+          + x * (1.0 / 6227020800.0 + x * (1.0 / 87178291200.0
+          + x * (1.0 / 1307674368000.0 + x / 20922789888000.0))))))))))))))
+      in
+        x * s
+      end
+    else
+      Math.exp x - 1.0
+
+  fun log1pReal (x : real) : real =
+    if Real.isNan x orelse x < ~1.0 then nan
+    else if Real.== (x, ~1.0) then Real.negInf
+    else if isInf x then Real.posInf
+    else if Real.== (x, 0.0) then x
+    else if Real.abs x < 0.25 then
+      let
+        val u = x / (2.0 + x)
+        val u2 = u * u
+        val s =
+          1.0 + u2 * (1.0 / 3.0 + u2 * (1.0 / 5.0 + u2 * (1.0 / 7.0
+          + u2 * (1.0 / 9.0 + u2 * (1.0 / 11.0 + u2 * (1.0 / 13.0
+          + u2 * (1.0 / 15.0 + u2 / 17.0)))))))
+      in
+        2.0 * u * s
+      end
+    else if x > 1.0e20 then Math.ln x
+    else Math.ln (1.0 + x)
+
+  (* Error-free TwoSum and Dekker TwoSq for cancellation-free 2x + x^2 + y^2. *)
+  fun twoSumLocal (a : real, b : real) : real * real =
+    let
+      val s = a + b
+      val bv = s - a
+      val av = s - bv
+    in
+      (s, (a - av) + (b - bv))
+    end
+
+  fun twoSqLocal (a : real) : real * real =
+    let
+      val p = a * a
+      val c = 134217729.0 * a
+      val hi = c - (c - a)
+      val lo = a - hi
+      val e = ((hi * hi - p) + 2.0 * hi * lo) + lo * lo
+    in
+      (p, e)
+    end
+
+  fun expm1 (z as {re = x, im = y} : t) : t =
+    if Real.isNan x then
+      if Real.== (y, 0.0) then {re = nan, im = Real.copySign (0.0, y)}
+      else {re = nan, im = nan}
+    else if isInf x then
+      if x > 0.0 then sub (exp z, one)
+      else if not (Real.isFinite y) then {re = ~1.0, im = 0.0}
+      else {re = ~1.0, im = Real.copySign (0.0, Math.sin y)}
+    else if not (Real.isFinite y) then
+      {re = nan, im = nan}
+    else if Real.== (y, 0.0) then
+      {re = expm1Real x, im = Real.copySign (0.0, y)}
+    else if Real.abs x <= 1.0 then
+      let
+        val em1 = expm1Real x
+        val sh = Math.sin (0.5 * y)
+        val c = Math.cos y
+        val s = Math.sin y
+      in
+        {re = em1 * c - 2.0 * sh * sh,
+         im = (1.0 + em1) * s}
+      end
+    else
+      let
+        val r = Math.exp x
+      in
+        {re = r * Math.cos y - 1.0, im = r * Math.sin y}
+      end
+
   fun ln (z : t) : t =
     {re = logAbs z, im = arg z}
+
+  fun log1p ({re = x, im = y} : t) : t =
+    if Real.isNan x orelse Real.isNan y then
+      {re = nan, im = nan}
+    else if isInf x orelse isInf y then
+      {re = Real.posInf, im = Math.atan2 (y, x)}
+    else if Real.== (y, 0.0) andalso x >= ~1.0 then
+      {re = log1pReal x, im = Real.copySign (0.0, y)}
+    else
+      let
+        val xp1 = 1.0 + x
+        val imPart = Math.atan2 (y, xp1)
+        val m = Real.max (Real.abs x, Real.abs y)
+        val rePart =
+          if m <= 0.5 orelse (m <= 1.0 andalso Real.abs xp1 >= 0.5) then
+            let
+              val (x2, ex) = twoSqLocal x
+              val (y2, ey) = twoSqLocal y
+              val (s1, e1) = twoSumLocal (2.0 * x, x2)
+              val (s2, e2) = twoSumLocal (s1, y2)
+              val u = s2 + ((e1 + e2) + (ex + ey))
+            in
+              0.5 * log1pReal u
+            end
+          else
+            logAbs {re = xp1, im = y}
+      in
+        {re = rePart, im = imPart}
+      end
 
   fun sqrt ({re, im} : t) : t =
     if isInf im then
@@ -172,7 +310,7 @@ struct
     else if Real.== (re, 0.0) andalso Real.== (im, 0.0) then
       {re = 0.0, im = Real.copySign (0.0, im)}
     else
-      let val r = hypot (re, im)
+      let val r = hypotReal (re, im)
       in
         if re >= 0.0 then
           let
@@ -320,8 +458,8 @@ struct
         let
           val xp1 = ax + 1.0
           val xm1 = ax - 1.0
-          val r = hypot (xp1, ay)
-          val s = hypot (xm1, ay)
+          val r = hypotReal (xp1, ay)
+          val s = hypotReal (xm1, ay)
           val a = 0.5 * (r + s)
           val b = ax / a
           val (reAsinPos, reAcosPos) =

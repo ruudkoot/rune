@@ -22,6 +22,8 @@ intersection, visibility graphs, funnel shortest paths, and VPSC solving).
 | Signature |  |
 | --- | --- |
 | [`GEOM2D`](sig/GEOM2D.md) | 2D affine and curve geometry: points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG viewBox mapping, Bezier curves, and elliptical arcs. |
+| [`GEOM2D_ERROR`](sig/GEOM2D_ERROR.md) | Structured diagnostic error codes and formatting for `lib/geom2d` (including 2D FEM mesh generation and CDT refinement for NAG `D06`). |
+| [`GEOM2D_FEM_MESH`](sig/GEOM2D_FEM_MESH.md) | 2D FEM-quality mesh generation, Constrained Delaunay Triangulation (CDT), Ruppert/Chew refinement, Advancing-Front triangulation, smoothing, Riemannian anisotropic metric adaptation, P1/P2 CSR sparsity extraction, mesh joining/transforms, and quality inspection. |
 | [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) | 2D computational geometry meshes, predicates, clipping, visibility, and VPSC. |
 | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | Analytical signed-trapezoid scanline rasterizer shared by `lib/font` and `lib/draw`. |
 | [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) | 2D spatial indexing structures: Barnes-Hut quadtree, STR/dynamic 2D R-tree, and 31-bit-safe uniform spatial hash grid. |

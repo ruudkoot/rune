@@ -1,5 +1,81 @@
 {
  "signatures": {
+  "QMC": {
+   "doc": "Pure immutable quasi-Monte Carlo (QMC) low-discrepancy sequences and Latin\nHypercube designs.\n\nShared across `lib/math/float` (`Integrate` QMC quadrature), `lib/stats`\n(Genz multivariate Normal/t CDF, G05 simulation), `lib/ml` (`MlHpo`),\n`lib/finance` (`MonteCarlo`), and `lib/math/opt` (global optimization).\n\n**Equivalents** NAG Mark 31.1 `G05` (`g05yl`, `g05ym`, `g05yn`, `g05yp`,\n`g05yq`); SciPy `scipy.stats.qmc` (`Sobol`, `Halton`, `LatinHypercube`).\n\n",
+   "page": "sig/QMC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "sequence",
+     "spec": "datatype sequence =\n    Sobol\n  | Halton\n  | Faure\n  | Niederreiter",
+     "doc": "Supported low-discrepancy sequence constructions.\n\n",
+     "page": "sig/QMC.md#type-sequence"
+    },
+    {
+     "kind": "datatype",
+     "name": "scrambling",
+     "spec": "datatype scrambling =\n    Unscrambled\n  | DigitalShift of Random.gen\n  | OwenScramble of Random.gen",
+     "doc": "Optional randomization preserving low discrepancy for unbiased variance estimation.\n\n",
+     "page": "sig/QMC.md#type-scrambling"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Immutable quasi-random sequence state; every draw returns the updated state.\n\n",
+     "page": "sig/QMC.md#type-state"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {\n  sequence : sequence,\n  dim : int,\n  scrambling : scrambling,\n  skip : int\n} -> state",
+     "doc": "`init {sequence, dim, scrambling, skip}` creates a `dim`\\-dimensional QMC generator starting at point index `skip >= 0`.\n\n**Raises** `Domain` if `dim < 1`, `dim` exceeds the sequence's maximum dimension, or `skip < 0`.\n\n**Equivalents** NAG `g05yl` (`nag_rand_quasi_init`), `g05yn` (`nag_rand_quasi_init_scrambled`).\n\n",
+     "page": "sig/QMC.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : state -> int",
+     "doc": "`dim s` returns the dimension of points produced by `s`.\n\n",
+     "page": "sig/QMC.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : state -> int",
+     "doc": "`index s` returns the 0-based index of the next point to be drawn from `s`.\n\n",
+     "page": "sig/QMC.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "fastForward",
+     "spec": "val fastForward : int * state -> state",
+     "doc": "`fastForward (k, s)` advances `s` by `k >= 0` points in O(dim) Gray-code / radical-inverse time.\n\n**Raises** `Domain` if `k < 0`.\n\n",
+     "page": "sig/QMC.md#val-fastforward"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : state -> RealVector.vector * state",
+     "doc": "`next s` produces the next point in `[0, 1)^dim` as an unboxed `RealVector.vector` and returns `(pt, s')`.\n\n",
+     "page": "sig/QMC.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : int * state -> RealVector.vector vector * state",
+     "doc": "`take (n, s)` produces `n` consecutive points in `[0, 1)^dim` and returns `(pts, s')`.\n\n**Raises** `Domain` if `n < 0`.\n\n**Equivalents** NAG `g05ym` (`nag_rand_quasi_uniform`).\n\n",
+     "page": "sig/QMC.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "latinHypercube",
+     "spec": "val latinHypercube : {\n  dim : int,\n  n : int,\n  centered : bool,\n  rng : Random.gen\n} -> RealVector.vector vector * Random.gen",
+     "doc": "`latinHypercube {dim, n, centered, rng}` generates an `n`\\-point stratified Latin Hypercube sample in `[0, 1)^dim`.\n\nWhen `centered = true`, points sit at stratum midpoints; otherwise each stratum is jittered uniformly via `rng`.\n\n**Raises** `Domain` if `dim < 1` or `n < 1`.\n\n**Equivalents** SciPy `scipy.stats.qmc.LatinHypercube`.\n\n",
+     "page": "sig/QMC.md#val-latinhypercube"
+    }
+   ]
+  },
   "RANDOM": {
    "doc": "Pseudo-random numbers: SplitMix64, a generator that can be split into two\nindependent ones and read as a hash of a counter.\n\nA generator is a value, not a place: every draw returns the next\ngenerator beside the number, and the same generator always gives the same\nnumbers. `split` makes two generators from one, for parts of a\ncomputation that draw independently. The numbers are those of Vigna's\nsplitmix64.c and of Java's `SplittableRandom` (Steele, Lea and Flood,\n\"Fast splittable pseudorandom number generators\", OOPSLA 2014). They are\ngood for testing and simulation, and no good for secrets.\n\n",
    "page": "sig/RANDOM.md",
@@ -96,9 +172,136 @@
      "page": "sig/RANDOM.md#val-fromstring"
     }
    ]
+  },
+  "RANDOM_ENGINE": {
+   "doc": "Pure immutable multi-engine pseudo-random number generators with skip-ahead\nand leapfrog independent substream support.\n\nExtends `lib/random` beyond SplitMix64 to cover all NAG `G05` base\ngenerators plus modern high-quality statistical engines (`PCG64`,\n`Xoshiro256++`) with strictly zero global mutable state.\n\n**Equivalents** NAG Mark 31.1 `G05` (`g05kf`, `g05kg`, `g05kh`, `g05kj`,\n`g05sa`, `g05sb`); NumPy `numpy.random.BitGenerator` (`PCG64`, `MT19937`,\n`Philox`); L'Ecuyer `RngStreams` (`MRG32k3a`).\n\n",
+   "page": "sig/RANDOM_ENGINE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "engine",
+     "spec": "datatype engine =\n    SplitMix64\n  | Mt19937_64\n  | Mrg32k3a\n  | WichmannHill of int\n  | NagBasic\n  | Pcg64\n  | Xoshiro256pp",
+     "doc": "Supported deterministic base pseudo-random number generator families.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#type-engine"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Immutable generator state value; every draw returns the updated state.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#type-state"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : engine * Word64.word -> state",
+     "doc": "`init (eng, seed)` initializes engine `eng` from 64-bit integer `seed`.\n\n**Raises** `Domain` if `eng` is `WichmannHill k` with `k < 1` or `k > 273`.\n\n**Equivalents** NAG `g05kf` (`nag_rand_init_repeat`).\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "initArray",
+     "spec": "val initArray : engine * Word64.word vector -> state",
+     "doc": "`initArray (eng, seeds)` initializes engine `eng` from an arbitrary non-empty seed array.\n\n**Raises** `Domain` if `seeds` is empty or `eng` has an out-of-range sub-ID.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-initarray"
+    },
+    {
+     "kind": "val",
+     "name": "engineOf",
+     "spec": "val engineOf : state -> engine",
+     "doc": "`engineOf s` returns the generator family of `s`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-engineof"
+    },
+    {
+     "kind": "val",
+     "name": "skipAhead",
+     "spec": "val skipAhead : IntInf.int * state -> state",
+     "doc": "`skipAhead (steps, s)` advances `s` deterministically by `steps >= 0` raw draws in O(log steps) or polynomial matrix time.\n\n**Raises** `Domain` if `steps < 0`.\n\n**Equivalents** NAG `g05kj` (`nag_rand_skip_ahead`).\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-skipahead"
+    },
+    {
+     "kind": "val",
+     "name": "leapfrog",
+     "spec": "val leapfrog : {streams : int, index : int} -> state -> state",
+     "doc": "`leapfrog {streams, index} s` configures `s` to take every `streams`\\-th output starting at `0 <= index < streams`.\n\n**Raises** `Domain` if `streams <= 0`, `index < 0`, or `index >= streams`.\n\n**Equivalents** NAG `g05kh` (`nag_rand_leap_frog`).\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-leapfrog"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : state -> state * state",
+     "doc": "`split s` derives two independent generator states from `s`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "word64",
+     "spec": "val word64 : state -> Word64.word * state",
+     "doc": "`word64 s` draws a uniform 64-bit unsigned word and returns `(w, s')`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-word64"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : state -> real * state",
+     "doc": "`real s` draws a uniform double in `[0, 1)` (53-bit dyadic) and returns `(x, s')`.\n\n**Equivalents** NAG `g05sa` (`nag_rand_basic`).\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "realOpen",
+     "spec": "val realOpen : state -> real * state",
+     "doc": "`realOpen s` draws a uniform double strictly inside `(0, 1)` (safe for `Math.ln` and inverse CDFs).\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-realopen"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int * int -> state -> int * state",
+     "doc": "`int (lo, hi) s` draws a uniform integer in `[lo, hi]` via Lemire rejection.\n\n**Raises** `Domain` if `hi < lo`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "fillReal",
+     "spec": "val fillReal : int * state -> RealVector.vector * state",
+     "doc": "`fillReal (n, s)` draws `n` uniform `[0, 1)` doubles into an unboxed `RealVector.vector`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-fillreal"
+    },
+    {
+     "kind": "val",
+     "name": "fillRealOpen",
+     "spec": "val fillRealOpen : int * state -> RealVector.vector * state",
+     "doc": "`fillRealOpen (n, s)` draws `n` uniform `(0, 1)` doubles into an unboxed `RealVector.vector`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-fillrealopen"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : state -> string",
+     "doc": "`toString s` encodes the full generator family and internal state as a portable ASCII token.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> state option",
+     "doc": "`fromString tok` restores a generator state from `toString` output, or returns `NONE` if malformed.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "toRandomGen",
+     "spec": "val toRandomGen : state -> Random.gen * state",
+     "doc": "`toRandomGen s` derives a `Random.gen` seeded from `s` alongside the advanced state `s'`.\n\n",
+     "page": "sig/RANDOM_ENGINE.md#val-torandomgen"
+    }
+   ]
   }
  },
  "structures": {
-  "Random": "RANDOM"
+  "Qmc": "QMC",
+  "Random": "RANDOM",
+  "RandomEngine": "RANDOM_ENGINE"
  }
 }

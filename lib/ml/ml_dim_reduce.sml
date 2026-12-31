@@ -913,6 +913,47 @@ struct
       Array.foldr op:: [] arr
     end
 
+  (* ---- Shared `StatsMultivar` Boundary Adapter ---- *)
+
+  fun mapStatsError (StatsError.Error {code, message}) =
+        let
+          val mlCode =
+            case code of
+              StatsError.InvalidConfig => MlError.InvalidConfig
+            | StatsError.InvalidInput => MlError.InvalidInput
+            | StatsError.ShapeMismatch => MlError.ShapeMismatch
+            | StatsError.NonFiniteInput => MlError.NonFiniteInput
+            | StatsError.EmptyData => MlError.EmptyData
+            | StatsError.InsufficientData => MlError.InvalidInput
+            | StatsError.RankDeficient => MlError.SingularCovariance
+            | StatsError.SingularMatrix => MlError.SingularCovariance
+            | StatsError.ConvergenceFailure => MlError.ConvergenceFailure
+            | StatsError.LimitExceeded => MlError.LimitExceeded
+            | StatsError.InvalidFormat => MlError.InvalidFormat
+            | StatsError.UnsupportedOperation => MlError.UnsupportedOperation
+            | _ => MlError.InvalidInput
+        in
+          MlError.fail (mlCode, message)
+        end
+    | mapStatsError ex = raise ex
+
+  val mlStatsLimits : StatsLimits.t = {
+    maxSamples = #maxSamples MlError.defaultLimits,
+    maxFeatures = #maxFeatures MlError.defaultLimits,
+    maxGroups = #maxClusters MlError.defaultLimits,
+    maxChains = #maxChains StatsLimits.default,
+    maxDraws = #maxDraws StatsLimits.default,
+    maxTreeDepth = #maxTreeDepth StatsLimits.default,
+    maxFormulaDepth = #maxFormulaDepth StatsLimits.default,
+    maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+    maxLag = #maxLag StatsLimits.default,
+    maxOrder = #maxOrder StatsLimits.default,
+    maxIter = #maxIter MlError.defaultLimits,
+    maxExactStates = #maxExactStates StatsLimits.default,
+    maxBytes = #maxBytes MlError.defaultLimits,
+    maxJsonDepth = #maxJsonDepth MlError.defaultLimits
+  }
+
   (* ---- 1. Principal Component Analysis (PCA) ---- *)
 
   fun fitPca (cfg : pca_config) (x : Tensor.f64) : pca_model =
@@ -931,64 +972,78 @@ struct
               else c
             end
       val () = checkNonNegInt ("Pca iteratedPower", #iteratedPower cfg)
-      val xCont = Tensor.contiguous x
-      val xRv = Tensor.toRealVector xCont
-      val meanRv = colMeansRv (xRv, n, p)
-      val xc = centerMatrixRv (xRv, meanRv, n, p)
-      val xcRv = Tensor.toRealVector xc
-      val totalSs = sumSqRv xcRv
       val solver =
         case #svdSolver cfg of
           AutoSvd =>
             if Int.max (n, p) <= 500 orelse Real.fromInt k >= 0.8 * Real.fromInt maxComp then FullSvd
             else RandomizedSvd
         | s => s
-      val (sK, vhK) =
-        case solver of
-          FullSvd =>
-            let
-              val {s, vh, ...} = Lapack.svd {mode = Lapack.SvdReduced, algo = Lapack.SvdBidiagQr} xc
-            in
-              (sliceVecTop (s, k), svdFlipRows (sliceRowsTop (vh, k)))
-            end
-        | RandomizedSvd =>
-            let
-              val {s, vh, ...} = randomizedSvdOp {
-                matMul = fn m => Blas.gemm {
-                  transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0,
-                  a = xc, b = m, beta = 0.0, c = NONE
-                },
-                matMulT = fn m => Blas.gemm {
-                  transA = Blas.Trans, transB = Blas.NoTrans, alpha = 1.0,
-                  a = xc, b = m, beta = 0.0, c = NONE
-                },
-                n = n, p = p, k = k, nIter = #iteratedPower cfg, seed = #seed cfg
-              }
-            in
-              (s, vh)
-            end
-        | AutoSvd => raise Fail "unreachable"
-      val sRv = Tensor.toRealVector (Tensor.contiguous sK)
-      val denom = if n > 1 then Real.fromInt (n - 1) else 1.0
-      val totalVar = if n > 1 then totalSs / denom else 0.0
-      val evRv = RealVector.tabulate (k, fn c =>
-        if n <= 1 then 0.0
-        else
-          let val sv = RealVector.sub (sRv, c)
-          in (sv * sv) / denom end)
-      val evrRv = RealVector.tabulate (k, fn c =>
-        if totalVar <= 0.0 then 0.0 else RealVector.sub (evRv, c) / totalVar)
     in
-      {
-        components = vhK,
-        explainedVariance = Tensor.fromRealVector ([k], evRv),
-        explainedVarianceRatio = Tensor.fromRealVector ([k], evrRv),
-        singularValues = sK,
-        mean = Tensor.fromRealVector ([p], meanRv),
-        nComponents = k,
-        nFeatures = p,
-        whiten = #whiten cfg
-      }
+      case solver of
+        FullSvd =>
+          let
+            val res =
+              (StatsMultivar.pca {
+                limits = mlStatsLimits,
+                data = x,
+                nComponents = SOME k,
+                standardize = false
+              })
+              handle ex => mapStatsError ex
+          in
+            {
+              components = #components res,
+              explainedVariance = #explainedVariance res,
+              explainedVarianceRatio = #explainedVarianceRatio res,
+              singularValues = #singularValues res,
+              mean = #mean res,
+              nComponents = k,
+              nFeatures = p,
+              whiten = #whiten cfg
+            }
+          end
+      | RandomizedSvd =>
+          let
+            val xCont = Tensor.contiguous x
+            val xRv = Tensor.toRealVector xCont
+            val meanRv = colMeansRv (xRv, n, p)
+            val xc = centerMatrixRv (xRv, meanRv, n, p)
+            val xcRv = Tensor.toRealVector xc
+            val totalSs = sumSqRv xcRv
+            val {s = sK, vh = vhK, ...} = randomizedSvdOp {
+              matMul = fn m => Blas.gemm {
+                transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0,
+                a = xc, b = m, beta = 0.0, c = NONE
+              },
+              matMulT = fn m => Blas.gemm {
+                transA = Blas.Trans, transB = Blas.NoTrans, alpha = 1.0,
+                a = xc, b = m, beta = 0.0, c = NONE
+              },
+              n = n, p = p, k = k, nIter = #iteratedPower cfg, seed = #seed cfg
+            }
+            val sRv = Tensor.toRealVector (Tensor.contiguous sK)
+            val denom = if n > 1 then Real.fromInt (n - 1) else 1.0
+            val totalVar = if n > 1 then totalSs / denom else 0.0
+            val evRv = RealVector.tabulate (k, fn c =>
+              if n <= 1 then 0.0
+              else
+                let val sv = RealVector.sub (sRv, c)
+                in (sv * sv) / denom end)
+            val evrRv = RealVector.tabulate (k, fn c =>
+              if totalVar <= 0.0 then 0.0 else RealVector.sub (evRv, c) / totalVar)
+          in
+            {
+              components = vhK,
+              explainedVariance = Tensor.fromRealVector ([k], evRv),
+              explainedVarianceRatio = Tensor.fromRealVector ([k], evrRv),
+              singularValues = sK,
+              mean = Tensor.fromRealVector ([p], meanRv),
+              nComponents = k,
+              nFeatures = p,
+              whiten = #whiten cfg
+            }
+          end
+      | AutoSvd => raise Fail "unreachable"
     end
 
   fun transformPca (m : pca_model) (x : Tensor.f64) : Tensor.f64 =
@@ -3340,62 +3395,49 @@ struct
     nComponents = #nComponents m
   }
 
-  (* ---- 9. Multidimensional Scaling (Classical Torgerson + SMACOF) ---- *)
+  (* ---- 9. Multidimensional Scaling (Classical Torgerson via `StatsMultivar.mdsClassical` + SMACOF) ---- *)
 
   fun classicalMdsFromDist (dRv : RealVector.vector, n : int, k : int)
                            : Tensor.f64 * RealVector.vector * real * Tensor.f64 * Tensor.f64 =
     let
+      val dMat = Tensor.fromRealVector ([n, n], dRv)
+      val {coords = embT, eigenvalues = allEv, ...} =
+        (StatsMultivar.mdsClassical {
+          limits = mlStatsLimits,
+          distMatrix = dMat,
+          nComponents = k
+        })
+        handle ex => mapStatsError ex
       val d2 = RealVector.tabulate (n * n, fn idx => let val v = RealVector.sub (dRv, idx) in v * v end)
       val colMeans = colMeansRv (d2, n, n)
       val grandMean =
         let fun lp (j, acc) = if j >= n then acc / Real.fromInt n else lp (j + 1, acc + RealVector.sub (colMeans, j))
         in lp (0, 0.0) end
-      val bArr = RealArray.array (n * n, 0.0)
-      val () =
-        let
-          fun iLp i =
-            if i >= n then ()
-            else
-              let
-                val base = i * n
-                val rm = RealVector.sub (colMeans, i)
-                fun jLp j =
-                  if j >= n then ()
-                  else
-                    (RealArray.update (bArr, base + j,
-                       ~0.5 * (RealVector.sub (d2, base + j) - rm - RealVector.sub (colMeans, j) + grandMean));
-                     jLp (j + 1))
-              in jLp 0; iLp (i + 1) end
-        in iLp 0 end
-      val bSym = symmetrizeSquare (bArr, n)
-      val {values = evVals, vectors = evVecs} = symEighDesc bSym
-      val evRv = Tensor.toRealVector evVals
-      val vecRv = Tensor.toRealVector evVecs
-      val embArr = RealArray.array (n * k, 0.0)
-      val topEv = RealVector.tabulate (k, fn c => Real.max (0.0, RealVector.sub (evRv, c)))
+      val allEvRv = Tensor.toRealVector (Tensor.contiguous allEv)
+      val topEv = RealVector.tabulate (k, fn c => Real.max (0.0, RealVector.sub (allEvRv, c)))
+      val embRv = Tensor.toRealVector (Tensor.contiguous embT)
       val topVecArr = RealArray.array (n * k, 0.0)
       val () =
         let
-          fun iLp i =
-            if i >= n then ()
+          fun cLp c =
+            if c >= k then ()
             else
               let
-                val srcBase = i * n
-                val dstBase = i * k
-                fun cLp c =
-                  if c >= k then ()
-                  else
-                    let
-                      val vc = RealVector.sub (vecRv, srcBase + c)
-                      val lam = RealVector.sub (topEv, c)
-                    in
-                      RealArray.update (topVecArr, dstBase + c, vc);
-                      RealArray.update (embArr, dstBase + c, vc * Math.sqrt lam);
-                      cLp (c + 1)
-                    end
-              in cLp 0; iLp (i + 1) end
-        in iLp 0 end
-      val embT = Tensor.fromRealVector ([n, k], RealArray.vector embArr)
+                val lam = RealVector.sub (topEv, c)
+              in
+                if lam > 1.0e~12 then
+                  let
+                    val invSqrt = 1.0 / Math.sqrt lam
+                    fun iLp i =
+                      if i >= n then ()
+                      else
+                        (RealArray.update (topVecArr, i * k + c, RealVector.sub (embRv, i * k + c) * invSqrt);
+                         iLp (i + 1))
+                  in iLp 0 end
+                else ();
+                cLp (c + 1)
+              end
+        in cLp 0 end
     in
       (embT, colMeans, grandMean, Tensor.fromRealVector ([k], topEv), Tensor.fromRealVector ([n, k], RealArray.vector topVecArr))
     end
@@ -4984,12 +5026,12 @@ struct
       val yv = RealVector.tabulate (nPts, fn i =>
         let val x = RealVector.sub (xv, i)
         in if x <= minDist then 1.0 else Math.exp (~(x - minDist) / spread) end)
-      fun residuals (u : real vector) : real vector =
+      fun residuals (u : RealVector.vector) : RealVector.vector =
         let
-          val a = Math.exp (Real.max (~10.0, Real.min (10.0, Vector.sub (u, 0))))
-          val b = Math.exp (Real.max (~5.0, Real.min (5.0, Vector.sub (u, 1))))
+          val a = Math.exp (Real.max (~10.0, Real.min (10.0, RealVector.sub (u, 0))))
+          val b = Math.exp (Real.max (~5.0, Real.min (5.0, RealVector.sub (u, 1))))
         in
-          Vector.tabulate (nPts, fn i =>
+          RealVector.tabulate (nPts, fn i =>
             let
               val x = RealVector.sub (xv, i)
               val pred =
@@ -4999,12 +5041,12 @@ struct
         end
       val res = Optimize.levenbergMarquardt {
         residuals = residuals,
-        initial = Vector.fromList [Math.ln 1.5, Math.ln 0.9],
+        initial = RealVector.fromList [Math.ln 1.5, Math.ln 0.9],
         tol = 1.0e~6,
         maxIter = 200
       }
-      val a = Math.exp (Real.max (~10.0, Real.min (10.0, Vector.sub (#params res, 0))))
-      val b = Math.exp (Real.max (~5.0, Real.min (5.0, Vector.sub (#params res, 1))))
+      val a = Math.exp (Real.max (~10.0, Real.min (10.0, RealVector.sub (#params res, 0))))
+      val b = Math.exp (Real.max (~5.0, Real.min (5.0, RealVector.sub (#params res, 1))))
     in
       (a, b)
     end

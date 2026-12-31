@@ -1,0 +1,16 @@
+(* NAG Mark 31.1 Chapters E04 (Optimization), E05 (Global Optimization), and
+   H (Operations Research) compatibility facade (`lib/compat/nag/opt`),
+   strictly isolated from `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/opt-or.md, P7.M7). *)
+requires collections random math/algebra math/float tensor sparse math/opt math/opt/io end
+exports (signature NAG_E04, structure NagE04,
+         signature NAG_E05, structure NagE05,
+         signature NAG_H, structure NagH)
+annotate "demand" in
+  nag_e04_sig.sml
+  nag_e04.sml
+  nag_e05_sig.sml
+  nag_e05.sml
+  nag_h_sig.sml
+  nag_h.sml
+end

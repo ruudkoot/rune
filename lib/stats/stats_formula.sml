@@ -1428,7 +1428,7 @@ struct
   val sortRealVec = StatsInternal.sortRealVec
 
   fun buildKnots (sorted : RealVector.vector, nInt : int, degree : int, knotsOpt : real vector option)
-    : real * real * real vector =
+    : real * real * RealVector.vector =
     let
       val n = RealVector.length sorted
       val xMin = RealVector.sub (sorted, 0)
@@ -1440,7 +1440,7 @@ struct
       val interior =
         case knotsOpt of
           NONE =>
-            Vector.tabulate (nInt, fn j =>
+            RealVector.tabulate (nInt, fn j =>
               StatsInternal.quantileSortedR7 (sorted, Real.fromInt (j + 1) / Real.fromInt (nInt + 1)))
         | SOME ks =>
             let
@@ -1460,7 +1460,7 @@ struct
                   end
               val () = chk (0, Real.negInf)
             in
-              ks
+              RealVector.tabulate (lk, fn i => Vector.sub (ks, i))
             end
       val full = Spline.clampedKnotVector {interiorKnots = interior, degree = degree, lo = xMin, hi = xMax}
     in
@@ -1495,7 +1495,7 @@ struct
               fun fillCol j =
                 if j >= df then ()
                 else
-                  (RealArray.update (arr, i * df + j, Vector.sub (vals, j + 1));
+                  (RealArray.update (arr, i * df + j, RealVector.sub (vals, j + 1));
                    fillCol (j + 1))
             in
               fillCol 0;
@@ -1531,7 +1531,7 @@ struct
               fun fillCol j =
                 if j >= nSub then ()
                 else
-                  (RealArray.update (bArr, i * nSub + j, Vector.sub (vals, j + 1));
+                  (RealArray.update (bArr, i * nSub + j, RealVector.sub (vals, j + 1));
                    fillCol (j + 1))
             in
               fillCol 0;
@@ -1545,12 +1545,399 @@ struct
         val d2Min = Vector.sub (d2MinTbl, 2)
         val d2Max = Vector.sub (d2MaxTbl, 2)
         val ct = T.tabulate D.f64 ([nSub, 2], fn [j, c] =>
-          if c = 0 then Vector.sub (d2Min, j + 1)
-          else Vector.sub (d2Max, j + 1)
+          if c = 0 then RealVector.sub (d2Min, j + 1)
+          else RealVector.sub (d2Max, j + 1)
           | _ => 0.0)
         val {q, ...} = Lapack.qr {mode = Lapack.QrComplete} ct
         val qNull = T.slice (q, [T.All, T.Range {start = SOME 2, stop = NONE, step = NONE}])
       in
         Blas.matmul (bSub, qNull)
+      end)
+
+  (* ---- Immutable Handle-Based Formula & Design-Matrix Builder (`G22`) ---- *)
+
+  datatype var_kind =
+      VarNumeric
+    | VarFactor of {levels : int, contrast : contrast_kind}
+
+  type var_spec = {name : string, kind : var_kind}
+
+  datatype handle_t = FormulaHandle of {
+    limits : StatsLimits.t,
+    vars : var_spec vector,
+    formula : formula,
+    rawFormula : string
+  }
+
+  fun findVarSpec (vars : var_spec vector, name : string) : var_spec option =
+    let
+      val m = Vector.length vars
+      fun lp i =
+        if i >= m then NONE
+        else
+          let val v = Vector.sub (vars, i)
+          in if #name v = name then SOME v else lp (i + 1) end
+    in lp 0 end
+
+  fun createHandle {limits : StatsLimits.t, vars : var_spec vector, formula : string} : handle_t =
+    translateBoundary (fn () =>
+      let
+        val () = StatsLimits.validate limits
+        val m = Vector.length vars
+        val () =
+          if m > #maxFeatures limits then
+            StatsError.fail (StatsError.LimitExceeded, "StatsFormula.createHandle: variable count exceeds maxFeatures")
+          else ()
+        val () =
+          let
+            fun chk i =
+              if i >= m then ()
+              else
+                let
+                  val v = Vector.sub (vars, i)
+                  val () =
+                    if String.size (#name v) = 0 then
+                      StatsError.fail (StatsError.InvalidConfig, "StatsFormula.createHandle: empty variable name")
+                    else ()
+                  val () =
+                    case #kind v of
+                      VarNumeric => ()
+                    | VarFactor {levels, ...} =>
+                        if levels < 2 then
+                          StatsError.fail (StatsError.InvalidConfig,
+                            "StatsFormula.createHandle: factor '" ^ #name v ^ "' must have >= 2 levels")
+                        else ()
+                  fun dup j =
+                    if j >= i then ()
+                    else if #name (Vector.sub (vars, j)) = #name v then
+                      StatsError.fail (StatsError.InvalidConfig,
+                        "StatsFormula.createHandle: duplicate variable '" ^ #name v ^ "'")
+                    else dup (j + 1)
+                in dup 0; chk (i + 1) end
+          in chk 0 end
+        val parsed = parseWithLimits limits formula
+      in
+        FormulaHandle {limits = limits, vars = vars, formula = parsed, rawFormula = formula}
+      end)
+
+  fun withFormula (FormulaHandle h, newF : string) : handle_t =
+    translateBoundary (fn () =>
+      let val parsed = parseWithLimits (#limits h) newF
+      in FormulaHandle {limits = #limits h, vars = #vars h, formula = parsed, rawFormula = newF} end)
+
+  fun addTerm (FormulaHandle h, term : string) : handle_t =
+    translateBoundary (fn () =>
+      let
+        val baseStr = toString (#formula h)
+        val newStr = baseStr ^ " + (" ^ term ^ ")"
+        val parsed = parseWithLimits (#limits h) newStr
+      in FormulaHandle {limits = #limits h, vars = #vars h, formula = parsed, rawFormula = newStr} end)
+
+  fun dropTerm (FormulaHandle h, term : string) : handle_t =
+    translateBoundary (fn () =>
+      let
+        val baseStr = toString (#formula h)
+        val newStr = baseStr ^ " - (" ^ term ^ ")"
+        val parsed = parseWithLimits (#limits h) newStr
+      in FormulaHandle {limits = #limits h, vars = #vars h, formula = parsed, rawFormula = newStr} end)
+
+  fun withContrast (FormulaHandle h, varName : string, kind : contrast_kind) : handle_t =
+    translateBoundary (fn () =>
+      let
+        val m = Vector.length (#vars h)
+        val found = Array.array (1, false)
+        val newVars = Vector.tabulate (m, fn i =>
+          let val v = Vector.sub (#vars h, i)
+          in
+            if #name v = varName then
+              case #kind v of
+                VarFactor {levels, ...} => (Array.update (found, 0, true); {name = varName, kind = VarFactor {levels = levels, contrast = kind}})
+              | VarNumeric =>
+                  StatsError.fail (StatsError.InvalidConfig,
+                    "StatsFormula.withContrast: variable '" ^ varName ^ "' is numeric, not a factor")
+            else v
+          end)
+        val () =
+          if Array.sub (found, 0) then ()
+          else StatsError.fail (StatsError.InvalidInput, "StatsFormula.withContrast: unknown variable '" ^ varName ^ "'")
+      in
+        FormulaHandle {limits = #limits h, vars = newVars, formula = #formula h, rawFormula = #rawFormula h}
+      end)
+
+  fun handleFormula (FormulaHandle h) = #formula h
+  fun handleTermNames (FormulaHandle h) = Vector.fromList (fixedTermNames (#formula h))
+
+  fun applyUnaryFn (fname : string, x : real) : real =
+    let
+      val r =
+        if fname = "log" orelse fname = "ln" then
+          if x <= 0.0 then StatsError.fail (StatsError.InvalidInput, "StatsFormula: log of non-positive value")
+          else Math.ln x
+        else if fname = "log1p" then
+          if x <= ~1.0 then StatsError.fail (StatsError.InvalidInput, "StatsFormula: log1p domain error")
+          else Special.log1p x
+        else if fname = "exp" then Math.exp x
+        else if fname = "sqrt" then
+          if x < 0.0 then StatsError.fail (StatsError.InvalidInput, "StatsFormula: sqrt of negative value")
+          else Math.sqrt x
+        else if fname = "abs" then Real.abs x
+        else if fname = "sin" then Math.sin x
+        else if fname = "cos" then Math.cos x
+        else StatsError.fail (StatsError.InvalidFormula, "StatsFormula: unsupported transform '" ^ fname ^ "'")
+    in
+      if Real.isFinite r then r
+      else StatsError.fail (StatsError.NonFiniteInput, "StatsFormula: transform '" ^ fname ^ "' produced non-finite value")
+    end
+
+  fun buildDesignMatrix (FormulaHandle h) {
+    numeric : (string * Tensor.f64) list,
+    categorical : (string * int vector) list
+  } =
+    translateBoundary (fn () =>
+      let
+        val lim = #limits h
+        val f = #formula h
+        val vars = #vars h
+
+        fun lookupNum (name : string) : RealVector.vector option =
+          case List.find (fn (k, _) => k = name) numeric of
+            NONE => NONE
+          | SOME (_, t) => SOME (checkFinite1D ("StatsFormula.buildDesignMatrix(" ^ name ^ ")", t))
+
+        fun lookupCat (name : string) : int vector option =
+          case List.find (fn (k, _) => k = name) categorical of
+            NONE => NONE
+          | SOME (_, v) => SOME v
+
+        (* Infer sample count n from first supplied column and validate all columns share n *)
+        val n =
+          case numeric of
+            (_, t) :: _ =>
+              (case T.shape t of [k] => k | _ => StatsError.fail (StatsError.ShapeMismatch, "StatsFormula: numeric column must be 1-D"))
+          | [] =>
+              (case categorical of
+                 (_, v) :: _ => Vector.length v
+               | [] => StatsError.fail (StatsError.EmptyData, "StatsFormula.buildDesignMatrix: no data columns supplied"))
+        val () =
+          if n < 1 then StatsError.fail (StatsError.EmptyData, "StatsFormula.buildDesignMatrix: empty data")
+          else if n > #maxSamples lim then
+            StatsError.fail (StatsError.LimitExceeded, "StatsFormula.buildDesignMatrix: n exceeds maxSamples")
+          else ()
+        val () =
+          List.app (fn (nm, t) =>
+            case T.shape t of
+              [k] => if k = n then () else StatsError.fail (StatsError.ShapeMismatch, "StatsFormula: length mismatch for '" ^ nm ^ "'")
+            | _ => StatsError.fail (StatsError.ShapeMismatch, "StatsFormula: numeric column '" ^ nm ^ "' must be 1-D")) numeric
+        val () =
+          List.app (fn (nm, v) =>
+            if Vector.length v = n then ()
+            else StatsError.fail (StatsError.ShapeMismatch, "StatsFormula: length mismatch for factor '" ^ nm ^ "'")) categorical
+
+        fun getNumVec (nm : string) : RealVector.vector =
+          case lookupNum nm of
+            SOME v => v
+          | NONE => StatsError.fail (StatsError.InvalidInput, "StatsFormula.buildDesignMatrix: missing numeric variable '" ^ nm ^ "'")
+
+        fun evalIdentExpr (e : ident_expr, i : int) : real =
+          case e of
+            ExprVar nm => RealVector.sub (getNumVec nm, i)
+          | ExprConst c => c
+          | ExprNeg e1 => ~(evalIdentExpr (e1, i))
+          | ExprAdd (a, b) => evalIdentExpr (a, i) + evalIdentExpr (b, i)
+          | ExprSub (a, b) => evalIdentExpr (a, i) - evalIdentExpr (b, i)
+          | ExprMul (a, b) => evalIdentExpr (a, i) * evalIdentExpr (b, i)
+          | ExprDiv (a, b) =>
+              let val d = evalIdentExpr (b, i)
+              in if Real.== (d, 0.0) then StatsError.fail (StatsError.InvalidInput, "StatsFormula: division by zero in I(...)") else evalIdentExpr (a, i) / d end
+          | ExprPow (a, b) => Math.pow (evalIdentExpr (a, i), evalIdentExpr (b, i))
+          | ExprCall (fnm, a) => applyUnaryFn (fnm, evalIdentExpr (a, i))
+
+        fun encodeFactor (nm : string, ckOverride : contrast_kind option) : (string * RealVector.vector) list =
+          let
+            val codes =
+              case lookupCat nm of
+                SOME v => v
+              | NONE => StatsError.fail (StatsError.InvalidInput, "StatsFormula.buildDesignMatrix: missing factor '" ^ nm ^ "'")
+            val (levels, ck) =
+              case findVarSpec (vars, nm) of
+                SOME {kind = VarFactor {levels = lv, contrast = cDef}, ...} =>
+                  (lv, case ckOverride of SOME c => c | NONE => cDef)
+              | _ =>
+                  let val mx = Vector.foldl Int.max ~1 codes
+                  in (mx + 1, case ckOverride of SOME c => c | NONE => ContrastTreatment NONE) end
+            val () =
+              if levels < 2 then StatsError.fail (StatsError.InvalidInput, "StatsFormula: factor '" ^ nm ^ "' has < 2 levels")
+              else ()
+            val () =
+              Vector.app (fn c =>
+                if c < 0 orelse c >= levels then
+                  StatsError.fail (StatsError.InvalidInput, "StatsFormula: factor '" ^ nm ^ "' code out of [0, levels - 1]")
+                else ()) codes
+            val cMat = contrastMatrix ck levels
+            val cRv = T.toRealVector (T.contiguous cMat)
+            val nCols = levels - 1
+          in
+            List.tabulate (nCols, fn col =>
+              (nm ^ "[" ^ Int.toString (col + 1) ^ "]",
+               RealVector.tabulate (n, fn i => RealVector.sub (cRv, Vector.sub (codes, i) * nCols + col))))
+          end
+
+        fun evalSingleFactor (tf : term_factor) : (string * RealVector.vector) list =
+          case tf of
+            FactorVar nm =>
+              (case findVarSpec (vars, nm) of
+                 SOME {kind = VarFactor _, ...} => encodeFactor (nm, NONE)
+               | SOME {kind = VarNumeric, ...} => [(nm, getNumVec nm)]
+               | NONE =>
+                   (case lookupNum nm of
+                      SOME v => [(nm, v)]
+                    | NONE =>
+                        (case lookupCat nm of
+                           SOME _ => encodeFactor (nm, NONE)
+                         | NONE => StatsError.fail (StatsError.InvalidInput, "StatsFormula: missing variable '" ^ nm ^ "'"))))
+          | FactorTransform (fnm, vnm) =>
+              let val v = getNumVec vnm
+              in [(fnm ^ "(" ^ vnm ^ ")", RealVector.map (fn x => applyUnaryFn (fnm, x)) v)] end
+          | FactorIdent (raw, expr) =>
+              [("I(" ^ raw ^ ")", RealVector.tabulate (n, fn i =>
+                let val v = evalIdentExpr (expr, i)
+                in if Real.isFinite v then v else StatsError.fail (StatsError.NonFiniteInput, "StatsFormula: non-finite I(...)") end))]
+          | FactorContrast (nm, ck) => encodeFactor (nm, SOME ck)
+          | FactorPoly {var, degree, orthogonal} =>
+              let
+                val v = T.fromRealVector ([n], getNumVec var)
+                val b = polyBasis {degree = degree, orthogonal = orthogonal} v
+                val bRv = T.toRealVector (T.contiguous b)
+              in
+                List.tabulate (degree, fn d =>
+                  ("poly(" ^ var ^ "," ^ Int.toString (d + 1) ^ ")",
+                   RealVector.tabulate (n, fn i => RealVector.sub (bRv, i * degree + d))))
+              end
+          | FactorBspline {var, df, degree} =>
+              let
+                val v = T.fromRealVector ([n], getNumVec var)
+                val b = bsplineBasis {df = df, degree = degree, knots = NONE} v
+                val bRv = T.toRealVector (T.contiguous b)
+              in
+                List.tabulate (df, fn d =>
+                  ("bs(" ^ var ^ "," ^ Int.toString (d + 1) ^ ")",
+                   RealVector.tabulate (n, fn i => RealVector.sub (bRv, i * df + d))))
+              end
+          | FactorNatSpline {var, df} =>
+              let
+                val v = T.fromRealVector ([n], getNumVec var)
+                val b = naturalSplineBasis {df = df, knots = NONE} v
+                val bRv = T.toRealVector (T.contiguous b)
+              in
+                List.tabulate (df, fn d =>
+                  ("ns(" ^ var ^ "," ^ Int.toString (d + 1) ^ ")",
+                   RealVector.tabulate (n, fn i => RealVector.sub (bRv, i * df + d))))
+              end
+          | FactorSmooth {var, df, ...} =>
+              let
+                val v = T.fromRealVector ([n], getNumVec var)
+                val b = bsplineBasis {df = df, degree = 3, knots = NONE} v
+                val bRv = T.toRealVector (T.contiguous b)
+              in
+                List.tabulate (df, fn d =>
+                  ("s(" ^ var ^ "," ^ Int.toString (d + 1) ^ ")",
+                   RealVector.tabulate (n, fn i => RealVector.sub (bRv, i * df + d))))
+              end
+
+        (* Pre-check column count budget before forming interactions (prevents 16 MiB interaction explosion!). *)
+        val maxFeat = #maxFeatures lim
+        fun mulColLists (cur : (string * RealVector.vector) list, next : (string * RealVector.vector) list, curTotCols : int)
+            : (string * RealVector.vector) list =
+          let
+            val prodLen = List.length cur * List.length next
+            val () =
+              if curTotCols + prodLen > maxFeat then
+                StatsError.fail (StatsError.LimitExceeded,
+                  "StatsFormula.buildDesignMatrix: interaction columns exceed StatsLimits.maxFeatures")
+              else ()
+          in
+            List.concat (List.map (fn (n1, v1) =>
+              List.map (fn (n2, v2) =>
+                (n1 ^ ":" ^ n2, RealVector.tabulate (n, fn i => RealVector.sub (v1, i) * RealVector.sub (v2, i)))) next) cur)
+          end
+
+        val initCols =
+          if hasIntercept f then [("(Intercept)", RealVector.tabulate (n, fn _ => 1.0), 0)]
+          else []
+
+        val allColTriples =
+          let
+            fun termLp ([], _, acc, colCount) = List.rev acc
+              | termLp (factors :: rest, tIdx, acc, colCount) =
+                  let
+                    val termCols =
+                      case factors of
+                        [] => []
+                      | f0 :: fs =>
+                          List.foldl (fn (fk, cur) => mulColLists (cur, evalSingleFactor fk, colCount))
+                            (evalSingleFactor f0) fs
+                    val newCount = colCount + List.length termCols
+                    val () =
+                      if newCount > maxFeat then
+                        StatsError.fail (StatsError.LimitExceeded,
+                          "StatsFormula.buildDesignMatrix: total columns exceed StatsLimits.maxFeatures")
+                      else ()
+                    val added = List.foldl (fn ((nm, vec), a) => (nm, vec, tIdx) :: a) acc termCols
+                  in
+                    termLp (rest, tIdx + 1, added, newCount)
+                  end
+          in
+            termLp (fixedTerms f, 1, List.rev initCols, List.length initCols)
+          end
+
+        val p = List.length allColTriples
+        val () =
+          if p = 0 then
+            StatsError.fail (StatsError.InvalidFormula, "StatsFormula.buildDesignMatrix: formula produces zero columns")
+          else
+            let
+              val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt p), IntInf.fromInt 8)
+            in
+              if IntInf.> (bytes, #maxBytes lim) then
+                StatsError.fail (StatsError.LimitExceeded,
+                  "StatsFormula.buildDesignMatrix: design matrix byte size exceeds StatsLimits.maxBytes")
+              else ()
+            end
+        val colVecs = Vector.fromList (List.map (fn (_, v, _) => v) allColTriples)
+        val colNames = Vector.fromList (List.map (fn (nm, _, _) => nm) allColTriples)
+        val termIdxs = Vector.fromList (List.map (fn (_, _, ti) => ti) allColTriples)
+        val xArr = RealArray.array (n * p, 0.0)
+        val () =
+          let
+            fun jLp j =
+              if j >= p then ()
+              else
+                let
+                  val colV = Vector.sub (colVecs, j)
+                  fun iLp i =
+                    if i >= n then ()
+                    else (RealArray.update (xArr, i * p + j, RealVector.sub (colV, i)); iLp (i + 1))
+                in iLp 0; jLp (j + 1) end
+          in jLp 0 end
+        val yOpt =
+          case lhsOf f of
+            LhsNone => NONE
+          | LhsVar nm => SOME (T.fromRealVector ([n], getNumVec nm))
+          | LhsTransform (fnm, vnm) =>
+              SOME (T.fromRealVector ([n], RealVector.map (fn x => applyUnaryFn (fnm, x)) (getNumVec vnm)))
+          | LhsSurv {time, ...} => SOME (T.fromRealVector ([n], getNumVec time))
+          | LhsSurvInterval {stopCol, ...} => SOME (T.fromRealVector ([n], getNumVec stopCol))
+        val offOpt =
+          case offsetVar f of
+            NONE => NONE
+          | SOME nm => SOME (T.fromRealVector ([n], getNumVec nm))
+      in
+        {
+          x = T.fromRealVector ([n, p], RealArray.vector xArr),
+          y = yOpt,
+          offset = offOpt,
+          columnNames = colNames,
+          termIndices = termIdxs
+        }
       end)
 end

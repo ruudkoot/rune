@@ -1,7 +1,13 @@
-(* Adaptive initial-value ordinary differential equation solvers: FSAL
-   Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.
+(* Adaptive initial-value ODE solvers over unboxed `RealVector.vector`:
+   FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.
 
-   Area: Mathematics *)
+   Zero-tensor lightweight ODE solver in `lib/math/float`; stiff BDF/Radau IIA,
+   DAE, BVP, and Sturm-Liouville solvers live in `lib/math/diffeq`.
+
+   Area: Mathematics
+
+   Equivalents: NAG Mark 31.1 `D02` (`d02pe`, `d02pv`); SciPy
+   `scipy.integrate.solve_ivp` (`RK45`, `ode23s`); MATLAB `ode45`, `ode23s`. *)
 signature ODE =
 sig
   (* Time-integration scheme for initial-value problems. *)
@@ -27,13 +33,13 @@ sig
     maxSteps : int
   }
 
-  (* Integration trajectory and continuous dense-output interpolant. *)
+  (* Integration trajectory and continuous dense-output interpolant over `RealVector.vector`. *)
   type solution = {
     status : status,
     stepsTaken : int,
-    ts : real vector,
-    ys : real vector vector,
-    eval : real -> real vector
+    ts : RealVector.vector,
+    ys : RealVector.vector vector,
+    eval : real -> RealVector.vector
   }
 
   (* Default solver options (`DormandPrince45`, `rtol = 1e-6`, `atol = 1e-9`, `minStep = 1e-12`, `maxSteps = 100000`). *)
@@ -41,11 +47,11 @@ sig
 
   (* `solveIvp opts prob` integrates `y'(t) = rhs (t, y)` from `t0` to `t1` starting at `y0` under `opts`.
 
-     Example: `let val sol = solveIvp defaultOptions {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]} in #status sol = Completed andalso Real.abs (Vector.sub (#eval sol 1.0, 0) - Math.e) < 1.0e~5 end` *)
+     Raises: `MathError.Error` with `MathError.Domain` if tolerances, step bounds, or initial state are invalid. *)
   val solveIvp : options -> {
-    rhs : real * real vector -> real vector,
+    rhs : real * RealVector.vector -> RealVector.vector,
     t0 : real,
     t1 : real,
-    y0 : real vector
+    y0 : RealVector.vector
   } -> solution
 end

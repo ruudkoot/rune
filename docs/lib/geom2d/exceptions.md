@@ -4,7 +4,9 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`vpscSolve`](sig/GEOM2D_MESH.md#val-vpscsolve) of GEOM2D_MESH, [`simplifyDouglasPeucker`](sig/GEOM2D_MESH.md#val-simplifydouglaspeucker) of GEOM2D_MESH, [`simplifyVisvalingam`](sig/GEOM2D_MESH.md#val-simplifyvisvalingam) of GEOM2D_MESH, [`rasterizeEdges`](sig/GEOM2D_RASTER.md#val-rasterizeedges) of GEOM2D_RASTER, [`buildHash`](sig/GEOM2D_SPATIAL.md#val-buildhash) of GEOM2D_SPATIAL
+- `Domain`: [`rasterizeEdges`](sig/GEOM2D_RASTER.md#val-rasterizeedges) of GEOM2D_RASTER, [`buildHash`](sig/GEOM2D_SPATIAL.md#val-buildhash) of GEOM2D_SPATIAL
+- `Error`: [`fail`](sig/GEOM2D_ERROR.md#val-fail) of GEOM2D_ERROR
+- `Geom2dError.Error`: [`pslgFromPolygon`](sig/GEOM2D_FEM_MESH.md#val-pslgfrompolygon) of GEOM2D_FEM_MESH, [`discretizeBoundary`](sig/GEOM2D_FEM_MESH.md#val-discretizeboundary) of GEOM2D_FEM_MESH, [`constrainedDelaunay`](sig/GEOM2D_FEM_MESH.md#val-constraineddelaunay) of GEOM2D_FEM_MESH, [`refineRuppert`](sig/GEOM2D_FEM_MESH.md#val-refineruppert) of GEOM2D_FEM_MESH, [`refineExistingRuppert`](sig/GEOM2D_FEM_MESH.md#val-refineexistingruppert) of GEOM2D_FEM_MESH, [`advancingFront`](sig/GEOM2D_FEM_MESH.md#val-advancingfront) of GEOM2D_FEM_MESH, [`smoothMesh`](sig/GEOM2D_FEM_MESH.md#val-smoothmesh) of GEOM2D_FEM_MESH, [`adaptMetric`](sig/GEOM2D_FEM_MESH.md#val-adaptmetric) of GEOM2D_FEM_MESH, [`femSparsityPattern`](sig/GEOM2D_FEM_MESH.md#val-femsparsitypattern) of GEOM2D_FEM_MESH, [`joinMeshes`](sig/GEOM2D_FEM_MESH.md#val-joinmeshes) of GEOM2D_FEM_MESH, [`transformMesh`](sig/GEOM2D_FEM_MESH.md#val-transformmesh) of GEOM2D_FEM_MESH, [`meshQuality`](sig/GEOM2D_FEM_MESH.md#val-meshquality) of GEOM2D_FEM_MESH, [`vpscSolve`](sig/GEOM2D_MESH.md#val-vpscsolve) of GEOM2D_MESH, [`simplifyDouglasPeucker`](sig/GEOM2D_MESH.md#val-simplifydouglaspeucker) of GEOM2D_MESH, [`simplifyVisvalingam`](sig/GEOM2D_MESH.md#val-simplifyvisvalingam) of GEOM2D_MESH
 
 ---
 

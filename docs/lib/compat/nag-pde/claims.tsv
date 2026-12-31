@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+NAG_D03	signature			required	declared	lib/compat/nag/pde/nag_d03_sig.sml
+NAG_D06	signature			required	declared	lib/compat/nag/pde/nag_d06_sig.sml
+NagD03	structure	NAG_D03		required	claimed	lib/compat/nag/pde/nag_d03.sml
+NagD06	structure	NAG_D06		required	claimed	lib/compat/nag/pde/nag_d06.sml

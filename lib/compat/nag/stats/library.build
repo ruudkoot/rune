@@ -1,0 +1,43 @@
+(* NAG Mark 31.1 Chapters G01-G05, G07, G08, G10-G13, and G22 statistical
+   compatibility facade (`lib/compat/nag/stats`), strictly isolated from
+   `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/stats-g.md, P8.M6). *)
+requires collections random math/algebra math/float tensor sparse fft stats/core stats/multivar stats end
+exports (signature NAG_G01, structure NagG01,
+         signature NAG_G02, structure NagG02,
+         signature NAG_G03, structure NagG03,
+         signature NAG_G04, structure NagG04,
+         signature NAG_G05, structure NagG05,
+         signature NAG_G07, structure NagG07,
+         signature NAG_G08, structure NagG08,
+         signature NAG_G10, structure NagG10,
+         signature NAG_G11, structure NagG11,
+         signature NAG_G12, structure NagG12,
+         signature NAG_G13, structure NagG13,
+         signature NAG_G22, structure NagG22)
+annotate "demand" in
+  nag_g01_sig.sml
+  nag_g01.sml
+  nag_g02_sig.sml
+  nag_g02.sml
+  nag_g03_sig.sml
+  nag_g03.sml
+  nag_g04_sig.sml
+  nag_g04.sml
+  nag_g05_sig.sml
+  nag_g05.sml
+  nag_g07_sig.sml
+  nag_g07.sml
+  nag_g08_sig.sml
+  nag_g08.sml
+  nag_g10_sig.sml
+  nag_g10.sml
+  nag_g11_sig.sml
+  nag_g11.sml
+  nag_g12_sig.sml
+  nag_g12.sml
+  nag_g13_sig.sml
+  nag_g13.sml
+  nag_g22_sig.sml
+  nag_g22.sml
+end

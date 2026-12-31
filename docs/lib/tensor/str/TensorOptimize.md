@@ -17,8 +17,9 @@ structure TensorOptimize :> TENSOR_OPTIMIZE
 ```
 
 Continuous nonlinear optimization over [`Tensor.f64`](../sig/TENSOR.md#type-f64) parameter tensors
-wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` over
-[`Tensor.toRealVector`](../sig/TENSOR.md#val-torealvector) and [`Tensor.fromRealVector`](../sig/TENSOR.md#val-fromrealvector).
+wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` zero-copy over
+[`Tensor.toRealVector`](../sig/TENSOR.md#val-torealvector) and [`Tensor.fromRealVector`](../sig/TENSOR.md#val-fromrealvector), translating any internal
+[`MathError.Error`](../../math/algebra/sig/MATH_ERROR.md#exn-error) cleanly into [`TensorError.Error`](../sig/TENSOR_ERROR.md#exn-error).
 
 ## Members
 

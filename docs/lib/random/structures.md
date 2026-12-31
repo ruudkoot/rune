@@ -14,7 +14,9 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`Qmc`](str/Qmc.md) | :> | [`QMC`](sig/QMC.md) |  |  | [lib/random/qmc.sml](../../../lib/random/qmc.sml) |
 | [`Random`](str/Random.md) | :> | [`RANDOM`](sig/RANDOM.md) |  |  | [lib/random/random.sml](../../../lib/random/random.sml) |
+| [`RandomEngine`](str/RandomEngine.md) | :> | [`RANDOM_ENGINE`](sig/RANDOM_ENGINE.md) |  |  | [lib/random/random\_engine.sml](../../../lib/random/random_engine.sml) |
 
 ---
 

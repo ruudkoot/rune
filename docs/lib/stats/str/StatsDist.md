@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`STATS_DIST`](../sig/STATS_DIST.md) |
 | Status | required |
-| Members | 65 |
+| Members | 74 |
 | Tests | not listed |
 | Source | [lib/stats/stats\_dist.sml](../../../../lib/stats/stats_dist.sml) |
 
@@ -32,6 +32,9 @@ What each means is on [`STATS_DIST`](../sig/STATS_DIST.md); the types are this s
 | datatype | [`ext_t`](../sig/STATS_DIST.md#type-ext_t) | `NoncentralChiSquare` &#124; `NoncentralT` &#124; `NoncentralF` &#124; `BetaBinomial` &#124; `ZeroInflatedPoisson` &#124; `ZeroInflatedNegBin` &#124; `GEV` &#124; `GPD` &#124; `SkewNormal` &#124; `VonMises` &#124; `LogLogistic` &#124; `BetaPrime` |
 | datatype | [`mv_t`](../sig/STATS_DIST.md#type-mv_t) | `MvNormal` &#124; `MvStudentT` &#124; `Dirichlet` &#124; `Multinomial` &#124; `DirichletMultinomial` &#124; `Wishart` &#124; `InvWishart` &#124; `LkjCholesky` &#124; `MatrixNormal` |
 | datatype | [`uni_t`](../sig/STATS_DIST.md#type-uni_t) | `BaseContinuous` &#124; `BaseDiscrete` &#124; `ExtDist` |
+| val | [`andersonDarlingCdf`](../sig/STATS_DIST.md#val-andersondarlingcdf) | `{a2 : real, n : int option} -> real` |
+| val | [`andersonDarlingSf`](../sig/STATS_DIST.md#val-andersondarlingsf) | `{a2 : real, n : int option} -> real` |
+| val | [`bivNormalCdf`](../sig/STATS_DIST.md#val-bivnormalcdf) | `{rho : real, x : real, y : real} -> real` |
 | val | [`censorCdf`](../sig/STATS_DIST.md#val-censorcdf) | `{dist : uni_t, lower : real option, upper : real option} -> real -> real` |
 | val | [`censorLogPdf`](../sig/STATS_DIST.md#val-censorlogpdf) | `{dist : uni_t, lower : real option, upper : real option} -> real -> real` |
 | val | [`censorPdf`](../sig/STATS_DIST.md#val-censorpdf) | `{dist : uni_t, lower : real option, upper : real option} -> real -> real` |
@@ -64,6 +67,8 @@ What each means is on [`STATS_DIST`](../sig/STATS_DIST.md); the types are this s
 | val | [`extVariance`](../sig/STATS_DIST.md#val-extvariance) | `ext_t -> real option` |
 | val | [`fitCopula`](../sig/STATS_DIST.md#val-fitcopula) | `copula_family -> real Tensor.t -> copula_t` |
 | val | [`klDivergence`](../sig/STATS_DIST.md#val-kldivergence) | `uni_t * uni_t -> real` |
+| val | [`ksDistCdf`](../sig/STATS_DIST.md#val-ksdistcdf) | `{d : real, n : int} -> real` |
+| val | [`ksDistSf`](../sig/STATS_DIST.md#val-ksdistsf) | `{d : real, n : int} -> real` |
 | val | [`mixtureCdf`](../sig/STATS_DIST.md#val-mixturecdf) | `{components : uni_t vector, weights : real vector} -> real -> real` |
 | val | [`mixtureLogPdf`](../sig/STATS_DIST.md#val-mixturelogpdf) | `{components : uni_t vector, weights : real vector} -> real -> real` |
 | val | [`mixtureMean`](../sig/STATS_DIST.md#val-mixturemean) | `{components : uni_t vector, weights : real vector} -> real option` |
@@ -78,10 +83,14 @@ What each means is on [`STATS_DIST`](../sig/STATS_DIST.md); the types are this s
 | val | [`mvCov`](../sig/STATS_DIST.md#val-mvcov) | `mv_t -> real Tensor.t option` |
 | val | [`mvLogPdf`](../sig/STATS_DIST.md#val-mvlogpdf) | `mv_t -> real Tensor.t -> real` |
 | val | [`mvMean`](../sig/STATS_DIST.md#val-mvmean) | `mv_t -> real Tensor.t option` |
+| val | [`mvNormalCdf`](../sig/STATS_DIST.md#val-mvnormalcdf) | `{cov : real Tensor.t, limits : {maxBytes : IntInf.int, maxChains : int, maxDraws : int, maxExactStates : int, maxFeatures : int, maxFormulaDepth : int, maxFormulaTerms : int, maxGroups : int, maxIter : int, maxJsonDepth : int, maxLag : int, maxOrder : int, maxSamples : int, maxTreeDepth : int}, lower : RealVector.vector, mean : RealVector.vector, nSamples : int, nShifts : int, rng : Random.gen, upper : RealVector.vector} -> {evaluations : int, probability : real, rng : Random.gen, stdError : real}` |
 | val | [`mvPdf`](../sig/STATS_DIST.md#val-mvpdf) | `mv_t -> real Tensor.t -> real` |
 | val | [`mvSample`](../sig/STATS_DIST.md#val-mvsample) | `mv_t -> Random.gen -> real Tensor.t * Random.gen` |
 | val | [`mvSampleN`](../sig/STATS_DIST.md#val-mvsamplen) | `mv_t -> int * Random.gen -> real Tensor.t * Random.gen` |
+| val | [`mvStudentTCdf`](../sig/STATS_DIST.md#val-mvstudenttcdf) | `{df : real, limits : {maxBytes : IntInf.int, maxChains : int, maxDraws : int, maxExactStates : int, maxFeatures : int, maxFormulaDepth : int, maxFormulaTerms : int, maxGroups : int, maxIter : int, maxJsonDepth : int, maxLag : int, maxOrder : int, maxSamples : int, maxTreeDepth : int}, lower : RealVector.vector, mean : RealVector.vector, nSamples : int, nShifts : int, rng : Random.gen, scale : real Tensor.t, upper : RealVector.vector} -> {evaluations : int, probability : real, rng : Random.gen, stdError : real}` |
 | val | [`sampleCopula`](../sig/STATS_DIST.md#val-samplecopula) | `copula_t -> int * Random.gen -> real Tensor.t * Random.gen` |
+| val | [`studentizedRangeCdf`](../sig/STATS_DIST.md#val-studentizedrangecdf) | `{df : real, nGroups : int, q : real} -> real` |
+| val | [`studentizedRangeQuantile`](../sig/STATS_DIST.md#val-studentizedrangequantile) | `{df : real, nGroups : int, p : real} -> real` |
 | val | [`tauToTheta`](../sig/STATS_DIST.md#val-tautotheta) | `copula_family * real -> real` |
 | val | [`thetaToTau`](../sig/STATS_DIST.md#val-thetatotau) | `copula_t -> real` |
 | val | [`truncCdf`](../sig/STATS_DIST.md#val-trunccdf) | `{dist : uni_t, lower : real option, upper : real option} -> real -> real` |

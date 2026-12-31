@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `Error`: [`fail`](sig/MESH_ERROR.md#val-fail) of MESH_ERROR
 - `MeshError.Degenerate`: [`convexHull`](sig/MESH_HULL.md#val-convexhull) of MESH_HULL
 - `MeshError.MeshError`: [`fromRaw`](sig/MESH.md#val-fromraw) of MESH, [`marchingCubesAffine`](sig/MESH_IMPLICIT.md#val-marchingcubesaffine) of MESH_IMPLICIT, [`validate`](sig/MESH_LIMITS.md#val-validate) of MESH_LIMITS
 - `MeshError.NonManifold`: [`fromMesh`](sig/HALF_EDGE.md#val-frommesh) of HALF_EDGE

@@ -1,6 +1,6 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fi](fa-fi.md) [fj-fp](fj-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na-nn](na-nn.md) [no-nz](no-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sh](se-sh.md) [si-sp](si-sp.md) [sq-st](sq-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-ff](fa-ff.md) [fg-fk](fg-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sm](sh-sm.md) [sn-sr](sn-sr.md) [ss-st](ss-st.md) [su-sz](su-sz.md) [ta-tm](ta-tm.md) [tn-to](tn-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z0` (val): [PHYS_CONST](../units/sig/PHYS_CONST.md#val-z0) (`units`)
 - `Z4_CODE` (sig): [`math/code`](../math/code/sig/Z4_CODE.md)
@@ -25,7 +25,7 @@
 - `zClassRepresentatives` (val): [G_LATTICE](../math/rep/sig/G_LATTICE.md#val-zclassrepresentatives) (`math/rep`)
 - `ZEA` (con): [WCS](../astro/sig/WCS.md#con-zea) (`astro`)
 - `ZERO` (con): [IEEE_REAL](../basis/sig/IEEE_REAL.md#con-zero) (`basis`)
-- `Zero` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-zero) (`finance`), [POLAR_SPACE](../math/linalg/sig/POLAR_SPACE.md#con-zero) (`math/linalg`), [STFT](../fft/sig/STFT.md#con-zero) (`fft`), [WAVELET](../fft/sig/WAVELET.md#con-zero) (`fft`)
+- `Zero` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-zero) (`finance`), [OPT_SOCP](../math/opt/sig/OPT_SOCP.md#con-zero) (`math/opt`), [POLAR_SPACE](../math/linalg/sig/POLAR_SPACE.md#con-zero) (`math/linalg`), [STFT](../fft/sig/STFT.md#con-zero) (`fft`), [WAVELET](../fft/sig/WAVELET.md#con-zero) (`fft`)
 - `Zero` (val): [MAGMA_ALG_QUAT](../compat/magma-arith/sig/MAGMA_ALG_QUAT.md#val-zero) (`compat/magma/arith`), [MAGMA_ALG_SYM](../compat/magma-discrete/sig/MAGMA_ALG_SYM.md#val-zero) (`compat/magma/discrete`), [MAGMA_FLD_AC](../compat/magma-fields/sig/MAGMA_FLD_AC.md#val-zero) (`compat/magma/fields`), [MAGMA_MOD_RNG](../compat/magma-discrete/sig/MAGMA_MOD_RNG.md#val-zero) (`compat/magma/discrete`), [MAGMA_MOD_TUP_FLD](../compat/magma-discrete/sig/MAGMA_MOD_TUP_FLD.md#val-zero) (`compat/magma/discrete`), [MAGMA_RNG_GAL](../compat/magma-fields/sig/MAGMA_RNG_GAL.md#val-zero) (`compat/magma/fields`)
 - `BFloat16.zero` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-bfloat16.zero) (`tensor`)
 - `Float16.zero` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-float16.zero) (`tensor`)
@@ -58,7 +58,8 @@
 - `Zeros` (con): [X64_BUFFER](../x64/sig/X64_BUFFER.md#con-zeros) (`x64`)
 - `Zeros` (val): [MAGMA_FLD_FUN_G](../compat/magma-fields/sig/MAGMA_FLD_FUN_G.md#val-zeros) (`compat/magma/fields`), [MAGMA_LSERIES](../compat/magma-arith/sig/MAGMA_LSERIES.md#val-zeros) (`compat/magma/arith`)
 - `Mut.zeros` (val): [TENSOR](../tensor/sig/TENSOR.md#val-mut.zeros) (`tensor`)
-- `zeros` (val): [L_SERIES](../math/realinf/sig/L_SERIES.md#val-zeros) (`math/realinf`), [NN_INIT](../nn/sig/NN_INIT.md#val-zeros) (`nn`), [PLACES](../math/funfield/sig/PLACES.md#val-zeros) (`math/funfield`), [TENSOR](../tensor/sig/TENSOR.md#val-zeros) (`tensor`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-zeros) (`x64`)
+- `zeros` (val): [L_SERIES](../math/realinf/sig/L_SERIES.md#val-zeros) (`math/realinf`), [NN_INIT](../nn/sig/NN_INIT.md#val-zeros) (`nn`), [PLACES](../math/funfield/sig/PLACES.md#val-zeros) (`math/funfield`), [RATIONAL_APPROX](../math/interp/sig/RATIONAL_APPROX.md#val-zeros) (`math/interp`), [TENSOR](../tensor/sig/TENSOR.md#val-zeros) (`tensor`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-zeros) (`x64`)
+- `zerosComplex` (val): [RATIONAL_APPROX](../math/interp/sig/RATIONAL_APPROX.md#val-zeroscomplex) (`math/interp`)
 - `zerosLike` (val): [TENSOR](../tensor/sig/TENSOR.md#val-zeroslike) (`tensor`)
 - `ZeroSpace` (val): [MAGMA_MOD_TUP_FLD](../compat/magma-discrete/sig/MAGMA_MOD_TUP_FLD.md#val-zerospace) (`compat/magma/discrete`)
 - `zeroSpace` (val): [VEC_SPACE](../math/linalg/sig/VEC_SPACE.md#val-zerospace) (`math/linalg`)

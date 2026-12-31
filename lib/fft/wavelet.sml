@@ -14,6 +14,7 @@ struct
     | Bior of int * int
     | Rbio of int * int
     | Dmey
+    | Beylkin
     | CustomBank of {
         name : string,
         decLo : real vector,
@@ -88,6 +89,43 @@ struct
     origLen : int,
     maxLevel : int,
     root : wp_node
+  }
+
+  datatype wp2_node = Wp2Node of {
+    path : string,
+    data : Tensor.f64,
+    children : (wp2_node * wp2_node * wp2_node * wp2_node) option
+  }
+
+  datatype wp2_tree = Wp2Tree of {
+    bank : filter_bank,
+    mode : border_mode,
+    limits : FftError.limits,
+    origRows : int,
+    origCols : int,
+    maxLevel : int,
+    root : wp2_node
+  }
+
+  type 'a dwt3_coeffs = {
+    aaa : 'a Tensor.t,
+    aad : 'a Tensor.t,
+    ada : 'a Tensor.t,
+    add : 'a Tensor.t,
+    daa : 'a Tensor.t,
+    dad : 'a Tensor.t,
+    dda : 'a Tensor.t,
+    ddd : 'a Tensor.t
+  }
+
+  type 'a detail3 = {
+    aad : 'a Tensor.t,
+    ada : 'a Tensor.t,
+    add : 'a Tensor.t,
+    daa : 'a Tensor.t,
+    dad : 'a Tensor.t,
+    dda : 'a Tensor.t,
+    ddd : 'a Tensor.t
   }
 
   val twoPi : real = 2.0 * Math.pi
@@ -201,6 +239,7 @@ struct
          | NONE => FftError.fail (FftError.UnsupportedWavelet, ctx,
              "unsupported reverse-biorthogonal wavelet rbio" ^ Int.toString nr ^ "." ^ Int.toString nd))
     | Dmey => F.dmey
+    | Beylkin => F.beylkin
     | CustomBank {name, decLo, decHi, recLo, recHi} =>
         let
           val n = Vector.length decLo
@@ -2185,5 +2224,1252 @@ struct
         frequencies = freqs,
         coi = coiVec
       }
+    end
+
+  (* ---- 3-D Discrete & Multilevel Wavelet Transforms (`C09` `c09fa`-`c09fd`) ---- *)
+
+  fun checkFloatDtype (ctx : string, dt : 'a TensorDtype.dtype) : unit =
+    case TensorDtype.id dt of
+      TensorDtype.F64 => ()
+    | TensorDtype.F32 => ()
+    | _ => FftError.fail (FftError.InvalidDtype, ctx,
+             "3-D DWT supports F64 and F32 tensors; got " ^ TensorDtype.name dt)
+
+  fun toF64Tensor (t : 'a Tensor.t) : Tensor.f64 =
+    case DynTensor.pack (Tensor.contiguous t) of
+      DynTensor.F64 f => f
+    | _ => DynTensor.unpackExn TensorDtype.f64
+             (DynTensor.pack (Tensor.cast TensorDtype.f64 (Tensor.contiguous t)))
+
+  fun fromF64Tensor (dt : 'a TensorDtype.dtype, tf : Tensor.f64) : 'a Tensor.t =
+    case TensorDtype.id dt of
+      TensorDtype.F64 => DynTensor.unpackExn dt (DynTensor.F64 tf)
+    | _ => Tensor.cast dt tf
+
+  fun splitLast3Axes (ctx : string, shp : int list) : int list * int * int * int * int =
+    case List.rev shp of
+      d2 :: d1 :: d0 :: revPref =>
+        let
+          val prefix = List.rev revPref
+          val outer = List.foldl (fn (d, acc) => d * acc) 1 prefix
+        in (prefix, outer, d0, d1, d2) end
+    | _ => FftError.fail (FftError.InvalidShape, ctx,
+             "3-D transform requires tensor rank >= 3, got rank " ^ Int.toString (List.length shp))
+
+  fun sliceLast3Axes (x : Tensor.f64, t0 : int, t1 : int, t2 : int) : Tensor.f64 =
+    let
+      val shp = Tensor.shape x
+      val rk = List.length shp
+      val c0 = List.nth (shp, rk - 3)
+      val c1 = List.nth (shp, rk - 2)
+      val c2 = List.nth (shp, rk - 1)
+    in
+      if c0 = t0 andalso c1 = t1 andalso c2 = t2 then x
+      else
+        let
+          val items = List.tabulate (rk, fn i =>
+            if i = rk - 3 then Tensor.Range {start = SOME 0, stop = SOME t0, step = NONE}
+            else if i = rk - 2 then Tensor.Range {start = SOME 0, stop = SOME t1, step = NONE}
+            else if i = rk - 1 then Tensor.Range {start = SOME 0, stop = SOME t2, step = NONE}
+            else Tensor.All)
+        in Tensor.contiguous (Tensor.slice (x, items)) end
+    end
+
+  (* Separable 1-D forward DWT along axis `ax` of a single `[d0, d1, d2]` volume. *)
+  fun dwt3Axis2 (bank : filter_bank, mode : border_mode,
+                 src : RealVector.vector, srcOff : int, d0 : int, d1 : int, d2 : int, o2 : int)
+      : RealVector.vector * RealVector.vector =
+    let
+      val nRows = d0 * d1
+      val dstL = RealArray.array (nRows * o2, 0.0)
+      val dstH = RealArray.array (nRows * o2, 0.0)
+      fun lp r =
+        if r >= nRows then ()
+        else (dwt1dFiber (bank, mode, src, srcOff + r * d2, d2, dstL, dstH, r * o2); lp (r + 1))
+      val () = lp 0
+    in (RealArray.vector dstL, RealArray.vector dstH) end
+
+  fun dwt3Axis1 (bank : filter_bank, mode : border_mode,
+                 src : RealVector.vector, d0 : int, d1 : int, d2 : int, o1 : int)
+      : RealVector.vector * RealVector.vector =
+    let
+      val dstL = RealArray.array (d0 * o1 * d2, 0.0)
+      val dstH = RealArray.array (d0 * o1 * d2, 0.0)
+      val fib = RealArray.array (d1, 0.0)
+      val outL = RealArray.array (o1, 0.0)
+      val outH = RealArray.array (o1, 0.0)
+      fun lp0 i0 =
+        if i0 >= d0 then ()
+        else
+          let
+            val inPlane = i0 * d1 * d2
+            val outPlane = i0 * o1 * d2
+            fun lp2 i2 =
+              if i2 >= d2 then ()
+              else
+                let
+                  fun gath i1 =
+                    if i1 >= d1 then ()
+                    else (RealArray.update (fib, i1, RealVector.sub (src, inPlane + i1 * d2 + i2)); gath (i1 + 1))
+                  fun scat i1 =
+                    if i1 >= o1 then ()
+                    else (
+                      RealArray.update (dstL, outPlane + i1 * d2 + i2, RealArray.sub (outL, i1));
+                      RealArray.update (dstH, outPlane + i1 * d2 + i2, RealArray.sub (outH, i1));
+                      scat (i1 + 1)
+                    )
+                in
+                  gath 0;
+                  dwt1dFiber (bank, mode, RealArray.vector fib, 0, d1, outL, outH, 0);
+                  scat 0;
+                  lp2 (i2 + 1)
+                end
+          in lp2 0; lp0 (i0 + 1) end
+      val () = lp0 0
+    in (RealArray.vector dstL, RealArray.vector dstH) end
+
+  fun dwt3Axis0 (bank : filter_bank, mode : border_mode,
+                 src : RealVector.vector, d0 : int, d1 : int, d2 : int, o0 : int,
+                 dstL : RealArray.array, dstH : RealArray.array, dstOff : int) : unit =
+    let
+      val stride = d1 * d2
+      val fib = RealArray.array (d0, 0.0)
+      val outL = RealArray.array (o0, 0.0)
+      val outH = RealArray.array (o0, 0.0)
+      fun lpP p =
+        if p >= stride then ()
+        else
+          let
+            fun gath i0 =
+              if i0 >= d0 then ()
+              else (RealArray.update (fib, i0, RealVector.sub (src, i0 * stride + p)); gath (i0 + 1))
+            fun scat i0 =
+              if i0 >= o0 then ()
+              else (
+                RealArray.update (dstL, dstOff + i0 * stride + p, RealArray.sub (outL, i0));
+                RealArray.update (dstH, dstOff + i0 * stride + p, RealArray.sub (outH, i0));
+                scat (i0 + 1)
+              )
+          in
+            gath 0;
+            dwt1dFiber (bank, mode, RealArray.vector fib, 0, d0, outL, outH, 0);
+            scat 0;
+            lpP (p + 1)
+          end
+    in lpP 0 end
+
+  fun dwt3dF64WithBank (ctx : string, bank : filter_bank, mode : border_mode,
+                        lim : FftError.limits, x : Tensor.f64) : real dwt3_coeffs =
+    let
+      val shp = Tensor.shape x
+      val (prefix, outer, d0, d1, d2) = splitLast3Axes (ctx, shp)
+      val () =
+        if d0 <= 0 orelse d1 <= 0 orelse d2 <= 0 then
+          FftError.fail (FftError.InvalidLength, ctx, "3-D transform dimensions must be positive")
+        else ()
+      val fLen = Vector.length (#decLo bank)
+      val o0 = dwtOutLen (d0, fLen, mode)
+      val o1 = dwtOutLen (d1, fLen, mode)
+      val o2 = dwtOutLen (d2, fLen, mode)
+      val outShp = prefix @ [o0, o1, o2]
+      val outElems = checkShapeLim (ctx, lim, outShp, 1)
+      val _ = checkElemsLim (ctx, lim, IntInf.* (IntInf.fromInt 8, IntInf.fromInt outElems), 1)
+      val srcVec = Tensor.toRealVector x
+      val inVol = d0 * d1 * d2
+      val outVol = o0 * o1 * o2
+      val dstAAA = RealArray.array (outElems, 0.0)
+      val dstAAD = RealArray.array (outElems, 0.0)
+      val dstADA = RealArray.array (outElems, 0.0)
+      val dstADD = RealArray.array (outElems, 0.0)
+      val dstDAA = RealArray.array (outElems, 0.0)
+      val dstDAD = RealArray.array (outElems, 0.0)
+      val dstDDA = RealArray.array (outElems, 0.0)
+      val dstDDD = RealArray.array (outElems, 0.0)
+      fun loopOuter oIdx =
+        if oIdx >= outer then ()
+        else
+          let
+            val (l2, h2) = dwt3Axis2 (bank, mode, srcVec, oIdx * inVol, d0, d1, d2, o2)
+            val (l1l2, h1l2) = dwt3Axis1 (bank, mode, l2, d0, d1, o2, o1)
+            val (l1h2, h1h2) = dwt3Axis1 (bank, mode, h2, d0, d1, o2, o1)
+            val off = oIdx * outVol
+          in
+            dwt3Axis0 (bank, mode, l1l2, d0, o1, o2, o0, dstAAA, dstDAA, off);
+            dwt3Axis0 (bank, mode, l1h2, d0, o1, o2, o0, dstAAD, dstDAD, off);
+            dwt3Axis0 (bank, mode, h1l2, d0, o1, o2, o0, dstADA, dstDDA, off);
+            dwt3Axis0 (bank, mode, h1h2, d0, o1, o2, o0, dstADD, dstDDD, off);
+            loopOuter (oIdx + 1)
+          end
+      val () = loopOuter 0
+    in
+      {
+        aaa = Tensor.fromRealVector (outShp, RealArray.vector dstAAA),
+        aad = Tensor.fromRealVector (outShp, RealArray.vector dstAAD),
+        ada = Tensor.fromRealVector (outShp, RealArray.vector dstADA),
+        add = Tensor.fromRealVector (outShp, RealArray.vector dstADD),
+        daa = Tensor.fromRealVector (outShp, RealArray.vector dstDAA),
+        dad = Tensor.fromRealVector (outShp, RealArray.vector dstDAD),
+        dda = Tensor.fromRealVector (outShp, RealArray.vector dstDDA),
+        ddd = Tensor.fromRealVector (outShp, RealArray.vector dstDDD)
+      }
+    end
+
+  fun idwt3dF64WithBank (ctx : string, bank : filter_bank, mode : border_mode, lim : FftError.limits,
+                         aaaOpt : Tensor.f64 option, aadOpt : Tensor.f64 option,
+                         adaOpt : Tensor.f64 option, addOpt : Tensor.f64 option,
+                         daaOpt : Tensor.f64 option, dadOpt : Tensor.f64 option,
+                         ddaOpt : Tensor.f64 option, dddOpt : Tensor.f64 option) : Tensor.f64 =
+    let
+      val present = List.mapPartial (fn x => x) [aaaOpt, aadOpt, adaOpt, addOpt, daaOpt, dadOpt, ddaOpt, dddOpt]
+      val refT =
+        case present of
+          [] => FftError.fail (FftError.InvalidArgument, ctx, "at least one 3-D subband must be SOME")
+        | t :: rest =>
+            let
+              val s = Tensor.shape t
+              val () = List.app (fn u =>
+                if Tensor.shape u <> s then
+                  FftError.fail (FftError.ShapeMismatch, ctx, "all present 3-D subbands must share shape")
+                else ()) rest
+            in t end
+      val shp = Tensor.shape refT
+      val (prefix, outer, c0, c1, c2) = splitLast3Axes (ctx, shp)
+      val () =
+        if c0 <= 0 orelse c1 <= 0 orelse c2 <= 0 then
+          FftError.fail (FftError.InvalidLength, ctx, "3-D subband dimensions must be positive")
+        else ()
+      val fLen = Vector.length (#recLo bank)
+      val o0 = idwtOutLen (ctx, c0, fLen, mode)
+      val o1 = idwtOutLen (ctx, c1, fLen, mode)
+      val o2 = idwtOutLen (ctx, c2, fLen, mode)
+      val outShp = prefix @ [o0, o1, o2]
+      val outElems = checkShapeLim (ctx, lim, outShp, 1)
+      val emptyVec = RealVector.fromList []
+      fun unp opt = case opt of SOME t => (true, Tensor.toRealVector t) | NONE => (false, emptyVec)
+      val (hAAA, vAAA) = unp aaaOpt
+      val (hAAD, vAAD) = unp aadOpt
+      val (hADA, vADA) = unp adaOpt
+      val (hADD, vADD) = unp addOpt
+      val (hDAA, vDAA) = unp daaOpt
+      val (hDAD, vDAD) = unp dadOpt
+      val (hDDA, vDDA) = unp ddaOpt
+      val (hDDD, vDDD) = unp dddOpt
+      val dst = RealArray.array (outElems, 0.0)
+      val inVol = c0 * c1 * c2
+      val outVol = o0 * o1 * o2
+      val fibA = RealArray.array (c0, 0.0)
+      val fibD = RealArray.array (c0, 0.0)
+      val fibOut0 = RealArray.array (o0, 0.0)
+      val fib1A = RealArray.array (c1, 0.0)
+      val fib1D = RealArray.array (c1, 0.0)
+      val fibOut1 = RealArray.array (o1, 0.0)
+
+      fun invAxis0 (hasL : bool, vL : RealVector.vector, hasH : bool, vH : RealVector.vector, inOff : int)
+          : bool * RealVector.vector =
+        if not hasL andalso not hasH then (false, emptyVec)
+        else
+          let
+            val stride = c1 * c2
+            val res = RealArray.array (o0 * stride, 0.0)
+            fun lpP p =
+              if p >= stride then ()
+              else
+                let
+                  fun gath i0 =
+                    if i0 >= c0 then ()
+                    else (
+                      if hasL then RealArray.update (fibA, i0, RealVector.sub (vL, inOff + i0 * stride + p)) else ();
+                      if hasH then RealArray.update (fibD, i0, RealVector.sub (vH, inOff + i0 * stride + p)) else ();
+                      gath (i0 + 1)
+                    )
+                  fun scat i0 =
+                    if i0 >= o0 then ()
+                    else (RealArray.update (res, i0 * stride + p, RealArray.sub (fibOut0, i0)); scat (i0 + 1))
+                in
+                  gath 0;
+                  idwt1dFiber (bank, mode, RealArray.vector fibA, 0, hasL,
+                               RealArray.vector fibD, 0, hasH, c0, fibOut0, 0);
+                  scat 0;
+                  lpP (p + 1)
+                end
+            val () = lpP 0
+          in (true, RealArray.vector res) end
+
+      fun invAxis1 (hasL : bool, vL : RealVector.vector, hasH : bool, vH : RealVector.vector)
+          : bool * RealVector.vector =
+        if not hasL andalso not hasH then (false, emptyVec)
+        else
+          let
+            val res = RealArray.array (o0 * o1 * c2, 0.0)
+            fun lp0 i0 =
+              if i0 >= o0 then ()
+              else
+                let
+                  val inP = i0 * c1 * c2
+                  val outP = i0 * o1 * c2
+                  fun lp2 i2 =
+                    if i2 >= c2 then ()
+                    else
+                      let
+                        fun gath i1 =
+                          if i1 >= c1 then ()
+                          else (
+                            if hasL then RealArray.update (fib1A, i1, RealVector.sub (vL, inP + i1 * c2 + i2)) else ();
+                            if hasH then RealArray.update (fib1D, i1, RealVector.sub (vH, inP + i1 * c2 + i2)) else ();
+                            gath (i1 + 1)
+                          )
+                        fun scat i1 =
+                          if i1 >= o1 then ()
+                          else (RealArray.update (res, outP + i1 * c2 + i2, RealArray.sub (fibOut1, i1)); scat (i1 + 1))
+                      in
+                        gath 0;
+                        idwt1dFiber (bank, mode, RealArray.vector fib1A, 0, hasL,
+                                     RealArray.vector fib1D, 0, hasH, c1, fibOut1, 0);
+                        scat 0;
+                        lp2 (i2 + 1)
+                      end
+                in lp2 0; lp0 (i0 + 1) end
+            val () = lp0 0
+          in (true, RealArray.vector res) end
+
+      fun loopOuter oIdx =
+        if oIdx >= outer then ()
+        else
+          let
+            val inOff = oIdx * inVol
+            val outOff = oIdx * outVol
+            val (hL1L2, vL1L2) = invAxis0 (hAAA, vAAA, hDAA, vDAA, inOff)
+            val (hL1H2, vL1H2) = invAxis0 (hAAD, vAAD, hDAD, vDAD, inOff)
+            val (hH1L2, vH1L2) = invAxis0 (hADA, vADA, hDDA, vDDA, inOff)
+            val (hH1H2, vH1H2) = invAxis0 (hADD, vADD, hDDD, vDDD, inOff)
+            val (hL2, vL2) = invAxis1 (hL1L2, vL1L2, hH1L2, vH1L2)
+            val (hH2, vH2) = invAxis1 (hL1H2, vL1H2, hH1H2, vH1H2)
+            val nRows = o0 * o1
+            fun lpR r =
+              if r >= nRows then ()
+              else (
+                idwt1dFiber (bank, mode, vL2, r * c2, hL2, vH2, r * c2, hH2, c2, dst, outOff + r * o2);
+                lpR (r + 1)
+              )
+          in
+            lpR 0;
+            loopOuter (oIdx + 1)
+          end
+      val () = loopOuter 0
+    in
+      Tensor.fromRealVector (outShp, RealArray.vector dst)
+    end
+
+  fun dwt3d {wavelet : family, mode : border_mode, limits : FftError.limits} (x : 'a Tensor.t)
+      : 'a dwt3_coeffs =
+    let
+      val ctx = "Wavelet.dwt3d"
+      val dt = Tensor.dtype x
+      val () = checkFloatDtype (ctx, dt)
+      val bank = resolveBank (ctx, wavelet)
+      val r = dwt3dF64WithBank (ctx, bank, mode, limits, toF64Tensor x)
+    in
+      {
+        aaa = fromF64Tensor (dt, #aaa r), aad = fromF64Tensor (dt, #aad r),
+        ada = fromF64Tensor (dt, #ada r), add = fromF64Tensor (dt, #add r),
+        daa = fromF64Tensor (dt, #daa r), dad = fromF64Tensor (dt, #dad r),
+        dda = fromF64Tensor (dt, #dda r), ddd = fromF64Tensor (dt, #ddd r)
+      }
+    end
+
+  fun idwt3d {wavelet : family, mode : border_mode, limits : FftError.limits}
+             {aaa, aad, ada, add, daa, dad, dda, ddd} : 'a Tensor.t =
+    let
+      val ctx = "Wavelet.idwt3d"
+      val present = List.mapPartial (fn x => x) [aaa, aad, ada, add, daa, dad, dda, ddd]
+      val dt =
+        case present of
+          [] => FftError.fail (FftError.InvalidArgument, ctx, "at least one 3-D subband must be SOME")
+        | t :: _ => Tensor.dtype t
+      val () = checkFloatDtype (ctx, dt)
+      val bank = resolveBank (ctx, wavelet)
+      val res = idwt3dF64WithBank (ctx, bank, mode, limits,
+                  Option.map toF64Tensor aaa, Option.map toF64Tensor aad,
+                  Option.map toF64Tensor ada, Option.map toF64Tensor add,
+                  Option.map toF64Tensor daa, Option.map toF64Tensor dad,
+                  Option.map toF64Tensor dda, Option.map toF64Tensor ddd)
+    in
+      fromF64Tensor (dt, res)
+    end
+
+  fun wavedec3 {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits}
+               (x : 'a Tensor.t) : {aaa : 'a Tensor.t, details : 'a detail3 list} =
+    let
+      val ctx = "Wavelet.wavedec3"
+      val dt = Tensor.dtype x
+      val () = checkFloatDtype (ctx, dt)
+      val bank = resolveBank (ctx, wavelet)
+      val shp = Tensor.shape x
+      val _ = checkShapeLim (ctx, limits, shp, 1)
+      val (_, outer, d0, d1, d2) = splitLast3Axes (ctx, shp)
+      val () =
+        if d0 <= 0 orelse d1 <= 0 orelse d2 <= 0 then
+          FftError.fail (FftError.InvalidLength, ctx, "3-D dimensions must be positive")
+        else ()
+      val fLen = Vector.length (#decLo bank)
+      val lvl =
+        case level of
+          SOME l => l
+        | NONE => Int.min (maxLevelFor (d0, fLen), Int.min (maxLevelFor (d1, fLen), maxLevelFor (d2, fLen)))
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      fun predict (s0, s1, s2, rem, accInf) =
+        if rem <= 0 then
+          IntInf.+ (accInf,
+            IntInf.* (IntInf.fromInt outer,
+              IntInf.* (IntInf.fromInt s0, IntInf.* (IntInf.fromInt s1, IntInf.fromInt s2))))
+        else
+          let
+            val n0 = dwtOutLen (s0, fLen, mode)
+            val n1 = dwtOutLen (s1, fLen, mode)
+            val n2 = dwtOutLen (s2, fLen, mode)
+            val vol = IntInf.* (IntInf.fromInt n0, IntInf.* (IntInf.fromInt n1, IntInf.fromInt n2))
+            val add = IntInf.* (IntInf.* (IntInf.fromInt 7, IntInf.fromInt outer), vol)
+          in predict (n0, n1, n2, rem - 1, IntInf.+ (accInf, add)) end
+      val _ = checkElemsLim (ctx, limits, predict (d0, d1, d2, lvl, IntInf.fromInt 0), 1)
+      fun loop (rem, curA, detailsRev) =
+        if rem <= 0 then {aaa = fromF64Tensor (dt, curA), details = detailsRev}
+        else
+          let
+            val c = dwt3dF64WithBank (ctx, bank, mode, limits, curA)
+            val det : 'a detail3 = {
+              aad = fromF64Tensor (dt, #aad c), ada = fromF64Tensor (dt, #ada c),
+              add = fromF64Tensor (dt, #add c), daa = fromF64Tensor (dt, #daa c),
+              dad = fromF64Tensor (dt, #dad c), dda = fromF64Tensor (dt, #dda c),
+              ddd = fromF64Tensor (dt, #ddd c)
+            }
+          in
+            loop (rem - 1, #aaa c, det :: detailsRev)
+          end
+    in
+      loop (lvl, toF64Tensor x, [])
+    end
+
+  fun waverec3 {wavelet : family, mode : border_mode, limits : FftError.limits}
+               {aaa : 'a Tensor.t, details : 'a detail3 list} : 'a Tensor.t =
+    let
+      val ctx = "Wavelet.waverec3"
+      val dt = Tensor.dtype aaa
+      val () = checkFloatDtype (ctx, dt)
+      val bank = resolveBank (ctx, wavelet)
+      val lvl = List.length details
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      fun loop (curA : Tensor.f64, ds : 'a detail3 list) : Tensor.f64 =
+        case ds of
+          [] =>
+            let val _ = checkShapeLim (ctx, limits, Tensor.shape curA, 1)
+            in Tensor.contiguous curA end
+        | {aad, ada, add, daa, dad, dda, ddd} :: rest =>
+            let
+              val (_, _, a0, a1, a2) = splitLast3Axes (ctx, Tensor.shape curA)
+              val sRef = Tensor.shape aad
+              val () = List.app (fn t =>
+                if Tensor.shape t <> sRef then
+                  FftError.fail (FftError.ShapeMismatch, ctx, "all seven 3-D detail subbands must share shape")
+                else ()) [ada, add, daa, dad, dda, ddd]
+              val (_, _, d0, d1, d2) = splitLast3Axes (ctx, sRef)
+              val () =
+                if (a0 <> d0 andalso a0 <> d0 + 1)
+                   orelse (a1 <> d1 andalso a1 <> d1 + 1)
+                   orelse (a2 <> d2 andalso a2 <> d2 + 1) then
+                  FftError.fail (FftError.ShapeMismatch, ctx,
+                    "3-D approximation shape incompatible with detail shape")
+                else ()
+              val curA' = sliceLast3Axes (curA, d0, d1, d2)
+              val recA = idwt3dF64WithBank (ctx, bank, mode, limits,
+                           SOME curA', SOME (toF64Tensor aad), SOME (toF64Tensor ada),
+                           SOME (toF64Tensor add), SOME (toF64Tensor daa), SOME (toF64Tensor dad),
+                           SOME (toF64Tensor dda), SOME (toF64Tensor ddd))
+            in
+              loop (recA, rest)
+            end
+    in
+      fromF64Tensor (dt, loop (toF64Tensor aaa, details))
+    end
+
+  (* ---- 2-D Quadtree Wavelet Packets ---- *)
+
+  fun wpdec2 {wavelet : family, mode : border_mode, maxLevel : int option, limits : FftError.limits}
+             (x : Tensor.f64) : wp2_tree =
+    let
+      val ctx = "Wavelet.wpdec2"
+      val bank = resolveBank (ctx, wavelet)
+      val (rows, cols) =
+        case Tensor.shape x of
+          [r, c] =>
+            if r <= 0 orelse c <= 0 then
+              FftError.fail (FftError.InvalidLength, ctx, "2-D packet dimensions must be positive")
+            else (r, c)
+        | _ => FftError.fail (FftError.InvalidShape, ctx, "wpdec2 requires a 2-D tensor")
+      val fLen = Vector.length (#decLo bank)
+      val lvl =
+        case maxLevel of
+          SOME l => l
+        | NONE => Int.min (maxLevelFor (rows, fLen), maxLevelFor (cols, fLen))
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      val () =
+        if lvl > 10 then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "2-D wavelet packet depth " ^ Int.toString lvl ^ " exceeds cap 10")
+        else ()
+      val estElems =
+        IntInf.* (IntInf.fromInt (lvl + 1),
+          IntInf.* (IntInf.fromInt (Int.max (rows, fLen)), IntInf.fromInt (Int.max (cols, fLen))))
+      val _ = checkElemsLim (ctx, limits, estElems, 1)
+      fun build (depth, path, t) : wp2_node =
+        if depth >= lvl then
+          Wp2Node {path = path, data = t, children = NONE}
+        else
+          let
+            val {cA, cH, cV, cD} = dwt2WithBank (ctx, bank, mode, limits, t)
+          in
+            Wp2Node {
+              path = path,
+              data = t,
+              children = SOME (
+                build (depth + 1, path ^ "a", cA),
+                build (depth + 1, path ^ "h", cH),
+                build (depth + 1, path ^ "v", cV),
+                build (depth + 1, path ^ "d", cD)
+              )
+            }
+          end
+      val root = build (0, "", Tensor.contiguous x)
+    in
+      Wp2Tree {
+        bank = bank, mode = mode, limits = limits,
+        origRows = rows, origCols = cols, maxLevel = lvl, root = root
+      }
+    end
+
+  fun wpLevel2 (Wp2Tree {maxLevel, ...}) : int = maxLevel
+
+  fun validatePathChars2 (ctx : string, path : string) : char list =
+    let
+      val cs = String.explode path
+      val () = List.app (fn c =>
+        if c = #"a" orelse c = #"h" orelse c = #"v" orelse c = #"d" then ()
+        else FftError.fail (FftError.InvalidArgument, ctx,
+               "2-D packet path '" ^ path ^ "' must contain only 'a', 'h', 'v', 'd'")) cs
+    in cs end
+
+  fun wpFindNode2 (Wp2Node node, chars : char list) : wp2_node option =
+    case chars of
+      [] => SOME (Wp2Node node)
+    | c :: rest =>
+        (case #children node of
+           NONE => NONE
+         | SOME (na, nh, nv, nd) =>
+             case c of
+               #"a" => wpFindNode2 (na, rest)
+             | #"h" => wpFindNode2 (nh, rest)
+             | #"v" => wpFindNode2 (nv, rest)
+             | #"d" => wpFindNode2 (nd, rest)
+             | _ => NONE)
+
+  fun wpNode2 (Wp2Tree {root, ...}) (path : string) : Tensor.f64 =
+    let val cs = validatePathChars2 ("Wavelet.wpNode2", path)
+    in
+      case wpFindNode2 (root, cs) of
+        SOME (Wp2Node n) => #data n
+      | NONE => FftError.fail (FftError.InvalidArgument, "Wavelet.wpNode2",
+                  "2-D packet path '" ^ path ^ "' does not exist in tree")
+    end
+
+  fun wpPaths2 (Wp2Tree {maxLevel, ...}) (level : int) : string list =
+    let
+      val ctx = "Wavelet.wpPaths2"
+      val () =
+        if level < 0 orelse level > maxLevel then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "level " ^ Int.toString level ^ " out of bounds [0, " ^ Int.toString maxLevel ^ "]")
+        else ()
+      fun build (depth, prefix) =
+        if depth >= level then [prefix]
+        else
+          build (depth + 1, prefix ^ "a")
+          @ build (depth + 1, prefix ^ "h")
+          @ build (depth + 1, prefix ^ "v")
+          @ build (depth + 1, prefix ^ "d")
+    in build (0, "") end
+
+  fun wpBestBasis2 (Wp2Tree {root, ...}) (ent : entropy_kind) : string list =
+    let
+      val ctx = "Wavelet.wpBestBasis2"
+      fun dp (Wp2Node node) : real * string list =
+        let val selfCost = evalEntropy (ctx, ent, #data node)
+        in
+          case #children node of
+            NONE => (selfCost, [#path node])
+          | SOME (na, nh, nv, nd) =>
+              let
+                val (ca, pa) = dp na
+                val (ch, ph) = dp nh
+                val (cv, pv) = dp nv
+                val (cd, pd) = dp nd
+                val childSum = ca + ch + cv + cd
+              in
+                if selfCost <= childSum then (selfCost, [#path node])
+                else (childSum, pa @ ph @ pv @ pd)
+              end
+        end
+    in #2 (dp root) end
+
+  fun wpReconstructNode2 (ctx : string, bank : filter_bank, mode : border_mode,
+                          limits : FftError.limits, findOv : string -> Tensor.f64 option,
+                          Wp2Node node) : Tensor.f64 =
+    case findOv (#path node) of
+      SOME ov =>
+        if Tensor.shape ov <> Tensor.shape (#data node) then
+          FftError.fail (FftError.ShapeMismatch, ctx,
+            "override shape mismatch at 2-D packet path '" ^ #path node ^ "'")
+        else ov
+    | NONE =>
+        (case #children node of
+           NONE => #data node
+         | SOME (na, nh, nv, nd) =>
+             let
+               val ra = wpReconstructNode2 (ctx, bank, mode, limits, findOv, na)
+               val rh = wpReconstructNode2 (ctx, bank, mode, limits, findOv, nh)
+               val rv = wpReconstructNode2 (ctx, bank, mode, limits, findOv, nv)
+               val rd = wpReconstructNode2 (ctx, bank, mode, limits, findOv, nd)
+               val combined = idwt2WithBank (ctx, bank, mode, limits, SOME ra, SOME rh, SOME rv, SOME rd)
+             in
+               case Tensor.shape (#data node) of
+                 [tR, tC] => sliceLast2Axes (combined, tR, tC)
+               | _ => combined
+             end)
+
+  fun wprec2 (Wp2Tree {bank, mode, limits, root, ...}) : Tensor.f64 =
+    wpReconstructNode2 ("Wavelet.wprec2", bank, mode, limits, fn _ => NONE, root)
+
+  fun wpReconstructFrom2 (Wp2Tree {bank, mode, limits, root, maxLevel, ...})
+                         (overrides : (string * Tensor.f64) list) : Tensor.f64 =
+    let
+      val ctx = "Wavelet.wpReconstructFrom2"
+      val () = List.app (fn (p, _) =>
+        let val cs = validatePathChars2 (ctx, p)
+        in
+          case wpFindNode2 (root, cs) of
+            SOME _ => ()
+          | NONE => FftError.fail (FftError.InvalidArgument, ctx,
+                      "2-D packet path '" ^ p ^ "' does not exist (maxLevel="
+                      ^ Int.toString maxLevel ^ ")")
+        end) overrides
+      fun findOv p =
+        case List.find (fn (k, _) => k = p) overrides of
+          SOME (_, t) => SOME t
+        | NONE => NONE
+    in wpReconstructNode2 (ctx, bank, mode, limits, findOv, root) end
+
+  (* ---- Integer-to-Integer & Real Sweldens Lifting Wavelets (CDF 5/3 & 9/7) ---- *)
+
+  fun splitI64 (ctx : string, x : Tensor.i64) : Int64.int array * Int64.int array * int * int =
+    case Tensor.shape x of
+      [n] =>
+        if n <= 0 then FftError.fail (FftError.InvalidLength, ctx, "lifting input length must be positive")
+        else
+          let
+            val v = Tensor.toVector (Tensor.contiguous x)
+            val ne = (n + 1) div 2
+            val no = n div 2
+            val s = Array.tabulate (ne, fn k => Vector.sub (v, 2 * k))
+            val d = Array.tabulate (no, fn k => Vector.sub (v, 2 * k + 1))
+          in (s, d, ne, no) end
+    | _ => FftError.fail (FftError.InvalidShape, ctx, "lifting transform requires a 1-D Tensor.i64")
+
+  fun checkLiftingPair (ctx : string, approx : 'a Tensor.t, detail : 'a Tensor.t) : int * int =
+    case (Tensor.shape approx, Tensor.shape detail) of
+      ([ne], [no]) =>
+        if ne <= 0 then FftError.fail (FftError.InvalidLength, ctx, "approx length must be positive")
+        else if no <> ne andalso no <> ne - 1 then
+          FftError.fail (FftError.ShapeMismatch, ctx,
+            "detail length must equal approx length or approx length - 1")
+        else (ne, no)
+    | _ => FftError.fail (FftError.InvalidShape, ctx, "lifting inverse requires 1-D approx and detail tensors")
+
+  fun liftingForward53 (x : Tensor.i64) : {approx : Tensor.i64, detail : Tensor.i64} =
+    let
+      val (s, d, ne, no) = splitI64 ("Wavelet.liftingForward53", x)
+      val i2 = Int64.fromInt 2
+      val i4 = Int64.fromInt 4
+    in
+      if no = 0 then
+        {approx = Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s),
+         detail = Tensor.zeros TensorDtype.i64 [0]}
+      else
+        let
+          fun predict k =
+            if k >= no then ()
+            else
+              let
+                val s0 = Array.sub (s, k)
+                val s1 = Array.sub (s, Int.min (k + 1, ne - 1))
+              in
+                Array.update (d, k, Int64.- (Array.sub (d, k), Int64.div (Int64.+ (s0, s1), i2)));
+                predict (k + 1)
+              end
+          fun update k =
+            if k >= ne then ()
+            else
+              let
+                val d0 = Array.sub (d, Int.max (k - 1, 0))
+                val d1 = Array.sub (d, Int.min (k, no - 1))
+              in
+                Array.update (s, k, Int64.+ (Array.sub (s, k), Int64.div (Int64.+ (Int64.+ (d0, d1), i2), i4)));
+                update (k + 1)
+              end
+          val () = predict 0
+          val () = update 0
+        in
+          {approx = Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s),
+           detail = Tensor.fromVector TensorDtype.i64 ([no], Array.vector d)}
+        end
+    end
+
+  fun liftingInverse53 {approx : Tensor.i64, detail : Tensor.i64} : Tensor.i64 =
+    let
+      val (ne, no) = checkLiftingPair ("Wavelet.liftingInverse53", approx, detail)
+      val av = Tensor.toVector (Tensor.contiguous approx)
+      val dv = Tensor.toVector (Tensor.contiguous detail)
+      val s = Array.tabulate (ne, fn k => Vector.sub (av, k))
+      val d = Array.tabulate (no, fn k => Vector.sub (dv, k))
+      val i2 = Int64.fromInt 2
+      val i4 = Int64.fromInt 4
+      val n = ne + no
+    in
+      if no = 0 then Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s)
+      else
+        let
+          fun undoUpdate k =
+            if k >= ne then ()
+            else
+              let
+                val d0 = Array.sub (d, Int.max (k - 1, 0))
+                val d1 = Array.sub (d, Int.min (k, no - 1))
+              in
+                Array.update (s, k, Int64.- (Array.sub (s, k), Int64.div (Int64.+ (Int64.+ (d0, d1), i2), i4)));
+                undoUpdate (k + 1)
+              end
+          fun undoPredict k =
+            if k >= no then ()
+            else
+              let
+                val s0 = Array.sub (s, k)
+                val s1 = Array.sub (s, Int.min (k + 1, ne - 1))
+              in
+                Array.update (d, k, Int64.+ (Array.sub (d, k), Int64.div (Int64.+ (s0, s1), i2)));
+                undoPredict (k + 1)
+              end
+          val () = undoUpdate 0
+          val () = undoPredict 0
+          val out = Vector.tabulate (n, fn i =>
+            if i mod 2 = 0 then Array.sub (s, i div 2) else Array.sub (d, i div 2))
+        in
+          Tensor.fromVector TensorDtype.i64 ([n], out)
+        end
+    end
+
+  (* CDF 9/7 lifting constants (Daubechies & Sweldens 1998). *)
+  val lift97Alpha : real = ~1.586134342059924
+  val lift97Beta  : real = ~0.052980118572961
+  val lift97Gamma : real =  0.882911075530934
+  val lift97Delta : real =  0.443506852043971
+  val lift97K     : real =  1.230174104914001
+
+  fun roundToI64 (x : real) : Int64.int =
+    Int64.fromLarge (Real.toLargeInt IEEEReal.TO_NEGINF (x + 0.5))
+
+  fun liftingForward97 (x : Tensor.i64) : {approx : Tensor.i64, detail : Tensor.i64} =
+    let
+      val (s, d, ne, no) = splitI64 ("Wavelet.liftingForward97", x)
+      fun predStep (c : real) =
+        let
+          fun lp k =
+            if k >= no then ()
+            else
+              let
+                val sum = Real.fromLargeInt (Int64.toLarge (Int64.+ (Array.sub (s, k), Array.sub (s, Int.min (k + 1, ne - 1)))))
+              in
+                Array.update (d, k, Int64.+ (Array.sub (d, k), roundToI64 (c * sum)));
+                lp (k + 1)
+              end
+        in lp 0 end
+      fun updStep (c : real) =
+        let
+          fun lp k =
+            if k >= ne then ()
+            else
+              let
+                val sum = Real.fromLargeInt (Int64.toLarge (Int64.+ (Array.sub (d, Int.max (k - 1, 0)), Array.sub (d, Int.min (k, no - 1)))))
+              in
+                Array.update (s, k, Int64.+ (Array.sub (s, k), roundToI64 (c * sum)));
+                lp (k + 1)
+              end
+        in lp 0 end
+    in
+      if no = 0 then
+        {approx = Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s),
+         detail = Tensor.zeros TensorDtype.i64 [0]}
+      else (
+        predStep lift97Alpha;
+        updStep lift97Beta;
+        predStep lift97Gamma;
+        updStep lift97Delta;
+        {approx = Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s),
+         detail = Tensor.fromVector TensorDtype.i64 ([no], Array.vector d)}
+      )
+    end
+
+  fun liftingInverse97 {approx : Tensor.i64, detail : Tensor.i64} : Tensor.i64 =
+    let
+      val (ne, no) = checkLiftingPair ("Wavelet.liftingInverse97", approx, detail)
+      val av = Tensor.toVector (Tensor.contiguous approx)
+      val dv = Tensor.toVector (Tensor.contiguous detail)
+      val s = Array.tabulate (ne, fn k => Vector.sub (av, k))
+      val d = Array.tabulate (no, fn k => Vector.sub (dv, k))
+      val n = ne + no
+      fun undoPred (c : real) =
+        let
+          fun lp k =
+            if k >= no then ()
+            else
+              let
+                val sum = Real.fromLargeInt (Int64.toLarge (Int64.+ (Array.sub (s, k), Array.sub (s, Int.min (k + 1, ne - 1)))))
+              in
+                Array.update (d, k, Int64.- (Array.sub (d, k), roundToI64 (c * sum)));
+                lp (k + 1)
+              end
+        in lp 0 end
+      fun undoUpd (c : real) =
+        let
+          fun lp k =
+            if k >= ne then ()
+            else
+              let
+                val sum = Real.fromLargeInt (Int64.toLarge (Int64.+ (Array.sub (d, Int.max (k - 1, 0)), Array.sub (d, Int.min (k, no - 1)))))
+              in
+                Array.update (s, k, Int64.- (Array.sub (s, k), roundToI64 (c * sum)));
+                lp (k + 1)
+              end
+        in lp 0 end
+    in
+      if no = 0 then Tensor.fromVector TensorDtype.i64 ([ne], Array.vector s)
+      else (
+        undoUpd lift97Delta;
+        undoPred lift97Gamma;
+        undoUpd lift97Beta;
+        undoPred lift97Alpha;
+        Tensor.fromVector TensorDtype.i64 ([n], Vector.tabulate (n, fn i =>
+          if i mod 2 = 0 then Array.sub (s, i div 2) else Array.sub (d, i div 2)))
+      )
+    end
+
+  fun liftingForward97F64 (x : Tensor.f64) : {approx : Tensor.f64, detail : Tensor.f64} =
+    let
+      val ctx = "Wavelet.liftingForward97F64"
+      val n =
+        case Tensor.shape x of
+          [n] => if n <= 0 then FftError.fail (FftError.InvalidLength, ctx, "input length must be positive") else n
+        | _ => FftError.fail (FftError.InvalidShape, ctx, "liftingForward97F64 requires a 1-D Tensor.f64")
+      val v = Tensor.toRealVector (Tensor.contiguous x)
+      val () = checkFiniteRealVec (ctx, "x", v)
+      val ne = (n + 1) div 2
+      val no = n div 2
+      val s = RealArray.tabulate (ne, fn k => RealVector.sub (v, 2 * k))
+      val d = RealArray.tabulate (no, fn k => RealVector.sub (v, 2 * k + 1))
+      fun pred c =
+        let fun lp k = if k >= no then ()
+                       else (RealArray.update (d, k, RealArray.sub (d, k) + c * (RealArray.sub (s, k) + RealArray.sub (s, Int.min (k + 1, ne - 1)))); lp (k + 1))
+        in lp 0 end
+      fun upd c =
+        let fun lp k = if k >= ne then ()
+                       else (RealArray.update (s, k, RealArray.sub (s, k) + c * (RealArray.sub (d, Int.max (k - 1, 0)) + RealArray.sub (d, Int.min (k, no - 1)))); lp (k + 1))
+        in lp 0 end
+    in
+      if no = 0 then
+        {approx = Tensor.fromRealVector ([ne], RealArray.vector s), detail = Tensor.zeros TensorDtype.f64 [0]}
+      else (
+        pred lift97Alpha;
+        upd lift97Beta;
+        pred lift97Gamma;
+        upd lift97Delta;
+        let
+          val invK = 1.0 / lift97K
+          fun scS k = if k >= ne then () else (RealArray.update (s, k, RealArray.sub (s, k) * invK); scS (k + 1))
+          fun scD k = if k >= no then () else (RealArray.update (d, k, RealArray.sub (d, k) * lift97K); scD (k + 1))
+        in
+          scS 0; scD 0;
+          {approx = Tensor.fromRealVector ([ne], RealArray.vector s),
+           detail = Tensor.fromRealVector ([no], RealArray.vector d)}
+        end
+      )
+    end
+
+  fun liftingInverse97F64 {approx : Tensor.f64, detail : Tensor.f64} : Tensor.f64 =
+    let
+      val ctx = "Wavelet.liftingInverse97F64"
+      val (ne, no) = checkLiftingPair (ctx, approx, detail)
+      val av = Tensor.toRealVector (Tensor.contiguous approx)
+      val dv = Tensor.toRealVector (Tensor.contiguous detail)
+      val () = checkFiniteRealVec (ctx, "approx", av)
+      val () = checkFiniteRealVec (ctx, "detail", dv)
+      val s = RealArray.tabulate (ne, fn k => RealVector.sub (av, k))
+      val d = RealArray.tabulate (no, fn k => RealVector.sub (dv, k))
+      val n = ne + no
+      fun pred c =
+        let fun lp k = if k >= no then ()
+                       else (RealArray.update (d, k, RealArray.sub (d, k) - c * (RealArray.sub (s, k) + RealArray.sub (s, Int.min (k + 1, ne - 1)))); lp (k + 1))
+        in lp 0 end
+      fun upd c =
+        let fun lp k = if k >= ne then ()
+                       else (RealArray.update (s, k, RealArray.sub (s, k) - c * (RealArray.sub (d, Int.max (k - 1, 0)) + RealArray.sub (d, Int.min (k, no - 1)))); lp (k + 1))
+        in lp 0 end
+    in
+      if no = 0 then Tensor.fromRealVector ([ne], RealArray.vector s)
+      else
+        let
+          val invK = 1.0 / lift97K
+          fun scS k = if k >= ne then () else (RealArray.update (s, k, RealArray.sub (s, k) * lift97K); scS (k + 1))
+          fun scD k = if k >= no then () else (RealArray.update (d, k, RealArray.sub (d, k) * invK); scD (k + 1))
+        in
+          scS 0; scD 0;
+          upd lift97Delta;
+          pred lift97Gamma;
+          upd lift97Beta;
+          pred lift97Alpha;
+          Tensor.fromRealVector ([n], RealVector.tabulate (n, fn i =>
+            if i mod 2 = 0 then RealArray.sub (s, i div 2) else RealArray.sub (d, i div 2)))
+        end
+    end
+
+  (* ---- 1-D & 2-D Maximal Overlap Discrete Wavelet Transform (MODWT, NAG c09da/c09ea) ---- *)
+
+  val invSqrt2 : real = 1.0 / Math.sqrt 2.0
+
+  fun modwtFilters (bank : filter_bank)
+      : {ga : RealVector.vector, ha : RealVector.vector,
+         gs : RealVector.vector, hs : RealVector.vector} =
+    let
+      val decLo = #decLo bank
+      val decHi = #decHi bank
+      val recLo = #recLo bank
+      val recHi = #recHi bank
+      val l = Vector.length decLo
+    in
+      {
+        ga = RealVector.tabulate (l, fn i => Vector.sub (decLo, l - 1 - i) * invSqrt2),
+        ha = RealVector.tabulate (l, fn i => Vector.sub (decHi, l - 1 - i) * invSqrt2),
+        gs = RealVector.tabulate (l, fn i => Vector.sub (recLo, i) * invSqrt2),
+        hs = RealVector.tabulate (l, fn i => Vector.sub (recHi, i) * invSqrt2)
+      }
+    end
+
+  fun modwtDefaultLevel (n : int) : int =
+    if n <= 1 then 0
+    else
+      let
+        fun fl (m, acc) = if m < 2 then acc else fl (m div 2, acc + 1)
+      in fl (n, 0) end
+
+  fun modwtStep1dFiber (ga : RealVector.vector, ha : RealVector.vector, step : int,
+                        src : RealVector.vector, srcOff : int, n : int,
+                        dstV : RealArray.array, dstW : RealArray.array, dstOff : int) : unit =
+    let
+      val fLen = RealVector.length ga
+      fun lpT t =
+        if t >= n then ()
+        else
+          let
+            fun lpL (l, sv, sw) =
+              if l >= fLen then (sv, sw)
+              else
+                let
+                  val idx = (t - step * l) mod n
+                  val x = RealVector.sub (src, srcOff + idx)
+                in
+                  lpL (l + 1, sv + RealVector.sub (ga, l) * x, sw + RealVector.sub (ha, l) * x)
+                end
+            val (sv, sw) = lpL (0, 0.0, 0.0)
+          in
+            RealArray.update (dstV, dstOff + t, sv);
+            RealArray.update (dstW, dstOff + t, sw);
+            lpT (t + 1)
+          end
+    in lpT 0 end
+
+  fun imodwtStep1dFiber (gs : RealVector.vector, hs : RealVector.vector, step : int,
+                         srcV : RealVector.vector, vOff : int,
+                         srcW : RealVector.vector, wOff : int,
+                         n : int, dst : RealArray.array, dstOff : int) : unit =
+    let
+      val fLen = RealVector.length gs
+      fun lpT t =
+        if t >= n then ()
+        else
+          let
+            fun lpL (l, acc) =
+              if l >= fLen then acc
+              else
+                let
+                  val idx = (t + step * l) mod n
+                  val v = RealVector.sub (srcV, vOff + idx)
+                  val w = RealVector.sub (srcW, wOff + idx)
+                in
+                  lpL (l + 1, acc + RealVector.sub (gs, l) * v + RealVector.sub (hs, l) * w)
+                end
+          in
+            RealArray.update (dst, dstOff + t, lpL (0, 0.0));
+            lpT (t + 1)
+          end
+    in lpT 0 end
+
+  fun modwtStride (ctx : string, j : int) : int =
+    if j >= 30 then
+      FftError.fail (FftError.LimitExceeded, ctx, "MODWT level " ^ Int.toString (j + 1) ^ " overflows stride")
+    else
+      let fun p2 (k, acc) = if k <= 0 then acc else p2 (k - 1, acc * 2)
+      in p2 (j, 1) end
+
+  fun modwt1d {wavelet : family, level : int option, limits : FftError.limits} (x : Tensor.f64)
+      : {cA : Tensor.f64, details : Tensor.f64 list} =
+    let
+      val ctx = "Wavelet.modwt1d"
+      val bank = resolveBank (ctx, wavelet)
+      val shp = Tensor.shape x
+      val nElems = checkShapeLim (ctx, limits, shp, 1)
+      val (_, outer, n) = splitLastAxis (ctx, shp)
+      val () =
+        if n <= 0 then FftError.fail (FftError.InvalidLength, ctx, "MODWT length must be positive")
+        else ()
+      val lvl = case level of SOME l => l | NONE => modwtDefaultLevel n
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      val _ = checkElemsLim (ctx, limits,
+                IntInf.* (IntInf.fromInt (lvl + 1), IntInf.fromInt nElems), 1)
+      val {ga, ha, ...} = modwtFilters bank
+      fun loop (j, curVec, detAcc) =
+        if j >= lvl then
+          {cA = Tensor.fromRealVector (shp, curVec), details = detAcc}
+        else
+          let
+            val step = modwtStride (ctx, j)
+            val dstV = RealArray.array (nElems, 0.0)
+            val dstW = RealArray.array (nElems, 0.0)
+            fun lpO oIdx =
+              if oIdx >= outer then ()
+              else (
+                modwtStep1dFiber (ga, ha, step, curVec, oIdx * n, n, dstV, dstW, oIdx * n);
+                lpO (oIdx + 1)
+              )
+            val () = lpO 0
+            val vNext = RealArray.vector dstV
+            val wTen = Tensor.fromRealVector (shp, RealArray.vector dstW)
+          in
+            loop (j + 1, vNext, wTen :: detAcc)
+          end
+    in
+      loop (0, Tensor.toRealVector (Tensor.contiguous x), [])
+    end
+
+  fun imodwt1d {wavelet : family, limits : FftError.limits}
+               {cA : Tensor.f64, details : Tensor.f64 list} : Tensor.f64 =
+    let
+      val ctx = "Wavelet.imodwt1d"
+      val bank = resolveBank (ctx, wavelet)
+      val lvl = List.length details
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      val shp = Tensor.shape cA
+      val nElems = checkShapeLim (ctx, limits, shp, 1)
+      val (_, outer, n) = splitLastAxis (ctx, shp)
+      val () =
+        if n <= 0 then FftError.fail (FftError.InvalidLength, ctx, "IMODWT length must be positive")
+        else List.app (fn w =>
+          if Tensor.shape w <> shp then
+            FftError.fail (FftError.ShapeMismatch, ctx, "all MODWT subbands must share shape")
+          else ()) details
+      val {gs, hs, ...} = modwtFilters bank
+      val dst = RealArray.array (nElems, 0.0)
+      fun loop (j, curV, rem) =
+        case rem of
+          [] => Tensor.fromRealVector (shp, curV)
+        | wTen :: rest =>
+            let
+              val step = modwtStride (ctx, j)
+              val wVec = Tensor.toRealVector (Tensor.contiguous wTen)
+              fun lpO oIdx =
+                if oIdx >= outer then ()
+                else (
+                  imodwtStep1dFiber (gs, hs, step, curV, oIdx * n, wVec, oIdx * n, n, dst, oIdx * n);
+                  lpO (oIdx + 1)
+                )
+              val () = lpO 0
+            in
+              loop (j - 1, RealArray.vector dst, rest)
+            end
+    in
+      loop (lvl - 1, Tensor.toRealVector (Tensor.contiguous cA), details)
+    end
+
+  fun modwt2d {wavelet : family, level : int option, limits : FftError.limits} (x : Tensor.f64)
+      : {cA : Tensor.f64, details : detail2 list} =
+    let
+      val ctx = "Wavelet.modwt2d"
+      val bank = resolveBank (ctx, wavelet)
+      val shp = Tensor.shape x
+      val nElems = checkShapeLim (ctx, limits, shp, 1)
+      val (_, outer, rows, cols) = splitLast2Axes (ctx, shp)
+      val () =
+        if rows <= 0 orelse cols <= 0 then
+          FftError.fail (FftError.InvalidLength, ctx, "2-D MODWT dimensions must be positive")
+        else ()
+      val lvl = case level of SOME l => l | NONE => modwtDefaultLevel (Int.min (rows, cols))
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      val _ = checkElemsLim (ctx, limits,
+                IntInf.* (IntInf.fromInt (3 * lvl + 1), IntInf.fromInt nElems), 1)
+      val {ga, ha, ...} = modwtFilters bank
+      val plane = rows * cols
+      val rowV = RealArray.array (plane, 0.0)
+      val rowW = RealArray.array (plane, 0.0)
+      val colSrc = RealArray.array (rows, 0.0)
+      val colLo = RealArray.array (rows, 0.0)
+      val colHi = RealArray.array (rows, 0.0)
+      fun gatherCol (v, c, r) =
+        if r >= rows then ()
+        else (RealArray.update (colSrc, r, RealVector.sub (v, r * cols + c)); gatherCol (v, c, r + 1))
+      fun scatterCol (srcArr, dstArr, off, c, r) =
+        if r >= rows then ()
+        else (RealArray.update (dstArr, off + r * cols + c, RealArray.sub (srcArr, r));
+              scatterCol (srcArr, dstArr, off, c, r + 1))
+      fun loop (j, curVec, detAcc) =
+        if j >= lvl then {cA = Tensor.fromRealVector (shp, curVec), details = detAcc}
+        else
+          let
+            val step = modwtStride (ctx, j)
+            val dstA = RealArray.array (nElems, 0.0)
+            val dstH = RealArray.array (nElems, 0.0)
+            val dstV = RealArray.array (nElems, 0.0)
+            val dstD = RealArray.array (nElems, 0.0)
+            fun lpO oIdx =
+              if oIdx >= outer then ()
+              else
+                let
+                  val off = oIdx * plane
+                  fun lpR r =
+                    if r >= rows then ()
+                    else (
+                      modwtStep1dFiber (ga, ha, step, curVec, off + r * cols, cols, rowV, rowW, r * cols);
+                      lpR (r + 1)
+                    )
+                  val () = lpR 0
+                  val rVV = RealArray.vector rowV
+                  val rWV = RealArray.vector rowW
+                  fun lpC c =
+                    if c >= cols then ()
+                    else (
+                      gatherCol (rVV, c, 0);
+                      modwtStep1dFiber (ga, ha, step, RealArray.vector colSrc, 0, rows, colLo, colHi, 0);
+                      scatterCol (colLo, dstA, off, c, 0);
+                      scatterCol (colHi, dstH, off, c, 0);
+                      gatherCol (rWV, c, 0);
+                      modwtStep1dFiber (ga, ha, step, RealArray.vector colSrc, 0, rows, colLo, colHi, 0);
+                      scatterCol (colLo, dstV, off, c, 0);
+                      scatterCol (colHi, dstD, off, c, 0);
+                      lpC (c + 1)
+                    )
+                in lpC 0; lpO (oIdx + 1) end
+            val () = lpO 0
+            val nextA = RealArray.vector dstA
+            val det : detail2 = {
+              cH = Tensor.fromRealVector (shp, RealArray.vector dstH),
+              cV = Tensor.fromRealVector (shp, RealArray.vector dstV),
+              cD = Tensor.fromRealVector (shp, RealArray.vector dstD)
+            }
+          in
+            loop (j + 1, nextA, det :: detAcc)
+          end
+    in
+      loop (0, Tensor.toRealVector (Tensor.contiguous x), [])
+    end
+
+  fun imodwt2d {wavelet : family, limits : FftError.limits}
+               {cA : Tensor.f64, details : detail2 list} : Tensor.f64 =
+    let
+      val ctx = "Wavelet.imodwt2d"
+      val bank = resolveBank (ctx, wavelet)
+      val lvl = List.length details
+      val () = checkWaveletLevel (ctx, limits, lvl)
+      val shp = Tensor.shape cA
+      val nElems = checkShapeLim (ctx, limits, shp, 1)
+      val (_, outer, rows, cols) = splitLast2Axes (ctx, shp)
+      val () =
+        if rows <= 0 orelse cols <= 0 then
+          FftError.fail (FftError.InvalidLength, ctx, "2-D IMODWT dimensions must be positive")
+        else List.app (fn {cH, cV, cD} =>
+          if Tensor.shape cH <> shp orelse Tensor.shape cV <> shp orelse Tensor.shape cD <> shp then
+            FftError.fail (FftError.ShapeMismatch, ctx, "all 2-D MODWT subbands must share shape")
+          else ()) details
+      val {gs, hs, ...} = modwtFilters bank
+      val plane = rows * cols
+      val rowV = RealArray.array (plane, 0.0)
+      val rowW = RealArray.array (plane, 0.0)
+      val colV = RealArray.array (rows, 0.0)
+      val colW = RealArray.array (rows, 0.0)
+      val colOut = RealArray.array (rows, 0.0)
+      val dst = RealArray.array (nElems, 0.0)
+      fun gatherCol (v, off, arr, c, r) =
+        if r >= rows then ()
+        else (RealArray.update (arr, r, RealVector.sub (v, off + r * cols + c)); gatherCol (v, off, arr, c, r + 1))
+      fun scatterCol (dstArr, c, r) =
+        if r >= rows then ()
+        else (RealArray.update (dstArr, r * cols + c, RealArray.sub (colOut, r)); scatterCol (dstArr, c, r + 1))
+      fun loop (j, curA, rem) =
+        case rem of
+          [] => Tensor.fromRealVector (shp, curA)
+        | {cH, cV, cD} :: rest =>
+            let
+              val step = modwtStride (ctx, j)
+              val vH = Tensor.toRealVector (Tensor.contiguous cH)
+              val vV = Tensor.toRealVector (Tensor.contiguous cV)
+              val vD = Tensor.toRealVector (Tensor.contiguous cD)
+              fun lpO oIdx =
+                if oIdx >= outer then ()
+                else
+                  let
+                    val off = oIdx * plane
+                    fun lpC c =
+                      if c >= cols then ()
+                      else (
+                        gatherCol (curA, off, colV, c, 0);
+                        gatherCol (vH, off, colW, c, 0);
+                        imodwtStep1dFiber (gs, hs, step, RealArray.vector colV, 0,
+                                           RealArray.vector colW, 0, rows, colOut, 0);
+                        scatterCol (rowV, c, 0);
+                        gatherCol (vV, off, colV, c, 0);
+                        gatherCol (vD, off, colW, c, 0);
+                        imodwtStep1dFiber (gs, hs, step, RealArray.vector colV, 0,
+                                           RealArray.vector colW, 0, rows, colOut, 0);
+                        scatterCol (rowW, c, 0);
+                        lpC (c + 1)
+                      )
+                    val () = lpC 0
+                    val rVV = RealArray.vector rowV
+                    val rWV = RealArray.vector rowW
+                    fun lpR r =
+                      if r >= rows then ()
+                      else (
+                        imodwtStep1dFiber (gs, hs, step, rVV, r * cols, rWV, r * cols, cols, dst, off + r * cols);
+                        lpR (r + 1)
+                      )
+                  in lpR 0; lpO (oIdx + 1) end
+              val () = lpO 0
+            in
+              loop (j - 1, RealArray.vector dst, rest)
+            end
+    in
+      loop (lvl - 1, Tensor.toRealVector (Tensor.contiguous cA), details)
     end
 end

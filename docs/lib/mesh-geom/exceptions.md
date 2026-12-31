@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `MeshError.Error`: [`tetMetrics`](sig/MESH_TET_QUALITY.md#val-tetmetrics) of MESH_TET_QUALITY, [`meshQuality`](sig/MESH_TET_QUALITY.md#val-meshquality) of MESH_TET_QUALITY, [`detectSlivers`](sig/MESH_TET_QUALITY.md#val-detectslivers) of MESH_TET_QUALITY, [`smoothTetMesh`](sig/MESH_TET_QUALITY.md#val-smoothtetmesh) of MESH_TET_QUALITY, [`refineDelaunay3d`](sig/MESH_TET_QUALITY.md#val-refinedelaunay3d) of MESH_TET_QUALITY
 - `MeshError.MeshError`: [`fromRaw`](sig/MESH_POINT_CLOUD.md#val-fromraw) of MESH_POINT_CLOUD, [`sampleMeshSurface`](sig/MESH_POINT_CLOUD.md#val-samplemeshsurface) of MESH_POINT_CLOUD, [`pointAt`](sig/MESH_POINT_CLOUD.md#val-pointat) of MESH_POINT_CLOUD, [`voxelDownsample`](sig/MESH_POINT_CLOUD.md#val-voxeldownsample) of MESH_POINT_CLOUD, [`statisticalOutlierRemoval`](sig/MESH_POINT_CLOUD.md#val-statisticaloutlierremoval) of MESH_POINT_CLOUD, [`radiusOutlierRemoval`](sig/MESH_POINT_CLOUD.md#val-radiusoutlierremoval) of MESH_POINT_CLOUD, [`estimateNormals`](sig/MESH_POINT_CLOUD.md#val-estimatenormals) of MESH_POINT_CLOUD, [`icp`](sig/MESH_POINT_CLOUD.md#val-icp) of MESH_POINT_CLOUD
 
 ---

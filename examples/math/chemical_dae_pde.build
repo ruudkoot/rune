@@ -1,0 +1,2 @@
+libraries tensor math/diffeq math/pde json end
+files chemical_dae_pde.sml end

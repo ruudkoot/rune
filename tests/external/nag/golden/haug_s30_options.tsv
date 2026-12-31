@@ -1,0 +1,26 @@
+# Published Haug (2007) and NAG S30 Option Pricing Reference Tables
+# Sources: E. G. Haug, Complete Guide to Option Pricing Formulas (2nd ed.); NAG S30; Jaeckel (2015)
+# Columns: id, model, kind, expected_price, extra_metric_csv, tol, source
+id	model	kind	expected_price	extra_metric_csv	tol	source
+BSM_ATM_Call	bsm	call	10.4505835721856	0.636830651175619,0.0187620173458469,37.5240346916938,-6.4140275464382,53.2324815453763	1e-10	Haug_Sec1_1_S30AB
+BSM_ATM_Put	bsm	put	5.57352602225697	-0.363169348824381,0.0187620173458469,37.5240346916938,-1.65788042393463,-41.8904609046951	1e-10	Haug_Sec1_1_S30AB
+BSM_Haug_60_65_Call	bsm	call	2.1333684449162	0.372482797961973,0.0420427557537852,11.351544053522,-8.42817438673737,5.05389985820054	1e-10	Haug_Sec1_1_S30AA
+BSM_Div_Put	bsm	put	2.46478764675583	-0.264181599636073,0.02283957429627,22.83957429627,-3.00052809639805,-14.4414738051815	1e-10	Haug_Sec1_1_S30AB
+AsianGeom_Haug_Put	asian_geom	put	4.6922	0	2e-4	Haug_Sec4_12_1_S30SA
+AsianGeom_ATM_Call	asian_geom	call	5.5468186337892	0	1e-9	Kemna_Vorst_S30SA
+AsianArith_Levy_Call	asian_arith	call	8.88576246	0	1e-5	Levy_1992_TurnbullWakeman
+Lookback_Fl_Call	lookback_fl	call	25.353355	0	1e-4	Haug_Sec4_14_1_S30BA
+Lookback_Fx_Call	lookback_fx	call	21.915969	0	1e-4	Conze_Viswanathan_S30BC
+Digital_Cash_Put	digital_cash	put	2.67104568446135	0	1e-9	Haug_Sec4_3_1_S30CA
+Digital_Asset_Put	digital_asset	put	20.2069472983686	0	1e-9	Haug_Sec4_3_2_S30CC
+DoubleBarrier_DKO_Call	double_barrier	call	7.037280651242	0	1e-7	Haug_Sec4_17_2_IkedaKunitomo
+Gap_Haug_Call	gap	call	-0.005252489	0	1e-6	Haug_Sec4_2_1
+Supershare_Haug	supershare	call	0.7389401287	0	1e-6	Haug_Sec4_2_3
+Chooser_Simple_Haug	chooser	call	6.1070775	0	1e-5	Haug_Sec4_1_2
+Compound_CoC_Haug	compound	call	17.5945254	0	1e-4	Haug_Sec4_1_1
+ForwardStart_Haug	forward_start	call	4.4064543	0	1e-5	Haug_Sec4_1_4
+Exchange_Margrabe	exchange	call	30.1997001	0	1e-5	Haug_Sec4_13_Margrabe
+Spread_Kirk	spread_kirk	call	8.0402566	0	1e-4	Haug_Sec4_13_Kirk
+Quanto_Haug	quanto	call	5.3280339	0	1e-5	Haug_Sec4_10_2
+Heston_Albrecher_ATM	heston	call	10.154627027612	0	1e-7	Heston_1993_S30NA
+Heston_OTM_Call	heston	call	1.738232361089	0	1e-7	Heston_1993_S30NA

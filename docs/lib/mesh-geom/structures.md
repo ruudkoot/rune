@@ -19,6 +19,7 @@ the signature names and no others.
 | [`MeshPointCloud`](str/MeshPointCloud.md) | :> | [`MESH_POINT_CLOUD`](sig/MESH_POINT_CLOUD.md) |  |  | [lib/mesh/geom/mesh\_point\_cloud.sml](../../../lib/mesh/geom/mesh_point_cloud.sml) |
 | [`MeshRemesh`](str/MeshRemesh.md) | :> | [`MESH_REMESH`](sig/MESH_REMESH.md) |  |  | [lib/mesh/geom/mesh\_remesh.sml](../../../lib/mesh/geom/mesh_remesh.sml) |
 | [`MeshRepl`](str/MeshRepl.md) | :> | [`MESH_REPL`](sig/MESH_REPL.md) |  |  | [lib/mesh/geom/mesh\_repl.sml](../../../lib/mesh/geom/mesh_repl.sml) |
+| [`MeshTetQuality`](str/MeshTetQuality.md) | :> | [`MESH_TET_QUALITY`](sig/MESH_TET_QUALITY.md) |  |  | [lib/mesh/geom/mesh\_tet\_quality.sml](../../../lib/mesh/geom/mesh_tet_quality.sml) |
 
 ---
 

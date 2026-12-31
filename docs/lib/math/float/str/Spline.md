@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPLINE`](../sig/SPLINE.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/math/float/spline.sml](../../../../../lib/math/float/spline.sml) |
 
@@ -23,16 +23,17 @@ What each means is on [`SPLINE`](../sig/SPLINE.md); the types are this structure
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`extrap_mode`](../sig/SPLINE.md#type-extrap_mode) | `ExtrapZero` &#124; `ExtrapClamp` &#124; `ExtrapLinear` &#124; `ExtrapPeriodic` |
-| datatype | [`kind`](../sig/SPLINE.md#type-kind) | `NaturalCubic` &#124; `ClampedCubic` &#124; `NotAKnotCubic` &#124; `MonotonePchip` &#124; `Akima` |
+| datatype | [`kind`](../sig/SPLINE.md#type-kind) | `NaturalCubic` &#124; `ClampedCubic` &#124; `NotAKnotCubic` &#124; `PeriodicCubic` &#124; `MonotonePchip` &#124; `Akima` |
 | type | [`t`](../sig/SPLINE.md#type-t) | *a type of its own* |
-| val | [`bsplineBasis`](../sig/SPLINE.md#val-bsplinebasis) | `{degree : int, extrap : extrap_mode, knots : real vector} -> real -> real vector` |
-| val | [`bsplineBasisAndDerivs`](../sig/SPLINE.md#val-bsplinebasisandderivs) | `{degree : int, extrap : extrap_mode, knots : real vector, maxDeriv : int} -> real -> real vector vector` |
-| val | [`clampedKnotVector`](../sig/SPLINE.md#val-clampedknotvector) | `{degree : int, hi : real, interiorKnots : real vector, lo : real} -> real vector` |
+| val | [`bsplineBasis`](../sig/SPLINE.md#val-bsplinebasis) | `{degree : int, extrap : extrap_mode, knots : RealVector.vector} -> real -> RealVector.vector` |
+| val | [`bsplineBasisAndDerivs`](../sig/SPLINE.md#val-bsplinebasisandderivs) | `{degree : int, extrap : extrap_mode, knots : RealVector.vector, maxDeriv : int} -> real -> RealVector.vector vector` |
+| val | [`clampedKnotVector`](../sig/SPLINE.md#val-clampedknotvector) | `{degree : int, hi : real, interiorKnots : RealVector.vector, lo : real} -> RealVector.vector` |
 | val | [`deriv`](../sig/SPLINE.md#val-deriv) | `t * real -> real` |
 | val | [`domain`](../sig/SPLINE.md#val-domain) | `t -> real * real` |
 | val | [`eval`](../sig/SPLINE.md#val-eval) | `t * real -> real` |
-| val | [`fit`](../sig/SPLINE.md#val-fit) | `kind -> real vector * real vector -> t` |
-| val | [`naturalCubicBasis`](../sig/SPLINE.md#val-naturalcubicbasis) | `{includeIntercept : bool, knots : real vector} -> real -> real vector` |
+| val | [`fit`](../sig/SPLINE.md#val-fit) | `kind -> RealVector.vector * RealVector.vector -> t` |
+| val | [`integrate`](../sig/SPLINE.md#val-integrate) | `t * real * real -> real` |
+| val | [`naturalCubicBasis`](../sig/SPLINE.md#val-naturalcubicbasis) | `{includeIntercept : bool, knots : RealVector.vector} -> real -> RealVector.vector` |
 | val | [`sample`](../sig/SPLINE.md#val-sample) | `t * int -> (real * real) vector` |
 | val | [`secondDeriv`](../sig/SPLINE.md#val-secondderiv) | `t * real -> real` |
 

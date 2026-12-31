@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 58 of 58 entries documented |
+| Documentation | 65 of 65 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/hypothesis\_test\_sig.sml](../../../../lib/stats/hypothesis_test_sig.sml) |
 
@@ -28,7 +28,8 @@ multiple-testing hypothesis tests with exact p-values and confidence intervals.
 
 [Parametric Location, Scale &amp; ANOVA Tests](#parametric-location-scale--anova-tests) &middot;
 [Contingency Tables &amp; Goodness-of-Fit](#contingency-tables--goodness-of-fit) &middot;
-[Non-Parametric &amp; Multiple Testing](#non-parametric--multiple-testing)
+[Non-Parametric &amp; Multiple Testing](#non-parametric--multiple-testing) &middot;
+[Outliers, Exact Durbin-Watson &amp; Additional Non-Parametric Tests (\`G01\`, \`G08\`)](#outliers-exact-durbin-watson--additional-non-parametric-tests-g01-g08)
 
 ## Interface
 
@@ -161,6 +162,29 @@ sig
   val <a href="#val-runstest">runsTest</a> : {<a href="#fld-runstest.alternative">alternative</a> : alternative} -&gt; real vector -&gt; test_result
   val <a href="#val-moodsmediantest">moodsMedianTest</a> : real vector vector -&gt; test_result
   val <a href="#val-padjust">pAdjust</a> : adjust_method -&gt; real vector -&gt; real vector
+  val <a href="#val-grubbstest">grubbsTest</a> : {<a href="#fld-grubbstest.alternative">alternative</a> : alternative} -&gt; real vector -&gt; {
+    statistic : real,
+    pValue : real,
+    outlierIndex : int,
+    outlierValue : real,
+    alternative : alternative
+  }
+  val <a href="#val-durbinwatsonexact">durbinWatsonExact</a> : {
+    <a href="#fld-durbinwatsonexact.x">x</a> : Tensor.f64,
+    <a href="#fld-durbinwatsonexact.residuals">residuals</a> : RealVector.vector,
+    <a href="#fld-durbinwatsonexact.alternative">alternative</a> : alternative
+  } -&gt; {
+    statistic : real,
+    pValue : real,
+    pValueLower : real,
+    pValueUpper : real,
+    eigenvalues : RealVector.vector
+  }
+  val <a href="#val-moodscaletest">moodScaleTest</a> : {<a href="#fld-moodscaletest.alternative">alternative</a> : alternative} -&gt; real vector * real vector -&gt; test_result
+  val <a href="#val-siegeltukeytest">siegelTukeyTest</a> : {<a href="#fld-siegeltukeytest.alternative">alternative</a> : alternative, <a href="#fld-siegeltukeytest.exact">exact</a> : bool option, <a href="#fld-siegeltukeytest.correct">correct</a> : bool} -&gt; real vector * real vector -&gt; test_result
+  val <a href="#val-cochranqtest">cochranQTest</a> : int vector vector -&gt; test_result
+  val <a href="#val-mannwhitneyexactcdf">mannWhitneyExactCdf</a> : {<a href="#fld-mannwhitneyexactcdf.n1">n1</a> : int, <a href="#fld-mannwhitneyexactcdf.n2">n2</a> : int, <a href="#fld-mannwhitneyexactcdf.u">u</a> : int} -&gt; {cdf : real, sf : real, pmf : real}
+  val <a href="#val-wilcoxonsignedrankexactcdf">wilcoxonSignedRankExactCdf</a> : {<a href="#fld-wilcoxonsignedrankexactcdf.n">n</a> : int, <a href="#fld-wilcoxonsignedrankexactcdf.w">w</a> : int} -&gt; {cdf : real, sf : real, pmf : real}
 end
 </pre>
 
@@ -1079,6 +1103,137 @@ val pAdjust : adjust_method -> real vector -> real vector
 **Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if any p-value is non-finite or outside `[0, 1]`.
 
 **Example** `Real.abs (Vector.sub (pAdjust Bonferroni (Vector.fromList [0.01, 0.04]), 0) - 0.02) < 1.0e~14`
+
+## Outliers, Exact Durbin-Watson &amp; Additional Non-Parametric Tests (\`G01\`, \`G08\`)
+
+### <a name="val-grubbstest"></a>`grubbsTest`
+
+```sml
+val grubbsTest : {alternative : alternative} -> real vector -> {
+  statistic : real,
+  pValue : real,
+  outlierIndex : int,
+  outlierValue : real,
+  alternative : alternative
+}
+```
+
+`grubbsTest opts xs` performs Grubbs' test for a single outlier in a normal sample ([`TwoSided`](#con-twosided), [`Greater`](#con-greater) max, or [`Less`](#con-less) min).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 3`, variance is zero, or inputs contain non-finite values.
+
+**Equivalents** NAG `g01*`; R `outliers::grubbs.test`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-grubbstest.alternative"></a>`alternative` | `alternative` |  |
+
+### <a name="val-durbinwatsonexact"></a>`durbinWatsonExact`
+
+```sml
+val durbinWatsonExact : {
+  x : Tensor.f64,
+  residuals : RealVector.vector,
+  alternative : alternative
+} -> {
+  statistic : real,
+  pValue : real,
+  pValueLower : real,
+  pValueUpper : real,
+  eigenvalues : RealVector.vector
+}
+```
+
+`durbinWatsonExact opts` computes the Durbin-Watson statistic and exact Imhof characteristic-function p-value for OLS residuals on design matrix `x`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, insufficient df (`n <= rank(x)`), zero residual norm, or non-finite inputs.
+
+**Equivalents** NAG `g01ep`; Imhof (1961); R `lmtest::dwtest(..., exact = TRUE)`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-durbinwatsonexact.x"></a>`x` | `Tensor.f64` |  |
+| <a name="fld-durbinwatsonexact.residuals"></a>`residuals` | `RealVector.vector` |  |
+| <a name="fld-durbinwatsonexact.alternative"></a>`alternative` | `alternative` |  |
+
+### <a name="val-moodscaletest"></a>`moodScaleTest`
+
+```sml
+val moodScaleTest : {alternative : alternative} -> real vector * real vector -> test_result
+```
+
+`moodScaleTest opts (xs, ys)` performs Mood's two-sample non-parametric rank test for equality of scale matching R `stats::mood.test`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty, total sample size `< 3`, variance is zero, or values are non-finite.
+
+**Equivalents** NAG `g08ba`; R `stats::mood.test`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-moodscaletest.alternative"></a>`alternative` | `alternative` |  |
+
+### <a name="val-siegeltukeytest"></a>`siegelTukeyTest`
+
+```sml
+val siegelTukeyTest : {alternative : alternative, exact : bool option, correct : bool} -> real vector * real vector -> test_result
+```
+
+`siegelTukeyTest opts (xs, ys)` performs the Siegel-Tukey interleaved-rank two-sample test for equality of scale.
+
+Uses exact small-sample Mann-Whitney DP when tie-free and `n1 + n2 <= 60`, otherwise tie-corrected normal approximation.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty, values are constant, or inputs are non-finite.
+
+**Equivalents** NAG `g08*`; Siegel &amp; Tukey (1960).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-siegeltukeytest.alternative"></a>`alternative` | `alternative` |  |
+| <a name="fld-siegeltukeytest.exact"></a>`exact` | `bool option` |  |
+| <a name="fld-siegeltukeytest.correct"></a>`correct` | `bool` |  |
+
+### <a name="val-cochranqtest"></a>`cochranQTest`
+
+```sml
+val cochranQTest : int vector vector -> test_result
+```
+
+`cochranQTest blocks` performs Cochran's Q test for `k >= 2` matched binary (`0` or `1`) treatments across `b >= 2` blocks.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `blocks` is ragged, has `< 2` blocks or treatments, contains non-binary values, or has zero informative blocks.
+
+**Equivalents** NAG `g08*`; Cochran (1950).
+
+### <a name="val-mannwhitneyexactcdf"></a>`mannWhitneyExactCdf`
+
+```sml
+val mannWhitneyExactCdf : {n1 : int, n2 : int, u : int} -> {cdf : real, sf : real, pmf : real}
+```
+
+`mannWhitneyExactCdf {n1, n2, u}` computes the exact tie-free Mann-Whitney `U` CDF `P(U <= u)` and SF `P(U >= u)` by dynamic programming.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `n1 < 1`, `n2 < 1`, or `n1 * n2` exceeding [`StatsLimits.default`](../../stats-core/sig/STATS_LIMITS.md#val-default).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mannwhitneyexactcdf.n1"></a>`n1` | `int` |  |
+| <a name="fld-mannwhitneyexactcdf.n2"></a>`n2` | `int` |  |
+| <a name="fld-mannwhitneyexactcdf.u"></a>`u` | `int` |  |
+
+### <a name="val-wilcoxonsignedrankexactcdf"></a>`wilcoxonSignedRankExactCdf`
+
+```sml
+val wilcoxonSignedRankExactCdf : {n : int, w : int} -> {cdf : real, sf : real, pmf : real}
+```
+
+`wilcoxonSignedRankExactCdf {n, w}` computes the exact tie-free Wilcoxon signed-rank `W+` CDF `P(W+ <= w)` and SF `P(W+ >= w)` by DP.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `n < 1` or `n * (n + 1) div 2` exceeding [`StatsLimits.default`](../../stats-core/sig/STATS_LIMITS.md#val-default).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-wilcoxonsignedrankexactcdf.n"></a>`n` | `int` |  |
+| <a name="fld-wilcoxonsignedrankexactcdf.w"></a>`w` | `int` |  |
 
 ---
 

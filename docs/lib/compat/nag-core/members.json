@@ -1,0 +1,2638 @@
+{
+ "signatures": {
+  "NAG_C02": {
+   "doc": "NAG Mark 31.1 Chapter `C02` polynomial zeros compatibility facade.\n\nShallow delegation over `PolyRoots` exposing canonical NAG `C02` short\nnames (`c02af`, `c02ag`, `c02aj`, `c02ak`, `c02al`) and descriptive\nlong-name aliases.\n\n**Equivalents** NAG Mark 31.1 `C02` (`c02af`, `c02ag`, `c02aj`, `c02ak`,\n`c02al`); `PolyRoots`.\n\n",
+   "page": "sig/NAG_C02.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "complex",
+     "spec": "type complex = Complex.t",
+     "doc": "Complex number in rectangular Cartesian form (`Complex.t`).\n\n",
+     "page": "sig/NAG_C02.md#type-complex"
+    },
+    {
+     "kind": "type",
+     "name": "poly_opts",
+     "spec": "type poly_opts = PolyRoots.poly_opts",
+     "doc": "Configuration for iterative polynomial root finding (`PolyRoots.poly_opts`).\n\n",
+     "page": "sig/NAG_C02.md#type-poly_opts"
+    },
+    {
+     "kind": "type",
+     "name": "root_cert",
+     "spec": "type root_cert = PolyRoots.root_cert",
+     "doc": "Per-root residual and backward-error certificate (`PolyRoots.root_cert`).\n\n",
+     "page": "sig/NAG_C02.md#type-root_cert"
+    },
+    {
+     "kind": "type",
+     "name": "roots_result",
+     "spec": "type roots_result = PolyRoots.roots_result",
+     "doc": "Complete polynomial root-finding outcome (`PolyRoots.roots_result`).\n\n",
+     "page": "sig/NAG_C02.md#type-roots_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPolyOpts",
+     "spec": "val defaultPolyOpts : poly_opts",
+     "doc": "Default iterative solver options (`PolyRoots.defaultPolyOpts`).\n\n",
+     "page": "sig/NAG_C02.md#val-defaultpolyopts"
+    },
+    {
+     "kind": "val",
+     "name": "c02af",
+     "spec": "val c02af : complex vector -> complex vector",
+     "doc": "`c02af coeffs` finds all complex zeros of a complex polynomial in descending powers.\n\n**Raises** `MathError.Error` if `coeffs` is empty, identically zero, or non-finite.\n\n**Equivalents** NAG `c02af` (`nag_zeros_poly_complex`); `PolyRoots.rootsComplex`.\n\n",
+     "page": "sig/NAG_C02.md#val-c02af"
+    },
+    {
+     "kind": "val",
+     "name": "c02ag",
+     "spec": "val c02ag : RealVector.vector -> complex vector",
+     "doc": "`c02ag coeffs` finds all complex zeros of a real polynomial in descending powers.\n\n**Raises** `MathError.Error` if `coeffs` is empty, identically zero, or non-finite.\n\n**Equivalents** NAG `c02ag` (`nag_zeros_poly_real`); `PolyRoots.rootsReal`.\n\n",
+     "page": "sig/NAG_C02.md#val-c02ag"
+    },
+    {
+     "kind": "val",
+     "name": "c02aj",
+     "spec": "val c02aj : real * real * real -> complex * complex",
+     "doc": "`c02aj (a, b, c)` solves real quadratic `a * z^2 + b * z + c = 0` safely.\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02aj` (`nag_zeros_quadratic_real`); `PolyRoots.solveQuadratic`.\n\n",
+     "page": "sig/NAG_C02.md#val-c02aj"
+    },
+    {
+     "kind": "val",
+     "name": "c02ak",
+     "spec": "val c02ak : real * real * real * real -> complex * complex * complex",
+     "doc": "`c02ak (a, b, c, d)` solves real cubic `a * z^3 + b * z^2 + c * z + d = 0`.\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02ak` (`nag_zeros_cubic_real`); `PolyRoots.solveCubic`.\n\n",
+     "page": "sig/NAG_C02.md#val-c02ak"
+    },
+    {
+     "kind": "val",
+     "name": "c02al",
+     "spec": "val c02al : real * real * real * real * real -> complex * complex * complex * complex",
+     "doc": "`c02al (a, b, c, d, e)` solves real quartic `a * z^4 + ... + e = 0`.\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02al` (`nag_zeros_quartic_real`); `PolyRoots.solveQuartic`.\n\n",
+     "page": "sig/NAG_C02.md#val-c02al"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_complex",
+     "spec": "val nag_zeros_poly_complex : complex vector -> complex vector",
+     "doc": "`nag_zeros_poly_complex coeffs` finds all zeros of a complex polynomial (`c02af`).\n\n**Raises** `MathError.Error` if `coeffs` is empty, identically zero, or non-finite.\n\n**Equivalents** NAG `c02af` (`nag_zeros_poly_complex`); `PolyRoots.rootsComplex`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_poly_complex"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_real",
+     "spec": "val nag_zeros_poly_real : RealVector.vector -> complex vector",
+     "doc": "`nag_zeros_poly_real coeffs` finds all zeros of a real polynomial (`c02ag`).\n\n**Raises** `MathError.Error` if `coeffs` is empty, identically zero, or non-finite.\n\n**Equivalents** NAG `c02ag` (`nag_zeros_poly_real`); `PolyRoots.rootsReal`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_poly_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_quadratic_real",
+     "spec": "val nag_zeros_quadratic_real : real * real * real -> complex * complex",
+     "doc": "`nag_zeros_quadratic_real (a, b, c)` solves a real quadratic equation (`c02aj`).\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02aj` (`nag_zeros_quadratic_real`); `PolyRoots.solveQuadratic`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_quadratic_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_cubic_real",
+     "spec": "val nag_zeros_cubic_real : real * real * real * real -> complex * complex * complex",
+     "doc": "`nag_zeros_cubic_real (a, b, c, d)` solves a real cubic equation (`c02ak`).\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02ak` (`nag_zeros_cubic_real`); `PolyRoots.solveCubic`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_cubic_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_quartic_real",
+     "spec": "val nag_zeros_quartic_real : real * real * real * real * real -> complex * complex * complex * complex",
+     "doc": "`nag_zeros_quartic_real (a, b, c, d, e)` solves a real quartic equation (`c02al`).\n\n**Raises** `MathError.Error` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02al` (`nag_zeros_quartic_real`); `PolyRoots.solveQuartic`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_quartic_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_complex_with",
+     "spec": "val nag_zeros_poly_complex_with : poly_opts -> complex vector -> roots_result",
+     "doc": "`nag_zeros_poly_complex_with opts coeffs` returns complex polynomial zeros with backward-error certificates.\n\n**Raises** `MathError.Error` on invalid options or empty/zero/non-finite `coeffs`.\n\n**Equivalents** NAG `c02af`; `PolyRoots.rootsComplexWith`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_poly_complex_with"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_real_with",
+     "spec": "val nag_zeros_poly_real_with : poly_opts -> RealVector.vector -> roots_result",
+     "doc": "`nag_zeros_poly_real_with opts coeffs` returns real polynomial zeros with backward-error certificates.\n\n**Raises** `MathError.Error` on invalid options or empty/zero/non-finite `coeffs`.\n\n**Equivalents** NAG `c02ag`; `PolyRoots.rootsRealWith`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_zeros_poly_real_with"
+    },
+    {
+     "kind": "val",
+     "name": "nag_poly_eval_real",
+     "spec": "val nag_poly_eval_real : RealVector.vector * complex -> complex",
+     "doc": "`nag_poly_eval_real (coeffs, z)` evaluates a real polynomial at complex `z`.\n\n**Raises** `MathError.Error` if `coeffs` is empty or inputs are non-finite.\n\n**Equivalents** `PolyRoots.evalReal`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_poly_eval_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_poly_eval_complex",
+     "spec": "val nag_poly_eval_complex : complex vector * complex -> complex",
+     "doc": "`nag_poly_eval_complex (coeffs, z)` evaluates a complex polynomial at `z`.\n\n**Raises** `MathError.Error` if `coeffs` is empty or inputs are non-finite.\n\n**Equivalents** `PolyRoots.evalComplex`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_poly_eval_complex"
+    },
+    {
+     "kind": "val",
+     "name": "nag_poly_backward_error_real",
+     "spec": "val nag_poly_backward_error_real : RealVector.vector * complex -> real",
+     "doc": "`nag_poly_backward_error_real (coeffs, z)` computes the relative backward error of `z` for a real polynomial.\n\n**Raises** `MathError.Error` if `coeffs` is empty or inputs are non-finite.\n\n**Equivalents** `PolyRoots.backwardErrorReal`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_poly_backward_error_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_poly_backward_error_complex",
+     "spec": "val nag_poly_backward_error_complex : complex vector * complex -> real",
+     "doc": "`nag_poly_backward_error_complex (coeffs, z)` computes the relative backward error of `z` for a complex polynomial.\n\n**Raises** `MathError.Error` if `coeffs` is empty or inputs are non-finite.\n\n**Equivalents** `PolyRoots.backwardErrorComplex`.\n\n",
+     "page": "sig/NAG_C02.md#val-nag_poly_backward_error_complex"
+    }
+   ]
+  },
+  "NAG_C05": {
+   "doc": "NAG Mark 31.1 Chapter `C05` transcendental roots and nonlinear systems facade.\n\nShallow delegation over `RootFind` and `Special` exposing canonical NAG\n`C05` short names (`c05ay`, `c05az`, `c05ba`, `c05bb`, `c05qb`, `c05qc`,\n`c05rb`, `c05rc`), descriptive long aliases, and a pure immutable step-state\nreverse-communication adapter for `c05az`.\n\n**Equivalents** NAG Mark 31.1 `C05` (`c05ay`, `c05az`, `c05ba`, `c05bb`,\n`c05qb`, `c05qc`, `c05rb`, `c05rc`); `RootFind`; `Special`.\n\n",
+   "page": "sig/NAG_C05.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "root_result",
+     "spec": "type root_result = RootFind.root_result",
+     "doc": "Scalar 1D root-finding result (`RootFind.root_result`).\n\n",
+     "page": "sig/NAG_C05.md#type-root_result"
+    },
+    {
+     "kind": "type",
+     "name": "bracket_result",
+     "spec": "type bracket_result = RootFind.bracket_result",
+     "doc": "Sign-changing bracket result (`RootFind.bracket_result`).\n\n",
+     "page": "sig/NAG_C05.md#type-bracket_result"
+    },
+    {
+     "kind": "type",
+     "name": "sys_result",
+     "spec": "type sys_result = RootFind.sys_result",
+     "doc": "Multivariate nonlinear system result (`RootFind.sys_result`).\n\n",
+     "page": "sig/NAG_C05.md#type-sys_result"
+    },
+    {
+     "kind": "type",
+     "name": "broyden_kind",
+     "spec": "type broyden_kind = RootFind.broyden_kind",
+     "doc": "Broyden update selector (`RootFind.broyden_kind`).\n\n",
+     "page": "sig/NAG_C05.md#type-broyden_kind"
+    },
+    {
+     "kind": "type",
+     "name": "anderson_kind",
+     "spec": "type anderson_kind = RootFind.anderson_kind",
+     "doc": "Anderson projection selector (`RootFind.anderson_kind`).\n\n",
+     "page": "sig/NAG_C05.md#type-anderson_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "lambert_branch",
+     "spec": "datatype lambert_branch =\n    PrincipalBranch\n  | LowerBranch",
+     "doc": "Real Lambert W branch selector for `c05ba`.\n\n",
+     "page": "sig/NAG_C05.md#type-lambert_branch"
+    },
+    {
+     "kind": "type",
+     "name": "c05az_state",
+     "spec": "type c05az_state",
+     "doc": "Pure immutable reverse-communication state for `c05az`.\n\n",
+     "page": "sig/NAG_C05.md#type-c05az_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "c05az_input",
+     "spec": "datatype c05az_input =\n    C05azStart of {\n      a : real,\n      b : real,\n      tol : real,\n      maxIter : int\n    }\n  | C05azEval of {\n      state : c05az_state,\n      fx : real\n    }",
+     "doc": "Input step passed to `c05az` (`C05azStart` initializes; `C05azEval` supplies `f x`).\n\n",
+     "page": "sig/NAG_C05.md#type-c05az_input"
+    },
+    {
+     "kind": "datatype",
+     "name": "c05az_step",
+     "spec": "datatype c05az_step =\n    C05azNeedEval of {\n      x : real,\n      state : c05az_state\n    }\n  | C05azDone of root_result",
+     "doc": "Output step returned by `c05az`, requesting an evaluation or reporting completion.\n\n",
+     "page": "sig/NAG_C05.md#type-c05az_step"
+    },
+    {
+     "kind": "val",
+     "name": "c05ay",
+     "spec": "val c05ay : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`c05ay spec` finds a 1D root on bracket `[a, b]` by safeguarded Brent/Bus-Dekker iteration.\n\n**Raises** `MathError.Error` if `[a, b]` does not bracket a root or inputs are invalid.\n\n**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`); `RootFind.brent`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05ay"
+    },
+    {
+     "kind": "val",
+     "name": "c05az",
+     "spec": "val c05az : c05az_input -> c05az_step",
+     "doc": "`c05az input` advances a pure step-state reverse-communication Brent/Bus-Dekker solve.\n\nDelegates every step to `RootFind.brent` via a persistent immutable evaluation table.\n\n**Raises** `MathError.Error` on invalid bounds/options, unbracketed endpoints, or non-finite `fx`.\n\n**Equivalents** NAG `c05az` (`nag_zero_cont_func_bd_rcomm`).\n\n",
+     "page": "sig/NAG_C05.md#val-c05az"
+    },
+    {
+     "kind": "val",
+     "name": "c05azInit",
+     "spec": "val c05azInit : {\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> c05az_step",
+     "doc": "`c05azInit spec` initializes a reverse-communication Brent/Bus-Dekker solve (`c05az`).\n\n**Raises** `MathError.Error` if bounds or tolerances are invalid.\n\n**Equivalents** NAG `c05az` (`irevcm = 0`).\n\n",
+     "page": "sig/NAG_C05.md#val-c05azinit"
+    },
+    {
+     "kind": "val",
+     "name": "c05azStep",
+     "spec": "val c05azStep : c05az_state * real -> c05az_step",
+     "doc": "`c05azStep (state, fx)` feeds evaluation `fx` into reverse-communication state `state`.\n\n**Raises** `MathError.Error` on unbracketed endpoints or non-finite `fx`.\n\n**Equivalents** NAG `c05az` (`irevcm = 1`).\n\n",
+     "page": "sig/NAG_C05.md#val-c05azstep"
+    },
+    {
+     "kind": "val",
+     "name": "c05ba",
+     "spec": "val c05ba : lambert_branch * real -> real",
+     "doc": "`c05ba (branch, x)` evaluates the real Lambert W function on the chosen branch.\n\n**Equivalents** NAG `c05ba` (`nag_lambert_w`); `Special.lambertW0`, `Special.lambertWm1`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05ba"
+    },
+    {
+     "kind": "val",
+     "name": "c05bb",
+     "spec": "val c05bb : int * Complex.t -> Complex.t",
+     "doc": "`c05bb (k, z)` evaluates the `k`\\-th complex branch `W_k(z)` of the Lambert W function.\n\n**Equivalents** NAG `c05bb` (`nag_lambert_w_complex`); `Special.lambertWComplex`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05bb"
+    },
+    {
+     "kind": "val",
+     "name": "c05qb",
+     "spec": "val c05qb : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  tol : real\n} -> sys_result",
+     "doc": "`c05qb spec` solves a dense nonlinear system via derivative-free Powell hybrid dogleg (easy interface).\n\nAutomatically budgets `maxEval = 200 * (n + 1)` evaluations.\n\n**Raises** `MathError.Error` on empty `x0`, mismatched dimensions, invalid `tol`, or non-finite values.\n\n**Equivalents** NAG `c05qb` (`nag_zero_nonlin_eqns_hybrd_easy`); `RootFind.powellHybrid`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05qb"
+    },
+    {
+     "kind": "val",
+     "name": "c05qc",
+     "spec": "val c05qc : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  tol : real,\n  maxEval : int\n} -> sys_result",
+     "doc": "`c05qc spec` solves a dense nonlinear system via derivative-free Powell hybrid dogleg.\n\n**Raises** `MathError.Error` on empty `x0`, mismatched dimensions, invalid options, or non-finite values.\n\n**Equivalents** NAG `c05qc` (`nag_zero_nonlin_eqns_hybrd`); `RootFind.powellHybrid`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05qc"
+    },
+    {
+     "kind": "val",
+     "name": "c05rb",
+     "spec": "val c05rb : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : RealVector.vector -> RealVector.vector vector,\n  x0 : RealVector.vector,\n  tol : real\n} -> sys_result",
+     "doc": "`c05rb spec` solves a dense nonlinear system via Powell hybrid dogleg with user Jacobian (easy interface).\n\nAutomatically budgets `maxEval = 100 * (n + 1)` evaluations.\n\n**Raises** `MathError.Error` on empty `x0`, mismatched dimensions, invalid `tol`, or non-finite values.\n\n**Equivalents** NAG `c05rb` (`nag_zero_nonlin_eqns_hybrj_easy`); `RootFind.powellHybrid`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05rb"
+    },
+    {
+     "kind": "val",
+     "name": "c05rc",
+     "spec": "val c05rc : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : RealVector.vector -> RealVector.vector vector,\n  x0 : RealVector.vector,\n  tol : real,\n  maxEval : int\n} -> sys_result",
+     "doc": "`c05rc spec` solves a dense nonlinear system via Powell hybrid dogleg with user Jacobian.\n\n**Raises** `MathError.Error` on empty `x0`, mismatched dimensions, invalid options, or non-finite values.\n\n**Equivalents** NAG `c05rc` (`nag_zero_nonlin_eqns_hybrj`); `RootFind.powellHybrid`.\n\n",
+     "page": "sig/NAG_C05.md#val-c05rc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_bd_1",
+     "spec": "val nag_zero_cont_func_bd_1 : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`nag_zero_cont_func_bd_1 spec` finds a 1D bracketed root via Brent/Bus-Dekker (`c05ay`).\n\n**Raises** `MathError.Error` if `[a, b]` does not bracket a root or inputs are invalid.\n\n**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_cont_func_bd_1"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_bd_rcomm",
+     "spec": "val nag_zero_cont_func_bd_rcomm : c05az_input -> c05az_step",
+     "doc": "`nag_zero_cont_func_bd_rcomm input` advances reverse-communication 1D root finding (`c05az`).\n\n**Raises** `MathError.Error` on invalid bounds/options, unbracketed endpoints, or non-finite `fx`.\n\n**Equivalents** NAG `c05az` (`nag_zero_cont_func_bd_rcomm`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_cont_func_bd_rcomm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lambert_w",
+     "spec": "val nag_lambert_w : lambert_branch * real -> real",
+     "doc": "`nag_lambert_w (branch, x)` evaluates the real Lambert W function (`c05ba`).\n\n**Equivalents** NAG `c05ba` (`nag_lambert_w`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_lambert_w"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lambert_w0",
+     "spec": "val nag_lambert_w0 : real -> real",
+     "doc": "`nag_lambert_w0 x` evaluates the principal real branch `W_0(x)`.\n\n**Equivalents** NAG `c05ba`; `Special.lambertW0`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_lambert_w0"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lambert_wm1",
+     "spec": "val nag_lambert_wm1 : real -> real",
+     "doc": "`nag_lambert_wm1 x` evaluates the lower real branch `W_{~1}(x)`.\n\n**Equivalents** NAG `c05ba`; `Special.lambertWm1`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_lambert_wm1"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lambert_w_complex",
+     "spec": "val nag_lambert_w_complex : int * Complex.t -> Complex.t",
+     "doc": "`nag_lambert_w_complex (k, z)` evaluates the `k`\\-th complex Lambert W branch (`c05bb`).\n\n**Equivalents** NAG `c05bb` (`nag_lambert_w_complex`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_lambert_w_complex"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_hybrd_easy",
+     "spec": "val nag_zero_nonlin_eqns_hybrd_easy : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  tol : real\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_hybrd_easy spec` solves a dense nonlinear system without Jacobian (`c05qb`).\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite evaluations.\n\n**Equivalents** NAG `c05qb`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_hybrd_easy"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_hybrd",
+     "spec": "val nag_zero_nonlin_eqns_hybrd : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  tol : real,\n  maxEval : int\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_hybrd spec` solves a dense nonlinear system without Jacobian (`c05qc`).\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite evaluations.\n\n**Equivalents** NAG `c05qc` (`nag_zero_nonlin_eqns_hybrd`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_hybrd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_hybrj_easy",
+     "spec": "val nag_zero_nonlin_eqns_hybrj_easy : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : RealVector.vector -> RealVector.vector vector,\n  x0 : RealVector.vector,\n  tol : real\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_hybrj_easy spec` solves a dense nonlinear system with user Jacobian (`c05rb`).\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite evaluations.\n\n**Equivalents** NAG `c05rb`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_hybrj_easy"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_hybrj",
+     "spec": "val nag_zero_nonlin_eqns_hybrj : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : RealVector.vector -> RealVector.vector vector,\n  x0 : RealVector.vector,\n  tol : real,\n  maxEval : int\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_hybrj spec` solves a dense nonlinear system with user Jacobian (`c05rc`).\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite evaluations.\n\n**Equivalents** NAG `c05rc` (`nag_zero_nonlin_eqns_hybrj`).\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_hybrj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_bracket",
+     "spec": "val nag_zero_bracket : {\n  f : real -> real,\n  a : real,\n  b : real,\n  factor : real,\n  maxIter : int\n} -> bracket_result option",
+     "doc": "`nag_zero_bracket spec` geometrically expands `[a, b]` to bracket a root.\n\n**Raises** `MathError.Error` on invalid bounds, factor, or non-finite evaluations.\n\n**Equivalents** `RootFind.bracket`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_bracket"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_toms748",
+     "spec": "val nag_zero_cont_func_toms748 : {\n  f : real -> real,\n  a : real,\n  b : real,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`nag_zero_cont_func_toms748 spec` finds a bracketed 1D root via TOMS 748.\n\n**Raises** `MathError.Error` if unbracketed or inputs are invalid.\n\n**Equivalents** `RootFind.toms748`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_cont_func_toms748"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_newton",
+     "spec": "val nag_zero_cont_func_newton : {\n  f : real -> real,\n  df : real -> real,\n  x0 : real,\n  bracket : (real * real) option,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`nag_zero_cont_func_newton spec` finds a 1D root via safeguarded Newton-Raphson.\n\n**Raises** `MathError.Error` on invalid tolerances, bracket, or non-finite values.\n\n**Equivalents** `RootFind.newton1d`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_cont_func_newton"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_halley",
+     "spec": "val nag_zero_cont_func_halley : {\n  f : real -> real,\n  df : real -> real,\n  d2f : real -> real,\n  x0 : real,\n  bracket : (real * real) option,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`nag_zero_cont_func_halley spec` finds a 1D root via safeguarded Halley iteration.\n\n**Raises** `MathError.Error` on invalid tolerances, bracket, or non-finite values.\n\n**Equivalents** `RootFind.halley1d`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_cont_func_halley"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_newton",
+     "spec": "val nag_zero_nonlin_eqns_newton : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : (RealVector.vector -> RealVector.vector vector) option,\n  x0 : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_newton spec` solves a dense nonlinear system via Armijo damped Newton.\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite values.\n\n**Equivalents** `RootFind.dampedNewton`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_newton"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_nonlin_eqns_broyden",
+     "spec": "val nag_zero_nonlin_eqns_broyden : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  kind : broyden_kind,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`nag_zero_nonlin_eqns_broyden spec` solves a dense nonlinear system via Broyden updates.\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite values.\n\n**Equivalents** `RootFind.broyden`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_zero_nonlin_eqns_broyden"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fixed_point_anderson",
+     "spec": "val nag_fixed_point_anderson : {\n  g : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  kind : anderson_kind,\n  m : int,\n  beta : real,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`nag_fixed_point_anderson spec` solves `g x = x` via Type-I or Type-II Anderson acceleration.\n\n**Raises** `MathError.Error` on invalid dimensions, options, or non-finite values.\n\n**Equivalents** `RootFind.anderson`.\n\n",
+     "page": "sig/NAG_C05.md#val-nag_fixed_point_anderson"
+    }
+   ]
+  },
+  "NAG_C06_SERIES": {
+   "doc": "NAG Mark 31.1 Chapter `C06` series acceleration and inverse Laplace facade.\n\nShallow delegation over `Series` exposing canonical NAG `C06` series short\nnames (`c06ba`, `c06da`, `c06la`, `c06lb`) and descriptive long-name aliases\nfor Levin, Wynn, Euler, Chebyshev, Crump, Weeks, and Talbot routines.\n\n**Equivalents** NAG Mark 31.1 `C06` (`c06ba`, `c06da`, `c06la`, `c06lb`);\n`Series`.\n\n",
+   "page": "sig/NAG_C06_SERIES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "accel_result",
+     "spec": "type accel_result = Series.accel_result",
+     "doc": "Convergence acceleration result (`Series.accel_result`).\n\n",
+     "page": "sig/NAG_C06_SERIES.md#type-accel_result"
+    },
+    {
+     "kind": "type",
+     "name": "laplace_result",
+     "spec": "type laplace_result = Series.laplace_result",
+     "doc": "Numerical inverse Laplace transform result (`Series.laplace_result`).\n\n",
+     "page": "sig/NAG_C06_SERIES.md#type-laplace_result"
+    },
+    {
+     "kind": "val",
+     "name": "c06ba",
+     "spec": "val c06ba : RealVector.vector -> accel_result",
+     "doc": "`c06ba terms` accelerates `sum_k terms[k]` via Levin's u-transform.\n\n**Raises** `MathError.Error` if `terms` is empty or contains non-finite values.\n\n**Equivalents** NAG `c06ba` (`nag_sum_accelerate_levin`); `Series.levinU`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-c06ba"
+    },
+    {
+     "kind": "val",
+     "name": "c06da",
+     "spec": "val c06da : {\n  coeffs : RealVector.vector,\n  a : real,\n  b : real,\n  x : real\n} -> real",
+     "doc": "`c06da spec` evaluates a Chebyshev series on `[a, b]` via Clenshaw's recurrence.\n\n**Raises** `MathError.Error` if `a >= b` or inputs are non-finite.\n\n**Equivalents** NAG `c06da` (`nag_sum_chebyshev`); `Series.chebEval`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-c06da"
+    },
+    {
+     "kind": "val",
+     "name": "c06la",
+     "spec": "val c06la : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  alpha : real,\n  tol : real,\n  maxTerms : int\n} -> laplace_result",
+     "doc": "`c06la spec` computes the inverse Laplace transform via Crump / de Hoog-Knight-Stokes qd acceleration.\n\n**Raises** `MathError.Error` on invalid parameters or non-finite evaluations.\n\n**Equivalents** NAG `c06la` (`nag_invlaplace_crump`); `Series.inverseLaplaceCrump`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-c06la"
+    },
+    {
+     "kind": "val",
+     "name": "c06lb",
+     "spec": "val c06lb : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  sigma : real option,\n  b : real option,\n  n : int\n} -> laplace_result",
+     "doc": "`c06lb spec` computes the inverse Laplace transform via Weeks' Laguerre-series FFT expansion.\n\n**Raises** `MathError.Error` on invalid parameters or non-finite evaluations.\n\n**Equivalents** NAG `c06lb` (`nag_invlaplace_weeks`); `Series.inverseLaplaceWeeks`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-c06lb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_accelerate_levin",
+     "spec": "val nag_sum_accelerate_levin : RealVector.vector -> accel_result",
+     "doc": "`nag_sum_accelerate_levin terms` accelerates a series via Levin's u-transform (`c06ba`).\n\n**Raises** `MathError.Error` if `terms` is empty or contains non-finite values.\n\n**Equivalents** NAG `c06ba`; `Series.levinU`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_accelerate_levin"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_accelerate_levin_t",
+     "spec": "val nag_sum_accelerate_levin_t : RealVector.vector -> accel_result",
+     "doc": "`nag_sum_accelerate_levin_t terms` accelerates a series via Levin's t-transform.\n\n**Raises** `MathError.Error` if `terms` is empty or contains non-finite values.\n\n**Equivalents** `Series.levinT`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_accelerate_levin_t"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_accelerate_levin_d",
+     "spec": "val nag_sum_accelerate_levin_d : RealVector.vector -> accel_result",
+     "doc": "`nag_sum_accelerate_levin_d terms` accelerates a series via Levin's d-transform.\n\n**Raises** `MathError.Error` if `terms` is empty or contains non-finite values.\n\n**Equivalents** `Series.levinD`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_accelerate_levin_d"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_wynn",
+     "spec": "val nag_sum_wynn : RealVector.vector -> accel_result",
+     "doc": "`nag_sum_wynn partialSums` accelerates a sequence of partial sums via Wynn's epsilon algorithm.\n\n**Raises** `MathError.Error` if `partialSums` is empty or contains non-finite values.\n\n**Equivalents** `Series.wynnEpsilon`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_wynn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_euler_alt",
+     "spec": "val nag_sum_euler_alt : RealVector.vector -> accel_result",
+     "doc": "`nag_sum_euler_alt terms` sums an alternating series via van Wijngaarden's Euler transform.\n\n**Raises** `MathError.Error` if `terms` is empty or contains non-finite values.\n\n**Equivalents** `Series.eulerAlt`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_euler_alt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_chebyshev",
+     "spec": "val nag_sum_chebyshev : {\n  coeffs : RealVector.vector,\n  a : real,\n  b : real,\n  x : real\n} -> real",
+     "doc": "`nag_sum_chebyshev spec` evaluates a Chebyshev series on `[a, b]` (`c06da`).\n\n**Raises** `MathError.Error` if `a >= b` or inputs are non-finite.\n\n**Equivalents** NAG `c06da`; `Series.chebEval`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_chebyshev"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_chebyshev_unit",
+     "spec": "val nag_sum_chebyshev_unit : RealVector.vector * real -> real",
+     "doc": "`nag_sum_chebyshev_unit (coeffs, t)` evaluates a Chebyshev series on `[-1, 1]`.\n\n**Raises** `MathError.Error` if `t` or any coefficient is non-finite.\n\n**Equivalents** NAG `c06da`; `Series.chebEvalUnit`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_sum_chebyshev_unit"
+    },
+    {
+     "kind": "val",
+     "name": "nag_invlaplace_crump",
+     "spec": "val nag_invlaplace_crump : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  alpha : real,\n  tol : real,\n  maxTerms : int\n} -> laplace_result",
+     "doc": "`nag_invlaplace_crump spec` computes the inverse Laplace transform via Crump's method (`c06la`).\n\n**Raises** `MathError.Error` on invalid parameters or non-finite evaluations.\n\n**Equivalents** NAG `c06la`; `Series.inverseLaplaceCrump`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_invlaplace_crump"
+    },
+    {
+     "kind": "val",
+     "name": "nag_invlaplace_weeks",
+     "spec": "val nag_invlaplace_weeks : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  sigma : real option,\n  b : real option,\n  n : int\n} -> laplace_result",
+     "doc": "`nag_invlaplace_weeks spec` computes the inverse Laplace transform via Weeks' method (`c06lb`).\n\n**Raises** `MathError.Error` on invalid parameters or non-finite evaluations.\n\n**Equivalents** NAG `c06lb`; `Series.inverseLaplaceWeeks`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_invlaplace_weeks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_invlaplace_talbot",
+     "spec": "val nag_invlaplace_talbot : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  shift : real,\n  m : int\n} -> laplace_result",
+     "doc": "`nag_invlaplace_talbot spec` computes the inverse Laplace transform via the Fixed Talbot contour.\n\n**Raises** `MathError.Error` on invalid parameters or non-finite evaluations.\n\n**Equivalents** `Series.inverseLaplaceTalbot`.\n\n",
+     "page": "sig/NAG_C06_SERIES.md#val-nag_invlaplace_talbot"
+    }
+   ]
+  },
+  "NAG_D01": {
+   "doc": "NAG Mark 31.1 Chapter `D01` 1D and multidimensional quadrature facade.\n\nShallow delegation over `Integrate` exposing canonical NAG `D01` short names\n(`d01aj`, `d01ak`, `d01al`, `d01am`, `d01an`, `d01ap`, `d01aq`, `d01da`,\n`d01es`, `d01fc`, `d01ga`, `d01gb`, `d01ra`, `d01rj`, `d01rk`, `d01tb`,\n`d01xb`), descriptive long aliases, and pure immutable step-state\nreverse-communication adapters for `d01ra` and `d01rk`.\n\n**Equivalents** NAG Mark 31.1 `D01` (`d01aj`, `d01ak`, `d01al`, `d01am`,\n`d01an`, `d01ap`, `d01aq`, `d01da`, `d01es`, `d01fc`, `d01ga`, `d01gb`,\n`d01ra`, `d01rj`, `d01rk`, `d01tb`, `d01xb`); `Integrate`.\n\n",
+   "page": "sig/NAG_D01.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "bound",
+     "spec": "type bound = Integrate.bound",
+     "doc": "Integration endpoint bound (`Integrate.bound`).\n\n",
+     "page": "sig/NAG_D01.md#type-bound"
+    },
+    {
+     "kind": "type",
+     "name": "osc_weight",
+     "spec": "type osc_weight = Integrate.osc_weight",
+     "doc": "Oscillatory kernel weight (`Integrate.osc_weight`).\n\n",
+     "page": "sig/NAG_D01.md#type-osc_weight"
+    },
+    {
+     "kind": "type",
+     "name": "sparse_rule",
+     "spec": "type sparse_rule = Integrate.sparse_rule",
+     "doc": "Nested 1D rule family for Smolyak sparse grids (`Integrate.sparse_rule`).\n\n",
+     "page": "sig/NAG_D01.md#type-sparse_rule"
+    },
+    {
+     "kind": "type",
+     "name": "quad_opts",
+     "spec": "type quad_opts = Integrate.quad_opts",
+     "doc": "Adaptive 1D quadrature options (`Integrate.quad_opts`).\n\n",
+     "page": "sig/NAG_D01.md#type-quad_opts"
+    },
+    {
+     "kind": "type",
+     "name": "quad_result",
+     "spec": "type quad_result = Integrate.quad_result",
+     "doc": "Deterministic quadrature result (`Integrate.quad_result`).\n\n",
+     "page": "sig/NAG_D01.md#type-quad_result"
+    },
+    {
+     "kind": "type",
+     "name": "cubature_opts",
+     "spec": "type cubature_opts = Integrate.cubature_opts",
+     "doc": "Multidimensional adaptive cubature options (`Integrate.cubature_opts`).\n\n",
+     "page": "sig/NAG_D01.md#type-cubature_opts"
+    },
+    {
+     "kind": "type",
+     "name": "mc_result",
+     "spec": "type mc_result = Integrate.mc_result",
+     "doc": "Monte Carlo and QMC quadrature result (`Integrate.mc_result`).\n\n",
+     "page": "sig/NAG_D01.md#type-mc_result"
+    },
+    {
+     "kind": "type",
+     "name": "qmc_sequence",
+     "spec": "type qmc_sequence = Qmc.sequence",
+     "doc": "QMC low-discrepancy sequence family (`Qmc.sequence`).\n\n",
+     "page": "sig/NAG_D01.md#type-qmc_sequence"
+    },
+    {
+     "kind": "datatype",
+     "name": "gauss_rule",
+     "spec": "datatype gauss_rule =\n    GaussLegendre\n  | GaussHermite\n  | GaussLaguerre of real\n  | GaussJacobi of real * real\n  | GaussChebyshev1\n  | GaussChebyshev2\n  | GaussLobatto\n  | GaussRadau\n  | ClenshawCurtis",
+     "doc": "Weight-function selector for `d01tb` (`nag_quad_gauss_weights`).\n\n",
+     "page": "sig/NAG_D01.md#type-gauss_rule"
+    },
+    {
+     "kind": "val",
+     "name": "defaultQuadOpts",
+     "spec": "val defaultQuadOpts : quad_opts",
+     "doc": "Default 1D adaptive quadrature options (`Integrate.defaultQuadOpts`).\n\n",
+     "page": "sig/NAG_D01.md#val-defaultquadopts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCubatureOpts",
+     "spec": "val defaultCubatureOpts : cubature_opts",
+     "doc": "Default multidimensional cubature options (`Integrate.defaultCubatureOpts`).\n\n",
+     "page": "sig/NAG_D01.md#val-defaultcubatureopts"
+    },
+    {
+     "kind": "type",
+     "name": "d01ra_state",
+     "spec": "type d01ra_state",
+     "doc": "Pure immutable state for vectorized reverse-communication quadrature `d01ra`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01ra_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "d01ra_input",
+     "spec": "datatype d01ra_input =\n    D01raStart of {\n      opts : quad_opts,\n      a : bound,\n      b : bound\n    }\n  | D01raEval of {\n      state : d01ra_state,\n      values : RealVector.vector\n    }",
+     "doc": "Input step passed to `d01ra`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01ra_input"
+    },
+    {
+     "kind": "datatype",
+     "name": "d01ra_step",
+     "spec": "datatype d01ra_step =\n    D01raNeedEval of {\n      points : RealVector.vector,\n      state : d01ra_state\n    }\n  | D01raDone of quad_result",
+     "doc": "Output step returned by `d01ra`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01ra_step"
+    },
+    {
+     "kind": "type",
+     "name": "d01rk_state",
+     "spec": "type d01rk_state",
+     "doc": "Pure immutable state for scalar reverse-communication quadrature `d01rk`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01rk_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "d01rk_input",
+     "spec": "datatype d01rk_input =\n    D01rkStart of {\n      opts : quad_opts,\n      a : bound,\n      b : bound\n    }\n  | D01rkEval of {\n      state : d01rk_state,\n      fx : real\n    }",
+     "doc": "Input step passed to `d01rk`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01rk_input"
+    },
+    {
+     "kind": "datatype",
+     "name": "d01rk_step",
+     "spec": "datatype d01rk_step =\n    D01rkNeedEval of {\n      x : real,\n      state : d01rk_state\n    }\n  | D01rkDone of quad_result",
+     "doc": "Output step returned by `d01rk`.\n\n",
+     "page": "sig/NAG_D01.md#type-d01rk_step"
+    },
+    {
+     "kind": "val",
+     "name": "d01aj",
+     "spec": "val d01aj : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`d01aj opts (f, a, b)` integrates `f` on finite `[a, b]` via adaptive Gauss-Kronrod QAGS.\n\n**Raises** `MathError.Error` on invalid options, non-finite bounds, or non-finite values.\n\n**Equivalents** NAG `d01aj` (`nag_quad_1d_fin_gen`); `Integrate.quad`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01aj"
+    },
+    {
+     "kind": "val",
+     "name": "d01ak",
+     "spec": "val d01ak : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`d01ak opts (f, a, b)` integrates smooth or oscillatory `f` on finite `[a, b]`.\n\n**Raises** `MathError.Error` on invalid options, non-finite bounds, or non-finite values.\n\n**Equivalents** NAG `d01ak` (`nag_quad_1d_osc_gen`); `Integrate.quad`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01ak"
+    },
+    {
+     "kind": "val",
+     "name": "d01al",
+     "spec": "val d01al : quad_opts -> (real -> real) * real * real * RealVector.vector -> quad_result",
+     "doc": "`d01al opts (f, a, b, points)` integrates `f` on `[a, b]` splitting at breakpoints `points`.\n\n**Raises** `MathError.Error` on invalid options, bounds, breakpoints, or non-finite values.\n\n**Equivalents** NAG `d01al` (`nag_quad_1d_fin_breakpts`); `Integrate.quadPoints`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01al"
+    },
+    {
+     "kind": "val",
+     "name": "d01am",
+     "spec": "val d01am : quad_opts -> (real -> real) * bound * bound -> quad_result",
+     "doc": "`d01am opts (f, a, b)` integrates `f` over finite, semi-infinite, or infinite bounds.\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite evaluations.\n\n**Equivalents** NAG `d01am` (`nag_quad_1d_inf`); `Integrate.quad`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01am"
+    },
+    {
+     "kind": "val",
+     "name": "d01an",
+     "spec": "val d01an : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  omega : real,\n  weight : osc_weight\n} -> quad_result",
+     "doc": "`d01an opts spec` integrates `f(x)` with cosine or sine weight over `[a, b]` (QAWO).\n\n**Raises** `MathError.Error` on invalid options, non-finite parameters, or non-finite values.\n\n**Equivalents** NAG `d01an` (`nag_quad_1d_fin_wt_trig`); `Integrate.quadOsc`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01an"
+    },
+    {
+     "kind": "val",
+     "name": "d01ap",
+     "spec": "val d01ap : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  alpha : real,\n  beta : real,\n  mu : int,\n  nu : int\n} -> quad_result",
+     "doc": "`d01ap opts spec` integrates `f(x)` with algebraic-logarithmic endpoint singularities (QAWS).\n\n**Raises** `MathError.Error` on invalid exponents, flags, options, bounds, or values.\n\n**Equivalents** NAG `d01ap` (`nag_quad_1d_fin_wt_alglog`); `Integrate.quadAlgLog`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01ap"
+    },
+    {
+     "kind": "val",
+     "name": "d01aq",
+     "spec": "val d01aq : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  c : real\n} -> quad_result",
+     "doc": "`d01aq opts spec` computes the Cauchy principal value of `f(x) / (x - c)` on `[a, b]` (QAWC).\n\n**Raises** `MathError.Error` if `c` equals `a` or `b`, or on invalid inputs.\n\n**Equivalents** NAG `d01aq` (`nag_quad_1d_fin_wt_cauchy`); `Integrate.quadCauchy`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01aq"
+    },
+    {
+     "kind": "val",
+     "name": "d01da",
+     "spec": "val d01da : quad_opts -> {\n  f : real * real -> real,\n  xMin : real,\n  xMax : real,\n  yMin : real -> real,\n  yMax : real -> real\n} -> quad_result",
+     "doc": "`d01da opts spec` computes an iterated 2D integral with variable `y` bounds.\n\n**Raises** `MathError.Error` on invalid options, non-finite bounds, or non-finite values.\n\n**Equivalents** NAG `d01da` (`nag_quad_2d_fin`); `Integrate.dblQuad`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01da"
+    },
+    {
+     "kind": "val",
+     "name": "d01es",
+     "spec": "val d01es : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  level : int,\n  rule : sparse_rule,\n  maxEval : int\n} -> quad_result",
+     "doc": "`d01es spec` integrates a multivariate function over a hyper-rectangle via Smolyak sparse grids.\n\n**Raises** `MathError.Error` on invalid dimensions, level, bounds, or node budget overflow.\n\n**Equivalents** NAG `d01es` (`nag_quad_md_sgq_multi_vec`); `Integrate.sparseGrid`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01es"
+    },
+    {
+     "kind": "val",
+     "name": "d01fc",
+     "spec": "val d01fc : cubature_opts -> {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector\n} -> quad_result",
+     "doc": "`d01fc opts spec` integrates a multivariate function via Genz-Malik adaptive cubature.\n\n**Raises** `MathError.Error` on mismatched dimensions, `dim > 15`, or invalid bounds/options.\n\n**Equivalents** NAG `d01fc` (`nag_quad_md_adapt`); `Integrate.cubature`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01fc"
+    },
+    {
+     "kind": "val",
+     "name": "d01ga",
+     "spec": "val d01ga : RealVector.vector * RealVector.vector -> {value : real, absError : real}",
+     "doc": "`d01ga (xs, ys)` integrates tabulated values `ys` over `xs` via Gill-Miller 4th-order quadrature.\n\n**Raises** `MathError.Error` if lengths differ, `length xs < 4`, or `xs` is not monotonic.\n\n**Equivalents** NAG `d01ga` (`nag_quad_1d_data`); `Integrate.gillMiller`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01ga"
+    },
+    {
+     "kind": "val",
+     "name": "d01gb",
+     "spec": "val d01gb : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  antithetic : bool,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`d01gb spec` integrates a multivariate function over `[lower, upper]` via Monte Carlo sampling.\n\n**Raises** `MathError.Error` on empty/mismatched bounds, `samples < 1`, or non-finite values.\n\n**Equivalents** NAG `d01gb` (`nag_quad_md_mc`); `Integrate.quadMc`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01gb"
+    },
+    {
+     "kind": "val",
+     "name": "d01ra",
+     "spec": "val d01ra : d01ra_input -> d01ra_step",
+     "doc": "`d01ra input` advances a pure step-state vectorized reverse-communication 1D quadrature.\n\nDelegates every step to `Integrate.quad` via a persistent immutable evaluation table.\n\n**Raises** `MathError.Error` on invalid options/bounds, mismatched `values` length, or non-finite values.\n\n**Equivalents** NAG `d01ra` (`nag_quad_1d_gen_vec_multi_rcomm`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01ra"
+    },
+    {
+     "kind": "val",
+     "name": "d01raInit",
+     "spec": "val d01raInit : quad_opts -> bound * bound -> d01ra_step",
+     "doc": "`d01raInit opts (a, b)` initializes a vectorized reverse-communication 1D quadrature (`d01ra`).\n\n**Raises** `MathError.Error` on invalid options or non-finite finite bounds.\n\n**Equivalents** NAG `d01ra` (`irevcm = 0`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01rainit"
+    },
+    {
+     "kind": "val",
+     "name": "d01raStep",
+     "spec": "val d01raStep : d01ra_state * RealVector.vector -> d01ra_step",
+     "doc": "`d01raStep (state, values)` advances `d01ra` with integrand evaluations `values`.\n\n**Raises** `MathError.Error` on mismatched vector length or non-finite values.\n\n**Equivalents** NAG `d01ra` (`irevcm = 1`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01rastep"
+    },
+    {
+     "kind": "val",
+     "name": "d01rj",
+     "spec": "val d01rj : quad_opts -> (real -> real) * bound * bound -> quad_result",
+     "doc": "`d01rj opts (f, a, b)` integrates `f` over `[a, b]` via general adaptive Gauss-Kronrod quadrature.\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** NAG `d01rj` (`nag_quad_1d_gen`); `Integrate.quad`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01rj"
+    },
+    {
+     "kind": "val",
+     "name": "d01rk",
+     "spec": "val d01rk : d01rk_input -> d01rk_step",
+     "doc": "`d01rk input` advances a pure step-state scalar reverse-communication 1D quadrature.\n\nDelegates every step to `Integrate.quad` via a persistent immutable evaluation table.\n\n**Raises** `MathError.Error` on invalid options/bounds or non-finite `fx`.\n\n**Equivalents** NAG `d01rk` (`nag_quad_1d_gen_rcomm`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01rk"
+    },
+    {
+     "kind": "val",
+     "name": "d01rkInit",
+     "spec": "val d01rkInit : quad_opts -> bound * bound -> d01rk_step",
+     "doc": "`d01rkInit opts (a, b)` initializes a scalar reverse-communication 1D quadrature (`d01rk`).\n\n**Raises** `MathError.Error` on invalid options or non-finite finite bounds.\n\n**Equivalents** NAG `d01rk` (`irevcm = 0`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01rkinit"
+    },
+    {
+     "kind": "val",
+     "name": "d01rkStep",
+     "spec": "val d01rkStep : d01rk_state * real -> d01rk_step",
+     "doc": "`d01rkStep (state, fx)` advances `d01rk` with scalar integrand evaluation `fx`.\n\n**Raises** `MathError.Error` on non-finite `fx`.\n\n**Equivalents** NAG `d01rk` (`irevcm = 1`).\n\n",
+     "page": "sig/NAG_D01.md#val-d01rkstep"
+    },
+    {
+     "kind": "val",
+     "name": "d01tb",
+     "spec": "val d01tb : gauss_rule * int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`d01tb (rule, n)` computes `n`\\-point Gaussian or Clenshaw-Curtis nodes and weights.\n\n**Raises** `MathError.Error` on invalid `n` or weight-function parameters.\n\n**Equivalents** NAG `d01tb` (`nag_quad_gauss_weights`); `Integrate.gaussLegendre`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01tb"
+    },
+    {
+     "kind": "val",
+     "name": "d01xb",
+     "spec": "val d01xb : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  shifts : int,\n  sequence : qmc_sequence,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`d01xb spec` integrates a multivariate function via randomized quasi-Monte Carlo sampling.\n\n**Raises** `MathError.Error` on invalid bounds, `samples < 1`, `shifts < 1`, or non-finite values.\n\n**Equivalents** NAG `d01xb` (`nag_quad_md_qmc`); `Integrate.quadQmc`.\n\n",
+     "page": "sig/NAG_D01.md#val-d01xb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_gen",
+     "spec": "val nag_quad_1d_fin_gen : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`nag_quad_1d_fin_gen opts (f, a, b)` integrates `f` over finite `[a, b]` (`d01aj`).\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** NAG `d01aj`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_fin_gen"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_osc_gen",
+     "spec": "val nag_quad_1d_osc_gen : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`nag_quad_1d_osc_gen opts (f, a, b)` integrates smooth or oscillatory `f` on `[a, b]` (`d01ak`).\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** NAG `d01ak`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_osc_gen"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_breakpts",
+     "spec": "val nag_quad_1d_fin_breakpts : quad_opts -> (real -> real) * real * real * RealVector.vector -> quad_result",
+     "doc": "`nag_quad_1d_fin_breakpts opts (f, a, b, points)` integrates `f` with interior breakpoints (`d01al`).\n\n**Raises** `MathError.Error` on invalid options, bounds, breakpoints, or values.\n\n**Equivalents** NAG `d01al`; `Integrate.quadPoints`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_fin_breakpts"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_inf",
+     "spec": "val nag_quad_1d_inf : quad_opts -> (real -> real) * bound * bound -> quad_result",
+     "doc": "`nag_quad_1d_inf opts (f, a, b)` integrates `f` over finite or infinite intervals (`d01am`).\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** NAG `d01am`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_inf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_wt_trig",
+     "spec": "val nag_quad_1d_fin_wt_trig : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  omega : real,\n  weight : osc_weight\n} -> quad_result",
+     "doc": "`nag_quad_1d_fin_wt_trig opts spec` integrates `f` with trigonometric weight on `[a, b]` (`d01an`).\n\n**Raises** `MathError.Error` on invalid options, parameters, or values.\n\n**Equivalents** NAG `d01an`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_fin_wt_trig"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_inf_wt_trig",
+     "spec": "val nag_quad_1d_inf_wt_trig : quad_opts -> {\n  f : real -> real,\n  a : real,\n  omega : real,\n  weight : osc_weight\n} -> quad_result",
+     "doc": "`nag_quad_1d_inf_wt_trig opts spec` integrates `f` with Fourier weight on `[a, +inf)` (QAWF).\n\n**Raises** `MathError.Error` on invalid options, parameters, or values.\n\n**Equivalents** QUADPACK `QAWF`; `Integrate.quadFourier`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_inf_wt_trig"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_wt_alglog",
+     "spec": "val nag_quad_1d_fin_wt_alglog : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  alpha : real,\n  beta : real,\n  mu : int,\n  nu : int\n} -> quad_result",
+     "doc": "`nag_quad_1d_fin_wt_alglog opts spec` integrates `f` with algebraic-log endpoint weights (`d01ap`).\n\n**Raises** `MathError.Error` on invalid exponents, flags, options, bounds, or values.\n\n**Equivalents** NAG `d01ap`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_fin_wt_alglog"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_wt_cauchy",
+     "spec": "val nag_quad_1d_fin_wt_cauchy : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  c : real\n} -> quad_result",
+     "doc": "`nag_quad_1d_fin_wt_cauchy opts spec` computes a Cauchy principal value integral (`d01aq`).\n\n**Raises** `MathError.Error` on invalid singularity location, options, bounds, or values.\n\n**Equivalents** NAG `d01aq`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_fin_wt_cauchy"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_tanh_sinh",
+     "spec": "val nag_quad_1d_tanh_sinh : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`nag_quad_1d_tanh_sinh opts (f, a, b)` integrates `f` on `[a, b]` via tanh-sinh quadrature.\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** `Integrate.tanhSinh`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_tanh_sinh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_gen",
+     "spec": "val nag_quad_1d_gen : quad_opts -> (real -> real) * bound * bound -> quad_result",
+     "doc": "`nag_quad_1d_gen opts (f, a, b)` integrates `f` over `[a, b]` (`d01rj`).\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite values.\n\n**Equivalents** NAG `d01rj`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_gen"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_gen_vec_multi_rcomm",
+     "spec": "val nag_quad_1d_gen_vec_multi_rcomm : d01ra_input -> d01ra_step",
+     "doc": "`nag_quad_1d_gen_vec_multi_rcomm input` advances vectorized reverse-communication quadrature (`d01ra`).\n\n**Raises** `MathError.Error` on invalid options/bounds, mismatched lengths, or non-finite values.\n\n**Equivalents** NAG `d01ra` (`nag_quad_1d_gen_vec_multi_rcomm`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_gen_vec_multi_rcomm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_gen_rcomm",
+     "spec": "val nag_quad_1d_gen_rcomm : d01rk_input -> d01rk_step",
+     "doc": "`nag_quad_1d_gen_rcomm input` advances scalar reverse-communication quadrature (`d01rk`).\n\n**Raises** `MathError.Error` on invalid options/bounds or non-finite values.\n\n**Equivalents** NAG `d01rk`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_gen_rcomm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_gauss_weights",
+     "spec": "val nag_quad_gauss_weights : gauss_rule * int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`nag_quad_gauss_weights (rule, n)` computes Gaussian or Clenshaw-Curtis nodes and weights (`d01tb`).\n\n**Raises** `MathError.Error` on invalid `n` or rule parameters.\n\n**Equivalents** NAG `d01tb` (`nag_quad_gauss_weights`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_gauss_weights"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_data",
+     "spec": "val nag_quad_1d_data : RealVector.vector * RealVector.vector -> {value : real, absError : real}",
+     "doc": "`nag_quad_1d_data (xs, ys)` integrates tabulated data via Gill-Miller quadrature (`d01ga`).\n\n**Raises** `MathError.Error` on mismatched lengths, too few points, or non-monotonic `xs`.\n\n**Equivalents** NAG `d01ga` (`nag_quad_1d_data`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_data"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_trapz",
+     "spec": "val nag_quad_1d_trapz : RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_quad_1d_trapz (xs, ys)` integrates tabulated data via the composite trapezoidal rule.\n\n**Raises** `MathError.Error` on invalid lengths or non-finite inputs.\n\n**Equivalents** `Integrate.trapz`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_trapz"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_simpson",
+     "spec": "val nag_quad_1d_simpson : RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_quad_1d_simpson (xs, ys)` integrates tabulated data via composite Simpson's rule.\n\n**Raises** `MathError.Error` on invalid lengths, non-monotonic `xs`, or non-finite inputs.\n\n**Equivalents** `Integrate.simpson`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_1d_simpson"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_2d_fin",
+     "spec": "val nag_quad_2d_fin : quad_opts -> {\n  f : real * real -> real,\n  xMin : real,\n  xMax : real,\n  yMin : real -> real,\n  yMax : real -> real\n} -> quad_result",
+     "doc": "`nag_quad_2d_fin opts spec` computes a 2D iterated integral with variable bounds (`d01da`).\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite evaluations.\n\n**Equivalents** NAG `d01da`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_2d_fin"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_3d_fin",
+     "spec": "val nag_quad_3d_fin : quad_opts -> {\n  f : real * real * real -> real,\n  xMin : real,\n  xMax : real,\n  yMin : real -> real,\n  yMax : real -> real,\n  zMin : real * real -> real,\n  zMax : real * real -> real\n} -> quad_result",
+     "doc": "`nag_quad_3d_fin opts spec` computes a 3D iterated integral with variable bounds.\n\n**Raises** `MathError.Error` on invalid options, bounds, or non-finite evaluations.\n\n**Equivalents** `Integrate.tplQuad`.\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_3d_fin"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_md_sgq_multi_vec",
+     "spec": "val nag_quad_md_sgq_multi_vec : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  level : int,\n  rule : sparse_rule,\n  maxEval : int\n} -> quad_result",
+     "doc": "`nag_quad_md_sgq_multi_vec spec` integrates via Smolyak sparse grids (`d01es`).\n\n**Raises** `MathError.Error` on invalid bounds, level, or node budget overflow.\n\n**Equivalents** NAG `d01es` (`nag_quad_md_sgq_multi_vec`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_md_sgq_multi_vec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_md_adapt",
+     "spec": "val nag_quad_md_adapt : cubature_opts -> {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector\n} -> quad_result",
+     "doc": "`nag_quad_md_adapt opts spec` integrates via Genz-Malik adaptive cubature (`d01fc`).\n\n**Raises** `MathError.Error` on invalid dimensions, options, bounds, or evaluations.\n\n**Equivalents** NAG `d01fc` (`nag_quad_md_adapt`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_md_adapt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_md_mc",
+     "spec": "val nag_quad_md_mc : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  antithetic : bool,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`nag_quad_md_mc spec` integrates via Monte Carlo sampling (`d01gb`).\n\n**Raises** `MathError.Error` on invalid bounds, sample count, or non-finite evaluations.\n\n**Equivalents** NAG `d01gb` (`nag_quad_md_mc`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_md_mc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_md_qmc",
+     "spec": "val nag_quad_md_qmc : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  shifts : int,\n  sequence : qmc_sequence,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`nag_quad_md_qmc spec` integrates via randomized quasi-Monte Carlo sampling (`d01xb`).\n\n**Raises** `MathError.Error` on invalid bounds, sample/shift counts, or non-finite values.\n\n**Equivalents** NAG `d01xb` (`nag_quad_md_qmc`).\n\n",
+     "page": "sig/NAG_D01.md#val-nag_quad_md_qmc"
+    }
+   ]
+  },
+  "NAG_D04": {
+   "doc": "NAG Mark 31.1 Chapter `D04` numerical differentiation compatibility facade.\n\nShallow delegation over `NumDiff` exposing canonical NAG `D04` short name\n`d04aa` and descriptive long-name aliases for high-order Neville derivatives,\nRichardson gradient/Jacobian/Hessian, complex-step, and Savitzky-Golay.\n\n**Equivalents** NAG Mark 31.1 `D04` (`d04aa`); `NumDiff`.\n\n",
+   "page": "sig/NAG_D04.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "deriv_result",
+     "spec": "type deriv_result = NumDiff.deriv_result",
+     "doc": "High-order 1D derivative table (`NumDiff.deriv_result`).\n\n",
+     "page": "sig/NAG_D04.md#type-deriv_result"
+    },
+    {
+     "kind": "type",
+     "name": "scalar_deriv",
+     "spec": "type scalar_deriv = NumDiff.scalar_deriv",
+     "doc": "Scalar derivative estimate (`NumDiff.scalar_deriv`).\n\n",
+     "page": "sig/NAG_D04.md#type-scalar_deriv"
+    },
+    {
+     "kind": "type",
+     "name": "grad_result",
+     "spec": "type grad_result = NumDiff.grad_result",
+     "doc": "Gradient estimate (`NumDiff.grad_result`).\n\n",
+     "page": "sig/NAG_D04.md#type-grad_result"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_deriv",
+     "spec": "type matrix_deriv = NumDiff.matrix_deriv",
+     "doc": "Row-major Jacobian or Hessian estimate (`NumDiff.matrix_deriv`).\n\n",
+     "page": "sig/NAG_D04.md#type-matrix_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "d04aa",
+     "spec": "val d04aa : {\n  f : real -> real,\n  x : real,\n  maxOrder : int,\n  step : real\n} -> deriv_result",
+     "doc": "`d04aa spec` computes 1D derivatives up to order `maxOrder <= 14` via Lyness-Moler Neville extrapolation.\n\n**Raises** `MathError.Error` if `maxOrder` is outside `[1, 14]`, `step <= 0.0`, or values are non-finite.\n\n**Equivalents** NAG `d04aa` (`nag_numdiff_1d_high_order`); `NumDiff.derivHighOrder`.\n\n",
+     "page": "sig/NAG_D04.md#val-d04aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_1d_high_order",
+     "spec": "val nag_numdiff_1d_high_order : {\n  f : real -> real,\n  x : real,\n  maxOrder : int,\n  step : real\n} -> deriv_result",
+     "doc": "`nag_numdiff_1d_high_order spec` computes high-order 1D derivatives up to order 14 (`d04aa`).\n\n**Raises** `MathError.Error` on invalid order, step, or non-finite values.\n\n**Equivalents** NAG `d04aa`; `NumDiff.derivHighOrder`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_1d_high_order"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_1d",
+     "spec": "val nag_numdiff_1d : {\n  f : real -> real,\n  x : real,\n  step : real option,\n  order : int\n} -> scalar_deriv",
+     "doc": "`nag_numdiff_1d spec` computes the 1st or 2nd derivative via Richardson central differences.\n\n**Raises** `MathError.Error` if `order` is not `1` or `2`, or inputs/values are invalid.\n\n**Equivalents** `NumDiff.deriv1d`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_1d"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_grad",
+     "spec": "val nag_numdiff_grad : {\n  f : RealVector.vector -> real,\n  x : RealVector.vector,\n  step : real option\n} -> grad_result",
+     "doc": "`nag_numdiff_grad spec` computes the gradient of a scalar function via Richardson differences.\n\n**Raises** `MathError.Error` on empty/non-finite `x`, invalid `step`, or non-finite values.\n\n**Equivalents** `NumDiff.gradient`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_grad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_jacobian",
+     "spec": "val nag_numdiff_jacobian : {\n  f : RealVector.vector -> RealVector.vector,\n  x : RealVector.vector,\n  step : real option\n} -> matrix_deriv",
+     "doc": "`nag_numdiff_jacobian spec` computes the row-major Jacobian via Richardson differences.\n\n**Raises** `MathError.Error` on invalid `x`, invalid `step`, or inconsistent output lengths.\n\n**Equivalents** `NumDiff.jacobian`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_jacobian"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_hessian",
+     "spec": "val nag_numdiff_hessian : {\n  f : RealVector.vector -> real,\n  x : RealVector.vector,\n  step : real option\n} -> matrix_deriv",
+     "doc": "`nag_numdiff_hessian spec` computes the symmetric Hessian matrix via Richardson differences.\n\n**Raises** `MathError.Error` on empty/non-finite `x`, invalid `step`, or non-finite values.\n\n**Equivalents** `NumDiff.hessian`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_hessian"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_complex_step",
+     "spec": "val nag_numdiff_complex_step : {\n  f : Complex.t -> Complex.t,\n  x : real,\n  step : real option\n} -> real",
+     "doc": "`nag_numdiff_complex_step spec` computes `f'(x)` via cancellation-free complex-step differentiation.\n\n**Raises** `MathError.Error` on non-finite `x`, invalid `step`, or non-finite evaluations.\n\n**Equivalents** `NumDiff.complexStepDeriv`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_complex_step"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_savgol_weights",
+     "spec": "val nag_numdiff_savgol_weights : {\n  nodes : RealVector.vector,\n  evalAt : real,\n  polyOrder : int,\n  derivOrder : int\n} -> RealVector.vector",
+     "doc": "`nag_numdiff_savgol_weights spec` computes local Savitzky-Golay polynomial weights over `nodes`.\n\n**Raises** `MathError.Error` on invalid orders, non-finite inputs, or degenerate nodes.\n\n**Equivalents** `NumDiff.savitzkyGolayWeights`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_savgol_weights"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_savgol",
+     "spec": "val nag_numdiff_savgol : {\n  ys : RealVector.vector,\n  windowLength : int,\n  polyOrder : int,\n  derivOrder : int,\n  delta : real\n} -> RealVector.vector",
+     "doc": "`nag_numdiff_savgol spec` applies a uniform-grid Savitzky-Golay smoothing or derivative filter.\n\n**Raises** `MathError.Error` on invalid window length, `delta <= 0.0`, orders, or non-finite values.\n\n**Equivalents** `NumDiff.savitzkyGolay`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_savgol"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_savgol_nonuniform",
+     "spec": "val nag_numdiff_savgol_nonuniform : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  windowLength : int,\n  polyOrder : int,\n  derivOrder : int\n} -> RealVector.vector",
+     "doc": "`nag_numdiff_savgol_nonuniform spec` applies a Savitzky-Golay filter on non-uniform abscissae.\n\n**Raises** `MathError.Error` on invalid grid, window, orders, or non-finite values.\n\n**Equivalents** `NumDiff.savitzkyGolayNonUniform`.\n\n",
+     "page": "sig/NAG_D04.md#val-nag_numdiff_savgol_nonuniform"
+    }
+   ]
+  },
+  "NAG_S": {
+   "doc": "NAG Mark 31.1 Chapter `S` (`S01`\\-`S22`) special functions compatibility facade.\n\nShallow delegation over `Special`, `Complex`, and `Math` exposing canonical\nNAG short names (`s01ba`\\-`s22zb`) and descriptive `nag_specfun_*` aliases.\n\n**Equivalents** NAG Mark 31.1 `S01`\\-`S22` (`s01ba`, `s01ea`, `s07aa`, `s09aa`,\n`s09ab`, `s10aa`\\-`s10ac`, `s11aa`\\-`s11ac`, `s13aa`\\-`s13ad`, `s14aa`\\-`s14ba`,\n`s15ab`\\-`s15df`, `s17ac`\\-`s17dl`, `s18ac`\\-`s18gk`, `s19aa`\\-`s19ad`,\n`s20ac`, `s20ad`, `s21ba`\\-`s21ca`, `s22aa`\\-`s22zb`); `Special`; `Complex`.\n\n",
+   "page": "sig/NAG_S.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "complex",
+     "spec": "type complex = Complex.t",
+     "doc": "Complex number in rectangular Cartesian form (`Complex.t`).\n\n",
+     "page": "sig/NAG_S.md#type-complex"
+    },
+    {
+     "kind": "datatype",
+     "name": "scale_mode",
+     "spec": "datatype scale_mode =\n    Unscaled\n  | Scaled",
+     "doc": "Scaling mode for complex Airy, Bessel, and Hankel evaluations.\n\n",
+     "page": "sig/NAG_S.md#type-scale_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "hankel_kind",
+     "spec": "datatype hankel_kind =\n    FirstKind\n  | SecondKind",
+     "doc": "Kind selector for Hankel functions (`s17dl`).\n\n",
+     "page": "sig/NAG_S.md#type-hankel_kind"
+    },
+    {
+     "kind": "val",
+     "name": "s01ba",
+     "spec": "val s01ba : real -> real",
+     "doc": "`s01ba x` evaluates `ln(1 + x)` without cancellation near zero.\n\n**Equivalents** NAG `s01ba` (`nag_specfun_log1p`); `Special.log1p`.\n\n",
+     "page": "sig/NAG_S.md#val-s01ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_log1p",
+     "spec": "val nag_specfun_log1p : real -> real",
+     "doc": "`nag_specfun_log1p x` evaluates `ln(1 + x)` (`s01ba`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_log1p"
+    },
+    {
+     "kind": "val",
+     "name": "s01ea",
+     "spec": "val s01ea : complex -> complex",
+     "doc": "`s01ea z` evaluates the complex exponential `exp(z)`.\n\n**Equivalents** NAG `s01ea` (`nag_specfun_complex_exp`); `Complex.exp`.\n\n",
+     "page": "sig/NAG_S.md#val-s01ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_complex_exp",
+     "spec": "val nag_specfun_complex_exp : complex -> complex",
+     "doc": "`nag_specfun_complex_exp z` evaluates the complex exponential `exp(z)` (`s01ea`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_complex_exp"
+    },
+    {
+     "kind": "val",
+     "name": "s07aa",
+     "spec": "val s07aa : real -> real",
+     "doc": "`s07aa x` evaluates the real tangent `tan(x)`.\n\n**Equivalents** NAG `s07aa` (`nag_specfun_tan`); `Math.tan`.\n\n",
+     "page": "sig/NAG_S.md#val-s07aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_tan",
+     "spec": "val nag_specfun_tan : real -> real",
+     "doc": "`nag_specfun_tan x` evaluates `tan(x)` (`s07aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_tan"
+    },
+    {
+     "kind": "val",
+     "name": "s09aa",
+     "spec": "val s09aa : real -> real",
+     "doc": "`s09aa x` evaluates the real inverse sine `arcsin(x)` on `[~1, 1]`.\n\n**Equivalents** NAG `s09aa` (`nag_specfun_arcsin`); `Math.asin`.\n\n",
+     "page": "sig/NAG_S.md#val-s09aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_arcsin",
+     "spec": "val nag_specfun_arcsin : real -> real",
+     "doc": "`nag_specfun_arcsin x` evaluates `arcsin(x)` (`s09aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_arcsin"
+    },
+    {
+     "kind": "val",
+     "name": "s09ab",
+     "spec": "val s09ab : real -> real",
+     "doc": "`s09ab x` evaluates the real inverse cosine `arccos(x)` on `[~1, 1]`.\n\n**Equivalents** NAG `s09ab` (`nag_specfun_arccos`); `Math.acos`.\n\n",
+     "page": "sig/NAG_S.md#val-s09ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_arccos",
+     "spec": "val nag_specfun_arccos : real -> real",
+     "doc": "`nag_specfun_arccos x` evaluates `arccos(x)` (`s09ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_arccos"
+    },
+    {
+     "kind": "val",
+     "name": "s10aa",
+     "spec": "val s10aa : real -> real",
+     "doc": "`s10aa x` evaluates the real hyperbolic tangent `tanh(x)`.\n\n**Equivalents** NAG `s10aa` (`nag_specfun_tanh`); `Math.tanh`.\n\n",
+     "page": "sig/NAG_S.md#val-s10aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_tanh",
+     "spec": "val nag_specfun_tanh : real -> real",
+     "doc": "`nag_specfun_tanh x` evaluates `tanh(x)` (`s10aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_tanh"
+    },
+    {
+     "kind": "val",
+     "name": "s10ab",
+     "spec": "val s10ab : real -> real",
+     "doc": "`s10ab x` evaluates the real hyperbolic sine `sinh(x)`.\n\n**Equivalents** NAG `s10ab` (`nag_specfun_sinh`); `Math.sinh`.\n\n",
+     "page": "sig/NAG_S.md#val-s10ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sinh",
+     "spec": "val nag_specfun_sinh : real -> real",
+     "doc": "`nag_specfun_sinh x` evaluates `sinh(x)` (`s10ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sinh"
+    },
+    {
+     "kind": "val",
+     "name": "s10ac",
+     "spec": "val s10ac : real -> real",
+     "doc": "`s10ac x` evaluates the real hyperbolic cosine `cosh(x)`.\n\n**Equivalents** NAG `s10ac` (`nag_specfun_cosh`); `Math.cosh`.\n\n",
+     "page": "sig/NAG_S.md#val-s10ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cosh",
+     "spec": "val nag_specfun_cosh : real -> real",
+     "doc": "`nag_specfun_cosh x` evaluates `cosh(x)` (`s10ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cosh"
+    },
+    {
+     "kind": "val",
+     "name": "s11aa",
+     "spec": "val s11aa : real -> real",
+     "doc": "`s11aa x` evaluates the real inverse hyperbolic tangent `arctanh(x)` on `(~1, 1)`.\n\n**Equivalents** NAG `s11aa` (`nag_specfun_arctanh`); `Complex.atanh`.\n\n",
+     "page": "sig/NAG_S.md#val-s11aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_arctanh",
+     "spec": "val nag_specfun_arctanh : real -> real",
+     "doc": "`nag_specfun_arctanh x` evaluates `arctanh(x)` (`s11aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_arctanh"
+    },
+    {
+     "kind": "val",
+     "name": "s11ab",
+     "spec": "val s11ab : real -> real",
+     "doc": "`s11ab x` evaluates the real inverse hyperbolic sine `arcsinh(x)`.\n\n**Equivalents** NAG `s11ab` (`nag_specfun_arcsinh`); `Complex.asinh`.\n\n",
+     "page": "sig/NAG_S.md#val-s11ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_arcsinh",
+     "spec": "val nag_specfun_arcsinh : real -> real",
+     "doc": "`nag_specfun_arcsinh x` evaluates `arcsinh(x)` (`s11ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_arcsinh"
+    },
+    {
+     "kind": "val",
+     "name": "s11ac",
+     "spec": "val s11ac : real -> real",
+     "doc": "`s11ac x` evaluates the real inverse hyperbolic cosine `arccosh(x)` for `x >= 1`.\n\n**Equivalents** NAG `s11ac` (`nag_specfun_arccosh`); `Complex.acosh`.\n\n",
+     "page": "sig/NAG_S.md#val-s11ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_arccosh",
+     "spec": "val nag_specfun_arccosh : real -> real",
+     "doc": "`nag_specfun_arccosh x` evaluates `arccosh(x)` (`s11ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_arccosh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_expm1",
+     "spec": "val nag_specfun_expm1 : real -> real",
+     "doc": "`nag_specfun_expm1 x` evaluates `exp(x) - 1` without cancellation near zero.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_expm1"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cbrt",
+     "spec": "val nag_specfun_cbrt : real -> real",
+     "doc": "`nag_specfun_cbrt x` evaluates the real cube root `x^(1/3)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cbrt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sin_pi",
+     "spec": "val nag_specfun_sin_pi : real -> real",
+     "doc": "`nag_specfun_sin_pi x` evaluates `sin(pi * x)` accurately.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sin_pi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cos_pi",
+     "spec": "val nag_specfun_cos_pi : real -> real",
+     "doc": "`nag_specfun_cos_pi x` evaluates `cos(pi * x)` accurately.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cos_pi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sinc",
+     "spec": "val nag_specfun_sinc : real -> real",
+     "doc": "`nag_specfun_sinc x` evaluates `sin(x) / x` with `sinc 0.0 = 1.0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sinc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sinc_pi",
+     "spec": "val nag_specfun_sinc_pi : real -> real",
+     "doc": "`nag_specfun_sinc_pi x` evaluates `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sinc_pi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hypot",
+     "spec": "val nag_specfun_hypot : real * real -> real",
+     "doc": "`nag_specfun_hypot (x, y)` evaluates `sqrt(x^2 + y^2)` without spurious overflow.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hypot"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_log1mexp",
+     "spec": "val nag_specfun_log1mexp : real -> real",
+     "doc": "`nag_specfun_log1mexp x` evaluates `ln(1 - exp(~x))` for `x >= 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_log1mexp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_log1pexp",
+     "spec": "val nag_specfun_log1pexp : real -> real",
+     "doc": "`nag_specfun_log1pexp x` evaluates `ln(1 + exp x)` without overflow.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_log1pexp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_logit",
+     "spec": "val nag_specfun_logit : real -> real",
+     "doc": "`nag_specfun_logit p` evaluates `ln(p / (1 - p))` on `[0, 1]`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_logit"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_expit",
+     "spec": "val nag_specfun_expit : real -> real",
+     "doc": "`nag_specfun_expit x` evaluates `1 / (1 + exp(~x))`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_expit"
+    },
+    {
+     "kind": "val",
+     "name": "s13aa",
+     "spec": "val s13aa : real -> real",
+     "doc": "`s13aa x` evaluates the exponential integral `E_1(x)` for `x > 0`.\n\n**Equivalents** NAG `s13aa` (`nag_specfun_exp_integral_e1`); `Special.expIntE1`.\n\n",
+     "page": "sig/NAG_S.md#val-s13aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_exp_integral_e1",
+     "spec": "val nag_specfun_exp_integral_e1 : real -> real",
+     "doc": "`nag_specfun_exp_integral_e1 x` evaluates `E_1(x)` (`s13aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_exp_integral_e1"
+    },
+    {
+     "kind": "val",
+     "name": "s13ab",
+     "spec": "val s13ab : real -> real",
+     "doc": "`s13ab x` evaluates the Cauchy principal value exponential integral `Ei(x)`.\n\n**Equivalents** NAG `s13aa` (`nag_specfun_exp_integral_ei`); `Special.expIntEi`.\n\n",
+     "page": "sig/NAG_S.md#val-s13ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_exp_integral_ei",
+     "spec": "val nag_specfun_exp_integral_ei : real -> real",
+     "doc": "`nag_specfun_exp_integral_ei x` evaluates `Ei(x)` (`s13ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_exp_integral_ei"
+    },
+    {
+     "kind": "val",
+     "name": "s13ac",
+     "spec": "val s13ac : real -> real",
+     "doc": "`s13ac x` evaluates the cosine integral `Ci(x)` for `x > 0`.\n\n**Equivalents** NAG `s13ac` (`nag_specfun_cos_integral`); `Special.cosIntCi`.\n\n",
+     "page": "sig/NAG_S.md#val-s13ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cos_integral",
+     "spec": "val nag_specfun_cos_integral : real -> real",
+     "doc": "`nag_specfun_cos_integral x` evaluates `Ci(x)` (`s13ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cos_integral"
+    },
+    {
+     "kind": "val",
+     "name": "s13ad",
+     "spec": "val s13ad : real -> real",
+     "doc": "`s13ad x` evaluates the sine integral `Si(x)`.\n\n**Equivalents** NAG `s13ad` (`nag_specfun_sin_integral`); `Special.sinIntSi`.\n\n",
+     "page": "sig/NAG_S.md#val-s13ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sin_integral",
+     "spec": "val nag_specfun_sin_integral : real -> real",
+     "doc": "`nag_specfun_sin_integral x` evaluates `Si(x)` (`s13ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sin_integral"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_exp_integral_en",
+     "spec": "val nag_specfun_exp_integral_en : int * real -> real",
+     "doc": "`nag_specfun_exp_integral_en (n, x)` evaluates `E_n(x)` for `n >= 0` and `x >= 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_exp_integral_en"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_log_integral",
+     "spec": "val nag_specfun_log_integral : real -> real",
+     "doc": "`nag_specfun_log_integral x` evaluates the logarithmic integral `li(x)` for `x >= 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_log_integral"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sinh_integral",
+     "spec": "val nag_specfun_sinh_integral : real -> real",
+     "doc": "`nag_specfun_sinh_integral x` evaluates the hyperbolic sine integral `Shi(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sinh_integral"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cosh_integral",
+     "spec": "val nag_specfun_cosh_integral : real -> real",
+     "doc": "`nag_specfun_cosh_integral x` evaluates the hyperbolic cosine integral `Chi(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cosh_integral"
+    },
+    {
+     "kind": "val",
+     "name": "s14aa",
+     "spec": "val s14aa : real -> real",
+     "doc": "`s14aa x` evaluates the real Euler Gamma function `Gamma(x)`.\n\n**Equivalents** NAG `s14aa` (`nag_specfun_gamma`); `Special.gamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma",
+     "spec": "val nag_specfun_gamma : real -> real",
+     "doc": "`nag_specfun_gamma x` evaluates `Gamma(x)` (`s14aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ab",
+     "spec": "val s14ab : real -> real",
+     "doc": "`s14ab x` evaluates `ln |Gamma(x)|` accurately for large arguments.\n\n**Equivalents** NAG `s14ab` (`nag_specfun_lgamma`); `Special.lgamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_lgamma",
+     "spec": "val nag_specfun_lgamma : real -> real",
+     "doc": "`nag_specfun_lgamma x` evaluates `ln |Gamma(x)|` (`s14ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_lgamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ad",
+     "spec": "val s14ad : int * real -> real",
+     "doc": "`s14ad (n, x)` evaluates the polygamma function `psi^(n)(x)`.\n\n**Equivalents** NAG `s14ad` (`nag_specfun_polygamma`); `Special.polygamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_polygamma",
+     "spec": "val nag_specfun_polygamma : int * real -> real",
+     "doc": "`nag_specfun_polygamma (n, x)` evaluates `psi^(n)(x)` (`s14ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_polygamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ae",
+     "spec": "val s14ae : real -> real",
+     "doc": "`s14ae x` evaluates the digamma function `psi(x)`.\n\n**Equivalents** NAG `s14ad` (`n = 0`); `Special.digamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_digamma",
+     "spec": "val nag_specfun_digamma : real -> real",
+     "doc": "`nag_specfun_digamma x` evaluates `psi(x)` (`s14ae`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_digamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14af",
+     "spec": "val s14af : real -> real",
+     "doc": "`s14af x` evaluates the trigamma function `psi'(x)`.\n\n**Equivalents** NAG `s14ad` (`n = 1`); `Special.trigamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_trigamma",
+     "spec": "val nag_specfun_trigamma : real -> real",
+     "doc": "`nag_specfun_trigamma x` evaluates `psi'(x)` (`s14af`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_trigamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ag",
+     "spec": "val s14ag : complex -> complex",
+     "doc": "`s14ag z` evaluates the principal complex log-gamma function `ln Gamma(z)`.\n\n**Equivalents** NAG `s14ag` (`nag_specfun_complex_lgamma`); `Special.clgamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_complex_lgamma",
+     "spec": "val nag_specfun_complex_lgamma : complex -> complex",
+     "doc": "`nag_specfun_complex_lgamma z` evaluates `ln Gamma(z)` (`s14ag`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_complex_lgamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ah",
+     "spec": "val s14ah : complex -> complex",
+     "doc": "`s14ah z` evaluates the complex Euler Gamma function `Gamma(z)`.\n\n**Equivalents** NAG `s14ag`; `Complex.gamma`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_complex_gamma",
+     "spec": "val nag_specfun_complex_gamma : complex -> complex",
+     "doc": "`nag_specfun_complex_gamma z` evaluates `Gamma(z)` (`s14ah`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_complex_gamma"
+    },
+    {
+     "kind": "val",
+     "name": "s14ba",
+     "spec": "val s14ba : real * real -> {p : real, q : real}",
+     "doc": "`s14ba (a, x)` evaluates regularized lower and upper incomplete gamma `{p = P(a, x), q = Q(a, x)}`.\n\n**Equivalents** NAG `s14ba` (`nag_specfun_gamma_incomplete`); `Special.regGammaP`, `Special.regGammaQ`.\n\n",
+     "page": "sig/NAG_S.md#val-s14ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma_incomplete",
+     "spec": "val nag_specfun_gamma_incomplete : real * real -> {p : real, q : real}",
+     "doc": "`nag_specfun_gamma_incomplete (a, x)` evaluates `{p = P(a, x), q = Q(a, x)}` (`s14ba`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma_incomplete"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_beta",
+     "spec": "val nag_specfun_beta : real * real -> real",
+     "doc": "`nag_specfun_beta (a, b)` evaluates the Euler Beta function `B(a, b)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_beta"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_lbeta",
+     "spec": "val nag_specfun_lbeta : real * real -> real",
+     "doc": "`nag_specfun_lbeta (a, b)` evaluates `ln B(a, b)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_lbeta"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma_inc_p",
+     "spec": "val nag_specfun_gamma_inc_p : real * real -> real",
+     "doc": "`nag_specfun_gamma_inc_p (a, x)` evaluates the lower incomplete gamma `P(a, x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma_inc_p"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma_inc_q",
+     "spec": "val nag_specfun_gamma_inc_q : real * real -> real",
+     "doc": "`nag_specfun_gamma_inc_q (a, x)` evaluates the upper incomplete gamma `Q(a, x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma_inc_q"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma_inc_p_inv",
+     "spec": "val nag_specfun_gamma_inc_p_inv : real * real -> real",
+     "doc": "`nag_specfun_gamma_inc_p_inv (a, p)` solves `P(a, x) = p` for `x >= 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma_inc_p_inv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_gamma_inc_q_inv",
+     "spec": "val nag_specfun_gamma_inc_q_inv : real * real -> real",
+     "doc": "`nag_specfun_gamma_inc_q_inv (a, q)` solves `Q(a, x) = q` for `x >= 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_gamma_inc_q_inv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_beta_inc",
+     "spec": "val nag_specfun_beta_inc : real * real * real -> real",
+     "doc": "`nag_specfun_beta_inc (a, b, x)` evaluates the regularized incomplete beta `I_x(a, b)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_beta_inc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_beta_inc_inv",
+     "spec": "val nag_specfun_beta_inc_inv : real * real * real -> real",
+     "doc": "`nag_specfun_beta_inc_inv (a, b, p)` solves `I_x(a, b) = p` for `x in [0, 1]`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_beta_inc_inv"
+    },
+    {
+     "kind": "val",
+     "name": "s15ab",
+     "spec": "val s15ab : real -> real",
+     "doc": "`s15ab x` evaluates the standard Normal cumulative distribution `Phi(x)`.\n\n**Equivalents** NAG `s15ab` (`nag_specfun_cdf_normal`); `Special.erfc`.\n\n",
+     "page": "sig/NAG_S.md#val-s15ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cdf_normal",
+     "spec": "val nag_specfun_cdf_normal : real -> real",
+     "doc": "`nag_specfun_cdf_normal x` evaluates `Phi(x)` (`s15ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cdf_normal"
+    },
+    {
+     "kind": "val",
+     "name": "s15ac",
+     "spec": "val s15ac : real -> real",
+     "doc": "`s15ac x` evaluates the complementary standard Normal distribution `1 - Phi(x)`.\n\n**Equivalents** NAG `s15ac` (`nag_specfun_cdf_normal_comp`); `Special.erfc`.\n\n",
+     "page": "sig/NAG_S.md#val-s15ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_cdf_normal_comp",
+     "spec": "val nag_specfun_cdf_normal_comp : real -> real",
+     "doc": "`nag_specfun_cdf_normal_comp x` evaluates `1 - Phi(x)` (`s15ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_cdf_normal_comp"
+    },
+    {
+     "kind": "val",
+     "name": "s15ad",
+     "spec": "val s15ad : real -> real",
+     "doc": "`s15ad x` evaluates the complementary error function `erfc(x)`.\n\n**Equivalents** NAG `s15ad` (`nag_specfun_erfc`); `Special.erfc`.\n\n",
+     "page": "sig/NAG_S.md#val-s15ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erfc",
+     "spec": "val nag_specfun_erfc : real -> real",
+     "doc": "`nag_specfun_erfc x` evaluates `erfc(x)` (`s15ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erfc"
+    },
+    {
+     "kind": "val",
+     "name": "s15ae",
+     "spec": "val s15ae : real -> real",
+     "doc": "`s15ae x` evaluates the Gauss error function `erf(x)`.\n\n**Equivalents** NAG `s15ae` (`nag_specfun_erf`); `Special.erf`.\n\n",
+     "page": "sig/NAG_S.md#val-s15ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erf",
+     "spec": "val nag_specfun_erf : real -> real",
+     "doc": "`nag_specfun_erf x` evaluates `erf(x)` (`s15ae`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erf"
+    },
+    {
+     "kind": "val",
+     "name": "s15af",
+     "spec": "val s15af : real -> real",
+     "doc": "`s15af x` evaluates Dawson's integral `D(x)`.\n\n**Equivalents** NAG `s15af` (`nag_specfun_dawson`); `Special.dawson`.\n\n",
+     "page": "sig/NAG_S.md#val-s15af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_dawson",
+     "spec": "val nag_specfun_dawson : real -> real",
+     "doc": "`nag_specfun_dawson x` evaluates Dawson's integral `D(x)` (`s15af`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_dawson"
+    },
+    {
+     "kind": "val",
+     "name": "s15ag",
+     "spec": "val s15ag : real -> real",
+     "doc": "`s15ag x` evaluates the scaled complementary error function `erfcx(x)`.\n\n**Equivalents** NAG `s15ag` (`nag_specfun_erfcx`); `Special.erfcx`.\n\n",
+     "page": "sig/NAG_S.md#val-s15ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erfcx",
+     "spec": "val nag_specfun_erfcx : real -> real",
+     "doc": "`nag_specfun_erfcx x` evaluates `erfcx(x)` (`s15ag`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erfcx"
+    },
+    {
+     "kind": "val",
+     "name": "s15dd",
+     "spec": "val s15dd : complex -> complex",
+     "doc": "`s15dd z` evaluates the complex Faddeeva function `w(z) = exp(-z^2) * erfc(-i * z)`.\n\n**Equivalents** NAG `s15dd` (`nag_specfun_faddeeva`); `Special.faddeeva`.\n\n",
+     "page": "sig/NAG_S.md#val-s15dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_faddeeva",
+     "spec": "val nag_specfun_faddeeva : complex -> complex",
+     "doc": "`nag_specfun_faddeeva z` evaluates the complex Faddeeva function `w(z)` (`s15dd`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_faddeeva"
+    },
+    {
+     "kind": "val",
+     "name": "s15df",
+     "spec": "val s15df : real -> real",
+     "doc": "`s15df x` evaluates the imaginary error function `erfi(x)`.\n\n**Equivalents** NAG `s15df` (`nag_specfun_erfi`); `Special.erfi`.\n\n",
+     "page": "sig/NAG_S.md#val-s15df"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erfi",
+     "spec": "val nag_specfun_erfi : real -> real",
+     "doc": "`nag_specfun_erfi x` evaluates `erfi(x)` (`s15df`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erfi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erfinv",
+     "spec": "val nag_specfun_erfinv : real -> real",
+     "doc": "`nag_specfun_erfinv y` evaluates the inverse error function on `(~1, 1)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erfinv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erfcinv",
+     "spec": "val nag_specfun_erfcinv : real -> real",
+     "doc": "`nag_specfun_erfcinv y` evaluates the inverse complementary error function on `[0, 2]`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_erfcinv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_log_ndtr",
+     "spec": "val nag_specfun_log_ndtr : real -> real",
+     "doc": "`nag_specfun_log_ndtr x` evaluates `ln Phi(x)` accurately in deep tails.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_log_ndtr"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_owens_t",
+     "spec": "val nag_specfun_owens_t : real * real -> real",
+     "doc": "`nag_specfun_owens_t (h, a)` evaluates Owen's T function `T(h, a)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_owens_t"
+    },
+    {
+     "kind": "val",
+     "name": "s17ac",
+     "spec": "val s17ac : real -> real",
+     "doc": "`s17ac x` evaluates `Y_0(x)` for `x > 0`.\n\n**Equivalents** NAG `s17ac` (`nag_specfun_bessel_y0`); `Special.besselY0`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_y0",
+     "spec": "val nag_specfun_bessel_y0 : real -> real",
+     "doc": "`nag_specfun_bessel_y0 x` evaluates `Y_0(x)` (`s17ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_y0"
+    },
+    {
+     "kind": "val",
+     "name": "s17ad",
+     "spec": "val s17ad : real -> real",
+     "doc": "`s17ad x` evaluates `Y_1(x)` for `x > 0`.\n\n**Equivalents** NAG `s17ad` (`nag_specfun_bessel_y1`); `Special.besselY1`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_y1",
+     "spec": "val nag_specfun_bessel_y1 : real -> real",
+     "doc": "`nag_specfun_bessel_y1 x` evaluates `Y_1(x)` (`s17ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_y1"
+    },
+    {
+     "kind": "val",
+     "name": "s17ae",
+     "spec": "val s17ae : real -> real",
+     "doc": "`s17ae x` evaluates `J_0(x)`.\n\n**Equivalents** NAG `s17ae` (`nag_specfun_bessel_j0`); `Special.besselJ0`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j0",
+     "spec": "val nag_specfun_bessel_j0 : real -> real",
+     "doc": "`nag_specfun_bessel_j0 x` evaluates `J_0(x)` (`s17ae`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_j0"
+    },
+    {
+     "kind": "val",
+     "name": "s17af",
+     "spec": "val s17af : real -> real",
+     "doc": "`s17af x` evaluates `J_1(x)`.\n\n**Equivalents** NAG `s17af` (`nag_specfun_bessel_j1`); `Special.besselJ1`.\n\n",
+     "page": "sig/NAG_S.md#val-s17af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j1",
+     "spec": "val nag_specfun_bessel_j1 : real -> real",
+     "doc": "`nag_specfun_bessel_j1 x` evaluates `J_1(x)` (`s17af`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_j1"
+    },
+    {
+     "kind": "val",
+     "name": "s17ag",
+     "spec": "val s17ag : real -> real",
+     "doc": "`s17ag x` evaluates the real Airy function `Ai(x)`.\n\n**Equivalents** NAG `s17ag` (`nag_specfun_airy_ai`); `Special.airyAi`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_ai",
+     "spec": "val nag_specfun_airy_ai : real -> real",
+     "doc": "`nag_specfun_airy_ai x` evaluates `Ai(x)` (`s17ag`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_ai"
+    },
+    {
+     "kind": "val",
+     "name": "s17ah",
+     "spec": "val s17ah : real -> real",
+     "doc": "`s17ah x` evaluates the real Airy function `Bi(x)`.\n\n**Equivalents** NAG `s17ah` (`nag_specfun_airy_bi`); `Special.airyBi`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_bi",
+     "spec": "val nag_specfun_airy_bi : real -> real",
+     "doc": "`nag_specfun_airy_bi x` evaluates `Bi(x)` (`s17ah`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_bi"
+    },
+    {
+     "kind": "val",
+     "name": "s17aj",
+     "spec": "val s17aj : real -> real",
+     "doc": "`s17aj x` evaluates the real Airy derivative `Ai'(x)`.\n\n**Equivalents** NAG `s17aj` (`nag_specfun_airy_ai_deriv`); `Special.airyAiPrime`.\n\n",
+     "page": "sig/NAG_S.md#val-s17aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_ai_deriv",
+     "spec": "val nag_specfun_airy_ai_deriv : real -> real",
+     "doc": "`nag_specfun_airy_ai_deriv x` evaluates `Ai'(x)` (`s17aj`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_ai_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "s17ak",
+     "spec": "val s17ak : real -> real",
+     "doc": "`s17ak x` evaluates the real Airy derivative `Bi'(x)`.\n\n**Equivalents** NAG `s17ak` (`nag_specfun_airy_bi_deriv`); `Special.airyBiPrime`.\n\n",
+     "page": "sig/NAG_S.md#val-s17ak"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_bi_deriv",
+     "spec": "val nag_specfun_airy_bi_deriv : real -> real",
+     "doc": "`nag_specfun_airy_bi_deriv x` evaluates `Bi'(x)` (`s17ak`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_bi_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "s17dc",
+     "spec": "val s17dc : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s17dc spec` evaluates complex unscaled or scaled Bessel `Y_nu(z)`.\n\n**Equivalents** NAG `s17dc` (`nag_specfun_bessel_y_complex`); `Special.cBesselY`, `Special.cBesselYe`.\n\n",
+     "page": "sig/NAG_S.md#val-s17dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_y_complex",
+     "spec": "val nag_specfun_bessel_y_complex : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_bessel_y_complex spec` evaluates complex Bessel `Y_nu(z)` (`s17dc`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_y_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s17de",
+     "spec": "val s17de : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s17de spec` evaluates complex unscaled or scaled Bessel `J_nu(z)`.\n\n**Equivalents** NAG `s17de` (`nag_specfun_bessel_j_complex`); `Special.cBesselJ`, `Special.cBesselJe`.\n\n",
+     "page": "sig/NAG_S.md#val-s17de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j_complex",
+     "spec": "val nag_specfun_bessel_j_complex : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_bessel_j_complex spec` evaluates complex Bessel `J_nu(z)` (`s17de`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_j_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s17dg",
+     "spec": "val s17dg : {deriv : bool, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s17dg spec` evaluates complex unscaled or scaled Airy `Ai(z)` or `Ai'(z)`.\n\n**Equivalents** NAG `s17dg` (`nag_specfun_airy_ai_complex`); `Special.cAiryAi`.\n\n",
+     "page": "sig/NAG_S.md#val-s17dg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_ai_complex",
+     "spec": "val nag_specfun_airy_ai_complex : {deriv : bool, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_airy_ai_complex spec` evaluates complex Airy `Ai(z)` or `Ai'(z)` (`s17dg`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_ai_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s17dh",
+     "spec": "val s17dh : {deriv : bool, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s17dh spec` evaluates complex unscaled or scaled Airy `Bi(z)` or `Bi'(z)`.\n\n**Equivalents** NAG `s17dh` (`nag_specfun_airy_bi_complex`); `Special.cAiryBi`.\n\n",
+     "page": "sig/NAG_S.md#val-s17dh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_bi_complex",
+     "spec": "val nag_specfun_airy_bi_complex : {deriv : bool, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_airy_bi_complex spec` evaluates complex Airy `Bi(z)` or `Bi'(z)` (`s17dh`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_bi_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s17dl",
+     "spec": "val s17dl : {kind : hankel_kind, nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s17dl spec` evaluates complex unscaled or scaled Hankel `H_nu^(1)(z)` or `H_nu^(2)(z)`.\n\n**Equivalents** NAG `s17dl` (`nag_specfun_hankel_complex`); `Special.hankelH1`, `Special.hankelH2`.\n\n",
+     "page": "sig/NAG_S.md#val-s17dl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hankel_complex",
+     "spec": "val nag_specfun_hankel_complex : {kind : hankel_kind, nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_hankel_complex spec` evaluates complex Hankel `H_nu^(1,2)(z)` (`s17dl`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hankel_complex"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_jn",
+     "spec": "val nag_specfun_bessel_jn : int * real -> real",
+     "doc": "`nag_specfun_bessel_jn (n, x)` evaluates integer-order `J_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_jn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_yn",
+     "spec": "val nag_specfun_bessel_yn : int * real -> real",
+     "doc": "`nag_specfun_bessel_yn (n, x)` evaluates integer-order `Y_n(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_yn"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j",
+     "spec": "val nag_specfun_bessel_j : real * real -> real",
+     "doc": "`nag_specfun_bessel_j (nu, x)` evaluates real-order `J_nu(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_j"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_y",
+     "spec": "val nag_specfun_bessel_y : real * real -> real",
+     "doc": "`nag_specfun_bessel_y (nu, x)` evaluates real-order `Y_nu(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_y"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_je",
+     "spec": "val nag_specfun_bessel_je : real * real -> real",
+     "doc": "`nag_specfun_bessel_je (nu, x)` evaluates scaled real-order `J_nu(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_je"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_ye",
+     "spec": "val nag_specfun_bessel_ye : real * real -> real",
+     "doc": "`nag_specfun_bessel_ye (nu, x)` evaluates scaled real-order `Y_nu(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_ye"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_ai_scaled",
+     "spec": "val nag_specfun_airy_ai_scaled : real -> real",
+     "doc": "`nag_specfun_airy_ai_scaled x` evaluates scaled real `Ai(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_ai_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_bi_scaled",
+     "spec": "val nag_specfun_airy_bi_scaled : real -> real",
+     "doc": "`nag_specfun_airy_bi_scaled x` evaluates scaled real `Bi(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_bi_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_ai_deriv_scaled",
+     "spec": "val nag_specfun_airy_ai_deriv_scaled : real -> real",
+     "doc": "`nag_specfun_airy_ai_deriv_scaled x` evaluates scaled real `Ai'(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_ai_deriv_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_airy_bi_deriv_scaled",
+     "spec": "val nag_specfun_airy_bi_deriv_scaled : real -> real",
+     "doc": "`nag_specfun_airy_bi_deriv_scaled x` evaluates scaled real `Bi'(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_airy_bi_deriv_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sph_bessel_j",
+     "spec": "val nag_specfun_sph_bessel_j : int * real -> real",
+     "doc": "`nag_specfun_sph_bessel_j (n, x)` evaluates spherical Bessel `j_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sph_bessel_j"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sph_bessel_y",
+     "spec": "val nag_specfun_sph_bessel_y : int * real -> real",
+     "doc": "`nag_specfun_sph_bessel_y (n, x)` evaluates spherical Bessel `y_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sph_bessel_y"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j_zero",
+     "spec": "val nag_specfun_bessel_j_zero : real * int -> real",
+     "doc": "`nag_specfun_bessel_j_zero (nu, k)` evaluates the `k`\\-th positive zero of `J_nu`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_j_zero"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_y_zero",
+     "spec": "val nag_specfun_bessel_y_zero : real * int -> real",
+     "doc": "`nag_specfun_bessel_y_zero (nu, k)` evaluates the `k`\\-th positive zero of `Y_nu`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_y_zero"
+    },
+    {
+     "kind": "val",
+     "name": "s18ac",
+     "spec": "val s18ac : real -> real",
+     "doc": "`s18ac x` evaluates `K_0(x)` for `x > 0`.\n\n**Equivalents** NAG `s18ac` (`nag_specfun_bessel_k0`); `Special.besselK`.\n\n",
+     "page": "sig/NAG_S.md#val-s18ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k0",
+     "spec": "val nag_specfun_bessel_k0 : real -> real",
+     "doc": "`nag_specfun_bessel_k0 x` evaluates `K_0(x)` (`s18ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k0"
+    },
+    {
+     "kind": "val",
+     "name": "s18ad",
+     "spec": "val s18ad : real -> real",
+     "doc": "`s18ad x` evaluates `K_1(x)` for `x > 0`.\n\n**Equivalents** NAG `s18ad` (`nag_specfun_bessel_k1`); `Special.besselK`.\n\n",
+     "page": "sig/NAG_S.md#val-s18ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k1",
+     "spec": "val nag_specfun_bessel_k1 : real -> real",
+     "doc": "`nag_specfun_bessel_k1 x` evaluates `K_1(x)` (`s18ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k1"
+    },
+    {
+     "kind": "val",
+     "name": "s18ae",
+     "spec": "val s18ae : real -> real",
+     "doc": "`s18ae x` evaluates `I_0(x)`.\n\n**Equivalents** NAG `s18ae` (`nag_specfun_bessel_i0`); `Special.besselI0`.\n\n",
+     "page": "sig/NAG_S.md#val-s18ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i0",
+     "spec": "val nag_specfun_bessel_i0 : real -> real",
+     "doc": "`nag_specfun_bessel_i0 x` evaluates `I_0(x)` (`s18ae`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i0"
+    },
+    {
+     "kind": "val",
+     "name": "s18af",
+     "spec": "val s18af : real -> real",
+     "doc": "`s18af x` evaluates `I_1(x)`.\n\n**Equivalents** NAG `s18af` (`nag_specfun_bessel_i1`); `Special.besselI`.\n\n",
+     "page": "sig/NAG_S.md#val-s18af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i1",
+     "spec": "val nag_specfun_bessel_i1 : real -> real",
+     "doc": "`nag_specfun_bessel_i1 x` evaluates `I_1(x)` (`s18af`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i1"
+    },
+    {
+     "kind": "val",
+     "name": "s18cc",
+     "spec": "val s18cc : real -> real",
+     "doc": "`s18cc x` evaluates scaled `exp(x) * K_0(x)` for `x > 0`.\n\n**Equivalents** NAG `s18cc` (`nag_specfun_bessel_k0_scaled`); `Special.besselKe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18cc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k0_scaled",
+     "spec": "val nag_specfun_bessel_k0_scaled : real -> real",
+     "doc": "`nag_specfun_bessel_k0_scaled x` evaluates `exp(x) * K_0(x)` (`s18cc`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k0_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "s18cd",
+     "spec": "val s18cd : real -> real",
+     "doc": "`s18cd x` evaluates scaled `exp(x) * K_1(x)` for `x > 0`.\n\n**Equivalents** NAG `s18cd` (`nag_specfun_bessel_k1_scaled`); `Special.besselKe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18cd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k1_scaled",
+     "spec": "val nag_specfun_bessel_k1_scaled : real -> real",
+     "doc": "`nag_specfun_bessel_k1_scaled x` evaluates `exp(x) * K_1(x)` (`s18cd`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k1_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "s18ce",
+     "spec": "val s18ce : real -> real",
+     "doc": "`s18ce x` evaluates scaled `exp(~|x|) * I_0(x)`.\n\n**Equivalents** NAG `s18ce` (`nag_specfun_bessel_i0_scaled`); `Special.besselIe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18ce"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i0_scaled",
+     "spec": "val nag_specfun_bessel_i0_scaled : real -> real",
+     "doc": "`nag_specfun_bessel_i0_scaled x` evaluates `exp(~|x|) * I_0(x)` (`s18ce`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i0_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "s18cf",
+     "spec": "val s18cf : real -> real",
+     "doc": "`s18cf x` evaluates scaled `exp(~|x|) * I_1(x)`.\n\n**Equivalents** NAG `s18cf` (`nag_specfun_bessel_i1_scaled`); `Special.besselIe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18cf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i1_scaled",
+     "spec": "val nag_specfun_bessel_i1_scaled : real -> real",
+     "doc": "`nag_specfun_bessel_i1_scaled x` evaluates `exp(~|x|) * I_1(x)` (`s18cf`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i1_scaled"
+    },
+    {
+     "kind": "val",
+     "name": "s18dc",
+     "spec": "val s18dc : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s18dc spec` evaluates complex unscaled or scaled modified Bessel `K_nu(z)`.\n\n**Equivalents** NAG `s18dc` (`nag_specfun_bessel_k_complex`); `Special.cBesselK`, `Special.cBesselKe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k_complex",
+     "spec": "val nag_specfun_bessel_k_complex : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_bessel_k_complex spec` evaluates complex modified Bessel `K_nu(z)` (`s18dc`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s18de",
+     "spec": "val s18de : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`s18de spec` evaluates complex unscaled or scaled modified Bessel `I_nu(z)`.\n\n**Equivalents** NAG `s18de` (`nag_specfun_bessel_i_complex`); `Special.cBesselI`, `Special.cBesselIe`.\n\n",
+     "page": "sig/NAG_S.md#val-s18de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i_complex",
+     "spec": "val nag_specfun_bessel_i_complex : {nu : real, z : complex, scale : scale_mode} -> complex",
+     "doc": "`nag_specfun_bessel_i_complex spec` evaluates complex modified Bessel `I_nu(z)` (`s18de`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s18ek",
+     "spec": "val s18ek : real * real -> real",
+     "doc": "`s18ek (nu, x)` evaluates real-order modified Bessel `I_nu(x)`.\n\n**Equivalents** NAG `s18ek` (`nag_specfun_bessel_i_real`); `Special.besselI`.\n\n",
+     "page": "sig/NAG_S.md#val-s18ek"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_i_real",
+     "spec": "val nag_specfun_bessel_i_real : real * real -> real",
+     "doc": "`nag_specfun_bessel_i_real (nu, x)` evaluates real-order `I_nu(x)` (`s18ek`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_i_real"
+    },
+    {
+     "kind": "val",
+     "name": "s18gk",
+     "spec": "val s18gk : real * real -> real",
+     "doc": "`s18gk (nu, x)` evaluates real-order modified Bessel `K_nu(x)` for `x > 0`.\n\n**Equivalents** NAG `s18gk` (`nag_specfun_bessel_k_real`); `Special.besselK`.\n\n",
+     "page": "sig/NAG_S.md#val-s18gk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_k_real",
+     "spec": "val nag_specfun_bessel_k_real : real * real -> real",
+     "doc": "`nag_specfun_bessel_k_real (nu, x)` evaluates real-order `K_nu(x)` (`s18gk`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_k_real"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_ie",
+     "spec": "val nag_specfun_bessel_ie : real * real -> real",
+     "doc": "`nag_specfun_bessel_ie (nu, x)` evaluates scaled real-order `exp(~|x|) * I_nu(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_ie"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_ke",
+     "spec": "val nag_specfun_bessel_ke : real * real -> real",
+     "doc": "`nag_specfun_bessel_ke (nu, x)` evaluates scaled real-order `exp(x) * K_nu(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_bessel_ke"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sph_bessel_i",
+     "spec": "val nag_specfun_sph_bessel_i : int * real -> real",
+     "doc": "`nag_specfun_sph_bessel_i (n, x)` evaluates modified spherical Bessel `i_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sph_bessel_i"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_sph_bessel_k",
+     "spec": "val nag_specfun_sph_bessel_k : int * real -> real",
+     "doc": "`nag_specfun_sph_bessel_k (n, x)` evaluates modified spherical Bessel `k_n(x)` for `x > 0`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_sph_bessel_k"
+    },
+    {
+     "kind": "val",
+     "name": "s19aa",
+     "spec": "val s19aa : real -> real",
+     "doc": "`s19aa x` evaluates the Kelvin function `ber(x)`.\n\n**Equivalents** NAG `s19aa` (`nag_specfun_kelvin_ber`); `Special.kelvinBer`.\n\n",
+     "page": "sig/NAG_S.md#val-s19aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_kelvin_ber",
+     "spec": "val nag_specfun_kelvin_ber : real -> real",
+     "doc": "`nag_specfun_kelvin_ber x` evaluates `ber(x)` (`s19aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_kelvin_ber"
+    },
+    {
+     "kind": "val",
+     "name": "s19ab",
+     "spec": "val s19ab : real -> real",
+     "doc": "`s19ab x` evaluates the Kelvin function `bei(x)`.\n\n**Equivalents** NAG `s19ab` (`nag_specfun_kelvin_bei`); `Special.kelvinBei`.\n\n",
+     "page": "sig/NAG_S.md#val-s19ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_kelvin_bei",
+     "spec": "val nag_specfun_kelvin_bei : real -> real",
+     "doc": "`nag_specfun_kelvin_bei x` evaluates `bei(x)` (`s19ab`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_kelvin_bei"
+    },
+    {
+     "kind": "val",
+     "name": "s19ac",
+     "spec": "val s19ac : real -> real",
+     "doc": "`s19ac x` evaluates the Kelvin function `ker(x)` for `x > 0`.\n\n**Equivalents** NAG `s19ac` (`nag_specfun_kelvin_ker`); `Special.kelvinKer`.\n\n",
+     "page": "sig/NAG_S.md#val-s19ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_kelvin_ker",
+     "spec": "val nag_specfun_kelvin_ker : real -> real",
+     "doc": "`nag_specfun_kelvin_ker x` evaluates `ker(x)` (`s19ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_kelvin_ker"
+    },
+    {
+     "kind": "val",
+     "name": "s19ad",
+     "spec": "val s19ad : real -> real",
+     "doc": "`s19ad x` evaluates the Kelvin function `kei(x)` for `x >= 0`.\n\n**Equivalents** NAG `s19ad` (`nag_specfun_kelvin_kei`); `Special.kelvinKei`.\n\n",
+     "page": "sig/NAG_S.md#val-s19ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_kelvin_kei",
+     "spec": "val nag_specfun_kelvin_kei : real -> real",
+     "doc": "`nag_specfun_kelvin_kei x` evaluates `kei(x)` (`s19ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_kelvin_kei"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_struve_h",
+     "spec": "val nag_specfun_struve_h : real * real -> real",
+     "doc": "`nag_specfun_struve_h (nu, x)` evaluates the Struve function `H_nu(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_struve_h"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_struve_l",
+     "spec": "val nag_specfun_struve_l : real * real -> real",
+     "doc": "`nag_specfun_struve_l (nu, x)` evaluates the modified Struve function `L_nu(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_struve_l"
+    },
+    {
+     "kind": "val",
+     "name": "s20ac",
+     "spec": "val s20ac : real -> real",
+     "doc": "`s20ac x` evaluates the normalized Fresnel sine integral `S(x)`.\n\n**Equivalents** NAG `s20ac` (`nag_specfun_fresnel_s`); `Special.fresnelS`.\n\n",
+     "page": "sig/NAG_S.md#val-s20ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_fresnel_s",
+     "spec": "val nag_specfun_fresnel_s : real -> real",
+     "doc": "`nag_specfun_fresnel_s x` evaluates `S(x)` (`s20ac`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_fresnel_s"
+    },
+    {
+     "kind": "val",
+     "name": "s20ad",
+     "spec": "val s20ad : real -> real",
+     "doc": "`s20ad x` evaluates the normalized Fresnel cosine integral `C(x)`.\n\n**Equivalents** NAG `s20ad` (`nag_specfun_fresnel_c`); `Special.fresnelC`.\n\n",
+     "page": "sig/NAG_S.md#val-s20ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_fresnel_c",
+     "spec": "val nag_specfun_fresnel_c : real -> real",
+     "doc": "`nag_specfun_fresnel_c x` evaluates `C(x)` (`s20ad`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_fresnel_c"
+    },
+    {
+     "kind": "val",
+     "name": "s21ba",
+     "spec": "val s21ba : real * real -> real",
+     "doc": "`s21ba (x, y)` evaluates Carlson's degenerate elliptic integral `R_C(x, y)`.\n\n**Equivalents** NAG `s21ba` (`nag_specfun_ellipint_rc`); `Special.carlsonRc`.\n\n",
+     "page": "sig/NAG_S.md#val-s21ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_rc",
+     "spec": "val nag_specfun_ellipint_rc : real * real -> real",
+     "doc": "`nag_specfun_ellipint_rc (x, y)` evaluates `R_C(x, y)` (`s21ba`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_rc"
+    },
+    {
+     "kind": "val",
+     "name": "s21bb",
+     "spec": "val s21bb : real * real * real -> real",
+     "doc": "`s21bb (x, y, z)` evaluates Carlson's first-kind elliptic integral `R_F(x, y, z)`.\n\n**Equivalents** NAG `s21bb` (`nag_specfun_ellipint_rf`); `Special.carlsonRf`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_rf",
+     "spec": "val nag_specfun_ellipint_rf : real * real * real -> real",
+     "doc": "`nag_specfun_ellipint_rf (x, y, z)` evaluates `R_F(x, y, z)` (`s21bb`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_rf"
+    },
+    {
+     "kind": "val",
+     "name": "s21bc",
+     "spec": "val s21bc : real * real * real -> real",
+     "doc": "`s21bc (x, y, z)` evaluates Carlson's second-kind elliptic integral `R_D(x, y, z)`.\n\n**Equivalents** NAG `s21bc` (`nag_specfun_ellipint_rd`); `Special.carlsonRd`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_rd",
+     "spec": "val nag_specfun_ellipint_rd : real * real * real -> real",
+     "doc": "`nag_specfun_ellipint_rd (x, y, z)` evaluates `R_D(x, y, z)` (`s21bc`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_rd"
+    },
+    {
+     "kind": "val",
+     "name": "s21bd",
+     "spec": "val s21bd : real * real * real * real -> real",
+     "doc": "`s21bd (x, y, z, p)` evaluates Carlson's third-kind elliptic integral `R_J(x, y, z, p)`.\n\n**Equivalents** NAG `s21bd` (`nag_specfun_ellipint_rj`); `Special.carlsonRj`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_rj",
+     "spec": "val nag_specfun_ellipint_rj : real * real * real * real -> real",
+     "doc": "`nag_specfun_ellipint_rj (x, y, z, p)` evaluates `R_J(x, y, z, p)` (`s21bd`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_rj"
+    },
+    {
+     "kind": "val",
+     "name": "s21be",
+     "spec": "val s21be : real * real -> real",
+     "doc": "`s21be (phi, m)` evaluates Legendre's incomplete elliptic integral of the first kind `F(phi, m)`.\n\n**Equivalents** NAG `s21be` (`nag_specfun_ellipint_f`); `Special.ellipF`.\n\n",
+     "page": "sig/NAG_S.md#val-s21be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_f",
+     "spec": "val nag_specfun_ellipint_f : real * real -> real",
+     "doc": "`nag_specfun_ellipint_f (phi, m)` evaluates `F(phi, m)` (`s21be`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_f"
+    },
+    {
+     "kind": "val",
+     "name": "s21bf",
+     "spec": "val s21bf : real * real -> real",
+     "doc": "`s21bf (phi, m)` evaluates Legendre's incomplete elliptic integral of the second kind `E(phi, m)`.\n\n**Equivalents** NAG `s21bf` (`nag_specfun_ellipint_e_inc`); `Special.ellipEInc`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_e_inc",
+     "spec": "val nag_specfun_ellipint_e_inc : real * real -> real",
+     "doc": "`nag_specfun_ellipint_e_inc (phi, m)` evaluates `E(phi, m)` (`s21bf`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_e_inc"
+    },
+    {
+     "kind": "val",
+     "name": "s21bg",
+     "spec": "val s21bg : real * real * real -> real",
+     "doc": "`s21bg (n, phi, m)` evaluates Legendre's incomplete elliptic integral of the third kind `Pi(n; phi, m)`.\n\n**Equivalents** NAG `s21bg` (`nag_specfun_ellipint_pi`); `Special.ellipPi`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_pi",
+     "spec": "val nag_specfun_ellipint_pi : real * real * real -> real",
+     "doc": "`nag_specfun_ellipint_pi (n, phi, m)` evaluates `Pi(n; phi, m)` (`s21bg`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_pi"
+    },
+    {
+     "kind": "val",
+     "name": "s21bh",
+     "spec": "val s21bh : real -> real",
+     "doc": "`s21bh m` evaluates the complete elliptic integral of the first kind `K(m)`.\n\n**Equivalents** NAG `s21bh` (`nag_specfun_ellipint_k`); `Special.ellipK`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_k",
+     "spec": "val nag_specfun_ellipint_k : real -> real",
+     "doc": "`nag_specfun_ellipint_k m` evaluates `K(m)` (`s21bh`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_k"
+    },
+    {
+     "kind": "val",
+     "name": "s21bj",
+     "spec": "val s21bj : real -> real",
+     "doc": "`s21bj m` evaluates the complete elliptic integral of the second kind `E(m)`.\n\n**Equivalents** NAG `s21bj` (`nag_specfun_ellipint_e`); `Special.ellipE`.\n\n",
+     "page": "sig/NAG_S.md#val-s21bj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_ellipint_e",
+     "spec": "val nag_specfun_ellipint_e : real -> real",
+     "doc": "`nag_specfun_ellipint_e m` evaluates `E(m)` (`s21bj`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_ellipint_e"
+    },
+    {
+     "kind": "val",
+     "name": "s21ca",
+     "spec": "val s21ca : real * real -> {sn : real, cn : real, dn : real, ph : real}",
+     "doc": "`s21ca (u, m)` evaluates Jacobian elliptic functions `sn`, `cn`, `dn`, and amplitude `ph`.\n\n**Equivalents** NAG `s21ca` (`nag_specfun_jacobian_ellip`); `Special.jacobiEllip`.\n\n",
+     "page": "sig/NAG_S.md#val-s21ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_jacobian_ellip",
+     "spec": "val nag_specfun_jacobian_ellip : real * real -> {sn : real, cn : real, dn : real, ph : real}",
+     "doc": "`nag_specfun_jacobian_ellip (u, m)` evaluates Jacobian elliptic functions (`s21ca`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_jacobian_ellip"
+    },
+    {
+     "kind": "val",
+     "name": "s22aa",
+     "spec": "val s22aa : int * int * real -> real",
+     "doc": "`s22aa (l, m, x)` evaluates the associated Legendre function `P_l^m(x)`.\n\n**Equivalents** NAG `s22aa` (`nag_specfun_legendre_p`); `Special.assocLegendreP`.\n\n",
+     "page": "sig/NAG_S.md#val-s22aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_legendre_p",
+     "spec": "val nag_specfun_legendre_p : int * int * real -> real",
+     "doc": "`nag_specfun_legendre_p (l, m, x)` evaluates `P_l^m(x)` (`s22aa`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_legendre_p"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_legendre_poly",
+     "spec": "val nag_specfun_legendre_poly : int * real -> real",
+     "doc": "`nag_specfun_legendre_poly (n, x)` evaluates the Legendre polynomial `P_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_legendre_poly"
+    },
+    {
+     "kind": "val",
+     "name": "s22ba",
+     "spec": "val s22ba : real * real * real -> real",
+     "doc": "`s22ba (a, b, x)` evaluates Kummer's confluent hypergeometric function `1F1(a; b; x)`.\n\n**Equivalents** NAG `s22ba` (`nag_specfun_hyperg_1f1`); `Special.hyp1f1`.\n\n",
+     "page": "sig/NAG_S.md#val-s22ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hyperg_1f1",
+     "spec": "val nag_specfun_hyperg_1f1 : real * real * real -> real",
+     "doc": "`nag_specfun_hyperg_1f1 (a, b, x)` evaluates `1F1(a; b; x)` (`s22ba`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hyperg_1f1"
+    },
+    {
+     "kind": "val",
+     "name": "s22bb",
+     "spec": "val s22bb : real * real * real -> real",
+     "doc": "`s22bb (a, b, x)` evaluates Tricomi's confluent hypergeometric function `U(a, b, x)` for `x > 0`.\n\n**Equivalents** NAG `s22bb` (`nag_specfun_hyperg_u`); `Special.hypU`.\n\n",
+     "page": "sig/NAG_S.md#val-s22bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hyperg_u",
+     "spec": "val nag_specfun_hyperg_u : real * real * real -> real",
+     "doc": "`nag_specfun_hyperg_u (a, b, x)` evaluates `U(a, b, x)` (`s22bb`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hyperg_u"
+    },
+    {
+     "kind": "val",
+     "name": "s22be",
+     "spec": "val s22be : real * real * real * real -> real",
+     "doc": "`s22be (a, b, c, x)` evaluates real Gauss hypergeometric `2F1(a, b; c; x)`.\n\n**Equivalents** NAG `s22be` (`nag_specfun_hyperg_2f1`); `Special.hyp2f1`.\n\n",
+     "page": "sig/NAG_S.md#val-s22be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hyperg_2f1",
+     "spec": "val nag_specfun_hyperg_2f1 : real * real * real * real -> real",
+     "doc": "`nag_specfun_hyperg_2f1 (a, b, c, x)` evaluates real `2F1(a, b; c; x)` (`s22be`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hyperg_2f1"
+    },
+    {
+     "kind": "val",
+     "name": "s22bf",
+     "spec": "val s22bf : complex * complex * complex * complex -> complex",
+     "doc": "`s22bf (a, b, c, z)` evaluates complex Gauss hypergeometric `2F1(a, b; c; z)`.\n\n**Equivalents** NAG `s22be` (complex); `Special.cHyp2f1`.\n\n",
+     "page": "sig/NAG_S.md#val-s22bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hyperg_2f1_complex",
+     "spec": "val nag_specfun_hyperg_2f1_complex : complex * complex * complex * complex -> complex",
+     "doc": "`nag_specfun_hyperg_2f1_complex (a, b, c, z)` evaluates complex `2F1(a, b; c; z)` (`s22bf`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hyperg_2f1_complex"
+    },
+    {
+     "kind": "val",
+     "name": "s22za",
+     "spec": "val s22za : int * real -> real",
+     "doc": "`s22za (r, q)` evaluates the even Mathieu characteristic value `a_r(q)`.\n\n**Equivalents** NAG `s22za` (`nag_specfun_mathieu_a`); `Special.mathieuA`.\n\n",
+     "page": "sig/NAG_S.md#val-s22za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_a",
+     "spec": "val nag_specfun_mathieu_a : int * real -> real",
+     "doc": "`nag_specfun_mathieu_a (r, q)` evaluates `a_r(q)` (`s22za`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_a"
+    },
+    {
+     "kind": "val",
+     "name": "s22zb",
+     "spec": "val s22zb : int * real -> real",
+     "doc": "`s22zb (r, q)` evaluates the odd Mathieu characteristic value `b_r(q)`.\n\n**Equivalents** NAG `s22za` (`nag_specfun_mathieu_b`); `Special.mathieuB`.\n\n",
+     "page": "sig/NAG_S.md#val-s22zb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_b",
+     "spec": "val nag_specfun_mathieu_b : int * real -> real",
+     "doc": "`nag_specfun_mathieu_b (r, q)` evaluates `b_r(q)` (`s22zb`).\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_b"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_ce",
+     "spec": "val nag_specfun_mathieu_ce : int * real * real -> real",
+     "doc": "`nag_specfun_mathieu_ce (r, q, x)` evaluates the even periodic Mathieu function `ce_r(x, q)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_ce"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_se",
+     "spec": "val nag_specfun_mathieu_se : int * real * real -> real",
+     "doc": "`nag_specfun_mathieu_se (r, q, x)` evaluates the odd periodic Mathieu function `se_r(x, q)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_se"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_mc",
+     "spec": "val nag_specfun_mathieu_mc : int * int * real * real -> real",
+     "doc": "`nag_specfun_mathieu_mc (kind, r, q, x)` evaluates the even radial Mathieu function `Mc_r^(kind)(x, q)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_mc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_mathieu_ms",
+     "spec": "val nag_specfun_mathieu_ms : int * int * real * real -> real",
+     "doc": "`nag_specfun_mathieu_ms (kind, r, q, x)` evaluates the odd radial Mathieu function `Ms_r^(kind)(x, q)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_mathieu_ms"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_chebyshev_t",
+     "spec": "val nag_specfun_chebyshev_t : int * real -> real",
+     "doc": "`nag_specfun_chebyshev_t (n, x)` evaluates the Chebyshev polynomial of the first kind `T_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_chebyshev_t"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_chebyshev_u",
+     "spec": "val nag_specfun_chebyshev_u : int * real -> real",
+     "doc": "`nag_specfun_chebyshev_u (n, x)` evaluates the Chebyshev polynomial of the second kind `U_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_chebyshev_u"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_spherical_harmonic",
+     "spec": "val nag_specfun_spherical_harmonic : int * int * real * real -> complex",
+     "doc": "`nag_specfun_spherical_harmonic (l, m, theta, phi)` evaluates complex `Y_l^m(theta, phi)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_spherical_harmonic"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hermite_h",
+     "spec": "val nag_specfun_hermite_h : int * real -> real",
+     "doc": "`nag_specfun_hermite_h (n, x)` evaluates the physicist's Hermite polynomial `H_n(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hermite_h"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_laguerre_l",
+     "spec": "val nag_specfun_laguerre_l : int * real * real -> real",
+     "doc": "`nag_specfun_laguerre_l (n, alpha, x)` evaluates the generalized Laguerre polynomial `L_n^(alpha)(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_laguerre_l"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_jacobi_p",
+     "spec": "val nag_specfun_jacobi_p : int * real * real * real -> real",
+     "doc": "`nag_specfun_jacobi_p (n, alpha, beta, x)` evaluates the Jacobi polynomial `P_n^(alpha, beta)(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_jacobi_p"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_riemann_zeta",
+     "spec": "val nag_specfun_riemann_zeta : real -> real",
+     "doc": "`nag_specfun_riemann_zeta x` evaluates the real Riemann zeta function `zeta(x)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_riemann_zeta"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_complex_zeta",
+     "spec": "val nag_specfun_complex_zeta : complex -> complex",
+     "doc": "`nag_specfun_complex_zeta s` evaluates the complex Riemann zeta function `zeta(s)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_complex_zeta"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_hurwitz_zeta",
+     "spec": "val nag_specfun_hurwitz_zeta : real * real -> real",
+     "doc": "`nag_specfun_hurwitz_zeta (s, a)` evaluates the real Hurwitz zeta function `zeta(s, a)`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_hurwitz_zeta"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_dilog",
+     "spec": "val nag_specfun_dilog : real -> real",
+     "doc": "`nag_specfun_dilog x` evaluates the real dilogarithm `Li_2(x)` for `x <= 1`.\n\n",
+     "page": "sig/NAG_S.md#val-nag_specfun_dilog"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagC02": "NAG_C02",
+  "NagC05": "NAG_C05",
+  "NagC06Series": "NAG_C06_SERIES",
+  "NagD01": "NAG_D01",
+  "NagD04": "NAG_D04",
+  "NagS": "NAG_S"
+ }
+}

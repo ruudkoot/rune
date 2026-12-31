@@ -516,8 +516,8 @@ struct
           val () = allBfs 0
 
           (* Non-degenerate deterministic multi-start 2D initializations *)
-          fun makeSeed (seedId : int) : real vector =
-            Vector.tabulate (2 * k, fn idx =>
+          fun makeSeed (seedId : int) : RealVector.vector =
+            RealVector.tabulate (2 * k, fn idx =>
               let
                 val i = idx div 2
                 val isY = (idx mod 2 = 1)
@@ -559,23 +559,23 @@ struct
                   end
               end)
 
-          fun evalKK (bondWeight : real, repWeight : real, repCut : real) (v : real vector)
-              : real * real vector =
+          fun evalKK (bondWeight : real, repWeight : real, repCut : real) (v : RealVector.vector)
+              : real * RealVector.vector =
             let
-              val g = Array.array (2 * k, 0.0)
+              val g = RealArray.array (2 * k, 0.0)
               val eRef = ref 0.0
               fun loopI i =
                 if i >= k then ()
                 else
                   let
-                    val xi = Vector.sub (v, 2 * i)
-                    val yi = Vector.sub (v, 2 * i + 1)
+                    val xi = RealVector.sub (v, 2 * i)
+                    val yi = RealVector.sub (v, 2 * i + 1)
                     fun loopJ j =
                       if j >= k then ()
                       else
                         let
-                          val xj = Vector.sub (v, 2 * j)
-                          val yj = Vector.sub (v, 2 * j + 1)
+                          val xj = RealVector.sub (v, 2 * j)
+                          val yj = RealVector.sub (v, 2 * j + 1)
                           val dx = xi - xj
                           val dy = yi - yj
                           val d2 = dx * dx + dy * dy + 1.0e~12
@@ -599,10 +599,10 @@ struct
                           val gx = fac * dx
                           val gy = fac * dy
                         in
-                          Array.update (g, 2 * i, Array.sub (g, 2 * i) + gx);
-                          Array.update (g, 2 * i + 1, Array.sub (g, 2 * i + 1) + gy);
-                          Array.update (g, 2 * j, Array.sub (g, 2 * j) - gx);
-                          Array.update (g, 2 * j + 1, Array.sub (g, 2 * j + 1) - gy);
+                          RealArray.update (g, 2 * i, RealArray.sub (g, 2 * i) + gx);
+                          RealArray.update (g, 2 * i + 1, RealArray.sub (g, 2 * i + 1) + gy);
+                          RealArray.update (g, 2 * j, RealArray.sub (g, 2 * j) - gx);
+                          RealArray.update (g, 2 * j + 1, RealArray.sub (g, 2 * j + 1) - gy);
                           loopJ (j + 1)
                         end
                   in
@@ -611,7 +611,7 @@ struct
                   end
               val () = loopI 0
             in
-              (!eRef, Array.vector g)
+              (!eRef, RealArray.vector g)
             end
 
           fun runLbfgs (bw, rw, rc, startVec, iters) =
@@ -628,12 +628,12 @@ struct
                 }
               val p = #params res
             in
-              if Vector.all Real.isFinite p then p else startVec
+              if RealVector.all Real.isFinite p then p else startVec
             end
             handle MathError.Error _ => startVec
 
-          fun layoutScore (v : real vector) : real =
-            if not (Vector.all Real.isFinite v) then Real.posInf
+          fun layoutScore (v : RealVector.vector) : real =
+            if not (RealVector.all Real.isFinite v) then Real.posInf
             else
               let
                 val (e, _) = evalKK (35.0, 180.0, 0.98 * bondLen) v
@@ -646,15 +646,15 @@ struct
                       if i >= k then ()
                       else
                         let
-                          val xi = Vector.sub (v, 2 * i)
-                          val yi = Vector.sub (v, 2 * i + 1)
+                          val xi = RealVector.sub (v, 2 * i)
+                          val yi = RealVector.sub (v, 2 * i + 1)
                           fun scanJ j =
                             if j >= k then ()
                             else
                               (if Array.sub (distMat, i * k + j) >= 2 then
                                  let
-                                   val dx = xi - Vector.sub (v, 2 * j)
-                                   val dy = yi - Vector.sub (v, 2 * j + 1)
+                                   val dx = xi - RealVector.sub (v, 2 * j)
+                                   val dy = yi - RealVector.sub (v, 2 * j + 1)
                                    val d = Math.sqrt (dx * dx + dy * dy)
                                  in
                                    if d < !minNb then minNb := d else ()
@@ -693,7 +693,7 @@ struct
             end
         in
           List.tabulate (k, fn i =>
-            (Vector.sub (atomVec, i), Geom2d.pt (Vector.sub (bestVec, 2 * i), Vector.sub (bestVec, 2 * i + 1))))
+            (Vector.sub (atomVec, i), Geom2d.pt (RealVector.sub (bestVec, 2 * i), RealVector.sub (bestVec, 2 * i + 1))))
         end
     end
 
@@ -1694,14 +1694,14 @@ struct
                 val repCut = 1.05 * bondLen
                 val repW = 85.0
 
-                fun evalComp (v : real vector) : real * real vector =
+                fun evalComp (v : RealVector.vector) : real * RealVector.vector =
                   let
-                    val g = Array.array (2 * kComp, 0.0)
+                    val g = RealArray.array (2 * kComp, 0.0)
                     val eRef = ref 0.0
                     val () = List.app (fn (i, j, target, wt) =>
                       let
-                        val dx = Vector.sub (v, 2 * i) - Vector.sub (v, 2 * j)
-                        val dy = Vector.sub (v, 2 * i + 1) - Vector.sub (v, 2 * j + 1)
+                        val dx = RealVector.sub (v, 2 * i) - RealVector.sub (v, 2 * j)
+                        val dy = RealVector.sub (v, 2 * i + 1) - RealVector.sub (v, 2 * j + 1)
                         val d = Math.sqrt (dx * dx + dy * dy + 1.0e~12)
                         val diff = d - target
                         val () = eRef := !eRef + wt * diff * diff
@@ -1709,18 +1709,18 @@ struct
                         val gx = fac * dx
                         val gy = fac * dy
                       in
-                        Array.update (g, 2 * i, Array.sub (g, 2 * i) + gx);
-                        Array.update (g, 2 * i + 1, Array.sub (g, 2 * i + 1) + gy);
-                        Array.update (g, 2 * j, Array.sub (g, 2 * j) - gx);
-                        Array.update (g, 2 * j + 1, Array.sub (g, 2 * j + 1) - gy)
+                        RealArray.update (g, 2 * i, RealArray.sub (g, 2 * i) + gx);
+                        RealArray.update (g, 2 * i + 1, RealArray.sub (g, 2 * i + 1) + gy);
+                        RealArray.update (g, 2 * j, RealArray.sub (g, 2 * j) - gx);
+                        RealArray.update (g, 2 * j + 1, RealArray.sub (g, 2 * j + 1) - gy)
                       end) allDistTerms
 
                     fun addRep (i, j) =
                       if isExcluded (i, j) then ()
                       else
                         let
-                          val dx = Vector.sub (v, 2 * i) - Vector.sub (v, 2 * j)
-                          val dy = Vector.sub (v, 2 * i + 1) - Vector.sub (v, 2 * j + 1)
+                          val dx = RealVector.sub (v, 2 * i) - RealVector.sub (v, 2 * j)
+                          val dy = RealVector.sub (v, 2 * i + 1) - RealVector.sub (v, 2 * j + 1)
                           val d = Math.sqrt (dx * dx + dy * dy + 1.0e~12)
                         in
                           if d < repCut then
@@ -1731,10 +1731,10 @@ struct
                               val gx = fac * dx
                               val gy = fac * dy
                             in
-                              Array.update (g, 2 * i, Array.sub (g, 2 * i) + gx);
-                              Array.update (g, 2 * i + 1, Array.sub (g, 2 * i + 1) + gy);
-                              Array.update (g, 2 * j, Array.sub (g, 2 * j) - gx);
-                              Array.update (g, 2 * j + 1, Array.sub (g, 2 * j + 1) - gy)
+                              RealArray.update (g, 2 * i, RealArray.sub (g, 2 * i) + gx);
+                              RealArray.update (g, 2 * i + 1, RealArray.sub (g, 2 * i + 1) + gy);
+                              RealArray.update (g, 2 * j, RealArray.sub (g, 2 * j) - gx);
+                              RealArray.update (g, 2 * j + 1, RealArray.sub (g, 2 * j + 1) - gy)
                             end
                           else ()
                         end
@@ -1756,8 +1756,8 @@ struct
                           val half = 0.55 * repCut
                           val boxes = Vector.tabulate (kComp, fn i =>
                             let
-                              val xi = Vector.sub (v, 2 * i)
-                              val yi = Vector.sub (v, 2 * i + 1)
+                              val xi = RealVector.sub (v, 2 * i)
+                              val yi = RealVector.sub (v, 2 * i + 1)
                             in
                               (i, Geom2d.boxFromRect {x = xi - half, y = yi - half,
                                                       width = 2.0 * half, height = 2.0 * half})
@@ -1767,8 +1767,8 @@ struct
                             if i >= kComp then ()
                             else
                               let
-                                val xi = Vector.sub (v, 2 * i)
-                                val yi = Vector.sub (v, 2 * i + 1)
+                                val xi = RealVector.sub (v, 2 * i)
+                                val yi = RealVector.sub (v, 2 * i + 1)
                                 val qb = Geom2d.boxFromRect {x = xi - repCut, y = yi - repCut,
                                                              width = 2.0 * repCut, height = 2.0 * repCut}
                               in
@@ -1780,10 +1780,10 @@ struct
                           scanI 0
                         end
                   in
-                    (!eRef, Array.vector g)
+                    (!eRef, RealArray.vector g)
                   end
 
-                val initV = Vector.tabulate (2 * kComp, fn idx =>
+                val initV = RealVector.tabulate (2 * kComp, fn idx =>
                   let
                     val a = Vector.sub (compVec, idx div 2)
                     val p = Array.sub (pos, a)
@@ -1804,12 +1804,12 @@ struct
                       }))
                       handle MathError.Error _ => initV
                   in
-                    if Vector.all Real.isFinite p then p else initV
+                    if RealVector.all Real.isFinite p then p else initV
                   end
               in
                 Vector.appi (fn (i, a) =>
-                  Array.update (pos, a, Geom2d.pt (Vector.sub (optParams, 2 * i),
-                                                  Vector.sub (optParams, 2 * i + 1)))) compVec
+                  Array.update (pos, a, Geom2d.pt (RealVector.sub (optParams, 2 * i),
+                                                  RealVector.sub (optParams, 2 * i + 1)))) compVec
               end
             else ()
 

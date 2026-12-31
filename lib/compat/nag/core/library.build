@@ -1,0 +1,27 @@
+(* NAG Mark 31.1 special functions, polynomial and transcendental roots,
+   series acceleration, inverse Laplace, numerical differentiation, and
+   quadrature compatibility facade (`lib/compat/nag/core`) covering chapters
+   `C02`, `C05`, `C06` (series), `D01`, `D04`, and `S01`-`S22`, strictly
+   isolated from `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/special-roots-quad.md, P1.M6). *)
+requires collections random math/algebra math/float end
+exports (signature NAG_C02, structure NagC02,
+         signature NAG_C05, structure NagC05,
+         signature NAG_C06_SERIES, structure NagC06Series,
+         signature NAG_D01, structure NagD01,
+         signature NAG_D04, structure NagD04,
+         signature NAG_S, structure NagS)
+annotate "demand" in
+  nag_c02_sig.sml
+  nag_c02.sml
+  nag_c05_sig.sml
+  nag_c05.sml
+  nag_c06_series_sig.sml
+  nag_c06_series.sml
+  nag_d01_sig.sml
+  nag_d01.sml
+  nag_d04_sig.sml
+  nag_d04.sml
+  nag_s_sig.sml
+  nag_s.sml
+end

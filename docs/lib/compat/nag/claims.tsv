@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+NAG	signature			required	declared	lib/compat/nag/nag_sig.sml
+Nag	structure	NAG		required	claimed	lib/compat/nag/nag.sml

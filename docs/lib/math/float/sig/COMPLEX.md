@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 41 of 41 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/complex\_sig.sml](../../../../../lib/math/float/complex_sig.sml) |
 
@@ -23,6 +23,9 @@ structure Complex :> COMPLEX
 
 Overflow-safe complex arithmetic, principal elementary functions, Lanczos
 complex Gamma, and Borwein complex Riemann Zeta.
+
+**Equivalents** NAG Mark 31.1 `A02` (`a02aa`, `a02ab`, `a02ac`), `S01`
+(`s01ba`, `s01ea`); C99 `<complex.h>` Annex G; Python `cmath`.
 
 ## Interface
 
@@ -47,9 +50,12 @@ sig
   val <a href="#val-conj">conj</a> : t -&gt; t
   val <a href="#val-abs">abs</a> : t -&gt; real
   val <a href="#val-abssq">absSq</a> : t -&gt; real
+  val <a href="#val-hypot">hypot</a> : t * t -&gt; real
   val <a href="#val-arg">arg</a> : t -&gt; real
   val <a href="#val-exp">exp</a> : t -&gt; t
+  val <a href="#val-expm1">expm1</a> : t -&gt; t
   val <a href="#val-ln">ln</a> : t -&gt; t
+  val <a href="#val-log1p">log1p</a> : t -&gt; t
   val <a href="#val-sqrt">sqrt</a> : t -&gt; t
   val <a href="#val-pow">pow</a> : t * t -&gt; t
   val <a href="#val-powreal">powReal</a> : t * real -&gt; t
@@ -183,7 +189,7 @@ val divide : t * t -> t
 
 Operands near `1e200` or `1e~200` do not spuriously overflow or underflow.
 
-**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`
+**Equivalents** NAG `a02ac` (`nag_complex_divide`).
 
 ### <a name="val-neg"></a>`neg`
 
@@ -217,7 +223,7 @@ val abs : t -> real
 
 `abs z` computes the overflow-safe modulus `sqrt(re^2 + im^2)`.
 
-**Example** `Real.abs (abs (rect (3.0e200, 4.0e200)) - 5.0e200) < 1.0e186`
+**Equivalents** NAG `a02ab` (`nag_complex_abs`).
 
 ### <a name="val-abssq"></a>`absSq`
 
@@ -226,6 +232,14 @@ val absSq : t -> real
 ```
 
 `absSq z` computes the squared modulus `re^2 + im^2`.
+
+### <a name="val-hypot"></a>`hypot`
+
+```sml
+val hypot : t * t -> real
+```
+
+`hypot (z, w)` computes overflow-safe `sqrt(|z|^2 + |w|^2)`.
 
 ### <a name="val-arg"></a>`arg`
 
@@ -243,6 +257,16 @@ val exp : t -> t
 
 `exp z` computes the complex exponential `e^z`.
 
+**Equivalents** NAG `s01ea` (`nag_complex_exp`).
+
+### <a name="val-expm1"></a>`expm1`
+
+```sml
+val expm1 : t -> t
+```
+
+`expm1 z` computes `e^z - 1` accurately for small `|z|` without catastrophic cancellation.
+
 ### <a name="val-ln"></a>`ln`
 
 ```sml
@@ -251,6 +275,16 @@ val ln : t -> t
 
 `ln z` computes the principal complex natural logarithm with branch cut along `(-inf, 0)`.
 
+### <a name="val-log1p"></a>`log1p`
+
+```sml
+val log1p : t -> t
+```
+
+`log1p z` computes the principal branch of `ln(1 + z)` accurately for small `|z|`.
+
+**Equivalents** NAG `s01ba` (`nag_real_log1p`, extended to complex arguments).
+
 ### <a name="val-sqrt"></a>`sqrt`
 
 ```sml
@@ -258,6 +292,8 @@ val sqrt : t -> t
 ```
 
 `sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`.
+
+**Equivalents** NAG `a02aa` (`nag_complex_sqrt`).
 
 ### <a name="val-pow"></a>`pow`
 
@@ -379,8 +415,6 @@ val gamma : t -> t
 
 `gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.
 
-**Example** `Real.abs (#re (gamma (fromReal 5.0)) - 24.0) < 1.0e~12`
-
 ### <a name="val-zeta"></a>`zeta`
 
 ```sml
@@ -388,8 +422,6 @@ val zeta : t -> t
 ```
 
 `zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation.
-
-**Example** `Real.abs (#re (zeta (fromReal 2.0)) - Math.pi * Math.pi / 6.0) < 1.0e~13`
 
 ---
 

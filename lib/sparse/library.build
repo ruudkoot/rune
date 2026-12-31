@@ -19,6 +19,7 @@ exports (signature SPARSE_ERROR, structure SparseError,
          signature SPARSE_DIRECT, structure SparseDirect,
          signature SPARSE_PRECOND, structure SparsePrecond,
          signature SPARSE_KRYLOV, structure SparseKrylov,
+         signature SPARSE_KRYLOV_REV, structure SparseKrylovRev,
          signature SPARSE_EIGEN, structure SparseEigen,
          signature SPARSE_FUNC, structure SparseFunc,
          signature SPARSE_EXACT, structure SparseExact,
@@ -62,6 +63,8 @@ annotate "demand" in
   sparse_precond.sml
   sparse_krylov_sig.sml
   sparse_krylov.sml
+  sparse_krylov_rev_sig.sml
+  sparse_krylov_rev.sml
   sparse_eigen_sig.sml
   sparse_eigen.sml
   sparse_func_sig.sml

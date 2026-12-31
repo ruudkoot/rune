@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 90 requirements across 30 files become 15 nodes and 21 arrows.
+that what is left is the shape of the library and not a wall of lines: the 94 requirements across 32 files become 16 nodes and 22 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Numerical computing and statistics<br>(15)"]
+  a0["Numerical computing and statistics<br>(16)"]
 ```
 
 ## Numerical computing and statistics
@@ -37,14 +37,15 @@ flowchart TD
   n4["Fft : FFT"]
   n5["Dct : DCT"]
   n6["Harmonic : HARMONIC"]
-  n7["Nufft : NUFFT"]
-  n8["SpectralWindow : SPECTRAL_WINDOW"]
-  n9["FftConv : FFT_CONV"]
-  n10["Stft : STFT"]
-  n11["Spectral : SPECTRAL"]
-  n12["Wavelet : WAVELET"]
-  n13["FftPretty : FFT_PRETTY"]
-  n14["FftRepl : FFT_REPL"]
+  n7["Fgt : FGT"]
+  n8["Nufft : NUFFT"]
+  n9["SpectralWindow : SPECTRAL_WINDOW"]
+  n10["FftConv : FFT_CONV"]
+  n11["Stft : STFT"]
+  n12["Spectral : SPECTRAL"]
+  n13["Wavelet : WAVELET"]
+  n14["FftPretty : FFT_PRETTY"]
+  n15["FftRepl : FFT_REPL"]
   n1 --> n0
   n3 --> n0
   n4 --> n2
@@ -52,20 +53,21 @@ flowchart TD
   n5 --> n2
   n5 --> n3
   n6 --> n4
-  n7 --> n3
+  n7 --> n1
   n8 --> n3
   n9 --> n3
-  n10 --> n5
-  n10 --> n8
-  n11 --> n4
-  n11 --> n8
-  n12 --> n3
-  n13 --> n9
-  n13 --> n6
-  n13 --> n7
-  n13 --> n10
-  n13 --> n12
+  n10 --> n3
+  n11 --> n5
+  n11 --> n9
+  n12 --> n4
+  n12 --> n9
+  n13 --> n3
+  n14 --> n10
+  n14 --> n6
+  n14 --> n8
+  n14 --> n11
   n14 --> n13
+  n15 --> n14
 ```
 
 ---

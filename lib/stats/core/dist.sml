@@ -1202,217 +1202,6 @@ struct
 
   (* ---- Safeguarded Halley-Newton continuous quantiles ---- *)
 
-  fun gammaQuantileUnit (a : real, p : real) : real =
-    if Real.== (p, 0.0) then 0.0
-    else if Real.== (p, 1.0) then Real.posInf
-    else if Real.== (a, 1.0) then ~(ln1p (~p))
-    else
-      let
-        val useUpper = p > 0.5
-        val qTarget = if useUpper then 1.0 - p else p
-        val logTarget = Math.ln qTarget
-        val lgA = Special.lgamma a
-        val x0Raw =
-          if (not useUpper) andalso (a < 0.5 orelse p < 1.0e~6) then
-            let val lx0 = (logTarget + Special.lgamma (a + 1.0)) / a
-            in if lx0 > ~700.0 then Math.exp lx0 else 1.0e~300 end
-          else
-            let
-              val t = 1.0 / (9.0 * a)
-              val w = 1.0 - t + qnorm p * Math.sqrt t
-            in
-              if w > 0.1 then a * w * w * w
-              else
-                let val lx0 = (logTarget + Special.lgamma (a + 1.0)) / a
-                in if lx0 > ~700.0 then Math.exp lx0 else Real.max (1.0e~300, 0.05 * a) end
-            end
-        val x0 = if Real.isFinite x0Raw andalso x0Raw > 0.0 then x0Raw else Real.max (1.0e~300, a)
-
-        fun iter (k, x, lo, hi) =
-          if k >= 100 then x
-          else if qTarget < 1.0e~4 orelse x < 1.0e~10 then
-            let
-              val (logP, logQ) = logGammaPQ (a, x)
-              val (err, lo', hi', curLog, sign) =
-                if useUpper then
-                  let val e = logQ - logTarget
-                  in (e, if e > 0.0 then x else lo, if e <= 0.0 then x else hi, logQ, ~1.0) end
-                else
-                  let val e = logP - logTarget
-                  in (e, if e < 0.0 then x else lo, if e >= 0.0 then x else hi, logP, 1.0) end
-            in
-              if Real.abs err <= 1.0e~14
-                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
-                x
-              else
-                let
-                  val lp = logPdfGamma (a, 1.0, x)
-                  val diffLog = lp + Math.ln x - curLog
-                  val xTry =
-                    if Real.isFinite diffLog andalso diffLog > ~700.0 andalso diffLog < 700.0 then
-                      let
-                        val dLogDLogX = sign * Math.exp diffLog
-                        val stepLogX = Real.max (~20.0, Real.min (20.0, err / dLogDLogX))
-                      in
-                        x * Math.exp (~stepLogX)
-                      end
-                    else nan
-                  val inBounds =
-                    Real.isFinite xTry andalso xTry > lo'
-                    andalso (not (Real.isFinite hi') orelse xTry < hi')
-                in
-                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
-                    xTry
-                  else
-                    let
-                      val xNext =
-                        if inBounds then xTry
-                        else if Real.isFinite hi' then
-                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                          else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
-                          else 0.5 * (lo' + hi')
-                        else
-                          x * 2.0 + 1.0
-                    in
-                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
-                      else iter (k + 1, xNext, lo', hi')
-                    end
-                end
-            end
-          else
-            let
-              val f =
-                if useUpper then qTarget - Special.regGammaQ (a, x)
-                else Special.regGammaP (a, x) - qTarget
-              val (lo', hi') = if f < 0.0 then (x, hi) else (lo, x)
-            in
-              if Real.abs f <= 1.0e~15 * qTarget
-                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
-                x
-              else
-                let
-                  val lp = (a - 1.0) * Math.ln x - x - lgA
-                  val d = if lp > ~700.0 andalso lp < 700.0 then Math.exp lp else 0.0
-                  val xTry =
-                    if d > 1.0e~300 then
-                      let
-                        val u = f / d
-                        val hTerm = 0.5 * u * ((a - 1.0) / x - 1.0)
-                        val den = 1.0 - hTerm
-                        val step = if Real.abs den > 0.25 then u / den else u
-                      in
-                        x - step
-                      end
-                    else nan
-                  val inBounds =
-                    Real.isFinite xTry andalso xTry > lo'
-                    andalso (not (Real.isFinite hi') orelse xTry < hi')
-                in
-                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
-                    xTry
-                  else
-                    let
-                      val xNext =
-                        if inBounds then xTry
-                        else if Real.isFinite hi' then
-                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                          else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
-                          else 0.5 * (lo' + hi')
-                        else
-                          x * 2.0 + 1.0
-                    in
-                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
-                      else iter (k + 1, xNext, lo', hi')
-                    end
-                end
-            end
-      in
-        iter (0, x0, 0.0, Real.posInf)
-      end
-
-  fun betaQuantileLeft (a : real, b : real, p : real) : real =
-    if Real.== (p, 0.0) then 0.0
-    else if Real.== (p, 1.0) then 1.0
-    else if Real.== (a, 1.0) andalso Real.== (b, 1.0) then p
-    else if Real.== (b, 1.0) then Math.pow (p, 1.0 / a)
-    else if Real.== (a, 1.0) then ~(expm1 (ln1p (~p) / b))
-    else
-      let
-        val lb = lbetaSafe (a, b)
-        val x0Raw =
-          if a > 1.0 andalso b > 1.0 then
-            let
-              val z = ~(qnorm p)
-              val yp = (z * z - 3.0) / 6.0
-              val h = 2.0 / (1.0 / (2.0 * a - 1.0) + 1.0 / (2.0 * b - 1.0))
-              val w =
-                z * Math.sqrt (h + yp) / h
-                - (1.0 / (2.0 * b - 1.0) - 1.0 / (2.0 * a - 1.0)) * (yp + 5.0 / 6.0 - 2.0 / (3.0 * h))
-              val ex = if 2.0 * w > 700.0 then Real.posInf else Math.exp (2.0 * w)
-            in
-              if Real.isFinite ex then a / (a + b * ex) else 0.0
-            end
-          else
-            let
-              val lx0 = (Math.ln p + Math.ln a + lb) / a
-              val est = if lx0 > ~700.0 then Math.exp lx0 else 0.0
-            in
-              if Real.isFinite est andalso est > 0.0 andalso est < 1.0 then est
-              else a / (a + b)
-            end
-        val x0 =
-          if not (Real.isFinite x0Raw) orelse x0Raw <= 0.0 orelse x0Raw >= 1.0 then
-            if a < b then (a / b) / (1.0 + a / b) else 1.0 / (1.0 + b / a)
-          else x0Raw
-
-        fun iter (k, x, lo, hi) =
-          if k >= 100 then x
-          else
-            let
-              val f = Special.regBetaI (a, b, x) - p
-              val (lo', hi') = if f < 0.0 then (x, hi) else (lo, x)
-            in
-              if Real.abs f <= 1.0e~15 * p orelse hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300) then
-                x
-              else
-                let
-                  val lp = (a - 1.0) * Math.ln x + (b - 1.0) * ln1p (~x) - lb
-                  val d = if lp > ~700.0 andalso lp < 700.0 then Math.exp lp else 0.0
-                  val xTry =
-                    if d > 1.0e~300 then
-                      let
-                        val u = f / d
-                        val hTerm = 0.5 * u * ((a - 1.0) / x - (b - 1.0) / (1.0 - x))
-                        val den = 1.0 - hTerm
-                        val step = if Real.abs den > 0.25 then u / den else u
-                      in
-                        x - step
-                      end
-                    else nan
-                in
-                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
-                    xTry
-                  else
-                    let
-                      val xNext =
-                        if Real.isFinite xTry andalso xTry > lo' andalso xTry < hi' then xTry
-                        else if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                        else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
-                        else 0.5 * (lo' + hi')
-                    in
-                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
-                      else iter (k + 1, xNext, lo', hi')
-                    end
-                end
-            end
-      in
-        iter (0, x0, 0.0, 1.0)
-      end
-
-  fun betaQuantile (a, b, p) =
-    if p <= 0.5 then betaQuantileLeft (a, b, p)
-    else 1.0 - betaQuantileLeft (b, a, 1.0 - p)
-
   fun studentTQuantileUpper (df : real, q : real) : real =
     if Real.== (q, 0.5) then 0.0
     else if Real.== (q, 0.0) then Real.posInf
@@ -1424,7 +1213,7 @@ struct
       (* Avoid 0.5 - q cancellation near the median by inverting the central Beta CDF directly *)
       let
         val pMid = 1.0 - 2.0 * q
-        val y = betaQuantileLeft (0.5, 0.5 * df, pMid)
+        val y = Special.regBetaIInv (0.5, 0.5 * df, pMid)
       in
         Math.sqrt (df * (y / (1.0 - y)))
       end
@@ -1642,23 +1431,23 @@ struct
           else if Real.== (p, 0.5) then 0.0
           else if p < 0.5 then ~(studentTQuantileUpper (df, p))
           else studentTQuantileUpper (df, 1.0 - p)
-      | ChiSquare {df} => 2.0 * gammaQuantileUnit (0.5 * df, p)
+      | ChiSquare {df} => 2.0 * Special.regGammaPInv (0.5 * df, p)
       | FisherF {df1, df2} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
           else if p <= 0.5 then
-            let val y = betaQuantileLeft (0.5 * df1, 0.5 * df2, p)
+            let val y = Special.regBetaIInv (0.5 * df1, 0.5 * df2, p)
             in (df2 / df1) * (y / (1.0 - y)) end
           else
-            let val oneMinusY = betaQuantileLeft (0.5 * df2, 0.5 * df1, 1.0 - p)
+            let val oneMinusY = Special.regBetaIInv (0.5 * df2, 0.5 * df1, 1.0 - p)
             in (df2 / df1) * ((1.0 - oneMinusY) / oneMinusY) end
       | Exponential {rate} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
           else ~(ln1p (~p)) / rate
       | GammaDist {shape, rate} =>
-          gammaQuantileUnit (shape, p) / rate
-      | BetaDist {alpha, beta} => betaQuantile (alpha, beta, p)
+          Special.regGammaPInv (shape, p) / rate
+      | BetaDist {alpha, beta} => Special.regBetaIInv (alpha, beta, p)
       | LogNormal {muLog, sigmaLog} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
@@ -1701,14 +1490,14 @@ struct
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
           else if p <= 0.5 andalso df <= 1.0e6 then
-            let val y = betaQuantileLeft (0.5, 0.5 * df, p)
+            let val y = Special.regBetaIInv (0.5, 0.5 * df, p)
             in scale * Math.sqrt (df * (y / (1.0 - y))) end
           else
             scale * studentTQuantileUpper (df, 0.5 * (1.0 - p))
       | InverseGamma {shape, scale} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
-          else scale / gammaQuantileUnit (shape, 1.0 - p)
+          else scale / Special.regGammaQInv (shape, p)
       | InverseGaussian {mu, lambda} => invGaussQuantile (mu, lambda, p)
       | Gumbel {loc, scale} =>
           if Real.== (p, 0.0) then Real.negInf

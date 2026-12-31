@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+NAG_F01	signature			required	declared	lib/compat/nag/linalg/nag_f01_sig.sml
+NAG_F02	signature			required	declared	lib/compat/nag/linalg/nag_f02_sig.sml
+NAG_F03	signature			required	declared	lib/compat/nag/linalg/nag_f03_sig.sml
+NAG_F04	signature			required	declared	lib/compat/nag/linalg/nag_f04_sig.sml
+NAG_F05	signature			required	declared	lib/compat/nag/linalg/nag_f05_sig.sml
+NAG_F06	signature			required	declared	lib/compat/nag/linalg/nag_f06_sig.sml
+NAG_F07	signature			required	declared	lib/compat/nag/linalg/nag_f07_sig.sml
+NAG_F08	signature			required	declared	lib/compat/nag/linalg/nag_f08_sig.sml
+NAG_F10	signature			required	declared	lib/compat/nag/linalg/nag_f10_sig.sml
+NAG_F16	signature			required	declared	lib/compat/nag/linalg/nag_f16_sig.sml
+NagF01	structure	NAG_F01		required	claimed	lib/compat/nag/linalg/nag_f01.sml
+NagF02	structure	NAG_F02		required	claimed	lib/compat/nag/linalg/nag_f02.sml
+NagF03	structure	NAG_F03		required	claimed	lib/compat/nag/linalg/nag_f03.sml
+NagF04	structure	NAG_F04		required	claimed	lib/compat/nag/linalg/nag_f04.sml
+NagF05	structure	NAG_F05		required	claimed	lib/compat/nag/linalg/nag_f05.sml
+NagF06	structure	NAG_F06		required	claimed	lib/compat/nag/linalg/nag_f06.sml
+NagF07	structure	NAG_F07		required	claimed	lib/compat/nag/linalg/nag_f07.sml
+NagF08	structure	NAG_F08		required	claimed	lib/compat/nag/linalg/nag_f08.sml
+NagF10	structure	NAG_F10		required	claimed	lib/compat/nag/linalg/nag_f10.sml
+NagF16	structure	NAG_F16		required	claimed	lib/compat/nag/linalg/nag_f16.sml

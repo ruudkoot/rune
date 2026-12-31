@@ -2670,7 +2670,7 @@ struct
         in
           (ignore (Geom2dMesh.vpscSolve {vars = vx, sepConstraints = sepX});
            ignore (Geom2dMesh.vpscSolve {vars = vy, sepConstraints = sy}))
-          handle Domain => failArg "infeasible IPSep-CoLa constraints"
+          handle Geom2dError.Error _ => failArg "infeasible IPSep-CoLa constraints"
         end
 
       val prepared : cola_prepared = {
@@ -2733,7 +2733,7 @@ struct
       val _ = topoRank
       val solG =
         Geom2dMesh.vpscSolve {vars = vars, sepConstraints = userSep @ overlapSep}
-        handle Domain => failArg "infeasible IPSep-CoLa constraints"
+        handle Geom2dError.Error _ => failArg "infeasible IPSep-CoLa constraints"
     in
       Vector.tabulate (n, fn i => Vector.sub (solG, Vector.sub (rep, i)))
     end

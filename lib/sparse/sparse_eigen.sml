@@ -17,6 +17,7 @@ struct
   structure SC = SparseChol
   structure SD = SparseDirect
   structure SL = SparseLu
+  structure SLD = SparseLdlt
   structure SK = SparseKrylov
   structure O = SparseOrder
   structure S = SparseStorage
@@ -3697,5 +3698,2483 @@ struct
         in
           loop (0, qInit)
         end
+    end
+
+  (* ---- FEAST Contour-Integration Subspace Eigensolver (`F12` `f12j*`) ---- *)
+
+  datatype feast_quadrature =
+      FeastGaussLegendre
+    | FeastTrapezoidal
+    | FeastZolotarev
+
+  datatype feast_contour =
+      FeastInterval of {emin : real, emax : real}
+    | FeastEllipse of {center : D.complex128, rx : real, ry : real, angle : real}
+    | FeastPolygon of D.complex128 list
+
+  datatype feast_linear_solver =
+      FeastDirectLu
+    | FeastDirectLdlt
+    | FeastIterative of {tol : real, maxIter : int, restart : int}
+
+  type feast_options = {
+    m0 : int,
+    numNodes : int,
+    quadrature : feast_quadrature,
+    linearSolver : feast_linear_solver,
+    tol : real,
+    maxIter : int,
+    adaptive : bool,
+    seed : Word64.word,
+    limits : L.t
+  }
+
+  val defaultFeastOptions : feast_options = {
+    m0 = 12,
+    numNodes = 8,
+    quadrature = FeastGaussLegendre,
+    linearSolver = FeastDirectLu,
+    tol = 1.0e~10,
+    maxIter = 20,
+    adaptive = true,
+    seed = (0wxF12EA5701234567 : Word64.word),
+    limits = L.default
+  }
+
+  type 'a feast_hermitian_result = {
+    values : T.f64,
+    vectors : 'a T.t,
+    residuals : T.f64,
+    count : int,
+    subspaceDim : int,
+    iterations : int,
+    converged : bool
+  }
+
+  type feast_general_result = {
+    values : T.c128,
+    vectors : T.c128,
+    residuals : T.f64,
+    count : int,
+    subspaceDim : int,
+    iterations : int,
+    converged : bool
+  }
+
+  (* Exact Gauss-Legendre nodes and weights on [-1, 1] via Newton-Raphson on P_n(x). *)
+  fun gaussLegendreNodes (n : int) : (real * real) vector =
+    let
+      val m = (n + 1) div 2
+      val xs = RealArray.array (n, 0.0)
+      val ws = RealArray.array (n, 0.0)
+      fun evalLeg (x : real) : real * real =
+        let
+          fun lp (k, p0, p1) =
+            if k > n then (p1, Real.fromInt n * (x * p1 - p0) / (x * x - 1.0))
+            else
+              let
+                val kf = Real.fromInt k
+                val p2 = ((2.0 * kf - 1.0) * x * p1 - (kf - 1.0) * p0) / kf
+              in
+                lp (k + 1, p1, p2)
+              end
+        in
+          if n = 1 then (x, 1.0) else lp (2, 1.0, x)
+        end
+      fun solveRoot (x, it) =
+        if it >= 30 then x
+        else
+          let
+            val (pv, dpv) = evalLeg x
+            val dx = pv / dpv
+            val x' = x - dx
+          in
+            if Real.abs dx <= 1.0e~15 * Real.max (1.0, Real.abs x') then x'
+            else solveRoot (x', it + 1)
+          end
+      fun loop i =
+        if i >= m then ()
+        else
+          let
+            val x0 = Math.cos (Math.pi * (Real.fromInt i + 0.75) / (Real.fromInt n + 0.5))
+            val r = solveRoot (x0, 0)
+            val (_, dpr) = evalLeg r
+            val w = 2.0 / ((1.0 - r * r) * dpr * dpr)
+          in
+            RealArray.update (xs, i, ~r);
+            RealArray.update (ws, i, w);
+            RealArray.update (xs, n - 1 - i, r);
+            RealArray.update (ws, n - 1 - i, w);
+            loop (i + 1)
+          end
+      val () = loop 0
+    in
+      Vector.tabulate (n, fn i => (RealArray.sub (xs, i), RealArray.sub (ws, i)))
+    end
+
+  (* AGM and Landen transformation for Jacobi elliptic functions sn(u, k) / cn(u, k)
+     given complementary modulus b0 = k' = sqrt(1 - k^2) directly without cancellation. *)
+  fun ellipAgmFromB (b0 : real) : real * (real * real) vector =
+    let
+      fun lp (a, b, acc, it) =
+        if it >= 40 orelse Real.abs (a - b) <= 1.0e~15 * a then
+          let val rev = List.rev ((a, b) :: acc)
+          in (Math.pi / (2.0 * a), Vector.fromList rev) end
+        else
+          lp (0.5 * (a + b), Math.sqrt (a * b), (a, b) :: acc, it + 1)
+    in
+      lp (1.0, b0, [], 0)
+    end
+
+  fun jacobiSnCn (u : real, seq : (real * real) vector) : real * real =
+    let
+      val n = Vector.length seq - 1
+      fun pow2 (k, acc) = if k <= 0 then acc else pow2 (k - 1, acc * 2.0)
+      val phi0 = pow2 (n, 1.0) * (#1 (Vector.sub (seq, n))) * u
+      fun back (i, phi) =
+        if i <= 0 then phi
+        else
+          let
+            val (ap, bp) = Vector.sub (seq, i - 1)
+            val ci = 0.5 * (ap - bp)
+            val ai = #1 (Vector.sub (seq, i))
+            val arg = Real.max (~1.0, Real.min (1.0, (ci / ai) * Math.sin phi))
+          in
+            back (i - 1, 0.5 * (phi + Math.asin arg))
+          end
+      val phiF = back (n, phi0)
+    in
+      (Math.sin phiF, Math.cos phiF)
+    end
+
+  (* Zolotarev optimal rational filter nodes and weights on upper half-circle for [emin, emax]. *)
+  fun zolotarevUpperHalf (ne : int, emin : real, emax : real) : (D.complex128 * D.complex128) vector =
+    let
+      val center = 0.5 * (emin + emax)
+      val radius = 0.5 * (emax - emin)
+      val kp = if ne <= 4 then 0.1 else if ne <= 8 then 0.05 else 0.02
+      val l = kp * kp
+      val (kVal, seq) = ellipAgmFromB l
+      val cOdd = Array.array (ne, 0.0)
+      val cEven = Array.array (Int.max (0, ne - 1), 0.0)
+      fun fill j =
+        if j >= 2 * ne then ()
+        else
+          let
+            val u = Real.fromInt j * kVal / Real.fromInt (2 * ne)
+            val (sn, cn) = jacobiSnCn (u, seq)
+            val ratio = sn / cn
+            val cw = (l * l) * (ratio * ratio) / (kp * kp)
+          in
+            if j mod 2 = 1 then Array.update (cOdd, j div 2, cw)
+            else Array.update (cEven, j div 2 - 1, cw);
+            fill (j + 1)
+          end
+      val () = fill 1
+      val aArr = Array.array (ne, 0.0)
+      fun compA j =
+        if j >= ne then ()
+        else
+          let
+            val cj = Array.sub (cOdd, j)
+            fun prodNum (i, acc) =
+              if i >= ne - 1 then acc
+              else prodNum (i + 1, acc * (~cj + Array.sub (cEven, i)))
+            fun prodDen (i, acc) =
+              if i >= ne then acc
+              else if i = j then prodDen (i + 1, acc)
+              else prodDen (i + 1, acc * (~cj + Array.sub (cOdd, i)))
+          in
+            Array.update (aArr, j, prodNum (0, 1.0) / prodDen (0, 1.0));
+            compA (j + 1)
+          end
+      val () = compA 0
+      (* Normalize D on geometric grid [kp, 1/kp] *)
+      val nGrid = 120
+      val logLo = Math.ln kp
+      val logHi = Math.ln (1.0 / kp)
+      fun evalS x =
+        let
+          fun lp (j, acc) =
+            if j >= ne then acc
+            else lp (j + 1, acc + Array.sub (aArr, j) * x / (x * x + Array.sub (cOdd, j)))
+        in lp (0, 0.0) end
+      fun minMax (i, lo, hi) =
+        if i > nGrid then (lo, hi)
+        else
+          let
+            val t = Real.fromInt i / Real.fromInt nGrid
+            val v = evalS (Math.exp (logLo + t * (logHi - logLo)))
+          in
+            minMax (i + 1, Real.min (lo, v), Real.max (hi, v))
+          end
+      val v0 = evalS kp
+      val (vMin, vMax) = minMax (1, v0, v0)
+      val dScale = 2.0 / (vMin + vMax)
+    in
+      Vector.tabulate (ne, fn j =>
+        let
+          val yj = Math.sqrt (Array.sub (cOdd, j))
+          val aj = Array.sub (aArr, j)
+          val denom = yj * yj + 1.0
+          val zetaRe = (yj * yj - 1.0) / denom
+          val zetaIm = (2.0 * yj) / denom
+          val z = {re = center + radius * zetaRe, im = radius * zetaIm}
+          (* wj = -0.5 * dScale * aj * radius / (1 + i*yj)^2 *)
+          val (sqR, sqI) = cMul (1.0, yj, 1.0, yj)
+          val (wr, wi) = cDiv (~0.5 * dScale * aj * radius, 0.0, sqR, sqI)
+        in
+          (z, {re = wr, im = wi})
+        end)
+    end
+
+  fun validateContour (contour : feast_contour, who : string) : unit =
+    case contour of
+      FeastInterval {emin, emax} =>
+        if not (Real.isFinite emin andalso Real.isFinite emax) orelse emin >= emax then
+          E.fail (E.InvalidOption, who ^ ": FeastInterval requires finite emin < emax")
+        else ()
+    | FeastEllipse {center, rx, ry, angle} =>
+        if not (Real.isFinite (#re center) andalso Real.isFinite (#im center)
+                andalso Real.isFinite rx andalso Real.isFinite ry andalso Real.isFinite angle)
+           orelse rx <= 0.0 orelse ry <= 0.0 then
+          E.fail (E.InvalidOption, who ^ ": FeastEllipse requires finite center, angle, and rx, ry > 0")
+        else ()
+    | FeastPolygon verts =>
+        if List.length verts < 3 then
+          E.fail (E.InvalidOption, who ^ ": FeastPolygon requires at least 3 vertices")
+        else
+          List.app (fn v =>
+            if not (Real.isFinite (#re v) andalso Real.isFinite (#im v)) then
+              E.fail (E.InvalidOption, who ^ ": FeastPolygon vertices must be finite")
+            else ()) verts
+
+  fun validateFeastOptions (opts : feast_options, n : int, who : string) : unit =
+    let
+      val () = L.validate (#limits opts)
+    in
+      if #m0 opts < 1 then
+        E.fail (E.InvalidOption, who ^ ": m0 must be >= 1")
+      else if #numNodes opts < 1 then
+        E.fail (E.InvalidOption, who ^ ": numNodes must be >= 1")
+      else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
+        E.fail (E.InvalidOption, who ^ ": tol must be finite and >= 0")
+      else if #maxIter opts < 1 then
+        E.fail (E.InvalidOption, who ^ ": maxIter must be >= 1")
+      else
+        case #linearSolver opts of
+          FeastIterative {tol, maxIter, restart} =>
+            if not (Real.isFinite tol) orelse tol < 0.0 orelse maxIter < 1 orelse restart < 1 then
+              E.fail (E.InvalidOption, who ^ ": invalid FeastIterative options")
+            else ()
+        | _ => ();
+      let
+        val mEff = Int.min (n, #m0 opts)
+        val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt mEff), IntInf.fromInt 16)
+      in
+        if IntInf.> (bytes, #maxDenseBytes (#limits opts)) then
+          E.fail (E.LimitExceeded, who ^ ": FEAST subspace exceeds maxDenseBytes")
+        else if #m0 opts > #maxDim (#limits opts) then
+          E.fail (E.LimitExceeded, who ^ ": FEAST m0 exceeds maxDim")
+        else ()
+      end
+    end
+
+  (* Build upper-half contour nodes for real interval [emin, emax] (conjugate-pair symmetric). *)
+  fun hermitianHalfNodes (quad : feast_quadrature, ne : int, emin : real, emax : real)
+      : (D.complex128 * D.complex128) vector =
+    let
+      val c = 0.5 * (emin + emax)
+      val r = 0.5 * (emax - emin)
+    in
+      case quad of
+        FeastZolotarev => zolotarevUpperHalf (ne, emin, emax)
+      | FeastGaussLegendre =>
+          let val gl = gaussLegendreNodes ne
+          in
+            Vector.tabulate (ne, fn k =>
+              let
+                val (xk, wk) = Vector.sub (gl, k)
+                val theta = 0.5 * Math.pi * (1.0 + xk)
+                val co = Math.cos theta
+                val si = Math.sin theta
+                val z = {re = c + r * co, im = r * si}
+                val w = {re = 0.25 * wk * r * co, im = 0.25 * wk * r * si}
+              in (z, w) end)
+          end
+      | FeastTrapezoidal =>
+          Vector.tabulate (ne, fn k =>
+            let
+              val theta = Math.pi * (Real.fromInt k + 0.5) / Real.fromInt ne
+              val co = Math.cos theta
+              val si = Math.sin theta
+              val z = {re = c + r * co, im = r * si}
+              val w = {re = (r * co) / Real.fromInt (2 * ne), im = (r * si) / Real.fromInt (2 * ne)}
+            in (z, w) end)
+    end
+
+  (* Build full closed contour nodes and weights for general FEAST. *)
+  fun generalContourNodes (quad : feast_quadrature, numNodes : int, contour : feast_contour)
+      : (D.complex128 * D.complex128) vector =
+    case contour of
+      FeastInterval {emin, emax} =>
+        let
+          val half = hermitianHalfNodes (quad, numNodes, emin, emax)
+          val ne = Vector.length half
+        in
+          Vector.tabulate (2 * ne, fn k =>
+            if k < ne then Vector.sub (half, k)
+            else
+              let val (z, w) = Vector.sub (half, k - ne)
+              in ({re = #re z, im = ~(#im z)}, {re = #re w, im = ~(#im w)}) end)
+        end
+    | FeastEllipse {center, rx, ry, angle} =>
+        let
+          val nTot = Int.max (2, numNodes)
+          val ca = Math.cos angle
+          val sa = Math.sin angle
+        in
+          case quad of
+            FeastTrapezoidal =>
+              Vector.tabulate (nTot, fn k =>
+                let
+                  val theta = 2.0 * Math.pi * (Real.fromInt k + 0.5) / Real.fromInt nTot
+                  val ct = Math.cos theta
+                  val st = Math.sin theta
+                  val lx = rx * ct
+                  val ly = ry * st
+                  val z = {re = #re center + ca * lx - sa * ly,
+                           im = #im center + sa * lx + ca * ly}
+                  (* z'(theta) = e^{i*angle} (-rx sin t + i ry cos t); w = z'(t) / (i * nTot) *)
+                  val dlx = ~rx * st
+                  val dly = ry * ct
+                  val dzr = ca * dlx - sa * dly
+                  val dzi = sa * dlx + ca * dly
+                  val w = {re = dzi / Real.fromInt nTot, im = ~dzr / Real.fromInt nTot}
+                in (z, w) end)
+          | _ =>
+              let
+                val gl = gaussLegendreNodes nTot
+              in
+                Vector.tabulate (nTot, fn k =>
+                  let
+                    val (xk, wk) = Vector.sub (gl, k)
+                    val theta = Math.pi * (1.0 + xk)
+                    val ct = Math.cos theta
+                    val st = Math.sin theta
+                    val lx = rx * ct
+                    val ly = ry * st
+                    val z = {re = #re center + ca * lx - sa * ly,
+                             im = #im center + sa * lx + ca * ly}
+                    (* dtheta = pi dx => dz/(2*pi*i) = z'(theta) * dx / (2*i) *)
+                    val dlx = ~rx * st
+                    val dly = ry * ct
+                    val dzr = ca * dlx - sa * dly
+                    val dzi = sa * dlx + ca * dly
+                    val w = {re = 0.5 * wk * dzi, im = ~0.5 * wk * dzr}
+                  in (z, w) end)
+              end
+        end
+    | FeastPolygon verts =>
+        let
+          val vVec = Vector.fromList verts
+          val nEdges = Vector.length vVec
+          val perEdge = Int.max (2, numNodes)
+          val gl = gaussLegendreNodes perEdge
+          val invFourPi = 1.0 / (4.0 * Math.pi)
+        in
+          Vector.tabulate (nEdges * perEdge, fn idx =>
+            let
+              val e = idx div perEdge
+              val k = idx mod perEdge
+              val v0 = Vector.sub (vVec, e)
+              val v1 = Vector.sub (vVec, (e + 1) mod nEdges)
+              val (xk, wk) = Vector.sub (gl, k)
+              val t = 0.5 * (1.0 + xk)
+              val dr = #re v1 - #re v0
+              val di = #im v1 - #im v0
+              val z = {re = #re v0 + t * dr, im = #im v0 + t * di}
+              (* w = wk * (v1 - v0) / (4*pi*i) = wk * (di - i*dr) / (4*pi) *)
+              val w = {re = wk * di * invFourPi, im = ~wk * dr * invFourPi}
+            in (z, w) end)
+        end
+
+  fun inContour (contour : feast_contour, lam : D.complex128) : bool =
+    case contour of
+      FeastInterval {emin, emax} =>
+        #re lam >= emin andalso #re lam <= emax
+    | FeastEllipse {center, rx, ry, angle} =>
+        let
+          val dx = #re lam - #re center
+          val dy = #im lam - #im center
+          val ca = Math.cos angle
+          val sa = Math.sin angle
+          val u = ca * dx + sa * dy
+          val v = ~sa * dx + ca * dy
+          val q = (u / rx) * (u / rx) + (v / ry) * (v / ry)
+        in
+          q <= 1.0 + 1.0e~12
+        end
+    | FeastPolygon verts =>
+        (* Ray-casting point-in-polygon test *)
+        let
+          val px = #re lam
+          val py = #im lam
+          val vVec = Vector.fromList verts
+          val m = Vector.length vVec
+          fun lp (i, inside) =
+            if i >= m then inside
+            else
+              let
+                val a = Vector.sub (vVec, i)
+                val b = Vector.sub (vVec, (i + 1) mod m)
+                val ay = #im a
+                val by = #im b
+                val crosses =
+                  ((ay > py) <> (by > py))
+                  andalso (px < (#re b - #re a) * (py - ay) / (by - ay) + #re a)
+              in
+                lp (i + 1, if crosses then not inside else inside)
+              end
+        in
+          lp (0, false)
+        end
+
+  fun checkSymmetricOrHermitian (isCpx : bool, a : 'a M.t, who : string) : unit =
+    let
+      val tol = 1.0e~10 * Real.max (1.0, M.normMax a)
+    in
+      if not isCpx then
+        if M.isSymmetric {tol = tol} a then ()
+        else E.fail (E.NotSymmetric, who ^ ": matrix must be symmetric")
+      else
+        if M.isHermitian {tol = tol} a then ()
+        else E.fail (E.NotHermitian, who ^ ": matrix must be Hermitian")
+    end
+
+  fun makeShiftedSolver (solverKind : feast_linear_solver, lim : L.t,
+                         a128 : M.c128, b128 : M.c128, z : D.complex128)
+      : (T.c128 -> T.c128) * (T.c128 -> T.c128) =
+    let
+      val shifted = M.axpby {alpha = z, a = b128, beta = {re = ~1.0, im = 0.0}, b = a128}
+      val n = M.rows a128
+      fun makeLu () =
+        let
+          val luOpts : SL.options = {
+            ordering = O.Amd,
+            btf = true,
+            equilibrate = true,
+            pivTol = 0.1,
+            refineSteps = 1,
+            limits = lim
+          }
+          val fac = SL.factorize (SL.analyze luOpts shifted, shifted)
+        in
+          (fn rhs => SL.solveDense (fac, rhs),
+           fn rhs => SL.solveH (fac, rhs))
+        end
+    in
+      case solverKind of
+        FeastDirectLu => makeLu ()
+      | FeastDirectLdlt =>
+          if Real.abs (#im z) <= 1.0e~15 andalso M.isHermitian {tol = 1.0e~10 * Real.max (1.0, M.normMax shifted)} shifted then
+            (let
+               val ldOpts : SLD.options = {
+                 mode = SLD.LdltIndefinite,
+                 ordering = O.Amd,
+                 pivTol = 0.6403882032022076,
+                 refineSteps = 1,
+                 limits = lim
+               }
+               val fac = SLD.factorize (SLD.analyze ldOpts shifted, shifted)
+               fun slv rhs = SLD.solveDense (fac, rhs)
+             in
+               (slv, slv)
+             end
+             handle E.Error {code = E.NotHermitian, ...} => makeLu ())
+          else makeLu ()
+      | FeastIterative {tol, maxIter, restart} =>
+          let
+            val kOpts : SK.options = {
+              rtol = tol, atol = 0.0, maxIter = maxIter, restart = restart,
+              outerK = 3, s = 4, ell = 2, damp = 0.0, btol = tol, conlim = 1.0e8,
+              precondSide = SK.Left, callback = NONE
+            }
+            val opS = LO.fromSparse shifted
+            val opSH = LO.fromSparse (M.adjoint shifted)
+            fun solveCols (opM : D.complex128 LO.t) (rhs : T.c128) : T.c128 =
+              let
+                val mCols = List.nth (T.shape rhs, 1)
+                val cols = List.tabulate (mCols, fn j =>
+                  let val bj = T.contiguous (T.slice (rhs, [T.All, T.Idx j]))
+                  in #solution (SK.gmres kOpts {a = opM, b = bj, x0 = NONE, precond = NONE}) end)
+              in
+                if mCols = 0 then T.zeros D.c128 [n, 0]
+                else T.stack {axis = 1} cols
+              end
+          in
+            (solveCols opS, solveCols opSH)
+          end
+    end
+
+  fun rankRevealBasisReal (q : T.f64) : T.f64 * int =
+    let
+      val {u, s, ...} = Lapack.svd {mode = Lapack.SvdReduced, algo = Lapack.SvdBidiagQr} q
+      val sv = T.toRealVector (T.contiguous s)
+      val m = RealVector.length sv
+      val s0 = if m > 0 then RealVector.sub (sv, 0) else 0.0
+    in
+      if m = 0 orelse s0 <= 1.0e~300 then (T.zeros D.f64 [List.nth (T.shape q, 0), 0], 0)
+      else
+        let
+          val thresh = 1.0e~13 * s0
+          fun cnt (i, c) =
+            if i >= m then c
+            else if RealVector.sub (sv, i) > thresh then cnt (i + 1, c + 1)
+            else c
+          val r = cnt (0, 0)
+          val ur = T.contiguous (T.slice (u, [T.All, T.Range {start = SOME 0, stop = SOME r, step = NONE}]))
+        in
+          (ur, r)
+        end
+    end
+
+  fun rankRevealBasisCpx (q : T.c128) : T.c128 * int =
+    let
+      val {u, s, ...} = Lapack.svd {mode = Lapack.SvdReduced, algo = Lapack.SvdBidiagQr} q
+      val sv = T.toRealVector (T.contiguous s)
+      val m = RealVector.length sv
+      val s0 = if m > 0 then RealVector.sub (sv, 0) else 0.0
+    in
+      if m = 0 orelse s0 <= 1.0e~300 then (T.zeros D.c128 [List.nth (T.shape q, 0), 0], 0)
+      else
+        let
+          val thresh = 1.0e~13 * s0
+          fun cnt (i, c) =
+            if i >= m then c
+            else if RealVector.sub (sv, i) > thresh then cnt (i + 1, c + 1)
+            else c
+          val r = cnt (0, 0)
+          val ur = T.contiguous (T.slice (u, [T.All, T.Range {start = SOME 0, stop = SOME r, step = NONE}]))
+        in
+          (ur, r)
+        end
+    end
+
+  fun feastHermitianCore (who : string, opts : feast_options, a : 'a M.t, bOpt : 'a M.t option,
+                          emin : real, emax : real) : 'a feast_hermitian_result =
+    let
+      val dt = M.dtype a
+      val isCpx = checkSupportedDtype (dt, who)
+      val n = M.rows a
+      val () =
+        if M.cols a <> n then E.fail (E.NotSquare, who ^ ": matrix a must be square")
+        else ()
+      val () = checkFiniteSparse (a, who)
+      val () = checkSymmetricOrHermitian (isCpx, a, who)
+      val () =
+        case bOpt of
+          NONE => ()
+        | SOME b =>
+            let
+              val () = S.checkSameDtype (dt, M.dtype b)
+              val () =
+                if M.rows b <> n orelse M.cols b <> n then
+                  E.fail (E.DimensionMismatch, who ^ ": b shape must match a")
+                else ()
+              val () = checkFiniteSparse (b, who)
+            in
+              checkSymmetricOrHermitian (isCpx, b, who)
+            end
+      val () = validateContour (FeastInterval {emin = emin, emax = emax}, who)
+      val () = validateFeastOptions (opts, n, who)
+    in
+      if n = 0 then
+        {
+          values = T.zeros D.f64 [0],
+          vectors = T.zeros dt [0, 0],
+          residuals = T.zeros D.f64 [0],
+          count = 0, subspaceDim = 0, iterations = 0, converged = true
+        }
+      else
+        let
+          val a128 = M.cast D.c128 a
+          val b128 = case bOpt of SOME b => M.cast D.c128 b | NONE => M.eye D.c128 n
+          val halfNodes = hermitianHalfNodes (#quadrature opts, #numNodes opts, emin, emax)
+          val ne = Vector.length halfNodes
+          val solvers = Vector.tabulate (ne, fn k =>
+            let val (zk, wk) = Vector.sub (halfNodes, k)
+                val (slv, slvH) = makeShiftedSolver (#linearSolver opts, #limits opts, a128, b128, zk)
+            in (wk, slv, slvH) end)
+          val normA = M.normInf a
+          val normB = case bOpt of SOME b => M.normInf b | NONE => 1.0
+          val rng = ref (Random.fromSeed (if #seed opts = 0w0 then 0wxF12EA5701234567 else #seed opts))
+          val m0Init = Int.min (n, #m0 opts)
+          val lim = #limits opts
+
+          fun checkSubspaceLim mCur =
+            let
+              val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt mCur), IntInf.fromInt 16)
+            in
+              if IntInf.> (bytes, #maxDenseBytes lim) then
+                E.fail (E.LimitExceeded, who ^ ": adapted FEAST subspace exceeds maxDenseBytes")
+              else ()
+            end
+        in
+          if not isCpx then
+            let
+              val a64 = M.cast D.f64 a
+              val b64Opt = Option.map (M.cast D.f64) bOpt
+              fun randBlock mCur =
+                T.fromRealVector ([n, mCur], RealVector.tabulate (n * mCur, fn _ => randReal rng))
+              fun applyB64 y =
+                case b64Opt of SOME b64 => M.matMulDense (b64, y) | NONE => y
+              fun projectQ (y : T.f64, mCur : int) : T.f64 =
+                let
+                  val by = applyB64 y
+                  val byRv = T.toRealVector (T.contiguous by)
+                  val byC = T.fromVector D.c128 ([n, mCur], Vector.tabulate (n * mCur, fn idx =>
+                    {re = RealVector.sub (byRv, idx), im = 0.0}))
+                  val qArr = RealArray.array (n * mCur, 0.0)
+                  fun loopK k =
+                    if k >= ne then ()
+                    else
+                      let
+                        val (wk, slv, _) = Vector.sub (solvers, k)
+                        val xk = T.toVector (T.contiguous (slv byC))
+                        val wr = #re wk
+                        val wi = #im wk
+                        fun acc idx =
+                          if idx >= n * mCur then ()
+                          else
+                            let val {re, im} = Vector.sub (xk, idx)
+                            in
+                              RealArray.update (qArr, idx,
+                                RealArray.sub (qArr, idx) + 2.0 * (wr * re - wi * im));
+                              acc (idx + 1)
+                            end
+                      in
+                        acc 0; loopK (k + 1)
+                      end
+                  val () = loopK 0
+                in
+                  T.fromRealVector ([n, mCur], RealArray.vector qArr)
+                end
+              fun loop (iter : int, mCur : int, y : T.f64) : 'a feast_hermitian_result =
+                let
+                  val q = projectQ (y, mCur)
+                  val qNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} q)
+                  val yNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} y)
+                in
+                  if qNorm <= 1.0e~13 * Real.max (1.0, yNorm) andalso iter >= 2 then
+                    {
+                      values = T.zeros D.f64 [0],
+                      vectors = castOutVecs (dt, false, n, 0, SOME (T.zeros D.f64 [n, 0]), NONE),
+                      residuals = T.zeros D.f64 [0],
+                      count = 0, subspaceDim = mCur, iterations = iter, converged = true
+                    }
+                  else
+                    let
+                      val (u, r) = rankRevealBasisReal q
+                    in
+                      if r = 0 then
+                        {
+                          values = T.zeros D.f64 [0],
+                          vectors = castOutVecs (dt, false, n, 0, SOME (T.zeros D.f64 [n, 0]), NONE),
+                          residuals = T.zeros D.f64 [0],
+                          count = 0, subspaceDim = mCur, iterations = iter, converged = true
+                        }
+                      else
+                        let
+                          val au = M.matMulDense (a64, u)
+                          val aq0 = Blas.matmul (T.transpose2d u, au)
+                          val aq = T.mul (T.scalar D.f64 0.5, T.add (aq0, T.transpose2d aq0))
+                          val (vals, vecs) =
+                            case b64Opt of
+                              NONE =>
+                                let val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} aq
+                                in (values, vectors) end
+                            | SOME b64 =>
+                                let
+                                  val bu = M.matMulDense (b64, u)
+                                  val bq0 = Blas.matmul (T.transpose2d u, bu)
+                                  val bq = T.mul (T.scalar D.f64 0.5, T.add (bq0, T.transpose2d bq0))
+                                  val {values, vectors} =
+                                    Lapack.eighGen {uplo = Lapack.Lower, itype = Lapack.AxEqLambdaBx} (aq, bq)
+                                in (values, vectors) end
+                          val xRitz = Blas.matmul (u, vecs)
+                          val axRitz = Blas.matmul (au, vecs)
+                          val bxRitz =
+                            case b64Opt of
+                              NONE => xRitz
+                            | SOME b64 => M.matMulDense (b64, xRitz)
+                          val evalV = T.toRealVector (T.contiguous vals)
+                          (* Filter eigenvalues inside [emin, emax] *)
+                          fun collectIn (j, acc) =
+                            if j >= r then List.rev acc
+                            else
+                              let val lam = RealVector.sub (evalV, j)
+                              in
+                                if lam >= emin andalso lam <= emax then collectIn (j + 1, (j, lam) :: acc)
+                                else collectIn (j + 1, acc)
+                              end
+                          val inList = collectIn (0, [])
+                          val mIn = List.length inList
+                          val resPairs = List.map (fn (j, lam) =>
+                            let
+                              val xj = T.contiguous (T.slice (xRitz, [T.All, T.Idx j]))
+                              val axj = T.contiguous (T.slice (axRitz, [T.All, T.Idx j]))
+                              val bxj = T.contiguous (T.slice (bxRitz, [T.All, T.Idx j]))
+                              val xN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} xj)
+                              val invX = if xN > 1.0e~300 then 1.0 / xN else 1.0
+                              val xUnit = T.mul (T.scalar D.f64 invX, xj)
+                              val diff = T.sub (T.mul (T.scalar D.f64 invX, axj),
+                                                T.mul (T.scalar D.f64 (lam * invX), bxj))
+                              val rn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} diff)
+                              val scale = Real.max (1.0, normA + Real.abs lam * normB)
+                            in
+                              (lam, xUnit, rn, rn <= #tol opts * scale)
+                            end) inList
+                          val allConv = List.all (fn (_, _, _, ok) => ok) resPairs
+                          val needResize =
+                            #adaptive opts andalso mCur < n
+                            andalso (mIn >= mCur orelse (mCur >= 4 andalso mIn >= mCur - 1))
+                        in
+                          if needResize andalso iter < #maxIter opts then
+                            let
+                              val mNew = Int.min (n, Int.max (mCur + 4, 2 * mCur))
+                              val () = checkSubspaceLim mNew
+                              val extra = randBlock (mNew - r)
+                              val yNext = T.concat {axis = 1} [xRitz, extra]
+                            in
+                              loop (iter + 1, mNew, yNext)
+                            end
+                          else if (mIn > 0 andalso allConv andalso not needResize)
+                                  orelse (mIn = 0 andalso iter >= 2)
+                                  orelse iter >= #maxIter opts then
+                            let
+                              val outVals = T.fromRealVector ([mIn], RealVector.fromList (List.map #1 resPairs))
+                              val outRes = T.fromRealVector ([mIn], RealVector.fromList (List.map #3 resPairs))
+                              val outVecs =
+                                if mIn = 0 then T.zeros D.f64 [n, 0]
+                                else T.stack {axis = 1} (List.map #2 resPairs)
+                              val conv = if mIn = 0 then true else allConv
+                            in
+                              {
+                                values = outVals,
+                                vectors = castOutVecs (dt, false, n, mIn, SOME outVecs, NONE),
+                                residuals = outRes,
+                                count = mIn, subspaceDim = mCur, iterations = iter, converged = conv
+                              }
+                            end
+                          else
+                            let
+                              val yNext =
+                                if r < mCur then T.concat {axis = 1} [xRitz, randBlock (mCur - r)]
+                                else xRitz
+                            in
+                              loop (iter + 1, mCur, yNext)
+                            end
+                        end
+                    end
+                end
+            in
+              loop (1, m0Init, randBlock m0Init)
+            end
+          else
+            let
+              fun randBlockC mCur =
+                T.fromVector D.c128 ([n, mCur], Vector.tabulate (n * mCur, fn _ =>
+                  {re = randReal rng, im = randReal rng}))
+              fun applyBC y =
+                case bOpt of SOME _ => M.matMulDense (b128, y) | NONE => y
+              fun projectQC (y : T.c128, mCur : int) : T.c128 =
+                let
+                  val by = applyBC y
+                  val qArr = RealArray.array (2 * n * mCur, 0.0)
+                  fun addWeighted (w : D.complex128, x : T.c128) =
+                    let
+                      val xv = T.toVector (T.contiguous x)
+                      val wr = #re w
+                      val wi = #im w
+                      fun acc idx =
+                        if idx >= n * mCur then ()
+                        else
+                          let val {re, im} = Vector.sub (xv, idx)
+                          in
+                            RealArray.update (qArr, 2 * idx,
+                              RealArray.sub (qArr, 2 * idx) + (wr * re - wi * im));
+                            RealArray.update (qArr, 2 * idx + 1,
+                              RealArray.sub (qArr, 2 * idx + 1) + (wr * im + wi * re));
+                            acc (idx + 1)
+                          end
+                    in acc 0 end
+                  fun loopK k =
+                    if k >= ne then ()
+                    else
+                      let
+                        val (wk, slv, slvH) = Vector.sub (solvers, k)
+                        val xPos = slv by
+                        val xNeg = slvH by
+                      in
+                        addWeighted (wk, xPos);
+                        addWeighted ({re = #re wk, im = ~(#im wk)}, xNeg);
+                        loopK (k + 1)
+                      end
+                  val () = loopK 0
+                in
+                  T.fromVector D.c128 ([n, mCur], Vector.tabulate (n * mCur, fn idx =>
+                    {re = RealArray.sub (qArr, 2 * idx), im = RealArray.sub (qArr, 2 * idx + 1)}))
+                end
+              fun loop (iter : int, mCur : int, y : T.c128) : 'a feast_hermitian_result =
+                let
+                  val q = projectQC (y, mCur)
+                  val qNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} q)
+                  val yNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} y)
+                in
+                  if qNorm <= 1.0e~13 * Real.max (1.0, yNorm) andalso iter >= 2 then
+                    {
+                      values = T.zeros D.f64 [0],
+                      vectors = castOutVecs (dt, true, n, 0, NONE, SOME (T.zeros D.c128 [n, 0])),
+                      residuals = T.zeros D.f64 [0],
+                      count = 0, subspaceDim = mCur, iterations = iter, converged = true
+                    }
+                  else
+                    let
+                      val (u, r) = rankRevealBasisCpx q
+                    in
+                      if r = 0 then
+                        {
+                          values = T.zeros D.f64 [0],
+                          vectors = castOutVecs (dt, true, n, 0, NONE, SOME (T.zeros D.c128 [n, 0])),
+                          residuals = T.zeros D.f64 [0],
+                          count = 0, subspaceDim = mCur, iterations = iter, converged = true
+                        }
+                      else
+                        let
+                          val au = M.matMulDense (a128, u)
+                          val aq0 = Blas.matmul (T.conj (T.transpose2d u), au)
+                          val half = T.scalar D.c128 {re = 0.5, im = 0.0}
+                          val aq = T.mul (half, T.add (aq0, T.conj (T.transpose2d aq0)))
+                          val (vals, vecs) =
+                            case bOpt of
+                              NONE =>
+                                let val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} aq
+                                in (values, vectors) end
+                            | SOME _ =>
+                                let
+                                  val bu = M.matMulDense (b128, u)
+                                  val bq0 = Blas.matmul (T.conj (T.transpose2d u), bu)
+                                  val bq = T.mul (half, T.add (bq0, T.conj (T.transpose2d bq0)))
+                                  val {values, vectors} =
+                                    Lapack.eighGen {uplo = Lapack.Lower, itype = Lapack.AxEqLambdaBx} (aq, bq)
+                                in (values, vectors) end
+                          val xRitz = Blas.matmul (u, vecs)
+                          val axRitz = Blas.matmul (au, vecs)
+                          val bxRitz = applyBC xRitz
+                          val evalV = T.toRealVector (T.contiguous vals)
+                          fun collectIn (j, acc) =
+                            if j >= r then List.rev acc
+                            else
+                              let val lam = RealVector.sub (evalV, j)
+                              in
+                                if lam >= emin andalso lam <= emax then collectIn (j + 1, (j, lam) :: acc)
+                                else collectIn (j + 1, acc)
+                              end
+                          val inList = collectIn (0, [])
+                          val mIn = List.length inList
+                          val resPairs = List.map (fn (j, lam) =>
+                            let
+                              val xj = T.contiguous (T.slice (xRitz, [T.All, T.Idx j]))
+                              val axj = T.contiguous (T.slice (axRitz, [T.All, T.Idx j]))
+                              val bxj = T.contiguous (T.slice (bxRitz, [T.All, T.Idx j]))
+                              val xN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} xj)
+                              val invX = if xN > 1.0e~300 then 1.0 / xN else 1.0
+                              val sInv = T.scalar D.c128 {re = invX, im = 0.0}
+                              val xUnit = T.mul (sInv, xj)
+                              val diff = T.sub (T.mul (sInv, axj),
+                                                T.mul (T.scalar D.c128 {re = lam * invX, im = 0.0}, bxj))
+                              val rn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} diff)
+                              val scale = Real.max (1.0, normA + Real.abs lam * normB)
+                            in
+                              (lam, xUnit, rn, rn <= #tol opts * scale)
+                            end) inList
+                          val allConv = List.all (fn (_, _, _, ok) => ok) resPairs
+                          val needResize =
+                            #adaptive opts andalso mCur < n
+                            andalso (mIn >= mCur orelse (mCur >= 4 andalso mIn >= mCur - 1))
+                        in
+                          if needResize andalso iter < #maxIter opts then
+                            let
+                              val mNew = Int.min (n, Int.max (mCur + 4, 2 * mCur))
+                              val () = checkSubspaceLim mNew
+                              val yNext = T.concat {axis = 1} [xRitz, randBlockC (mNew - r)]
+                            in
+                              loop (iter + 1, mNew, yNext)
+                            end
+                          else if (mIn > 0 andalso allConv andalso not needResize)
+                                  orelse (mIn = 0 andalso iter >= 2)
+                                  orelse iter >= #maxIter opts then
+                            let
+                              val outVals = T.fromRealVector ([mIn], RealVector.fromList (List.map #1 resPairs))
+                              val outRes = T.fromRealVector ([mIn], RealVector.fromList (List.map #3 resPairs))
+                              val outVecs =
+                                if mIn = 0 then T.zeros D.c128 [n, 0]
+                                else T.stack {axis = 1} (List.map #2 resPairs)
+                              val conv = if mIn = 0 then true else allConv
+                            in
+                              {
+                                values = outVals,
+                                vectors = castOutVecs (dt, true, n, mIn, NONE, SOME outVecs),
+                                residuals = outRes,
+                                count = mIn, subspaceDim = mCur, iterations = iter, converged = conv
+                              }
+                            end
+                          else
+                            let
+                              val yNext =
+                                if r < mCur then T.concat {axis = 1} [xRitz, randBlockC (mCur - r)]
+                                else xRitz
+                            in
+                              loop (iter + 1, mCur, yNext)
+                            end
+                        end
+                    end
+                end
+            in
+              loop (1, m0Init, randBlockC m0Init)
+            end
+        end
+    end
+
+  fun feastHermitian opts {a, emin, emax} =
+    feastHermitianCore ("SparseEigen.feastHermitian", opts, a, NONE, emin, emax)
+
+  fun feastGenHermitian opts {a, b, emin, emax} =
+    feastHermitianCore ("SparseEigen.feastGenHermitian", opts, a, SOME b, emin, emax)
+
+  fun feastGeneralCore (who : string, opts : feast_options, a : 'a M.t, bOpt : 'a M.t option,
+                        contour : feast_contour) : feast_general_result =
+    let
+      val dt = M.dtype a
+      val _ = checkSupportedDtype (dt, who)
+      val n = M.rows a
+      val () =
+        if M.cols a <> n then E.fail (E.NotSquare, who ^ ": matrix a must be square")
+        else ()
+      val () = checkFiniteSparse (a, who)
+      val () =
+        case bOpt of
+          NONE => ()
+        | SOME b =>
+            let
+              val () = S.checkSameDtype (dt, M.dtype b)
+              val () =
+                if M.rows b <> n orelse M.cols b <> n then
+                  E.fail (E.DimensionMismatch, who ^ ": b shape must match a")
+                else ()
+            in checkFiniteSparse (b, who) end
+      val () = validateContour (contour, who)
+      val () = validateFeastOptions (opts, n, who)
+    in
+      if n = 0 then
+        {
+          values = T.zeros D.c128 [0],
+          vectors = T.zeros D.c128 [0, 0],
+          residuals = T.zeros D.f64 [0],
+          count = 0, subspaceDim = 0, iterations = 0, converged = true
+        }
+      else
+        let
+          val a128 = M.cast D.c128 a
+          val b128 = case bOpt of SOME b => M.cast D.c128 b | NONE => M.eye D.c128 n
+          val nodes = generalContourNodes (#quadrature opts, #numNodes opts, contour)
+          val nNodes = Vector.length nodes
+          val solvers = Vector.tabulate (nNodes, fn k =>
+            let val (zk, wk) = Vector.sub (nodes, k)
+                val (slv, _) = makeShiftedSolver (#linearSolver opts, #limits opts, a128, b128, zk)
+            in (wk, slv) end)
+          val normA = M.normInf a
+          val normB = case bOpt of SOME b => M.normInf b | NONE => 1.0
+          val rng = ref (Random.fromSeed (if #seed opts = 0w0 then 0wxF12EA5701234567 else #seed opts))
+          val m0Init = Int.min (n, #m0 opts)
+          val lim = #limits opts
+          fun randBlockC mCur =
+            T.fromVector D.c128 ([n, mCur], Vector.tabulate (n * mCur, fn _ =>
+              {re = randReal rng, im = randReal rng}))
+          fun applyBC y =
+            case bOpt of SOME _ => M.matMulDense (b128, y) | NONE => y
+          fun projectQ (y : T.c128, mCur : int) : T.c128 =
+            let
+              val by = applyBC y
+              val qArr = RealArray.array (2 * n * mCur, 0.0)
+              fun loopK k =
+                if k >= nNodes then ()
+                else
+                  let
+                    val (wk, slv) = Vector.sub (solvers, k)
+                    val xk = T.toVector (T.contiguous (slv by))
+                    val wr = #re wk
+                    val wi = #im wk
+                    fun acc idx =
+                      if idx >= n * mCur then ()
+                      else
+                        let val {re, im} = Vector.sub (xk, idx)
+                        in
+                          RealArray.update (qArr, 2 * idx,
+                            RealArray.sub (qArr, 2 * idx) + (wr * re - wi * im));
+                          RealArray.update (qArr, 2 * idx + 1,
+                            RealArray.sub (qArr, 2 * idx + 1) + (wr * im + wi * re));
+                          acc (idx + 1)
+                        end
+                  in
+                    acc 0; loopK (k + 1)
+                  end
+              val () = loopK 0
+            in
+              T.fromVector D.c128 ([n, mCur], Vector.tabulate (n * mCur, fn idx =>
+                {re = RealArray.sub (qArr, 2 * idx), im = RealArray.sub (qArr, 2 * idx + 1)}))
+            end
+          fun loop (iter : int, mCur : int, y : T.c128) : feast_general_result =
+            let
+              val q = projectQ (y, mCur)
+              val qNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} q)
+              val yNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} y)
+            in
+              if qNorm <= 1.0e~13 * Real.max (1.0, yNorm) andalso iter >= 2 then
+                {
+                  values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [n, 0],
+                  residuals = T.zeros D.f64 [0], count = 0, subspaceDim = mCur,
+                  iterations = iter, converged = true
+                }
+              else
+                let val (u, r) = rankRevealBasisCpx q
+                in
+                  if r = 0 then
+                    {
+                      values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [n, 0],
+                      residuals = T.zeros D.f64 [0], count = 0, subspaceDim = mCur,
+                      iterations = iter, converged = true
+                    }
+                  else
+                    let
+                      val au = M.matMulDense (a128, u)
+                      val aq = Blas.matmul (T.conj (T.transpose2d u), au)
+                      val (evalVec, vecs) =
+                        case bOpt of
+                          NONE =>
+                            let val {values, vectors} = Lapack.eigComplex aq
+                            in (T.toVector (T.contiguous values), vectors) end
+                        | SOME _ =>
+                            let
+                              val bu = M.matMulDense (b128, u)
+                              val bq = Blas.matmul (T.conj (T.transpose2d u), bu)
+                              val {alpha, beta, rightVectors, ...} = Lapack.eigGenComplex (aq, bq)
+                              val av = T.toVector (T.contiguous alpha)
+                              val bv = T.toVector (T.contiguous beta)
+                              val ev = Vector.tabulate (r, fn j =>
+                                let
+                                  val aJ = Vector.sub (av, j)
+                                  val bJ = Vector.sub (bv, j)
+                                  val ab = cAbs (#re bJ, #im bJ)
+                                in
+                                  if ab <= 1.0e~14 * Real.max (1.0, cAbs (#re aJ, #im aJ)) then
+                                    {re = Real.posInf, im = Real.posInf}
+                                  else
+                                    let val (lr, li) = cDiv (#re aJ, #im aJ, #re bJ, #im bJ)
+                                    in {re = lr, im = li} end
+                                end)
+                            in (ev, rightVectors) end
+                      val xRitz = Blas.matmul (u, vecs)
+                      val axRitz = Blas.matmul (au, vecs)
+                      val bxRitz = applyBC xRitz
+                      fun collectIn (j, acc) =
+                        if j >= r then List.rev acc
+                        else
+                          let val lam = Vector.sub (evalVec, j)
+                          in
+                            if Real.isFinite (#re lam) andalso Real.isFinite (#im lam)
+                               andalso inContour (contour, lam) then
+                              collectIn (j + 1, (j, lam) :: acc)
+                            else collectIn (j + 1, acc)
+                          end
+                      val inList = collectIn (0, [])
+                      val mIn = List.length inList
+                      val resPairs = List.map (fn (j, lam) =>
+                        let
+                          val xj = T.contiguous (T.slice (xRitz, [T.All, T.Idx j]))
+                          val axj = T.contiguous (T.slice (axRitz, [T.All, T.Idx j]))
+                          val bxj = T.contiguous (T.slice (bxRitz, [T.All, T.Idx j]))
+                          val xN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} xj)
+                          val invX = if xN > 1.0e~300 then 1.0 / xN else 1.0
+                          val sInv = T.scalar D.c128 {re = invX, im = 0.0}
+                          val xUnit = T.mul (sInv, xj)
+                          val diff = T.sub (T.mul (sInv, axj),
+                                            T.mul (T.scalar D.c128 {re = #re lam * invX, im = #im lam * invX}, bxj))
+                          val rn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} diff)
+                          val lamAbs = cAbs (#re lam, #im lam)
+                          val scale = Real.max (1.0, normA + lamAbs * normB)
+                        in
+                          (lam, xUnit, rn, rn <= #tol opts * scale)
+                        end) inList
+                      val allConv = List.all (fn (_, _, _, ok) => ok) resPairs
+                      val needResize =
+                        #adaptive opts andalso mCur < n
+                        andalso (mIn >= mCur orelse (mCur >= 4 andalso mIn >= mCur - 1))
+                    in
+                      if needResize andalso iter < #maxIter opts then
+                        let
+                          val mNew = Int.min (n, Int.max (mCur + 4, 2 * mCur))
+                          val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt mNew), IntInf.fromInt 16)
+                          val () =
+                            if IntInf.> (bytes, #maxDenseBytes lim) then
+                              E.fail (E.LimitExceeded, who ^ ": adapted FEAST subspace exceeds maxDenseBytes")
+                            else ()
+                          val yNext = T.concat {axis = 1} [xRitz, randBlockC (mNew - r)]
+                        in
+                          loop (iter + 1, mNew, yNext)
+                        end
+                      else if (mIn > 0 andalso allConv andalso not needResize)
+                              orelse (mIn = 0 andalso iter >= 2)
+                              orelse iter >= #maxIter opts then
+                        let
+                          val outVals = T.fromVector D.c128 ([mIn], Vector.fromList (List.map #1 resPairs))
+                          val outRes = T.fromRealVector ([mIn], RealVector.fromList (List.map #3 resPairs))
+                          val outVecs =
+                            if mIn = 0 then T.zeros D.c128 [n, 0]
+                            else T.stack {axis = 1} (List.map #2 resPairs)
+                          val conv = if mIn = 0 then true else allConv
+                        in
+                          {
+                            values = outVals, vectors = outVecs, residuals = outRes,
+                            count = mIn, subspaceDim = mCur, iterations = iter, converged = conv
+                          }
+                        end
+                      else
+                        let
+                          val yNext =
+                            if r < mCur then T.concat {axis = 1} [xRitz, randBlockC (mCur - r)]
+                            else xRitz
+                        in
+                          loop (iter + 1, mCur, yNext)
+                        end
+                    end
+                end
+            end
+        in
+          loop (1, m0Init, randBlockC m0Init)
+        end
+    end
+
+  fun feastGeneral opts {a, contour} =
+    feastGeneralCore ("SparseEigen.feastGeneral", opts, a, NONE, contour)
+
+  fun feastGenGeneral opts {a, b, contour} =
+    feastGeneralCore ("SparseEigen.feastGenGeneral", opts, a, SOME b, contour)
+
+  (* ---- Pure Step-State Reverse-Communication FEAST (`f12jc`/`f12jd`) ---- *)
+
+  datatype feast_rev_phase =
+      FrFactorize of int
+    | FrNeedBY
+    | FrSolve of int * bool      (* nodeIndex, adjoint *)
+    | FrNeedAU
+    | FrNeedBU
+
+  type feast_state = {
+    opts : feast_options,
+    n : int,
+    hermitian : bool,
+    generalized : bool,
+    contour : feast_contour,
+    nodes : (D.complex128 * D.complex128) vector, (* upper half if hermitian+interval, else full *)
+    useHalfAdj : bool,
+    phase : feast_rev_phase,
+    iter : int,
+    mCur : int,
+    y : T.c128,
+    by : T.c128,
+    qAcc : T.c128,
+    uBasis : T.c128,
+    au : T.c128,
+    rCur : int,
+    rng : Random.gen
+  }
+
+  datatype feast_action =
+      FeastNeedFactorize of {state : feast_state, nodeIndex : int, shift : D.complex128}
+    | FeastNeedSolve of {state : feast_state, nodeIndex : int, shift : D.complex128, adjoint : bool, rhs : T.c128}
+    | FeastNeedMatMulA of {state : feast_state, vectors : T.c128}
+    | FeastNeedMatMulB of {state : feast_state, vectors : T.c128}
+    | FeastDone of feast_general_result
+
+  datatype feast_response =
+      FeastFactorized
+    | FeastSolved of T.c128
+    | FeastMatMulResult of T.c128
+
+  fun pureRandC128Block (rng0 : Random.gen, n : int, m : int) : T.c128 * Random.gen =
+    let
+      val arr = Array.array (n * m, {re = 0.0, im = 0.0})
+      fun lp (i, g) =
+        if i >= n * m then g
+        else
+          let
+            val (u1, g1) = Random.real g
+            val (u2, g2) = Random.real g1
+          in
+            Array.update (arr, i, {re = 2.0 * u1 - 1.0, im = 2.0 * u2 - 1.0});
+            lp (i + 1, g2)
+          end
+      val gEnd = lp (0, rng0)
+    in
+      (T.fromVector D.c128 ([n, m], Array.vector arr), gEnd)
+    end
+
+  fun addWeightedC128 (acc : T.c128, w : D.complex128, x : T.c128) : T.c128 =
+    let
+      val shp = Tensor.shape acc
+      val av = T.toVector (T.contiguous acc)
+      val xv = T.toVector (T.contiguous x)
+      val len = Vector.length av
+      val wr = #re w
+      val wi = #im w
+    in
+      T.fromVector D.c128 (shp, Vector.tabulate (len, fn i =>
+        let
+          val a = Vector.sub (av, i)
+          val b = Vector.sub (xv, i)
+        in
+          {re = #re a + wr * #re b - wi * #im b,
+           im = #im a + wr * #im b + wi * #re b}
+        end))
+    end
+
+  fun feastInit (opts : feast_options)
+                {n : int, hermitian : bool, generalized : bool, contour : feast_contour}
+      : feast_action =
+    let
+      val who = "SparseEigen.feastInit"
+      val () = if n < 0 then E.fail (E.InvalidOption, who ^ ": n must be >= 0") else ()
+      val () = validateContour (contour, who)
+      val () = validateFeastOptions (opts, n, who)
+    in
+      if n = 0 then
+        FeastDone {
+          values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [0, 0],
+          residuals = T.zeros D.f64 [0], count = 0, subspaceDim = 0,
+          iterations = 0, converged = true
+        }
+      else
+        let
+          val (nodes, useHalfAdj) =
+            case (hermitian, contour) of
+              (true, FeastInterval {emin, emax}) =>
+                (hermitianHalfNodes (#quadrature opts, #numNodes opts, emin, emax), true)
+            | _ =>
+                (generalContourNodes (#quadrature opts, #numNodes opts, contour), false)
+          val mCur = Int.min (n, #m0 opts)
+          val rng0 = Random.fromSeed (if #seed opts = 0w0 then 0wxF12EA5701234567 else #seed opts)
+          val (y0, rng1) = pureRandC128Block (rng0, n, mCur)
+          val z0 = #1 (Vector.sub (nodes, 0))
+          val empty = T.zeros D.c128 [n, 0]
+          val st0 : feast_state = {
+            opts = opts, n = n, hermitian = hermitian, generalized = generalized,
+            contour = contour, nodes = nodes, useHalfAdj = useHalfAdj,
+            phase = FrFactorize 0, iter = 1, mCur = mCur,
+            y = y0, by = y0, qAcc = T.zeros D.c128 [n, mCur],
+            uBasis = empty, au = empty, rCur = 0, rng = rng1
+          }
+        in
+          FeastNeedFactorize {state = st0, nodeIndex = 0, shift = z0}
+        end
+    end
+
+  fun feastRevStartIter (st : feast_state, iter : int, mCur : int, y : T.c128, rng : Random.gen)
+      : feast_action =
+    let
+      val q0 = T.zeros D.c128 [#n st, mCur]
+    in
+      if #generalized st then
+        let
+          val st' : feast_state = {
+            opts = #opts st, n = #n st, hermitian = #hermitian st,
+            generalized = true, contour = #contour st, nodes = #nodes st,
+            useHalfAdj = #useHalfAdj st, phase = FrNeedBY, iter = iter,
+            mCur = mCur, y = y, by = q0, qAcc = q0, uBasis = #uBasis st,
+            au = #au st, rCur = 0, rng = rng
+          }
+        in
+          FeastNeedMatMulB {state = st', vectors = y}
+        end
+      else
+        let
+          val z0 = #1 (Vector.sub (#nodes st, 0))
+          val st' : feast_state = {
+            opts = #opts st, n = #n st, hermitian = #hermitian st,
+            generalized = false, contour = #contour st, nodes = #nodes st,
+            useHalfAdj = #useHalfAdj st, phase = FrSolve (0, false), iter = iter,
+            mCur = mCur, y = y, by = y, qAcc = q0, uBasis = #uBasis st,
+            au = #au st, rCur = 0, rng = rng
+          }
+        in
+          FeastNeedSolve {state = st', nodeIndex = 0, shift = z0, adjoint = false, rhs = y}
+        end
+    end
+
+  fun feastRevFinishRR (st : feast_state, buOpt : T.c128 option) : feast_action =
+    let
+      val opts = #opts st
+      val n = #n st
+      val u = #uBasis st
+      val au = #au st
+      val r = #rCur st
+      val mCur = #mCur st
+      val iter = #iter st
+      val aq0 = Blas.matmul (T.conj (T.transpose2d u), au)
+      val half = T.scalar D.c128 {re = 0.5, im = 0.0}
+      val (evalVec, vecs) =
+        if #hermitian st then
+          let
+            val aq = T.mul (half, T.add (aq0, T.conj (T.transpose2d aq0)))
+            val (vals, vs) =
+              case buOpt of
+                NONE =>
+                  let val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} aq
+                  in (values, vectors) end
+              | SOME bu =>
+                  let
+                    val bq0 = Blas.matmul (T.conj (T.transpose2d u), bu)
+                    val bq = T.mul (half, T.add (bq0, T.conj (T.transpose2d bq0)))
+                    val {values, vectors} =
+                      Lapack.eighGen {uplo = Lapack.Lower, itype = Lapack.AxEqLambdaBx} (aq, bq)
+                  in (values, vectors) end
+            val ev = T.toRealVector (T.contiguous vals)
+          in
+            (Vector.tabulate (r, fn j => {re = RealVector.sub (ev, j), im = 0.0}), vs)
+          end
+        else
+          case buOpt of
+            NONE =>
+              let val {values, vectors} = Lapack.eigComplex aq0
+              in (T.toVector (T.contiguous values), vectors) end
+          | SOME bu =>
+              let
+                val bq = Blas.matmul (T.conj (T.transpose2d u), bu)
+                val {alpha, beta, rightVectors, ...} = Lapack.eigGenComplex (aq0, bq)
+                val av = T.toVector (T.contiguous alpha)
+                val bv = T.toVector (T.contiguous beta)
+                val ev = Vector.tabulate (r, fn j =>
+                  let
+                    val aJ = Vector.sub (av, j)
+                    val bJ = Vector.sub (bv, j)
+                  in
+                    if cAbs (#re bJ, #im bJ) <= 1.0e~14 * Real.max (1.0, cAbs (#re aJ, #im aJ)) then
+                      {re = Real.posInf, im = Real.posInf}
+                    else
+                      let val (lr, li) = cDiv (#re aJ, #im aJ, #re bJ, #im bJ)
+                      in {re = lr, im = li} end
+                  end)
+              in (ev, rightVectors) end
+      val xRitz = Blas.matmul (u, vecs)
+      val axRitz = Blas.matmul (au, vecs)
+      val bxRitz = case buOpt of SOME bu => Blas.matmul (bu, vecs) | NONE => xRitz
+      fun collectIn (j, acc) =
+        if j >= r then List.rev acc
+        else
+          let val lam = Vector.sub (evalVec, j)
+          in
+            if Real.isFinite (#re lam) andalso Real.isFinite (#im lam)
+               andalso inContour (#contour st, lam) then
+              collectIn (j + 1, (j, lam) :: acc)
+            else collectIn (j + 1, acc)
+          end
+      val inList = collectIn (0, [])
+      val mIn = List.length inList
+      val resPairs = List.map (fn (j, lam) =>
+        let
+          val xj = T.contiguous (T.slice (xRitz, [T.All, T.Idx j]))
+          val axj = T.contiguous (T.slice (axRitz, [T.All, T.Idx j]))
+          val bxj = T.contiguous (T.slice (bxRitz, [T.All, T.Idx j]))
+          val xN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} xj)
+          val invX = if xN > 1.0e~300 then 1.0 / xN else 1.0
+          val sInv = T.scalar D.c128 {re = invX, im = 0.0}
+          val xUnit = T.mul (sInv, xj)
+          val axUnit = T.mul (sInv, axj)
+          val bxUnit = T.mul (sInv, bxj)
+          val diff = T.sub (axUnit, T.mul (T.scalar D.c128 lam, bxUnit))
+          val rn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} diff)
+          val axN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} axUnit)
+          val bxN = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} bxUnit)
+          val scale = Real.max (1.0, axN + cAbs (#re lam, #im lam) * bxN)
+        in
+          (lam, xUnit, rn, rn <= #tol opts * scale)
+        end) inList
+      val allConv = List.all (fn (_, _, _, ok) => ok) resPairs
+      val needResize =
+        #adaptive opts andalso mCur < n
+        andalso (mIn >= mCur orelse (mCur >= 4 andalso mIn >= mCur - 1))
+    in
+      if needResize andalso iter < #maxIter opts then
+        let
+          val mNew = Int.min (n, Int.max (mCur + 4, 2 * mCur))
+          val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt mNew), IntInf.fromInt 16)
+          val () =
+            if IntInf.> (bytes, #maxDenseBytes (#limits opts)) then
+              E.fail (E.LimitExceeded, "SparseEigen.feastStep: adapted subspace exceeds maxDenseBytes")
+            else ()
+          val (extra, rng') = pureRandC128Block (#rng st, n, mNew - r)
+          val yNext = T.concat {axis = 1} [xRitz, extra]
+        in
+          feastRevStartIter (st, iter + 1, mNew, yNext, rng')
+        end
+      else if (mIn > 0 andalso allConv andalso not needResize)
+              orelse (mIn = 0 andalso iter >= 2)
+              orelse iter >= #maxIter opts then
+        let
+          val outVals = T.fromVector D.c128 ([mIn], Vector.fromList (List.map #1 resPairs))
+          val outRes = T.fromRealVector ([mIn], RealVector.fromList (List.map #3 resPairs))
+          val outVecs =
+            if mIn = 0 then T.zeros D.c128 [n, 0]
+            else T.stack {axis = 1} (List.map #2 resPairs)
+          val conv = if mIn = 0 then true else allConv
+        in
+          FeastDone {
+            values = outVals, vectors = outVecs, residuals = outRes,
+            count = mIn, subspaceDim = mCur, iterations = iter, converged = conv
+          }
+        end
+      else
+        let
+          val (yNext, rng') =
+            if r < mCur then
+              let val (extra, g') = pureRandC128Block (#rng st, n, mCur - r)
+              in (T.concat {axis = 1} [xRitz, extra], g') end
+            else (xRitz, #rng st)
+        in
+          feastRevStartIter (st, iter + 1, mCur, yNext, rng')
+        end
+    end
+
+  fun feastStep (st : feast_state) (resp : feast_response) : feast_action =
+    let
+      val who = "SparseEigen.feastStep"
+      val nNodes = Vector.length (#nodes st)
+    in
+      case (#phase st, resp) of
+        (FrFactorize k, FeastFactorized) =>
+          if k + 1 < nNodes then
+            let
+              val zNext = #1 (Vector.sub (#nodes st, k + 1))
+              val st' : feast_state = {
+                opts = #opts st, n = #n st, hermitian = #hermitian st,
+                generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+                useHalfAdj = #useHalfAdj st, phase = FrFactorize (k + 1), iter = #iter st,
+                mCur = #mCur st, y = #y st, by = #by st, qAcc = #qAcc st,
+                uBasis = #uBasis st, au = #au st, rCur = #rCur st, rng = #rng st
+              }
+            in
+              FeastNeedFactorize {state = st', nodeIndex = k + 1, shift = zNext}
+            end
+          else
+            feastRevStartIter (st, 1, #mCur st, #y st, #rng st)
+      | (FrNeedBY, FeastMatMulResult byMat) =>
+          let
+            val () =
+              if T.shape byMat <> [#n st, #mCur st] then
+                E.fail (E.DimensionMismatch, who ^ ": B*Y shape mismatch")
+              else checkFiniteTensor (byMat, who)
+            val z0 = #1 (Vector.sub (#nodes st, 0))
+            val st' : feast_state = {
+              opts = #opts st, n = #n st, hermitian = #hermitian st,
+              generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+              useHalfAdj = #useHalfAdj st, phase = FrSolve (0, false), iter = #iter st,
+              mCur = #mCur st, y = #y st, by = byMat, qAcc = T.zeros D.c128 [#n st, #mCur st],
+              uBasis = #uBasis st, au = #au st, rCur = 0, rng = #rng st
+            }
+          in
+            FeastNeedSolve {state = st', nodeIndex = 0, shift = z0, adjoint = false, rhs = byMat}
+          end
+      | (FrSolve (k, isAdj), FeastSolved xk) =>
+          let
+            val () =
+              if T.shape xk <> [#n st, #mCur st] then
+                E.fail (E.DimensionMismatch, who ^ ": FeastSolved shape mismatch")
+              else checkFiniteTensor (xk, who)
+            val (zk, wk) = Vector.sub (#nodes st, k)
+            val wUse = if isAdj then {re = #re wk, im = ~(#im wk)} else wk
+            val qAcc' = addWeightedC128 (#qAcc st, wUse, xk)
+          in
+            if #useHalfAdj st andalso not isAdj then
+              let
+                val st' : feast_state = {
+                  opts = #opts st, n = #n st, hermitian = #hermitian st,
+                  generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+                  useHalfAdj = true, phase = FrSolve (k, true), iter = #iter st,
+                  mCur = #mCur st, y = #y st, by = #by st, qAcc = qAcc',
+                  uBasis = #uBasis st, au = #au st, rCur = 0, rng = #rng st
+                }
+              in
+                FeastNeedSolve {state = st', nodeIndex = k, shift = zk, adjoint = true, rhs = #by st}
+              end
+            else if k + 1 < nNodes then
+              let
+                val zNext = #1 (Vector.sub (#nodes st, k + 1))
+                val st' : feast_state = {
+                  opts = #opts st, n = #n st, hermitian = #hermitian st,
+                  generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+                  useHalfAdj = #useHalfAdj st, phase = FrSolve (k + 1, false), iter = #iter st,
+                  mCur = #mCur st, y = #y st, by = #by st, qAcc = qAcc',
+                  uBasis = #uBasis st, au = #au st, rCur = 0, rng = #rng st
+                }
+              in
+                FeastNeedSolve {state = st', nodeIndex = k + 1, shift = zNext, adjoint = false, rhs = #by st}
+              end
+            else
+              let
+                val qNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} qAcc')
+                val yNorm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} (#y st))
+              in
+                if qNorm <= 1.0e~13 * Real.max (1.0, yNorm) andalso #iter st >= 2 then
+                  FeastDone {
+                    values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [#n st, 0],
+                    residuals = T.zeros D.f64 [0], count = 0, subspaceDim = #mCur st,
+                    iterations = #iter st, converged = true
+                  }
+                else
+                  let val (u, r) = rankRevealBasisCpx qAcc'
+                  in
+                    if r = 0 then
+                      FeastDone {
+                        values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [#n st, 0],
+                        residuals = T.zeros D.f64 [0], count = 0, subspaceDim = #mCur st,
+                        iterations = #iter st, converged = true
+                      }
+                    else
+                      let
+                        val st' : feast_state = {
+                          opts = #opts st, n = #n st, hermitian = #hermitian st,
+                          generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+                          useHalfAdj = #useHalfAdj st, phase = FrNeedAU, iter = #iter st,
+                          mCur = #mCur st, y = #y st, by = #by st, qAcc = qAcc',
+                          uBasis = u, au = #au st, rCur = r, rng = #rng st
+                        }
+                      in
+                        FeastNeedMatMulA {state = st', vectors = u}
+                      end
+                  end
+              end
+          end
+      | (FrNeedAU, FeastMatMulResult auMat) =>
+          let
+            val () =
+              if T.shape auMat <> [#n st, #rCur st] then
+                E.fail (E.DimensionMismatch, who ^ ": A*U shape mismatch")
+              else checkFiniteTensor (auMat, who)
+            val st' : feast_state = {
+              opts = #opts st, n = #n st, hermitian = #hermitian st,
+              generalized = #generalized st, contour = #contour st, nodes = #nodes st,
+              useHalfAdj = #useHalfAdj st, phase = FrNeedBU, iter = #iter st,
+              mCur = #mCur st, y = #y st, by = #by st, qAcc = #qAcc st,
+              uBasis = #uBasis st, au = auMat, rCur = #rCur st, rng = #rng st
+            }
+          in
+            if #generalized st then FeastNeedMatMulB {state = st', vectors = #uBasis st}
+            else feastRevFinishRR (st', NONE)
+          end
+      | (FrNeedBU, FeastMatMulResult buMat) =>
+          let
+            val () =
+              if T.shape buMat <> [#n st, #rCur st] then
+                E.fail (E.DimensionMismatch, who ^ ": B*U shape mismatch")
+              else checkFiniteTensor (buMat, who)
+          in
+            feastRevFinishRR (st, SOME buMat)
+          end
+      | _ => E.fail (E.InvalidOption, who ^ ": response does not match pending FEAST action")
+    end
+
+  (* ---- Sparse Quadratic & Polynomial Eigenproblems (`sparseQep`, `sparsePep`) ---- *)
+
+  datatype pep_solver =
+      PepShiftInvert of D.complex128
+    | PepFeast of {contour : feast_contour, feastOpts : feast_options}
+
+  type pep_options = {
+    k : int,
+    which : which_gen,
+    tol : real,
+    maxIter : int,
+    ncv : int option,
+    solver : pep_solver,
+    seed : Word64.word,
+    limits : L.t
+  }
+
+  val defaultPepOptions : pep_options = {
+    k = 6,
+    which = LM,
+    tol = 1.0e~8,
+    maxIter = 500,
+    ncv = NONE,
+    solver = PepShiftInvert {re = 0.0, im = 0.0},
+    seed = (0wxF12BE901234567 : Word64.word),
+    limits = L.default
+  }
+
+  type pep_result = {
+    values : T.c128,
+    vectors : T.c128,
+    residuals : T.f64,
+    backwardErrors : T.f64,
+    iterations : int,
+    nconv : int,
+    converged : bool
+  }
+
+  fun cPow (z : D.complex128, p : int) : D.complex128 =
+    let
+      fun lp (k, re, im) =
+        if k <= 0 then {re = re, im = im}
+        else
+          let val (nr, ni) = cMul (re, im, #re z, #im z)
+          in lp (k - 1, nr, ni) end
+    in lp (p, 1.0, 0.0) end
+
+  fun evalPolyMat (coeffs : M.c128 vector, z : D.complex128) : M.c128 =
+    let
+      val d = Vector.length coeffs - 1
+      fun lp (j, acc) =
+        if j > d then acc
+        else
+          let val zj = cPow (z, j)
+          in lp (j + 1, M.axpby {alpha = {re = 1.0, im = 0.0}, a = acc,
+                                 beta = zj, b = Vector.sub (coeffs, j)}) end
+    in
+      lp (1, Vector.sub (coeffs, 0))
+    end
+
+  fun evalPolyVec (coeffs : M.c128 vector, norms : real vector,
+                   lam : D.complex128, x : T.c128) : real * real =
+    let
+      val d = Vector.length coeffs - 1
+      val lamAbs = cAbs (#re lam, #im lam)
+      fun lp (j, pPow, magPow, accVec, denom) =
+        if j > d then (accVec, denom)
+        else
+          let
+            val ajx = M.matVec (Vector.sub (coeffs, j), x)
+            val term = T.mul (T.scalar D.c128 pPow, ajx)
+            val acc' = if j = 0 then term else T.add (accVec, term)
+            val (nr, ni) = cMul (#re pPow, #im pPow, #re lam, #im lam)
+            val denom' = denom + magPow * Vector.sub (norms, j)
+          in
+            lp (j + 1, {re = nr, im = ni}, magPow * lamAbs, acc', denom')
+          end
+      val (resVec, denom) = lp (0, {re = 1.0, im = 0.0}, 1.0, x, 0.0)
+      val rn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} resVec)
+      val xn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} x)
+      val berr = if denom * xn > 1.0e~300 then rn / (denom * xn) else rn
+    in
+      (rn, berr)
+    end
+
+  fun genOrderKey (which : which_gen, lam : D.complex128) : real =
+    case which of
+      LM => cAbs (#re lam, #im lam)
+    | SM => ~(cAbs (#re lam, #im lam))
+    | LR => #re lam
+    | SR => ~(#re lam)
+    | LI => #im lam
+    | SI => ~(#im lam)
+
+  fun sparsePep (opts : pep_options) (coeffsIn : 'a M.t list) : pep_result =
+    let
+      val who = "SparseEigen.sparsePep"
+      val () = L.validate (#limits opts)
+      val d = List.length coeffsIn - 1
+      val () =
+        if d < 1 then
+          E.fail (E.InvalidOption, who ^ ": polynomial eigenproblem requires degree >= 1 (at least 2 matrices)")
+        else ()
+      val a0 = hd coeffsIn
+      val dt = M.dtype a0
+      val _ = checkSupportedDtype (dt, who)
+      val n = M.rows a0
+      val () =
+        if M.cols a0 <> n then E.fail (E.NotSquare, who ^ ": coefficient matrices must be square")
+        else ()
+      val () = List.app (fn m =>
+        let
+          val () = S.checkSameDtype (dt, M.dtype m)
+          val () =
+            if M.rows m <> n orelse M.cols m <> n then
+              E.fail (E.DimensionMismatch, who ^ ": all coefficient matrices must have identical square shape")
+            else ()
+        in checkFiniteSparse (m, who) end) coeffsIn
+      val dn = d * n
+      val () =
+        if dn > #maxDim (#limits opts) then
+          E.fail (E.LimitExceeded, who ^ ": companion dimension d*n exceeds maxDim")
+        else if #k opts < 1 then
+          E.fail (E.InvalidOption, who ^ ": k must be >= 1")
+        else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
+          E.fail (E.InvalidOption, who ^ ": tol must be finite and >= 0")
+        else if #maxIter opts < 1 then
+          E.fail (E.InvalidOption, who ^ ": maxIter must be >= 1")
+        else ()
+    in
+      if n = 0 then
+        {
+          values = T.zeros D.c128 [0], vectors = T.zeros D.c128 [0, 0],
+          residuals = T.zeros D.f64 [0], backwardErrors = T.zeros D.f64 [0],
+          iterations = 0, nconv = 0, converged = true
+        }
+      else
+        let
+          val coeffs = Vector.fromList (List.map (M.cast D.c128) coeffsIn)
+          val norms = Vector.tabulate (d + 1, fn j => M.normInf (Vector.sub (coeffs, j)))
+          fun buildPepResult (pairs : (D.complex128 * T.c128) list, iters : int, targetCount : int) : pep_result =
+            let
+              val scored = List.map (fn (lam, vRaw) =>
+                let
+                  val vn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} vRaw)
+                  val vUnit =
+                    if vn > 1.0e~300 then T.mul (T.scalar D.c128 {re = 1.0 / vn, im = 0.0}, vRaw)
+                    else vRaw
+                  val (rn, berr) = evalPolyVec (coeffs, norms, lam, vUnit)
+                in
+                  (lam, vUnit, rn, berr)
+                end) pairs
+              val mOut = List.length scored
+              val nconv = List.length (List.filter (fn (_, _, _, b) => b <= #tol opts) scored)
+              val outVals = T.fromVector D.c128 ([mOut], Vector.fromList (List.map #1 scored))
+              val outVecs =
+                if mOut = 0 then T.zeros D.c128 [n, 0]
+                else T.stack {axis = 1} (List.map #2 scored)
+              val outRes = T.fromRealVector ([mOut], RealVector.fromList (List.map #3 scored))
+              val outBerr = T.fromRealVector ([mOut], RealVector.fromList (List.map #4 scored))
+            in
+              {
+                values = outVals, vectors = outVecs, residuals = outRes,
+                backwardErrors = outBerr, iterations = iters, nconv = nconv,
+                converged = (nconv >= targetCount)
+              }
+            end
+        in
+          case #solver opts of
+            PepShiftInvert sigma =>
+              let
+                val () =
+                  if not (Real.isFinite (#re sigma) andalso Real.isFinite (#im sigma)) then
+                    E.fail (E.NonFiniteInput, who ^ ": shift sigma must be finite")
+                  else ()
+                val kReq = Int.min (#k opts, dn)
+                val pSig = evalPolyMat (coeffs, sigma)
+                val luOpts : SL.options = {
+                  ordering = O.Amd, btf = true, equilibrate = true,
+                  pivTol = 0.1, refineSteps = 1, limits = #limits opts
+                }
+                val fac = SL.factorize (SL.analyze luOpts pSig, pSig)
+                val ad = Vector.sub (coeffs, d)
+                (* Schur-complement companion shift-invert operator: (A_comp - sigma B_comp)^-1 B_comp *)
+                fun applyCompSI (vec : T.c128) : T.c128 =
+                  let
+                    val xs = Vector.tabulate (d, fn j =>
+                      T.contiguous (T.slice (vec, [T.Range {start = SOME (j * n), stop = SOME ((j + 1) * n), step = NONE}])))
+                    val sSig = T.scalar D.c128 sigma
+                    (* w_0 = 0, w_{j+1} = sigma * w_j + x_j *)
+                    val wArr = Array.array (d, T.zeros D.c128 [n])
+                    fun buildW j =
+                      if j >= d - 1 then ()
+                      else
+                        let val wn = T.add (T.mul (sSig, Array.sub (wArr, j)), Vector.sub (xs, j))
+                        in Array.update (wArr, j + 1, wn); buildW (j + 1) end
+                    val () = buildW 0
+                    (* rhs = -(A_d (x_{d-1} + sigma * w_{d-1}) + sum_{j=1}^{d-1} A_j w_j) *)
+                    val topTerm = M.matVec (ad, T.add (Vector.sub (xs, d - 1), T.mul (sSig, Array.sub (wArr, d - 1))))
+                    fun sumMid (j, acc) =
+                      if j >= d then acc
+                      else sumMid (j + 1, T.add (acc, M.matVec (Vector.sub (coeffs, j), Array.sub (wArr, j))))
+                    val rhsPos = sumMid (1, topTerm)
+                    val rhsNeg = T.mul (T.scalar D.c128 {re = ~1.0, im = 0.0}, rhsPos)
+                    val u0 = SL.solveVec (fac, rhsNeg)
+                    (* u_j = sigma^j * u_0 + w_j (via recurrence u_{j+1} = sigma * u_j + x_j) *)
+                    val uArr = Array.array (d, u0)
+                    fun buildU j =
+                      if j >= d - 1 then ()
+                      else
+                        let val uj1 = T.add (T.mul (sSig, Array.sub (uArr, j)), Vector.sub (xs, j))
+                        in Array.update (uArr, j + 1, uj1); buildU (j + 1) end
+                    val () = buildU 0
+                  in
+                    T.concat {axis = 0} (Array.foldr (op ::) [] uArr)
+                  end
+                fun extractOrigEigvec (compV : T.c128, lam : D.complex128) : T.c128 =
+                  let
+                    (* Choose the block of length n with largest norm to avoid scaling cancellation. *)
+                    fun bestBlock (j, bestV, bestN) =
+                      if j >= d then bestV
+                      else
+                        let
+                          val blk = T.contiguous (T.slice (compV, [T.Range {start = SOME (j * n), stop = SOME ((j + 1) * n), step = NONE}]))
+                          val bn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} blk)
+                        in
+                          if bn > bestN then bestBlock (j + 1, blk, bn)
+                          else bestBlock (j + 1, bestV, bestN)
+                        end
+                    val _ = lam
+                  in
+                    bestBlock (0, T.zeros D.c128 [n], ~1.0)
+                  end
+              in
+                if dn <= 16 orelse kReq >= dn - 1 then
+                  (* Small companion or full spectrum: materialize dn x dn operator and call Lapack.eigComplex *)
+                  let
+                    val bytes = IntInf.* (IntInf.* (IntInf.fromInt dn, IntInf.fromInt dn), IntInf.fromInt 16)
+                    val () =
+                      if IntInf.> (bytes, #maxDenseBytes (#limits opts)) then
+                        E.fail (E.LimitExceeded, who ^ ": dense companion operator exceeds maxDenseBytes")
+                      else ()
+                    val cols = List.tabulate (dn, fn j =>
+                      let
+                        val ej = T.fromVector D.c128 ([dn], Vector.tabulate (dn, fn i =>
+                          if i = j then {re = 1.0, im = 0.0} else {re = 0.0, im = 0.0}))
+                      in applyCompSI ej end)
+                    val opMat = T.stack {axis = 1} cols
+                    val {values = muT, vectors = vecT} = Lapack.eigComplex opMat
+                    val muV = T.toVector (T.contiguous muT)
+                    val rawPairs = List.mapPartial (fn j =>
+                      let val mu = Vector.sub (muV, j)
+                      in
+                        if cAbs (#re mu, #im mu) <= 1.0e~14 then NONE
+                        else
+                          let
+                            val (invR, invI) = cDiv (1.0, 0.0, #re mu, #im mu)
+                            val lam = {re = #re sigma + invR, im = #im sigma + invI}
+                            val cv = T.contiguous (T.slice (vecT, [T.All, T.Idx j]))
+                          in SOME (lam, extractOrigEigvec (cv, lam)) end
+                      end) (List.tabulate (dn, fn i => i))
+                    val rawArr = Array.fromList rawPairs
+                    val () = ArraySort.sort (fn ((l1, _), (l2, _)) =>
+                      let val k1 = genOrderKey (#which opts, l1); val k2 = genOrderKey (#which opts, l2)
+                      in if k1 > k2 then LESS else if k1 < k2 then GREATER else EQUAL end) rawArr
+                    val sorted = Array.foldr (op ::) [] rawArr
+                    val taken = List.take (sorted, Int.min (kReq, List.length sorted))
+                  in
+                    buildPepResult (taken, 1, Int.min (kReq, List.length taken))
+                  end
+                else
+                  let
+                    val opSi = LO.fromFn D.c128 {
+                      shape = (dn, dn),
+                      matvec = applyCompSI,
+                      rmatvec = NONE, matmat = NONE, rmatmat = NONE
+                    }
+                    val eOpts : eigs_options = {
+                      k = kReq, which = LM, tol = #tol opts, maxIter = #maxIter opts,
+                      ncv = #ncv opts, sigma = NONE, seed = #seed opts
+                    }
+                    val eRes = eigsOp eOpts {a = opSi}
+                    val muV = T.toVector (T.contiguous (#values eRes))
+                    val pairs = List.mapPartial (fn j =>
+                      let val mu = Vector.sub (muV, j)
+                      in
+                        if cAbs (#re mu, #im mu) <= 1.0e~14 then NONE
+                        else
+                          let
+                            val (invR, invI) = cDiv (1.0, 0.0, #re mu, #im mu)
+                            val lam = {re = #re sigma + invR, im = #im sigma + invI}
+                            val cv = T.contiguous (T.slice (#vectors eRes, [T.All, T.Idx j]))
+                          in SOME (lam, extractOrigEigvec (cv, lam)) end
+                      end) (List.tabulate (Vector.length muV, fn i => i))
+                    val arr = Array.fromList pairs
+                    val () = ArraySort.sort (fn ((l1, _), (l2, _)) =>
+                      let val k1 = genOrderKey (#which opts, l1); val k2 = genOrderKey (#which opts, l2)
+                      in if k1 > k2 then LESS else if k1 < k2 then GREATER else EQUAL end) arr
+                  in
+                    buildPepResult (Array.foldr (op ::) [] arr, #iterations eRes, kReq)
+                  end
+              end
+          | PepFeast {contour, feastOpts} =>
+              let
+                val eyeN = M.eye D.c128 n
+                val zeroN = M.empty D.c128 (n, n)
+                (* Assemble sparse companion pencil (A_comp, B_comp) via SparseMat.bmat *)
+                val aGrid = List.tabulate (d, fn r =>
+                  List.tabulate (d, fn c =>
+                    if r < d - 1 then
+                      if c = r + 1 then SOME eyeN else SOME zeroN
+                    else
+                      SOME (M.neg (Vector.sub (coeffs, c)))))
+                val bGrid = List.tabulate (d, fn r =>
+                  List.tabulate (d, fn c =>
+                    if r <> c then SOME zeroN
+                    else if r < d - 1 then SOME eyeN
+                    else SOME (Vector.sub (coeffs, d))))
+                val aComp = M.bmat aGrid
+                val bComp = M.bmat bGrid
+                val fRes = feastGenGeneral feastOpts {a = aComp, b = bComp, contour = contour}
+                val lv = T.toVector (T.contiguous (#values fRes))
+                val mFound = #count fRes
+                val pairs = List.tabulate (mFound, fn j =>
+                  let
+                    val lam = Vector.sub (lv, j)
+                    val cv = T.contiguous (T.slice (#vectors fRes, [T.All, T.Idx j]))
+                    val v0 = T.contiguous (T.slice (cv, [T.Range {start = SOME 0, stop = SOME n, step = NONE}]))
+                  in (lam, v0) end)
+              in
+                buildPepResult (pairs, #iterations fRes, mFound)
+              end
+        end
+    end
+
+  fun sparseQep (opts : pep_options) {m : 'a M.t, c : 'a M.t, k : 'a M.t} : pep_result =
+    sparsePep opts [k, c, m]
+
+  (* ---- Pure Step-State Reverse-Communication ARPACK-Style Driver (`f12ac`/`f12ad`/`f12fc`) ---- *)
+
+  type arnoldi_options = {
+    n : int,
+    k : int,
+    which : which_gen,
+    symmetric : bool,
+    generalized : bool,
+    tol : real,
+    maxIter : int,
+    ncv : int option,
+    sigma : D.complex128 option,
+    seed : Word64.word,
+    limits : L.t
+  }
+
+  fun defaultArnoldiOptions (n : int) : arnoldi_options = {
+    n = n,
+    k = Int.min (6, Int.max (1, n - 1)),
+    which = LM,
+    symmetric = false,
+    generalized = false,
+    tol = 1.0e~8,
+    maxIter = 500,
+    ncv = NONE,
+    sigma = NONE,
+    seed = (0wxF12A49AC0123456 : Word64.word),
+    limits = L.default
+  }
+
+  type rv = RealVector.vector
+  type cpx = real * real
+
+  datatype arnoldi_phase =
+      ArInitB
+    | ArNeedOp
+    | ArNeedBW
+
+  type 'a arnoldi_state = {
+    opts : arnoldi_options,
+    dt : 'a D.dtype,
+    isCpx : bool,
+    n : int,
+    k : int,
+    ncv : int,
+    phase : arnoldi_phase,
+    (* Basis vectors V[0..j] stored reversed (head is v_j) *)
+    vBasisRev : rv list,
+    (* B*V[0..j] stored reversed when generalized = true, else identical to vBasisRev *)
+    bvBasisRev : rv list,
+    (* Hessenberg H columns 0..j-1 stored reversed; column c has length ncv + 1 *)
+    hColsRev : cpx vector list,
+    (* Pending w = OP * v_j awaiting B * w in generalized mode *)
+    pendingW : rv,
+    j : int,
+    iter : int,
+    rng : Random.gen
+  }
+
+  datatype 'a arnoldi_action =
+      ArnoldiNeedOp of {state : 'a arnoldi_state, input : 'a T.t}
+    | ArnoldiNeedB of {state : 'a arnoldi_state, input : 'a T.t}
+    | ArnoldiDone of 'a eigs_result
+
+  datatype 'a arnoldi_response =
+      ArnoldiOpResult of 'a T.t
+    | ArnoldiBResult of 'a T.t
+
+  fun arRvDot (isCpx : bool, n : int, u : rv, v : rv) : cpx =
+    if not isCpx then
+      let fun lp (i, acc) = if i >= n then (acc, 0.0) else lp (i + 1, acc + RealVector.sub (u, i) * RealVector.sub (v, i))
+      in lp (0, 0.0) end
+    else
+      let
+        fun lp (i, sr, si) =
+          if i >= n then (sr, si)
+          else
+            let
+              val ur = RealVector.sub (u, 2 * i); val ui = RealVector.sub (u, 2 * i + 1)
+              val vr = RealVector.sub (v, 2 * i); val vi = RealVector.sub (v, 2 * i + 1)
+            in lp (i + 1, sr + ur * vr + ui * vi, si + ur * vi - ui * vr) end
+      in lp (0, 0.0, 0.0) end
+
+  fun arRvNorm2 (v : rv) : real =
+    let
+      val len = RealVector.length v
+      fun mx (i, m) = if i >= len then m else mx (i + 1, Real.max (m, Real.abs (RealVector.sub (v, i))))
+      val m = mx (0, 0.0)
+    in
+      if Real.== (m, 0.0) orelse not (Real.isFinite m) then m
+      else
+        let fun sq (i, a) = if i >= len then a else let val t = RealVector.sub (v, i) / m in sq (i + 1, a + t * t) end
+        in m * Math.sqrt (sq (0, 0.0)) end
+    end
+
+  fun arRvAxpy (isCpx : bool, n : int, (ar, ai) : cpx, x : rv, y : rv) : rv =
+    if not isCpx then
+      RealVector.tabulate (n, fn i => RealVector.sub (y, i) + ar * RealVector.sub (x, i))
+    else
+      let
+        val arr = RealArray.array (2 * n, 0.0)
+        fun lp i =
+          if i >= n then ()
+          else
+            let
+              val xr = RealVector.sub (x, 2 * i); val xi = RealVector.sub (x, 2 * i + 1)
+              val yr = RealVector.sub (y, 2 * i); val yi = RealVector.sub (y, 2 * i + 1)
+            in
+              RealArray.update (arr, 2 * i, yr + ar * xr - ai * xi);
+              RealArray.update (arr, 2 * i + 1, yi + ar * xi + ai * xr);
+              lp (i + 1)
+            end
+        val () = lp 0
+      in RealArray.vector arr end
+
+  fun arRvScale (isCpx : bool, n : int, s : real, x : rv) : rv =
+    RealVector.tabulate (if isCpx then 2 * n else n, fn i => s * RealVector.sub (x, i))
+
+  fun arRandVec (isCpx : bool, n : int, g0 : Random.gen) : rv * Random.gen =
+    let
+      val len = if isCpx then 2 * n else n
+      val arr = RealArray.array (len, 0.0)
+      fun lp (i, g) =
+        if i >= len then g
+        else
+          let val (u, g') = Random.real g
+          in RealArray.update (arr, i, 2.0 * u - 1.0); lp (i + 1, g') end
+      val g1 = lp (0, g0)
+    in
+      (RealArray.vector arr, g1)
+    end
+
+  fun arRvToTensor (dt : 'a D.dtype, isCpx : bool, n : int, v : rv) : 'a T.t =
+    if not isCpx then
+      let val tf = T.fromRealVector ([n], v)
+      in case D.id dt of D.F64 => DT.unpackExn dt (DT.F64 tf) | _ => T.cast dt tf end
+    else
+      let
+        val tc = T.fromVector D.c128 ([n], Vector.tabulate (n, fn i =>
+          {re = RealVector.sub (v, 2 * i), im = RealVector.sub (v, 2 * i + 1)}))
+      in case D.id dt of D.C128 => DT.unpackExn dt (DT.C128 tc) | _ => T.cast dt tc end
+
+  fun arTensorToRv (dt : 'a D.dtype, isCpx : bool, n : int, t : 'a T.t, who : string) : rv =
+    let
+      val () = S.checkSameDtype (dt, T.dtype t)
+      val () =
+        if T.rank t <> 1 orelse T.size t <> n then
+          E.fail (E.DimensionMismatch, who ^ ": expected 1-D vector of length " ^ Int.toString n)
+        else checkFiniteTensor (t, who)
+    in
+      if not isCpx then
+        let
+          val tf =
+            case DT.pack (T.contiguous t) of
+              DT.F64 f => f
+            | _ => DT.unpackExn D.f64 (DT.pack (T.cast D.f64 (T.contiguous t)))
+        in T.toRealVector tf end
+      else
+        let
+          val tc =
+            case DT.pack (T.contiguous t) of
+              DT.C128 c => c
+            | _ => DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.contiguous t)))
+          val cv = T.toVector tc
+          val arr = RealArray.array (2 * n, 0.0)
+          fun lp i =
+            if i >= n then ()
+            else let val {re, im} = Vector.sub (cv, i)
+                 in RealArray.update (arr, 2 * i, re); RealArray.update (arr, 2 * i + 1, im); lp (i + 1) end
+          val () = lp 0
+        in RealArray.vector arr end
+    end
+
+  fun arnoldiInit (opts : arnoldi_options) (dt : 'a D.dtype) : 'a arnoldi_action =
+    let
+      val who = "SparseEigen.arnoldiInit"
+      val isCpx = checkSupportedDtype (dt, who)
+      val () = L.validate (#limits opts)
+      val n = #n opts
+      val k = #k opts
+      val () =
+        if n < 1 then E.fail (E.InvalidOption, who ^ ": n must be >= 1")
+        else if k < 1 orelse k > n then E.fail (E.InvalidOption, who ^ ": k must be in [1, n]")
+        else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
+          E.fail (E.InvalidOption, who ^ ": tol must be finite and >= 0")
+        else if #maxIter opts < 1 then E.fail (E.InvalidOption, who ^ ": maxIter must be >= 1")
+        else ()
+      val ncv =
+        case #ncv opts of
+          SOME m =>
+            if m < k orelse m > n orelse (n > k andalso m <= k) then
+              E.fail (E.InvalidOption, who ^ ": ncv must satisfy k < ncv <= n (or ncv = n when k = n)")
+            else m
+        | NONE => Int.min (n, Int.max (2 * k + 1, k + 8))
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt ncv), IntInf.fromInt (if isCpx then 16 else 8))
+      val () =
+        if IntInf.> (bytes, #maxDenseBytes (#limits opts)) then
+          E.fail (E.LimitExceeded, who ^ ": Arnoldi basis exceeds maxDenseBytes")
+        else ()
+      val rng0 = Random.fromSeed (if #seed opts = 0w0 then 0wxF12A49AC0123456 else #seed opts)
+      val (vRaw, rng1) = arRandVec (isCpx, n, rng0)
+      val vn = arRvNorm2 vRaw
+      val v0 = if vn > 1.0e~300 then arRvScale (isCpx, n, 1.0 / vn, vRaw) else vRaw
+    in
+      if #generalized opts then
+        let
+          val st0 : 'a arnoldi_state = {
+            opts = opts, dt = dt, isCpx = isCpx, n = n, k = k, ncv = ncv,
+            phase = ArInitB, vBasisRev = [v0], bvBasisRev = [],
+            hColsRev = [], pendingW = v0, j = 0, iter = 0, rng = rng1
+          }
+        in
+          ArnoldiNeedB {state = st0, input = arRvToTensor (dt, isCpx, n, v0)}
+        end
+      else
+        let
+          val st0 : 'a arnoldi_state = {
+            opts = opts, dt = dt, isCpx = isCpx, n = n, k = k, ncv = ncv,
+            phase = ArNeedOp, vBasisRev = [v0], bvBasisRev = [v0],
+            hColsRev = [], pendingW = v0, j = 0, iter = 0, rng = rng1
+          }
+        in
+          ArnoldiNeedOp {state = st0, input = arRvToTensor (dt, isCpx, n, v0)}
+        end
+    end
+
+  fun arnoldiFinishCycle (st : 'a arnoldi_state, vBasis : rv vector, bvBasis : rv vector,
+                          hCols : cpx vector vector, m : int, beta : real,
+                          vNext : rv, bvNext : rv, rng : Random.gen) : 'a arnoldi_action =
+    let
+      val opts = #opts st
+      val isCpx = #isCpx st
+      val n = #n st
+      val k = #k st
+      val nextIt = #iter st + 1
+      (* Build dense m x m matrix H_m in C128 *)
+      val hMat = T.fromVector D.c128 ([m, m], Vector.tabulate (m * m, fn idx =>
+        let
+          val r = idx div m
+          val c = idx mod m
+          val (re, im) = Vector.sub (Vector.sub (hCols, c), r)
+        in {re = re, im = im} end))
+      val hUse =
+        if #symmetric opts then
+          T.mul (T.scalar D.c128 {re = 0.5, im = 0.0}, T.add (hMat, T.conj (T.transpose2d hMat)))
+        else hMat
+      val (evalV, eigVecs) =
+        if #symmetric opts then
+          let
+            val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} hUse
+            val ev = T.toRealVector (T.contiguous values)
+          in
+            (Vector.tabulate (m, fn i => {re = RealVector.sub (ev, i), im = 0.0}), vectors)
+          end
+        else
+          let val {values, vectors} = Lapack.eigComplex hUse
+          in (T.toVector (T.contiguous values), vectors) end
+      val evMat = T.toVector (T.contiguous eigVecs)
+      (* Rank eigenvalues by target spectrum selector *)
+      fun backTransform (mu : D.complex128) : D.complex128 =
+        case #sigma opts of
+          NONE => mu
+        | SOME sigZ =>
+            if cAbs (#re mu, #im mu) <= 1.0e~300 then {re = Real.posInf, im = Real.posInf}
+            else
+              let val (ir, ii) = cDiv (1.0, 0.0, #re mu, #im mu)
+              in {re = #re sigZ + ir, im = #im sigZ + ii} end
+      val orderIdxs = sortIndicesBy (fn (i, j) =>
+        let
+          val li = Vector.sub (evalV, i)
+          val lj = Vector.sub (evalV, j)
+          val keyI = case #sigma opts of SOME _ => cAbs (#re li, #im li) | NONE => genOrderKey (#which opts, li)
+          val keyJ = case #sigma opts of SOME _ => cAbs (#re lj, #im lj) | NONE => genOrderKey (#which opts, lj)
+        in keyI > keyJ end) m
+      val selK = List.take (orderIdxs, k)
+      (* Check Ritz residual estimates |beta * e_m^T y_i| *)
+      val resList = List.map (fn idx =>
+        let
+          val mu = Vector.sub (evalV, idx)
+          val lastComp = Vector.sub (evMat, (m - 1) * m + idx)
+          val est = beta * cAbs (#re lastComp, #im lastComp)
+          val scale = Real.max (1.0, cAbs (#re mu, #im mu))
+        in (idx, backTransform mu, est, est <= #tol opts * scale) end) selK
+      val nconv = List.length (List.filter (fn (_, _, _, ok) => ok) resList)
+    in
+      if nconv >= k orelse nextIt >= #maxIter opts orelse m >= n then
+        let
+          (* Assemble V_m * Y_k in C128 *)
+          val vMatC = T.fromVector D.c128 ([n, m], Vector.tabulate (n * m, fn idx =>
+            let
+              val r = idx div m
+              val c = idx mod m
+              val vc = Vector.sub (vBasis, c)
+            in
+              if not isCpx then {re = RealVector.sub (vc, r), im = 0.0}
+              else {re = RealVector.sub (vc, 2 * r), im = RealVector.sub (vc, 2 * r + 1)}
+            end))
+          val yK = T.fromVector D.c128 ([m, k], Vector.tabulate (m * k, fn idx =>
+            let val r = idx div k; val cIdx = List.nth (selK, idx mod k)
+            in Vector.sub (evMat, r * m + cIdx) end))
+          val ritzVecsRaw = Blas.matmul (vMatC, yK)
+          val unitCols = List.tabulate (k, fn j =>
+            let
+              val col = T.contiguous (T.slice (ritzVecsRaw, [T.All, T.Idx j]))
+              val cn = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} col)
+            in
+              if cn > 1.0e~300 then T.mul (T.scalar D.c128 {re = 1.0 / cn, im = 0.0}, col) else col
+            end)
+          val outVals = T.fromVector D.c128 ([k], Vector.fromList (List.map #2 resList))
+          val outRes = T.fromRealVector ([k], RealVector.fromList (List.map #3 resList))
+          val outVecs = T.stack {axis = 1} unitCols
+        in
+          ArnoldiDone {
+            values = outVals, vectors = outVecs, residuals = outRes,
+            iterations = nextIt, nconv = nconv, converged = (nconv >= k)
+          }
+        end
+      else
+        (* Krylov-Schur / Thick-Restart truncation to p = min(m - 1, max(k, (k + m) div 2)) *)
+        let
+          val pTarget = Int.min (m - 1, Int.max (k, (k + m) div 2))
+          val (qMatC, tMatC, pKeep) =
+            if not isCpx then
+              let
+                val hReal = T.fromRealVector ([m, m], RealVector.tabulate (m * m, fn idx =>
+                  #1 (Vector.sub (Vector.sub (hCols, idx mod m), idx div m))))
+                val {t = tS, z = zS, values = sVals} = Lapack.schurReal hReal
+                val sv = T.toVector (T.contiguous sVals)
+                val ord = sortIndicesBy (fn (i, j) =>
+                  let
+                    val li = Vector.sub (sv, i); val lj = Vector.sub (sv, j)
+                    val ki = case #sigma opts of SOME _ => cAbs (#re li, #im li) | NONE => genOrderKey (#which opts, li)
+                    val kj = case #sigma opts of SOME _ => cAbs (#re lj, #im lj) | NONE => genOrderKey (#which opts, lj)
+                  in ki > kj end) m
+                val threshIdx = List.nth (ord, Int.min (pTarget - 1, m - 1))
+                val lTh = Vector.sub (sv, threshIdx)
+                val thKey = case #sigma opts of SOME _ => cAbs (#re lTh, #im lTh) | NONE => genOrderKey (#which opts, lTh)
+                val {t = tOrd, z = zOrd, m = mSel, ...} = Lapack.trsenReal {
+                  t = tS, z = zS,
+                  select = fn lam =>
+                    let val ky = case #sigma opts of SOME _ => cAbs (#re lam, #im lam) | NONE => genOrderKey (#which opts, lam)
+                    in ky >= thKey - 1.0e~14 end
+                }
+                val pUse = Int.max (1, Int.min (m - 1, if mSel > 0 then mSel else pTarget))
+                val zC = T.cast D.c128 zOrd
+                val tC = T.cast D.c128 tOrd
+              in (zC, tC, pUse) end
+            else
+              let
+                val {t = tS, z = zS, values = sVals} = Lapack.schurComplex hUse
+                val sv = T.toVector (T.contiguous sVals)
+                val ord = sortIndicesBy (fn (i, j) =>
+                  let
+                    val li = Vector.sub (sv, i); val lj = Vector.sub (sv, j)
+                    val ki = case #sigma opts of SOME _ => cAbs (#re li, #im li) | NONE => genOrderKey (#which opts, li)
+                    val kj = case #sigma opts of SOME _ => cAbs (#re lj, #im lj) | NONE => genOrderKey (#which opts, lj)
+                  in ki > kj end) m
+                val threshIdx = List.nth (ord, Int.min (pTarget - 1, m - 1))
+                val lTh = Vector.sub (sv, threshIdx)
+                val thKey = case #sigma opts of SOME _ => cAbs (#re lTh, #im lTh) | NONE => genOrderKey (#which opts, lTh)
+                val {t = tOrd, z = zOrd, m = mSel, ...} = Lapack.trsenComplex {
+                  t = tS, z = zS,
+                  select = fn lam =>
+                    let val ky = case #sigma opts of SOME _ => cAbs (#re lam, #im lam) | NONE => genOrderKey (#which opts, lam)
+                    in ky >= thKey - 1.0e~14 end
+                }
+                val pUse = Int.max (1, Int.min (m - 1, if mSel > 0 then mSel else pTarget))
+              in (zOrd, tOrd, pUse) end
+          val qVec = T.toVector (T.contiguous qMatC)
+          val tVec = T.toVector (T.contiguous tMatC)
+          (* Transform basis V_new[0..pKeep-1] = V_m * Q[:, 0..pKeep-1], and append vNext at index pKeep *)
+          fun linCombBasis (basis : rv vector, col : int) : rv =
+            let
+              val len = if isCpx then 2 * n else n
+              val arr = RealArray.array (len, 0.0)
+              fun lpR r =
+                if r >= m then ()
+                else
+                  let
+                    val qrc = Vector.sub (qVec, r * m + col)
+                    val vr = Vector.sub (basis, r)
+                  in
+                    if not isCpx then
+                      let
+                        val a = #re qrc
+                        fun lpI i = if i >= n then ()
+                                    else (RealArray.update (arr, i, RealArray.sub (arr, i) + a * RealVector.sub (vr, i)); lpI (i + 1))
+                      in lpI 0 end
+                    else
+                      let
+                        val ar = #re qrc; val ai = #im qrc
+                        fun lpI i =
+                          if i >= n then ()
+                          else
+                            let val xr = RealVector.sub (vr, 2 * i); val xi = RealVector.sub (vr, 2 * i + 1)
+                            in
+                              RealArray.update (arr, 2 * i, RealArray.sub (arr, 2 * i) + ar * xr - ai * xi);
+                              RealArray.update (arr, 2 * i + 1, RealArray.sub (arr, 2 * i + 1) + ar * xi + ai * xr);
+                              lpI (i + 1)
+                            end
+                      in lpI 0 end;
+                    lpR (r + 1)
+                  end
+              val () = lpR 0
+            in RealArray.vector arr end
+          val newVRev =
+            vNext :: List.rev (List.tabulate (pKeep, fn c => linCombBasis (vBasis, c)))
+          val newBvRev =
+            if #generalized opts then
+              bvNext :: List.rev (List.tabulate (pKeep, fn c => linCombBasis (bvBasis, c)))
+            else newVRev
+          val newHColsRev =
+            List.rev (List.tabulate (pKeep, fn c =>
+              Vector.tabulate (#ncv st + 1, fn r =>
+                if r < pKeep then
+                  let val e = Vector.sub (tVec, r * m + c) in (#re e, #im e) end
+                else if r = pKeep then
+                  let val qLast = Vector.sub (qVec, (m - 1) * m + c)
+                  in (beta * #re qLast, beta * #im qLast) end
+                else (0.0, 0.0))))
+          val stNext : 'a arnoldi_state = {
+            opts = opts, dt = #dt st, isCpx = isCpx, n = n, k = k, ncv = #ncv st,
+            phase = ArNeedOp, vBasisRev = newVRev, bvBasisRev = newBvRev,
+            hColsRev = newHColsRev, pendingW = vNext, j = pKeep, iter = nextIt, rng = rng
+          }
+        in
+          ArnoldiNeedOp {state = stNext, input = arRvToTensor (#dt st, isCpx, n, vNext)}
+        end
+    end
+
+  fun arnoldiOrthStep (st : 'a arnoldi_state, wIn : rv, bwIn : rv) : 'a arnoldi_action =
+    let
+      val isCpx = #isCpx st
+      val n = #n st
+      val j = #j st
+      val ncv = #ncv st
+      val vBasis = Vector.fromList (List.rev (#vBasisRev st))
+      val bvBasis = Vector.fromList (List.rev (#bvBasisRev st))
+      val hCol = Array.array (ncv + 1, (0.0, 0.0))
+      (* 2-pass MGS in B-inner-product (or Euclidean when B = I) *)
+      fun mgsPass (w : rv, bw : rv) : rv * rv =
+        let
+          fun lp (i, cw, cbw) =
+            if i > j then (cw, cbw)
+            else
+              let
+                val vi = Vector.sub (vBasis, i)
+                val bvi = Vector.sub (bvBasis, i)
+                val (hr, hi) = arRvDot (isCpx, n, bvi, cw)
+                val (oldR, oldI) = Array.sub (hCol, i)
+                val () = Array.update (hCol, i, (oldR + hr, oldI + hi))
+                val cw' = arRvAxpy (isCpx, n, (~hr, ~hi), vi, cw)
+                val cbw' = if #generalized (#opts st) then arRvAxpy (isCpx, n, (~hr, ~hi), bvi, cbw) else cw'
+              in lp (i + 1, cw', cbw') end
+        in lp (0, w, bw) end
+      val (w1, bw1) = mgsPass (wIn, bwIn)
+      val (w2, bw2) = mgsPass (w1, bw1)
+      val (wbwR, _) = arRvDot (isCpx, n, bw2, w2)
+      val beta = if wbwR > 0.0 then Math.sqrt wbwR else 0.0
+      val () = Array.update (hCol, j + 1, (beta, 0.0))
+      val hColVec = Array.vector hCol
+      val hColsRev' = hColVec :: #hColsRev st
+      val (vNext, bvNext, rng') =
+        if beta > 1.0e~14 then
+          (arRvScale (isCpx, n, 1.0 / beta, w2), arRvScale (isCpx, n, 1.0 / beta, bw2), #rng st)
+        else
+          (* Invariant subspace / breakdown: draw fresh orthogonalized vector *)
+          let
+            val (r0, g1) = arRandVec (isCpx, n, #rng st)
+            fun orthRand (i, cw) =
+              if i > j then cw
+              else
+                let
+                  val vi = Vector.sub (vBasis, i)
+                  val bvi = Vector.sub (bvBasis, i)
+                  val (hr, hi) = arRvDot (isCpx, n, bvi, cw)
+                in orthRand (i + 1, arRvAxpy (isCpx, n, (~hr, ~hi), vi, cw)) end
+            val r1 = orthRand (0, orthRand (0, r0))
+            val rn = arRvNorm2 r1
+            val vN = if rn > 1.0e~300 then arRvScale (isCpx, n, 1.0 / rn, r1) else r1
+          in (vN, vN, g1) end
+    in
+      if j + 1 >= ncv then
+        arnoldiFinishCycle (st, vBasis, bvBasis, Vector.fromList (List.rev hColsRev'),
+                            ncv, beta, vNext, bvNext, rng')
+      else
+        let
+          val stNext : 'a arnoldi_state = {
+            opts = #opts st, dt = #dt st, isCpx = isCpx, n = n, k = #k st, ncv = ncv,
+            phase = ArNeedOp,
+            vBasisRev = vNext :: #vBasisRev st,
+            bvBasisRev = bvNext :: #bvBasisRev st,
+            hColsRev = hColsRev',
+            pendingW = vNext, j = j + 1, iter = #iter st, rng = rng'
+          }
+        in
+          ArnoldiNeedOp {state = stNext, input = arRvToTensor (#dt st, isCpx, n, vNext)}
+        end
+    end
+
+  fun arnoldiStep (st : 'a arnoldi_state) (resp : 'a arnoldi_response) : 'a arnoldi_action =
+    let
+      val who = "SparseEigen.arnoldiStep"
+      val isCpx = #isCpx st
+      val n = #n st
+    in
+      case (#phase st, resp) of
+        (ArInitB, ArnoldiBResult bvT) =>
+          let
+            val bv0 = arTensorToRv (#dt st, isCpx, n, bvT, who)
+            val v0 = hd (#vBasisRev st)
+            val (vbv, _) = arRvDot (isCpx, n, v0, bv0)
+            val scale = if vbv > 1.0e~300 then 1.0 / Math.sqrt vbv else 1.0
+            val v0N = arRvScale (isCpx, n, scale, v0)
+            val bv0N = arRvScale (isCpx, n, scale, bv0)
+            val st' : 'a arnoldi_state = {
+              opts = #opts st, dt = #dt st, isCpx = isCpx, n = n, k = #k st, ncv = #ncv st,
+              phase = ArNeedOp, vBasisRev = [v0N], bvBasisRev = [bv0N],
+              hColsRev = [], pendingW = v0N, j = 0, iter = 0, rng = #rng st
+            }
+          in
+            ArnoldiNeedOp {state = st', input = arRvToTensor (#dt st, isCpx, n, v0N)}
+          end
+      | (ArNeedOp, ArnoldiOpResult wT) =>
+          let
+            val w = arTensorToRv (#dt st, isCpx, n, wT, who)
+          in
+            if #generalized (#opts st) then
+              let
+                val st' : 'a arnoldi_state = {
+                  opts = #opts st, dt = #dt st, isCpx = isCpx, n = n, k = #k st, ncv = #ncv st,
+                  phase = ArNeedBW, vBasisRev = #vBasisRev st, bvBasisRev = #bvBasisRev st,
+                  hColsRev = #hColsRev st, pendingW = w, j = #j st, iter = #iter st, rng = #rng st
+                }
+              in
+                ArnoldiNeedB {state = st', input = wT}
+              end
+            else
+              arnoldiOrthStep (st, w, w)
+          end
+      | (ArNeedBW, ArnoldiBResult bwT) =>
+          let val bw = arTensorToRv (#dt st, isCpx, n, bwT, who)
+          in arnoldiOrthStep (st, #pendingW st, bw) end
+      | _ => E.fail (E.InvalidOption, who ^ ": response does not match pending Arnoldi action")
     end
 end

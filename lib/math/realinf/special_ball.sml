@@ -12683,4 +12683,626 @@ struct
           z
         end
     end
+
+  (* 7. Certified Arbitrary-Precision Mathieu Functions (S22) *)
+
+  (* Diagonal index value (2k)^2, (2k+1)^2, or (2k+2)^2 for Mathieu class cls in {0, 1, 2, 3}. *)
+  fun mathieuDiagInt (cls : int, k : int) : int =
+    if cls = 0 then Int.* (4, Int.* (k, k))
+    else if cls = 1 orelse cls = 2 then
+      let val m = Int.+ (Int.* (2, k), 1) in Int.* (m, m) end
+    else
+      let val m = Int.+ (Int.* (2, k), 2) in Int.* (m, m) end
+
+  (* Fast BigFloat Sturm count for midpoint symmetric tridiagonal matrix. *)
+  fun bfTridiagSturmCount (p : int, d : BigFloat.t array, e : BigFloat.t array,
+                           n : int, mu : BigFloat.t) : int =
+    let
+      val rne = BigFloat.ToNearestEven
+      val tiny = BigFloat.from2Exp (IntInf.fromInt ~1000)
+      val p0 = BigFloat.sub (p, rne, Array.sub (d, 0), mu)
+      val c0 = if BigFloat.lt (p0, BigFloat.zero) then 1 else 0
+      fun loop (i, pv, c) =
+        if Int.>= (i, n) then c
+        else
+          let
+            val pSafe =
+              if BigFloat.isZero pv then tiny
+              else pv
+            val ei = Array.sub (e, Int.- (i, 1))
+            val e2 = BigFloat.sqr (p, rne, ei)
+            val ratio = BigFloat.divide (p, rne, e2, pSafe)
+            val pv' = BigFloat.sub (p, rne, BigFloat.sub (p, rne, Array.sub (d, i), mu), ratio)
+            val c' = if BigFloat.lt (pv', BigFloat.zero) then Int.+ (c, 1) else c
+          in
+            loop (Int.+ (i, 1), pv', c')
+          end
+    in
+      loop (1, p0, c0)
+    end
+
+  (* Certified infinite-operator Sturm count using RealBall arithmetic and the
+     Schur-complement tail bound [0, q^2 / (d_N - mu - 2*|q|)] at row N - 1.
+     Returns SOME count when every pivot is provably nonzero, else NONE. *)
+  fun ballInfiniteSturmCount (wp : int, cls : int, d : RealBall.t array, e : RealBall.t array,
+                              n : int, q : RealBall.t, mu : RealBall.t) : int option =
+    let
+      val qMag = realMagUpper q
+      val dN = RealBall.fromInt (mathieuDiagInt (cls, n))
+      val twoQ = RealBall.fromMidRad (BigFloat.zero, Mag.mul2Exp (qMag, z1))
+      val denomTail = RealBall.sub wp (RealBall.sub wp (dN, mu), twoQ)
+    in
+      if not (RealBall.isPositive denomTail) then NONE
+      else
+        let
+          val q2 = RealBall.sqr wp q
+          val tailUpper = Mag.divide (realMagUpper q2, realAbsLower denomTail)
+          (* Exact nonnegative enclosure [0, tailUpper] = [tailUpper/2 +/- tailUpper/2] *)
+          val halfTail = Mag.mul2Exp (tailUpper, IntInf.~ z1)
+          val tailEnc =
+            case Mag.toManExp halfTail of
+              NONE => RealBall.zero
+            | SOME {man, exp} =>
+                let val mBf = BigFloat.fromManExp (IntInf.fromInt man, IntInf.- (exp, IntInf.fromInt 30))
+                in RealBall.fromMidRad (mBf, halfTail) end
+          val p0 = RealBall.sub wp (Array.sub (d, 0), mu)
+          fun loop (i, pv, c) =
+            if not (RealBall.isNonzero pv) then NONE
+            else
+              let
+                val c' = if RealBall.isNegative pv then Int.+ (c, 1) else c
+              in
+                if Int.>= (i, n) then SOME c'
+                else
+                  let
+                    val ei = Array.sub (e, Int.- (i, 1))
+                    val ratio = RealBall.divide wp (RealBall.sqr wp ei, pv)
+                    val diAdj =
+                      if i = Int.- (n, 1) then RealBall.sub wp (Array.sub (d, i), tailEnc)
+                      else Array.sub (d, i)
+                    val pv' = RealBall.sub wp (RealBall.sub wp (diAdj, mu), ratio)
+                  in
+                    loop (Int.+ (i, 1), pv', c')
+                  end
+              end
+        in
+          loop (1, p0, 0)
+        end
+    end
+
+  (* BigFloat tridiagonal linear solve (T - shift*I) x = rhs with partial pivoting. *)
+  fun bfTridiagSolve (p : int, d : BigFloat.t array, e : BigFloat.t array,
+                      n : int, shift : BigFloat.t, rhs : BigFloat.t array) : BigFloat.t array =
+    let
+      val rne = BigFloat.ToNearestEven
+      val tiny = BigFloat.from2Exp (IntInf.fromInt (Int.~ (Int.+ (p, 64))))
+      val u0 = Array.tabulate (n, fn i => BigFloat.sub (p, rne, Array.sub (d, i), shift))
+      val u1 = Array.tabulate (n, fn i => if Int.< (Int.+ (i, 1), n) then Array.sub (e, i) else BigFloat.zero)
+      val u2 = Array.array (n, BigFloat.zero)
+      val subD = Array.tabulate (n, fn i => if Int.< (Int.+ (i, 1), n) then Array.sub (e, i) else BigFloat.zero)
+      val mulL = Array.array (n, BigFloat.zero)
+      val swapped = Array.array (n, false)
+      fun factor i =
+        if Int.>= (Int.+ (i, 1), n) then ()
+        else
+          let
+            val aii = Array.sub (u0, i)
+            val subi = Array.sub (subD, i)
+          in
+            if BigFloat.gt (BigFloat.abs subi, BigFloat.abs aii) then
+              let
+                val aij = Array.sub (u1, i)
+                val b0 = Array.sub (u0, Int.+ (i, 1))
+                val b1 = Array.sub (u1, Int.+ (i, 1))
+                val mult = BigFloat.divide (p, rne, aii, subi)
+              in
+                Array.update (swapped, i, true);
+                Array.update (mulL, i, mult);
+                Array.update (u0, i, subi);
+                Array.update (u1, i, b0);
+                Array.update (u2, i, b1);
+                Array.update (u0, Int.+ (i, 1), BigFloat.sub (p, rne, aij, BigFloat.mul (p, rne, mult, b0)));
+                Array.update (u1, Int.+ (i, 1), BigFloat.neg (BigFloat.mul (p, rne, mult, b1)));
+                factor (Int.+ (i, 1))
+              end
+            else
+              let
+                val piv = if BigFloat.isZero aii then tiny else aii
+                val mult = BigFloat.divide (p, rne, subi, piv)
+              in
+                Array.update (swapped, i, false);
+                Array.update (mulL, i, mult);
+                Array.update (u0, Int.+ (i, 1),
+                  BigFloat.sub (p, rne, Array.sub (u0, Int.+ (i, 1)),
+                                BigFloat.mul (p, rne, mult, Array.sub (u1, i))));
+                factor (Int.+ (i, 1))
+              end
+          end
+      val () = factor 0
+      val v = Array.tabulate (n, fn i => Array.sub (rhs, i))
+      fun fwd i =
+        if Int.>= (Int.+ (i, 1), n) then ()
+        else
+          let val m = Array.sub (mulL, i)
+          in
+            if Array.sub (swapped, i) then
+              let
+                val vi = Array.sub (v, i)
+                val vi1 = Array.sub (v, Int.+ (i, 1))
+              in
+                Array.update (v, i, vi1);
+                Array.update (v, Int.+ (i, 1), BigFloat.sub (p, rne, vi, BigFloat.mul (p, rne, m, vi1)));
+                fwd (Int.+ (i, 1))
+              end
+            else
+              (Array.update (v, Int.+ (i, 1),
+                 BigFloat.sub (p, rne, Array.sub (v, Int.+ (i, 1)),
+                               BigFloat.mul (p, rne, m, Array.sub (v, i))));
+               fwd (Int.+ (i, 1)))
+          end
+      fun bwd i =
+        if Int.< (i, 0) then ()
+        else
+          let
+            val r0 = Array.sub (v, i)
+            val r1 =
+              if Int.< (Int.+ (i, 1), n) then
+                BigFloat.sub (p, rne, r0, BigFloat.mul (p, rne, Array.sub (u1, i), Array.sub (v, Int.+ (i, 1))))
+              else r0
+            val r2 =
+              if Int.< (Int.+ (i, 2), n) then
+                BigFloat.sub (p, rne, r1, BigFloat.mul (p, rne, Array.sub (u2, i), Array.sub (v, Int.+ (i, 2))))
+              else r1
+            val diag = Array.sub (u0, i)
+            val dSafe = if BigFloat.isZero diag then tiny else diag
+          in
+            Array.update (v, i, BigFloat.divide (p, rne, r2, dSafe));
+            bwd (Int.- (i, 1))
+          end
+      val () = fwd 0
+      val () = bwd (Int.- (n, 1))
+      fun normSq (i, acc) =
+        if Int.>= (i, n) then BigFloat.sqrt (p, rne, acc)
+        else normSq (Int.+ (i, 1), BigFloat.add (p, rne, acc, BigFloat.sqr (p, rne, Array.sub (v, i))))
+      val nrm = normSq (0, BigFloat.zero)
+      val () =
+        if not (BigFloat.isZero nrm) andalso BigFloat.isFinite nrm then
+          let
+            fun sc i =
+              if Int.>= (i, n) then ()
+              else (Array.update (v, i, BigFloat.divide (p, rne, Array.sub (v, i), nrm)); sc (Int.+ (i, 1)))
+          in sc 0 end
+        else ()
+    in
+      v
+    end
+
+  (* Choose truncation dimension N so the Mathieu eigenvector tail decays below 2^{-(wp + 64)}. *)
+  fun mathieuChooseDim (cls : int, nIdx : int, wp : int, qMagReal : real) : int =
+    let
+      val base = Int.+ (nIdx, Int.max (18, Int.+ (Real.ceil (2.5 * Math.sqrt qMagReal), 12)))
+      val lamUpper = Real.fromInt (mathieuDiagInt (cls, nIdx)) + 2.0 * qMagReal + 4.0
+      val targetBits = Real.fromInt (Int.+ (wp, 64))
+      fun grow (k, bitsAcc) =
+        if Int.>= (k, 600) then 600
+        else if bitsAcc >= targetBits then k
+        else
+          let
+            val dk = Real.fromInt (mathieuDiagInt (cls, k))
+            val gap = dk - lamUpper - qMagReal
+            val stepBits =
+              if gap <= 2.0 * qMagReal orelse qMagReal <= 0.0 then
+                if qMagReal <= 0.0 then 10.0 else 0.25
+              else
+                Math.ln (gap / qMagReal) / ln2Lower
+          in
+            grow (Int.+ (k, 1), bitsAcc + Real.max (0.1, stepBits))
+          end
+    in
+      grow (base, 0.0)
+    end
+
+  (* Certified Mathieu eigenvalue and Fourier coefficients for class cls in {0, 1, 2, 3}.
+     Returns SOME (lamBall, coeffsArr, coeffL1ErrMag, nMat) or NONE if certification fails. *)
+  fun mathieuCertifiedSystem (wp : int, cls : int, nIdx : int, q : RealBall.t)
+      : (RealBall.t * RealBall.t array * Mag.t * int) option =
+    let
+      val qMag = realMagUpper q
+      val qMagReal = Mag.toReal qMag
+    in
+      if not (Real.isFinite qMagReal) orelse qMagReal > 1.0e7 then NONE
+      else
+        let
+          val nMat = mathieuChooseDim (cls, nIdx, wp, qMagReal)
+          val wp2 = Int.min (BigFloat.maxPrecBits, Int.+ (wp, 48))
+          val rne = BigFloat.ToNearestEven
+          val sq2Ball = RealConst.sqrt2 wp2
+          val sq2Bf = RealBall.mid sq2Ball
+          val qMid = RealBall.mid q
+
+          (* Build RealBall tridiagonal T(q) and BigFloat midpoint tridiagonal T(qMid) *)
+          val dBall = Array.tabulate (nMat, fn i =>
+            if cls = 1 andalso i = 0 then RealBall.add wp2 (RealBall.one, q)
+            else if cls = 2 andalso i = 0 then RealBall.sub wp2 (RealBall.one, q)
+            else RealBall.fromInt (mathieuDiagInt (cls, i)))
+          val eBall = Array.tabulate (Int.- (nMat, 1), fn i =>
+            if cls = 0 andalso i = 0 then RealBall.mul wp2 (sq2Ball, q)
+            else q)
+          val dMid = Array.tabulate (nMat, fn i =>
+            if cls = 1 andalso i = 0 then BigFloat.add (wp2, rne, BigFloat.one, qMid)
+            else if cls = 2 andalso i = 0 then BigFloat.sub (wp2, rne, BigFloat.one, qMid)
+            else BigFloat.fromInt (mathieuDiagInt (cls, i)))
+          val eMid = Array.tabulate (Int.- (nMat, 1), fn i =>
+            if cls = 0 andalso i = 0 then BigFloat.mul (wp2, rne, sq2Bf, qMid)
+            else qMid)
+
+          (* Step 1: 60-bit Sturm bisection for midpoint eigenvalue *)
+          val pBis = 80
+          val qAbsBf = BigFloat.abs qMid
+          val loInit = BigFloat.sub (pBis, rne, BigFloat.neg (BigFloat.mul2Exp (qAbsBf, z1)), BigFloat.fromInt 2)
+          val hiRaw = BigFloat.add (pBis, rne, Array.sub (dMid, nIdx),
+                        BigFloat.add (pBis, rne, BigFloat.mul2Exp (qAbsBf, z1), BigFloat.fromInt 4))
+          fun expandHi hi =
+            if Int.> (bfTridiagSturmCount (pBis, dMid, eMid, nMat, hi), nIdx) then hi
+            else expandHi (BigFloat.add (pBis, rne, hi,
+                   BigFloat.max (BigFloat.fromInt 10, BigFloat.sub (pBis, rne, hi, loInit))))
+          val hiInit = expandHi hiRaw
+          fun bisect (it, lo, hi) =
+            let val mid = BigFloat.mul2Exp (BigFloat.add (pBis, rne, lo, hi), IntInf.~ z1)
+            in
+              if Int.>= (it, 60) then mid
+              else if Int.<= (bfTridiagSturmCount (pBis, dMid, eMid, nMat, mid), nIdx) then
+                bisect (Int.+ (it, 1), mid, hi)
+              else bisect (Int.+ (it, 1), lo, mid)
+            end
+          val lam52 = bisect (0, loInit, hiInit)
+
+          (* Step 2: Shifted Rayleigh quotient inverse iteration at wp2 (cubic convergence!) *)
+          fun rayleighBf (v : BigFloat.t array) : BigFloat.t =
+            let
+              fun lp (i, num, den) =
+                if Int.>= (i, nMat) then BigFloat.divide (wp2, rne, num, den)
+                else
+                  let
+                    val vi = Array.sub (v, i)
+                    val t0 = BigFloat.mul (wp2, rne, Array.sub (dMid, i), vi)
+                    val t1 =
+                      if Int.> (i, 0) then
+                        BigFloat.add (wp2, rne, t0, BigFloat.mul (wp2, rne, Array.sub (eMid, Int.- (i, 1)), Array.sub (v, Int.- (i, 1))))
+                      else t0
+                    val t2 =
+                      if Int.< (Int.+ (i, 1), nMat) then
+                        BigFloat.add (wp2, rne, t1, BigFloat.mul (wp2, rne, Array.sub (eMid, i), Array.sub (v, Int.+ (i, 1))))
+                      else t1
+                  in
+                    lp (Int.+ (i, 1),
+                        BigFloat.add (wp2, rne, num, BigFloat.mul (wp2, rne, vi, t2)),
+                        BigFloat.add (wp2, rne, den, BigFloat.sqr (wp2, rne, vi)))
+                  end
+            in
+              lp (0, BigFloat.zero, BigFloat.zero)
+            end
+          val v0 = Array.tabulate (nMat, fn i =>
+            BigFloat.inv (wp2, rne, BigFloat.fromInt (Int.+ (1, Int.abs (Int.- (i, nIdx))))))
+          val nRqi = if Int.<= (wp2, 160) then 3 else if Int.<= (wp2, 420) then 4 else 5
+          fun rqiLoop (step, lamCur, vCur) =
+            if Int.>= (step, nRqi) then (lamCur, vCur)
+            else
+              let
+                val vNext = bfTridiagSolve (wp2, dMid, eMid, nMat, lamCur, vCur)
+                val lamNext = rayleighBf vNext
+              in
+                if BigFloat.isFinite lamNext then rqiLoop (Int.+ (step, 1), lamNext, vNext)
+                else (lamCur, vCur)
+              end
+          val (lamHat, vHat) = rqiLoop (0, lam52, v0)
+
+          (* Step 3: Rigorous ball residual ||T_inf(q) vHat - lamHat vHat||_2 / ||vHat||_2 *)
+          val lamExactBall = RealBall.fromBigFloat lamHat
+          val vBalls = Array.tabulate (nMat, fn i => RealBall.fromBigFloat (Array.sub (vHat, i)))
+          fun residLoop (i, rSqAcc, vSqAcc) =
+            if Int.>= (i, nMat) then
+              (* Include row N truncation coupling e_{N-1} * vHat_{N-1} *)
+              let
+                val tailTerm = RealBall.mul wp2 (q, Array.sub (vBalls, Int.- (nMat, 1)))
+                val tailMag = realMagUpper tailTerm
+                val rSqTotal = Mag.add (rSqAcc, Mag.sqr tailMag)
+              in
+                (Mag.sqrt rSqTotal, RealBall.sqrt wp2 vSqAcc)
+              end
+            else
+              let
+                val vi = Array.sub (vBalls, i)
+                val t0 = RealBall.mul wp2 (RealBall.sub wp2 (Array.sub (dBall, i), lamExactBall), vi)
+                val t1 =
+                  if Int.> (i, 0) then
+                    RealBall.add wp2 (t0, RealBall.mul wp2 (Array.sub (eBall, Int.- (i, 1)), Array.sub (vBalls, Int.- (i, 1))))
+                  else t0
+                val t2 =
+                  if Int.< (Int.+ (i, 1), nMat) then
+                    RealBall.add wp2 (t1, RealBall.mul wp2 (Array.sub (eBall, i), Array.sub (vBalls, Int.+ (i, 1))))
+                  else t1
+                val rm = realMagUpper t2
+              in
+                residLoop (Int.+ (i, 1), Mag.add (rSqAcc, Mag.sqr rm),
+                           RealBall.add wp2 (vSqAcc, RealBall.sqr wp2 vi))
+              end
+          val (rNormUpper, vNormBall) = residLoop (0, Mag.zero, RealBall.zero)
+          val vNormLo = realAbsLower vNormBall
+        in
+          if Mag.isZero vNormLo orelse not (Mag.isFinite rNormUpper) then NONE
+          else
+            let
+              val epsMag = Mag.divide (rNormUpper, vNormLo)
+              (* Step 4: Certify eigenvalue index nIdx and spectral gap via infinite Sturm count *)
+              fun findGap (gExp : int) : Mag.t option =
+                if Int.< (gExp, ~30) then NONE
+                else
+                  let
+                    val gBf = BigFloat.from2Exp (IntInf.fromInt gExp)
+                    val gMag = Mag.from2Exp (IntInf.fromInt gExp)
+                  in
+                    if Mag.compare (gMag, Mag.mul2Exp (epsMag, z2)) <> GREATER then NONE
+                    else
+                      let
+                        val muLo = RealBall.sub wp2 (lamExactBall, RealBall.fromBigFloat gBf)
+                        val muHi = RealBall.add wp2 (lamExactBall, RealBall.fromBigFloat gBf)
+                      in
+                        case (ballInfiniteSturmCount (pBis, cls, dBall, eBall, nMat, q, muLo),
+                              ballInfiniteSturmCount (pBis, cls, dBall, eBall, nMat, q, muHi)) of
+                          (SOME cLo, SOME cHi) =>
+                            if cLo = nIdx andalso cHi = Int.+ (nIdx, 1) then SOME gMag
+                            else findGap (Int.- (gExp, 1))
+                        | _ => findGap (Int.- (gExp, 1))
+                      end
+                  end
+              (* Also verify immediate eigenvalue isolation if gap is smaller than 2^-30 *)
+              val gapOpt =
+                case findGap 0 of
+                  SOME g => SOME g
+                | NONE =>
+                    let
+                      val gSmall = Mag.mul2Exp (epsMag, IntInf.fromInt 4)
+                    in
+                      case Mag.toManExp gSmall of
+                        NONE => NONE
+                      | SOME {man, exp} =>
+                          let
+                            val gBf = BigFloat.fromManExp (IntInf.fromInt man, IntInf.- (exp, IntInf.fromInt 30))
+                            val muLo = RealBall.sub wp2 (lamExactBall, RealBall.fromBigFloat gBf)
+                            val muHi = RealBall.add wp2 (lamExactBall, RealBall.fromBigFloat gBf)
+                          in
+                            case (ballInfiniteSturmCount (wp2, cls, dBall, eBall, nMat, q, muLo),
+                                  ballInfiniteSturmCount (wp2, cls, dBall, eBall, nMat, q, muHi)) of
+                              (SOME cLo, SOME cHi) =>
+                                if cLo = nIdx andalso cHi = Int.+ (nIdx, 1) then SOME gSmall
+                                else NONE
+                            | _ => NONE
+                          end
+                    end
+            in
+              case gapOpt of
+                NONE => NONE
+              | SOME gapMag =>
+                  let
+                    val lamCert = RealBall.fromMidRad (lamHat, epsMag)
+                    (* Normalized unit eigenvector balls u_k = vHat_k / ||vHat||_2 *)
+                    val uBalls = Array.tabulate (nMat, fn i =>
+                      RealBall.divide wp2 (Array.sub (vBalls, i), vNormBall))
+                    (* Davis-Kahan L2 eigenvector error: ||v - u||_2 <= sqrt(2) * eps / (gap - eps) *)
+                    val gapMinusEps = Mag.subLower (gapMag, epsMag)
+                    val l2Err =
+                      if Mag.isZero gapMinusEps then Mag.posInf
+                      else Mag.divide (Mag.mul (Mag.fromReal 1.4142135623730954, epsMag), gapMinusEps)
+                    (* L1 error on [0..N-1]: sqrt(N) * l2Err *)
+                    val headL1Err = Mag.mul (Mag.sqrt (Mag.fromInt nMat), l2Err)
+                    (* Tail L1 error on [N..inf): rho / (1 - rho) * (|u_{N-1}| + l2Err) *)
+                    val dN = RealBall.fromInt (mathieuDiagInt (cls, nMat))
+                    val tailDen = RealBall.sub wp2 (RealBall.sub wp2 (dN, lamCert),
+                                    RealBall.fromMidRad (BigFloat.zero, qMag))
+                    val tailL1Err =
+                      if not (RealBall.isPositive tailDen) then Mag.posInf
+                      else
+                        let
+                          val rho = Mag.divide (qMag, realAbsLower tailDen)
+                          val oneMinusRho = Mag.subLower (Mag.one, rho)
+                        in
+                          if Mag.isZero oneMinusRho then Mag.posInf
+                          else
+                            let val vLast = Mag.add (realMagUpper (Array.sub (uBalls, Int.- (nMat, 1))), l2Err)
+                            in Mag.divide (Mag.mul (rho, vLast), oneMinusRho) end
+                        end
+                    val totalL1Err = Mag.add (headL1Err, tailL1Err)
+                    (* Convert u[0] -> A_0 = u[0]/sqrt(2) for ce_even *)
+                    val () =
+                      if cls = 0 then
+                        Array.update (uBalls, 0, RealBall.divide wp2 (Array.sub (uBalls, 0), sq2Ball))
+                      else ()
+                    (* Canonical sign check: ce(0) > 0 for cls in {0, 1}, se'(0) > 0 for cls in {2, 3} *)
+                    fun signSum (i, acc, wErr) =
+                      if Int.>= (i, nMat) then (acc, wErr)
+                      else
+                        let
+                          val w =
+                            if cls = 0 orelse cls = 1 then 1
+                            else if cls = 2 then Int.+ (Int.* (2, i), 1)
+                            else Int.+ (Int.* (2, i), 2)
+                          val term = RealBall.mul wp2 (RealBall.fromInt w, Array.sub (uBalls, i))
+                        in
+                          signSum (Int.+ (i, 1), RealBall.add wp2 (acc, term), Int.max (wErr, w))
+                        end
+                    val (sVal, maxW) = signSum (0, RealBall.zero, 1)
+                    val sErr = Mag.mul (Mag.fromInt maxW, totalL1Err)
+                    val sCert = RealBall.addError (sVal, sErr)
+                    val () =
+                      if RealBall.isNegative sCert then
+                        let
+                          fun negAll i =
+                            if Int.>= (i, nMat) then ()
+                            else (Array.update (uBalls, i, RealBall.neg (Array.sub (uBalls, i))); negAll (Int.+ (i, 1)))
+                        in negAll 0 end
+                      else ()
+                    val finalL1Err =
+                      if RealBall.isNonzero sCert then totalL1Err else Mag.posInf
+                  in
+                    SOME (lamCert, uBalls, finalL1Err, nMat)
+                  end
+            end
+        end
+    end
+
+  fun evalMathieuFourierBall (prec : int, wp : int, cls : int,
+                              coeffs : RealBall.t array, l1Err : Mag.t,
+                              nMat : int, x : RealBall.t) : RealBall.t =
+    if not (Mag.isFinite l1Err) then RealBall.indeterminate
+    else
+      let
+        fun loop (k, acc) =
+          if Int.>= (k, nMat) then acc
+          else
+            let
+              val ck = Array.sub (coeffs, k)
+              val mult =
+                if cls = 0 then Int.* (2, k)
+                else if cls = 1 orelse cls = 2 then Int.+ (Int.* (2, k), 1)
+                else Int.+ (Int.* (2, k), 2)
+              val arg = RealBall.mul wp (RealBall.fromInt mult, x)
+              val trig =
+                if cls = 0 orelse cls = 1 then RealElem.cos wp arg
+                else RealElem.sin wp arg
+            in
+              loop (Int.+ (k, 1), RealBall.add wp (acc, RealBall.mul wp (ck, trig)))
+            end
+        val raw = loop (0, RealBall.zero)
+      in
+        RealBall.add prec (RealBall.addError (raw, l1Err), RealBall.zero)
+      end
+
+  fun mathieuA (prec : int) (r : int, q : RealBall.t) : RealBall.t =
+    let
+      val () = checkPrec prec
+    in
+      if Int.< (r, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.mathieuA", "order r must be >= 0")
+      else if not (RealBall.isFinite q) then RealBall.indeterminate
+      else if RealBall.isZero q then RealBall.fromInt (Int.* (r, r))
+      else
+        let
+          val wp = workPrec (prec, 32)
+          val even = Int.rem (r, 2) = 0
+          val nIdx = Int.quot (r, 2)
+          val (cls, qUse) =
+            if RealBall.isNegative q then
+              (if even then 0 else 2, RealBall.neg q)
+            else
+              (if even then 0 else 1, q)
+        in
+          case mathieuCertifiedSystem (wp, cls, nIdx, qUse) of
+            NONE => RealBall.indeterminate
+          | SOME (lam, _, _, _) => RealBall.add prec (lam, RealBall.zero)
+        end
+    end
+
+  fun mathieuB (prec : int) (r : int, q : RealBall.t) : RealBall.t =
+    let
+      val () = checkPrec prec
+    in
+      if Int.< (r, 1) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.mathieuB", "order r must be >= 1")
+      else if not (RealBall.isFinite q) then RealBall.indeterminate
+      else if RealBall.isZero q then RealBall.fromInt (Int.* (r, r))
+      else
+        let
+          val wp = workPrec (prec, 32)
+          val odd = Int.rem (r, 2) = 1
+          val nIdx = if odd then Int.quot (r, 2) else Int.quot (Int.- (r, 2), 2)
+          val (cls, qUse) =
+            if RealBall.isNegative q then
+              (if odd then 1 else 3, RealBall.neg q)
+            else
+              (if odd then 2 else 3, q)
+        in
+          case mathieuCertifiedSystem (wp, cls, nIdx, qUse) of
+            NONE => RealBall.indeterminate
+          | SOME (lam, _, _, _) => RealBall.add prec (lam, RealBall.zero)
+        end
+    end
+
+  fun mathieuCe (prec : int) (r : int, q : RealBall.t, x : RealBall.t) : RealBall.t =
+    let
+      val () = checkPrec prec
+    in
+      if Int.< (r, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.mathieuCe", "order r must be >= 0")
+      else if not (RealBall.isFinite q) orelse not (RealBall.isFinite x) then RealBall.indeterminate
+      else if RealBall.isZero q then
+        if r = 0 then RealBall.inv prec (RealConst.sqrt2 prec)
+        else
+          let val wp = workPrec (prec, 16)
+          in RealElem.cos prec (RealBall.mul wp (RealBall.fromInt r, x)) end
+      else
+        let
+          val wp = workPrec (prec, 32)
+          val even = Int.rem (r, 2) = 0
+          val nIdx = Int.quot (r, 2)
+        in
+          if RealBall.isNegative q then
+            let
+              val cls = if even then 0 else 2
+              val xShift = RealBall.sub wp (RealBall.mul2Exp (RealConst.pi wp, IntInf.~ z1), x)
+            in
+              case mathieuCertifiedSystem (wp, cls, nIdx, RealBall.neg q) of
+                NONE => RealBall.indeterminate
+              | SOME (_, coeffs, l1Err, nMat) =>
+                  let val v = evalMathieuFourierBall (prec, wp, cls, coeffs, l1Err, nMat, xShift)
+                  in if Int.rem (nIdx, 2) = 0 then v else RealBall.neg v end
+            end
+          else
+            let val cls = if even then 0 else 1
+            in
+              case mathieuCertifiedSystem (wp, cls, nIdx, q) of
+                NONE => RealBall.indeterminate
+              | SOME (_, coeffs, l1Err, nMat) =>
+                  evalMathieuFourierBall (prec, wp, cls, coeffs, l1Err, nMat, x)
+            end
+        end
+    end
+
+  fun mathieuSe (prec : int) (r : int, q : RealBall.t, x : RealBall.t) : RealBall.t =
+    let
+      val () = checkPrec prec
+    in
+      if Int.< (r, 1) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.mathieuSe", "order r must be >= 1")
+      else if not (RealBall.isFinite q) orelse not (RealBall.isFinite x) then RealBall.indeterminate
+      else if RealBall.isZero q then
+        let val wp = workPrec (prec, 16)
+        in RealElem.sin prec (RealBall.mul wp (RealBall.fromInt r, x)) end
+      else
+        let
+          val wp = workPrec (prec, 32)
+          val odd = Int.rem (r, 2) = 1
+          val nIdx = if odd then Int.quot (r, 2) else Int.quot (Int.- (r, 2), 2)
+        in
+          if RealBall.isNegative q then
+            let
+              val cls = if odd then 1 else 3
+              val xShift = RealBall.sub wp (RealBall.mul2Exp (RealConst.pi wp, IntInf.~ z1), x)
+            in
+              case mathieuCertifiedSystem (wp, cls, nIdx, RealBall.neg q) of
+                NONE => RealBall.indeterminate
+              | SOME (_, coeffs, l1Err, nMat) =>
+                  let val v = evalMathieuFourierBall (prec, wp, cls, coeffs, l1Err, nMat, xShift)
+                  in if Int.rem (nIdx, 2) = 0 then v else RealBall.neg v end
+            end
+          else
+            let val cls = if odd then 2 else 3
+            in
+              case mathieuCertifiedSystem (wp, cls, nIdx, q) of
+                NONE => RealBall.indeterminate
+              | SOME (_, coeffs, l1Err, nMat) =>
+                  evalMathieuFourierBall (prec, wp, cls, coeffs, l1Err, nMat, x)
+            end
+        end
+    end
 end

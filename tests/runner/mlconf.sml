@@ -520,33 +520,33 @@ struct
       (* Minimize 0.5 * ((x0 - 3)^2 + (x1 + 2)^2) s.t. 0 <= x0 <= 2.0, -1.5 <= x1 <= 5.0 -> (2.0, -1.5) *)
       val bRes = Opt.lbfgsB {
         objective = fn v =>
-          let val x0 = Vector.sub (v, 0) - 3.0 val x1 = Vector.sub (v, 1) + 2.0
+          let val x0 = RealVector.sub (v, 0) - 3.0 val x1 = RealVector.sub (v, 1) + 2.0
           in 0.5 * (x0 * x0 + x1 * x1) end,
-        grad = fn v => Vector.fromList [Vector.sub (v, 0) - 3.0, Vector.sub (v, 1) + 2.0],
-        initial = Vector.fromList [0.5, 0.0],
+        grad = fn v => RealVector.fromList [RealVector.sub (v, 0) - 3.0, RealVector.sub (v, 1) + 2.0],
+        initial = RealVector.fromList [0.5, 0.0],
         lower = Vector.fromList [SOME 0.0, SOME ~1.5],
         upper = Vector.fromList [SOME 2.0, SOME 5.0],
         historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 100
       }
       val lbfgsBOk =
         #converged bRes
-        andalso approx (1.0e~9, Vector.sub (#params bRes, 0), 2.0)
-        andalso approx (1.0e~9, Vector.sub (#params bRes, 1), ~1.5)
+        andalso approx (1.0e~9, RealVector.sub (#params bRes, 0), 2.0)
+        andalso approx (1.0e~9, RealVector.sub (#params bRes, 1), ~1.5)
 
       (* Minimize 0.5*(x0 - 3)^2 + 0.5*(x1 - 0.4)^2 + 1.0*|x0| + 1.0*|x1| -> (2.0, 0.0) *)
       val oRes = Opt.owlqn {
         objective = fn v =>
-          let val x0 = Vector.sub (v, 0) - 3.0 val x1 = Vector.sub (v, 1) - 0.4
+          let val x0 = RealVector.sub (v, 0) - 3.0 val x1 = RealVector.sub (v, 1) - 0.4
           in 0.5 * (x0 * x0 + x1 * x1) end,
-        grad = fn v => Vector.fromList [Vector.sub (v, 0) - 3.0, Vector.sub (v, 1) - 0.4],
-        initial = Vector.fromList [0.0, 1.0],
-        l1Weights = Vector.fromList [1.0, 1.0],
+        grad = fn v => RealVector.fromList [RealVector.sub (v, 0) - 3.0, RealVector.sub (v, 1) - 0.4],
+        initial = RealVector.fromList [0.0, 1.0],
+        l1Weights = RealVector.fromList [1.0, 1.0],
         historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 100
       }
       val owlqnOk =
         #converged oRes
-        andalso approx (1.0e~9, Vector.sub (#params oRes, 0), 2.0)
-        andalso approx (1.0e~9, Vector.sub (#params oRes, 1), 0.0)
+        andalso approx (1.0e~9, RealVector.sub (#params oRes, 0), 2.0)
+        andalso approx (1.0e~9, RealVector.sub (#params oRes, 1), 0.0)
     in
       if dsOk andalso cosZeroOk andalso pdistOk andalso randChoiceOk andalso sparseOk andalso lbfgsBOk andalso owlqnOk then
         (true, "MlDataset + cdist(DistCosine zero-norm=1.0) + pdist + randChoice + SparseMat.matMulDense + lbfgsB + owlqn PASS")

@@ -1,0 +1,37 @@
+(* NAG Mark 31.1 dense linear algebra, matrix functions, and randomized NLA
+   compatibility facade (`lib/compat/nag/linalg`) covering chapters `F01`-`F08`,
+   `F10`, and `F16`, strictly isolated from `lib/compat/pari*` and
+   `lib/compat/magma*` (docs/plans/math/nag/linalg-dense.md, P2.M6). *)
+requires collections random math/algebra math/float tensor end
+exports (signature NAG_F01, structure NagF01,
+         signature NAG_F02, structure NagF02,
+         signature NAG_F03, structure NagF03,
+         signature NAG_F04, structure NagF04,
+         signature NAG_F05, structure NagF05,
+         signature NAG_F06, structure NagF06,
+         signature NAG_F07, structure NagF07,
+         signature NAG_F08, structure NagF08,
+         signature NAG_F10, structure NagF10,
+         signature NAG_F16, structure NagF16)
+annotate "demand" in
+  nag_f01_sig.sml
+  nag_f01.sml
+  nag_f02_sig.sml
+  nag_f02.sml
+  nag_f03_sig.sml
+  nag_f03.sml
+  nag_f04_sig.sml
+  nag_f04.sml
+  nag_f05_sig.sml
+  nag_f05.sml
+  nag_f06_sig.sml
+  nag_f06.sml
+  nag_f07_sig.sml
+  nag_f07.sml
+  nag_f08_sig.sml
+  nag_f08.sml
+  nag_f10_sig.sml
+  nag_f10.sml
+  nag_f16_sig.sml
+  nag_f16.sml
+end

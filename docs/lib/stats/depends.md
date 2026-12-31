@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 113 requirements across 46 files become 23 nodes and 26 arrows.
+that what is left is the shape of the library and not a wall of lines: the 125 requirements across 60 files become 30 nodes and 29 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Numerical computing and statistics<br>(23)"]
+  a0["Numerical computing and statistics<br>(30)"]
 ```
 
 ## Numerical computing and statistics
@@ -31,54 +31,64 @@ flowchart LR
 ```mermaid
 flowchart TD
   n0["StatsDataset : STATS_DATASET"]
-  n1["StatsDist : STATS_DIST"]
-  n2["Bijector : BIJECTOR"]
-  n3["LogProb : LOG_PROB"]
-  n4["StatsFormula : STATS_FORMULA"]
-  n5["HypothesisTest : HYPOTHESIS_TEST"]
-  n6["Resample : RESAMPLE"]
-  n7["Power : POWER"]
-  n8["Regression : REGRESSION"]
-  n9["StateSpace : STATE_SPACE"]
-  n10["Glm : GLM"]
-  n11["Gam : GAM"]
-  n12["MixedEffects : MIXED_EFFECTS"]
-  n13["Econometrics : ECONOMETRICS"]
-  n14["Causal : CAUSAL"]
-  n15["Survival : SURVIVAL"]
-  n16["TimeSeries : TIME_SERIES"]
-  n17["BayesModel : BAYES_MODEL"]
-  n18["Mcmc : MCMC"]
-  n19["McmcDiag : MCMC_DIAG"]
-  n20["Bayesian : BAYESIAN"]
-  n21["StatsPretty : STATS_PRETTY"]
-  n22["StatsRepl : STATS_REPL"]
-  n6 --> n5
-  n7 --> n5
-  n7 --> n1
-  n10 --> n8
-  n10 --> n1
-  n11 --> n10
-  n12 --> n10
-  n13 --> n8
-  n14 --> n13
-  n14 --> n10
-  n15 --> n8
-  n16 --> n8
-  n16 --> n9
+  n1["StatsMvProb : STATS_MVPROB"]
+  n2["StatsDist : STATS_DIST"]
+  n3["StatsRobust : STATS_ROBUST"]
+  n4["Bijector : BIJECTOR"]
+  n5["LogProb : LOG_PROB"]
+  n6["StatsFormula : STATS_FORMULA"]
+  n7["HypothesisTest : HYPOTHESIS_TEST"]
+  n8["Doe : DOE"]
+  n9["Contingency : CONTINGENCY"]
+  n10["StatsSim : STATS_SIM"]
+  n11["StatsSmooth : STATS_SMOOTH"]
+  n12["Changepoint : CHANGEPOINT"]
+  n13["Resample : RESAMPLE"]
+  n14["Power : POWER"]
+  n15["Regression : REGRESSION"]
+  n16["StateSpace : STATE_SPACE"]
+  n17["Glm : GLM"]
+  n18["Gam : GAM"]
+  n19["MixedEffects : MIXED_EFFECTS"]
+  n20["Econometrics : ECONOMETRICS"]
+  n21["Causal : CAUSAL"]
+  n22["Survival : SURVIVAL"]
+  n23["TimeSeries : TIME_SERIES"]
+  n24["BayesModel : BAYES_MODEL"]
+  n25["Mcmc : MCMC"]
+  n26["McmcDiag : MCMC_DIAG"]
+  n27["Bayesian : BAYESIAN"]
+  n28["StatsPretty : STATS_PRETTY"]
+  n29["StatsRepl : STATS_REPL"]
+  n2 --> n1
+  n8 --> n1
+  n10 --> n2
+  n13 --> n7
+  n14 --> n7
+  n14 --> n2
+  n17 --> n15
   n17 --> n2
-  n17 --> n3
-  n17 --> n12
   n18 --> n17
-  n19 --> n18
-  n20 --> n19
-  n21 --> n14
-  n21 --> n11
-  n21 --> n5
-  n21 --> n19
-  n21 --> n15
-  n21 --> n16
-  n22 --> n21
+  n19 --> n17
+  n20 --> n15
+  n21 --> n20
+  n21 --> n17
+  n22 --> n15
+  n23 --> n15
+  n23 --> n16
+  n24 --> n4
+  n24 --> n5
+  n24 --> n19
+  n25 --> n24
+  n26 --> n25
+  n27 --> n26
+  n28 --> n21
+  n28 --> n18
+  n28 --> n7
+  n28 --> n26
+  n28 --> n22
+  n28 --> n23
+  n29 --> n28
 ```
 
 ---

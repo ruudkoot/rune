@@ -1,11 +1,13 @@
 (* 1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.
 
-   Zero-tensor algorithms over `real` and `real vector`, unified on `MathError.Error`.
+   Zero-tensor algorithms over `real` and unboxed `RealVector.vector` (zero-copy
+   compatible with Tensor.f64), unified on `MathError.Error`.
 
    Area: Mathematics
 
-   Equivalents: SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,
-   `minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`. *)
+   Equivalents: NAG Mark 31.1 `C05` (`c05ay`), `E04` (`e04ab`, `e04cb`,
+   `e04dg`, `e04lb`, `e04fc`); SciPy `scipy.optimize` (`brentq`,
+   `minimize_scalar`, `least_squares`, `minimize`); R `uniroot`, `optimize`, `optim`. *)
 signature OPTIMIZE =
 sig
   (* Result of a safeguarded 1D root solve. *)
@@ -24,9 +26,9 @@ sig
     converged : bool
   }
 
-  (* Result of a multivariate optimization solve. *)
+  (* Result of a multivariate optimization solve over unboxed `RealVector.vector`. *)
   type opt_result = {
-    params : real vector,
+    params : RealVector.vector,
     objective : real,
     iterations : int,
     converged : bool
@@ -36,9 +38,7 @@ sig
 
      Raises: `MathError.Error` with `MathError.Domain` if `f a` and `f b` do not bracket a root or return non-finite values.
 
-     Example: `Real.abs (#root (brent {f = fn x => x * x - 2.0, a = 1.0, b = 2.0, tol = 1.0e~12, maxIter = 100}) - Math.sqrt 2.0) < 1.0e~11`
-
-     Equivalents: SciPy `scipy.optimize.brentq`; R `uniroot`. *)
+     Equivalents: NAG `c05ay` (`nag_zero_cont_func_bd_1`); SciPy `scipy.optimize.brentq`; R `uniroot`. *)
   val brent : {
     f : real -> real,
     a : real,
@@ -51,9 +51,7 @@ sig
 
      Raises: `MathError.Error` with `MathError.Domain` if `a >= b`, `tol <= 0.0`, `maxIter <= 0`, or `f` returns non-finite values.
 
-     Example: `let val r = brentMin {f = fn x => (x - 1.5) * (x - 1.5), a = 0.0, b = 3.0, tol = 1.0e~12, maxIter = 100} in #converged r andalso Real.abs (#argMin r - 1.5) < 1.0e~10 end`
-
-     Equivalents: SciPy `scipy.optimize.minimize_scalar(method="bounded")`; R `optimize`. *)
+     Equivalents: NAG `e04ab` (`nag_opt_one_var_no_deriv`); SciPy `scipy.optimize.minimize_scalar(method="bounded")`. *)
   val brentMin : {
     f : real -> real,
     a : real,
@@ -66,10 +64,10 @@ sig
 
      Raises: `MathError.Error` on empty initial vector, inconsistent residual lengths, or non-finite residual evaluations.
 
-     Equivalents: SciPy `scipy.optimize.least_squares(method="lm")`; MINPACK `lmdif`. *)
+     Equivalents: NAG `e04fc` (`nag_opt_lsq_no_deriv`); SciPy `scipy.optimize.least_squares(method="lm")`; MINPACK `lmdif`. *)
   val levenbergMarquardt : {
-    residuals : real vector -> real vector,
-    initial : real vector,
+    residuals : RealVector.vector -> RealVector.vector,
+    initial : RealVector.vector,
     tol : real,
     maxIter : int
   } -> opt_result
@@ -78,11 +76,11 @@ sig
 
      Raises: `MathError.Error` on empty initial vector, mismatched `step` length, or non-finite objective evaluations.
 
-     Equivalents: SciPy `scipy.optimize.minimize(method="Nelder-Mead")`; R `optim(method="Nelder-Mead")`. *)
+     Equivalents: NAG `e04cb` (`nag_opt_simplex`); SciPy `scipy.optimize.minimize(method="Nelder-Mead")`. *)
   val nelderMead : {
-    objective : real vector -> real,
-    initial : real vector,
-    step : real vector,
+    objective : RealVector.vector -> real,
+    initial : RealVector.vector,
+    step : RealVector.vector,
     tol : real,
     maxIter : int
   } -> opt_result
@@ -93,13 +91,11 @@ sig
 
      Raises: `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.
 
-     Example: `#converged (lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`
-
      Equivalents: SciPy `scipy.optimize.minimize(method="L-BFGS-B")`; Nocedal-Wright `L-BFGS`. *)
   val lbfgs : {
-    objective : real vector -> real,
-    grad : real vector -> real vector,
-    initial : real vector,
+    objective : RealVector.vector -> real,
+    grad : RealVector.vector -> RealVector.vector,
+    initial : RealVector.vector,
     historySize : int,
     gradTol : real,
     stepTol : real,
@@ -112,13 +108,11 @@ sig
 
      Raises: `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.
 
-     Example: `#converged (conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`
-
-     Equivalents: SciPy `scipy.optimize.minimize(method="CG")`. *)
+     Equivalents: NAG `e04dg` (`nag_opt_conj_grad`); SciPy `scipy.optimize.minimize(method="CG")`. *)
   val conjugateGradient : {
-    objective : real vector -> real,
-    grad : real vector -> real vector,
-    initial : real vector,
+    objective : RealVector.vector -> real,
+    grad : RealVector.vector -> RealVector.vector,
+    initial : RealVector.vector,
     gradTol : real,
     maxIter : int
   } -> opt_result
@@ -129,11 +123,11 @@ sig
 
      Raises: `MathError.Error` on invalid bounds, mismatched bound/gradient lengths, empty initial vector, or non-finite values.
 
-     Equivalents: SciPy `scipy.optimize.minimize(method="L-BFGS-B")`. *)
+     Equivalents: NAG `e04kf` (`nag_opt_handle_solve_bounds_foas`); SciPy `scipy.optimize.minimize(method="L-BFGS-B")`. *)
   val lbfgsB : {
-    objective : real vector -> real,
-    grad : real vector -> real vector,
-    initial : real vector,
+    objective : RealVector.vector -> real,
+    grad : RealVector.vector -> RealVector.vector,
+    initial : RealVector.vector,
     lower : real option vector,
     upper : real option vector,
     historySize : int,
@@ -150,10 +144,10 @@ sig
 
      Equivalents: Andrew-Gao (2007) OWL-QN; `liblbfgs` orthant-wise mode. *)
   val owlqn : {
-    objective : real vector -> real,
-    grad : real vector -> real vector,
-    initial : real vector,
-    l1Weights : real vector,
+    objective : RealVector.vector -> real,
+    grad : RealVector.vector -> RealVector.vector,
+    initial : RealVector.vector,
+    l1Weights : RealVector.vector,
     historySize : int,
     gradTol : real,
     stepTol : real,

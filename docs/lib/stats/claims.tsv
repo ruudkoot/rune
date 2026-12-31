@@ -3,6 +3,9 @@ BAYESIAN	signature			required	declared	lib/stats/bayesian_sig.sml
 BAYES_MODEL	signature			required	declared	lib/stats/bayes_model_sig.sml
 BIJECTOR	signature			required	declared	lib/stats/bijector_sig.sml
 CAUSAL	signature			required	declared	lib/stats/causal_sig.sml
+CHANGEPOINT	signature			required	declared	lib/stats/changepoint_sig.sml
+CONTINGENCY	signature			required	declared	lib/stats/contingency_sig.sml
+DOE	signature			required	declared	lib/stats/doe_sig.sml
 ECONOMETRICS	signature			required	declared	lib/stats/econometrics_sig.sml
 GAM	signature			required	declared	lib/stats/gam_sig.sml
 GLM	signature			required	declared	lib/stats/glm_sig.sml
@@ -18,14 +21,21 @@ STATE_SPACE	signature			required	declared	lib/stats/state_space_sig.sml
 STATS_DATASET	signature			required	declared	lib/stats/stats_dataset_sig.sml
 STATS_DIST	signature			required	declared	lib/stats/stats_dist_sig.sml
 STATS_FORMULA	signature			required	declared	lib/stats/stats_formula_sig.sml
+STATS_MVPROB	signature			required	declared	lib/stats/stats_mvprob_sig.sml
 STATS_PRETTY	signature			required	declared	lib/stats/stats_pretty_sig.sml
 STATS_REPL	signature			required	declared	lib/stats/stats_repl_sig.sml
+STATS_ROBUST	signature			required	declared	lib/stats/stats_robust_sig.sml
+STATS_SIM	signature			required	declared	lib/stats/stats_sim_sig.sml
+STATS_SMOOTH	signature			required	declared	lib/stats/stats_smooth_sig.sml
 SURVIVAL	signature			required	declared	lib/stats/survival_sig.sml
 TIME_SERIES	signature			required	declared	lib/stats/time_series_sig.sml
 BayesModel	structure	BAYES_MODEL		required	claimed	lib/stats/bayes_model.sml
 Bayesian	structure	BAYESIAN		required	claimed	lib/stats/bayesian.sml
 Bijector	structure	BIJECTOR		required	claimed	lib/stats/bijector.sml
 Causal	structure	CAUSAL		required	claimed	lib/stats/causal.sml
+Changepoint	structure	CHANGEPOINT		required	claimed	lib/stats/changepoint.sml
+Contingency	structure	CONTINGENCY		required	claimed	lib/stats/contingency.sml
+Doe	structure	DOE		required	claimed	lib/stats/doe.sml
 Econometrics	structure	ECONOMETRICS		required	claimed	lib/stats/econometrics.sml
 Gam	structure	GAM		required	claimed	lib/stats/gam.sml
 Glm	structure	GLM		required	claimed	lib/stats/glm.sml
@@ -41,7 +51,11 @@ StateSpace	structure	STATE_SPACE		required	claimed	lib/stats/state_space.sml
 StatsDataset	structure	STATS_DATASET		required	claimed	lib/stats/stats_dataset.sml
 StatsDist	structure	STATS_DIST		required	claimed	lib/stats/stats_dist.sml
 StatsFormula	structure	STATS_FORMULA		required	claimed	lib/stats/stats_formula.sml
+StatsMvProb	structure	STATS_MVPROB		required	claimed	lib/stats/stats_mvprob.sml
 StatsPretty	structure	STATS_PRETTY		required	claimed	lib/stats/stats_pretty.sml
 StatsRepl	structure	STATS_REPL		required	claimed	lib/stats/stats_repl.sml
+StatsRobust	structure	STATS_ROBUST		required	claimed	lib/stats/stats_robust.sml
+StatsSim	structure	STATS_SIM		required	claimed	lib/stats/stats_sim.sml
+StatsSmooth	structure	STATS_SMOOTH		required	claimed	lib/stats/stats_smooth.sml
 Survival	structure	SURVIVAL		required	claimed	lib/stats/survival.sml
 TimeSeries	structure	TIME_SERIES		required	claimed	lib/stats/time_series.sml

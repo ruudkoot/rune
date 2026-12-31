@@ -1026,6 +1026,47 @@ struct
           loop (1, initCenters, centers1, shiftSq1)
         end
 
+  (* ---- Shared `StatsMultivar` Boundary Adapter ---- *)
+
+  fun mapStatsError (StatsError.Error {code, message}) =
+        let
+          val mlCode =
+            case code of
+              StatsError.InvalidConfig => MlError.InvalidConfig
+            | StatsError.InvalidInput => MlError.InvalidInput
+            | StatsError.ShapeMismatch => MlError.ShapeMismatch
+            | StatsError.NonFiniteInput => MlError.NonFiniteInput
+            | StatsError.EmptyData => MlError.EmptyData
+            | StatsError.InsufficientData => MlError.InvalidInput
+            | StatsError.RankDeficient => MlError.SingularCovariance
+            | StatsError.SingularMatrix => MlError.SingularCovariance
+            | StatsError.ConvergenceFailure => MlError.ConvergenceFailure
+            | StatsError.LimitExceeded => MlError.LimitExceeded
+            | StatsError.InvalidFormat => MlError.InvalidFormat
+            | StatsError.UnsupportedOperation => MlError.UnsupportedOperation
+            | _ => MlError.InvalidInput
+        in
+          MlError.fail (mlCode, message)
+        end
+    | mapStatsError ex = raise ex
+
+  val mlStatsLimits : StatsLimits.t = {
+    maxSamples = #maxSamples MlError.defaultLimits,
+    maxFeatures = #maxFeatures MlError.defaultLimits,
+    maxGroups = #maxClusters MlError.defaultLimits,
+    maxChains = #maxChains StatsLimits.default,
+    maxDraws = #maxDraws StatsLimits.default,
+    maxTreeDepth = #maxTreeDepth StatsLimits.default,
+    maxFormulaDepth = #maxFormulaDepth StatsLimits.default,
+    maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+    maxLag = #maxLag StatsLimits.default,
+    maxOrder = #maxOrder StatsLimits.default,
+    maxIter = #maxIter MlError.defaultLimits,
+    maxExactStates = #maxExactStates StatsLimits.default,
+    maxBytes = #maxBytes MlError.defaultLimits,
+    maxJsonDepth = #maxJsonDepth MlError.defaultLimits
+  }
+
   fun fitKMeans (cfg : kmeans_config) (x : Tensor.f64) : kmeans_model =
     let
       val (n, p) = MlMatrix.validateDense2d {allowNaN = false} x
@@ -1039,59 +1080,100 @@ struct
           MlError.fail (MlError.InvalidInput,
             "nSamples (" ^ Int.toString n ^ ") must be >= nClusters (" ^ Int.toString k ^ ")")
         else ()
-      val xContOrig = Tensor.contiguous x
-      val xvOrig = Tensor.toRealVector xContOrig
-      val scaleAbs = maxAbsRv xvOrig
-      val useRescale = scaleAbs > 1.0e140 orelse (scaleAbs > 0.0 andalso scaleAbs < 1.0e~140)
-      val xCont =
-        if useRescale then
-          Tensor.fromRealVector ([n, p], RealVector.map (fn v => v / scaleAbs) xvOrig)
-        else xContOrig
-      val xv = if useRescale then Tensor.toRealVector xCont else xvOrig
-      val mVar = meanFeatureVar (xv, n, p)
-      val tolEff = if mVar > 0.0 then #tol cfg * mVar else #tol cfg
-
-      fun runTries (t : int, g : Random.gen,
-                    bestOpt : (RealArray.array * int array * real * int) option) =
-        if t >= #nInit cfg then
-          case bestOpt of
-            SOME b => b
-          | NONE => MlError.fail (MlError.InvalidConfig, "nInit must be >= 1")
-        else
-          let
-            val (initC, g') = initKMeansCenters (#init cfg, xv, n, p, k, g)
-            val res as (_, _, inertia, _) =
-              runKMeansSingle (#algo cfg, xCont, xv, n, p, k, #maxIter cfg, tolEff, initC)
-            val bestNext =
-              case bestOpt of
-                NONE => SOME res
-              | SOME (b as (_, _, bInert, _)) =>
-                  if inertia < bInert then SOME res else SOME b
-          in
-            runTries (t + 1, g', bestNext)
-          end
-
-      val (bestC0, bestLbl, bestInertia0, bestIter) =
-        runTries (0, Random.fromSeed (#seed cfg), NONE)
-      val bestCentersVec =
-        if useRescale then RealVector.map (fn v => v * scaleAbs) (RealArray.vector bestC0)
-        else RealArray.vector bestC0
-      val bestInertia =
-        if useRescale then bestInertia0 * scaleAbs * scaleAbs
-        else bestInertia0
-      val countsArr = RealArray.array (k, 0.0)
-      val () =
-        let fun lp i = if i >= n then () else (let val c = Array.sub (bestLbl, i) in RealArray.update (countsArr, c, RealArray.sub (countsArr, c) + 1.0) end; lp (i + 1))
-        in lp 0 end
     in
-      {
-        centers = Tensor.fromRealVector ([k, p], bestCentersVec),
-        labels = i64VecFromIntArray (bestLbl, n),
-        inertia = bestInertia,
-        nIter = bestIter,
-        nFeatures = p,
-        counts = RealArray.vector countsArr
-      }
+      case (#init cfg, #algo cfg) of
+        (KMeansPlusPlus, Elkan) =>
+          let
+            val res =
+              (StatsMultivar.kmeans {
+                limits = mlStatsLimits,
+                data = x,
+                k = k,
+                maxIter = #maxIter cfg,
+                tol = #tol cfg,
+                nInit = #nInit cfg,
+                rng = Random.fromSeed (#seed cfg)
+              })
+              handle ex => mapStatsError ex
+            val lblVec = #labels res
+            val countsArr = RealArray.array (k, 0.0)
+            val () =
+              let
+                fun lp i =
+                  if i >= n then ()
+                  else
+                    let val c = Vector.sub (lblVec, i)
+                    in
+                      RealArray.update (countsArr, c, RealArray.sub (countsArr, c) + 1.0);
+                      lp (i + 1)
+                    end
+              in lp 0 end
+          in
+            {
+              centers = #centers res,
+              labels = Tensor.fromList TensorDtype.i64 ([n], List.tabulate (n, fn i => Int64.fromInt (Vector.sub (lblVec, i)))),
+              inertia = #inertia res,
+              nIter = #iterations res,
+              nFeatures = p,
+              counts = RealArray.vector countsArr
+            }
+          end
+      | _ =>
+          let
+            val xContOrig = Tensor.contiguous x
+            val xvOrig = Tensor.toRealVector xContOrig
+            val scaleAbs = maxAbsRv xvOrig
+            val useRescale = scaleAbs > 1.0e140 orelse (scaleAbs > 0.0 andalso scaleAbs < 1.0e~140)
+            val xCont =
+              if useRescale then
+                Tensor.fromRealVector ([n, p], RealVector.map (fn v => v / scaleAbs) xvOrig)
+              else xContOrig
+            val xv = if useRescale then Tensor.toRealVector xCont else xvOrig
+            val mVar = meanFeatureVar (xv, n, p)
+            val tolEff = if mVar > 0.0 then #tol cfg * mVar else #tol cfg
+
+            fun runTries (t : int, g : Random.gen,
+                          bestOpt : (RealArray.array * int array * real * int) option) =
+              if t >= #nInit cfg then
+                case bestOpt of
+                  SOME b => b
+                | NONE => MlError.fail (MlError.InvalidConfig, "nInit must be >= 1")
+              else
+                let
+                  val (initC, g') = initKMeansCenters (#init cfg, xv, n, p, k, g)
+                  val res as (_, _, inertia, _) =
+                    runKMeansSingle (#algo cfg, xCont, xv, n, p, k, #maxIter cfg, tolEff, initC)
+                  val bestNext =
+                    case bestOpt of
+                      NONE => SOME res
+                    | SOME (b as (_, _, bInert, _)) =>
+                        if inertia < bInert then SOME res else SOME b
+                in
+                  runTries (t + 1, g', bestNext)
+                end
+
+            val (bestC0, bestLbl, bestInertia0, bestIter) =
+              runTries (0, Random.fromSeed (#seed cfg), NONE)
+            val bestCentersVec =
+              if useRescale then RealVector.map (fn v => v * scaleAbs) (RealArray.vector bestC0)
+              else RealArray.vector bestC0
+            val bestInertia =
+              if useRescale then bestInertia0 * scaleAbs * scaleAbs
+              else bestInertia0
+            val countsArr = RealArray.array (k, 0.0)
+            val () =
+              let fun lp i = if i >= n then () else (let val c = Array.sub (bestLbl, i) in RealArray.update (countsArr, c, RealArray.sub (countsArr, c) + 1.0) end; lp (i + 1))
+              in lp 0 end
+          in
+            {
+              centers = Tensor.fromRealVector ([k, p], bestCentersVec),
+              labels = i64VecFromIntArray (bestLbl, n),
+              inertia = bestInertia,
+              nIter = bestIter,
+              nFeatures = p,
+              counts = RealArray.vector countsArr
+            }
+          end
     end
 
   fun predictKMeans (m : kmeans_model) (x : Tensor.f64) : Tensor.i64 =
@@ -2780,117 +2862,37 @@ struct
         let
           val () = checkQuadraticLimit ("Agglomerative", n, 16)
           val dMat = Tensor.pdist (#metric cfg) xCont
-          val dv = Tensor.toRealVector (Tensor.contiguous dMat)
-          (* Active cluster distance matrix stored over original representative indices 0..n-1 *)
-          val dArr = RealArray.array (n * n, 0.0)
-          val () = RealArray.copyVec {src = dv, dst = dArr, di = 0}
-          val active = Array.array (n, true)
-          val sizes = Array.array (n, 1)
-          val chain = Array.array (n + 2, 0)
-          val chainLen = ref 0
-          val rawMerges = ref ([] : (int * int * real * int) list)
-
-          fun getD (a, b) = RealArray.sub (dArr, a * n + b)
-          fun setD (a, b, v) = (RealArray.update (dArr, a * n + b, v); RealArray.update (dArr, b * n + a, v))
-
-          fun updateDist (a : int, b : int, na : int, nb : int, dab : real, c : int) : real =
+          val smLink =
+            case #linkage cfg of
+              SingleLinkage => StatsMultivar.Single
+            | CompleteLinkage => StatsMultivar.Complete
+            | AverageLinkage => StatsMultivar.Average
+            | WardLinkage => StatsMultivar.Ward
+          val {merges, heights, sizes} =
+            (StatsMultivar.hierarchicalCluster {
+              limits = mlStatsLimits,
+              distMatrix = dMat,
+              linkage = smLink
+            })
+            handle ex => mapStatsError ex
+          val zArr = RealArray.array ((n - 1) * 4, 0.0)
+          val () =
             let
-              val dac = getD (a, c)
-              val dbc = getD (b, c)
-            in
-              case #linkage cfg of
-                SingleLinkage => Real.min (dac, dbc)
-              | CompleteLinkage => Real.max (dac, dbc)
-              | AverageLinkage =>
-                  (Real.fromInt na * dac + Real.fromInt nb * dbc) / Real.fromInt (na + nb)
-              | WardLinkage =>
+              fun pack r =
+                if r >= n - 1 then ()
+                else
                   let
-                    val nc = Array.sub (sizes, c)
-                    val fna = Real.fromInt na
-                    val fnb = Real.fromInt nb
-                    val fnc = Real.fromInt nc
-                    val den = fna + fnb + fnc
-                    val mx = Real.max (dac, Real.max (dbc, dab))
+                    val (c1, c2) = Vector.sub (merges, r)
+                    val base = r * 4
                   in
-                    if mx <= 0.0 then 0.0
-                    else if not (Real.isFinite mx) then Real.posInf
-                    else
-                      let
-                        val rac = dac / mx
-                        val rbc = dbc / mx
-                        val rab = dab / mx
-                        val num = (fna + fnc) * rac * rac + (fnb + fnc) * rbc * rbc - fnc * rab * rab
-                      in
-                        mx * Math.sqrt (Real.max (0.0, num / den))
-                      end
+                    RealArray.update (zArr, base, Real.fromInt c1);
+                    RealArray.update (zArr, base + 1, Real.fromInt c2);
+                    RealArray.update (zArr, base + 2, RealVector.sub (heights, r));
+                    RealArray.update (zArr, base + 3, Real.fromInt (Vector.sub (sizes, r)));
+                    pack (r + 1)
                   end
-            end
-
-          fun findNextActive start =
-            if start >= n then ~1
-            else if Array.sub (active, start) then start
-            else findNextActive (start + 1)
-
-          fun nnChain (step : int) : unit =
-            if step >= n - 1 then ()
-            else
-              let
-                val () =
-                  if !chainLen = 0 then
-                    (Array.update (chain, 0, findNextActive 0); chainLen := 1)
-                  else ()
-                fun advance () =
-                  let
-                    val top = Array.sub (chain, !chainLen - 1)
-                    val prev = if !chainLen >= 2 then Array.sub (chain, !chainLen - 2) else ~1
-                    fun bestNbr (c, bC, bD) =
-                      if c >= n then (bC, bD)
-                      else if c = top orelse not (Array.sub (active, c)) then bestNbr (c + 1, bC, bD)
-                      else
-                        let val d = getD (top, c)
-                        in
-                          (* Prefer prev on tie so reciprocal pair terminates immediately *)
-                          if bC < 0 orelse d < bD orelse (Real.== (d, bD) andalso c = prev) then
-                            bestNbr (c + 1, c, d)
-                          else
-                            bestNbr (c + 1, bC, bD)
-                        end
-                    val (y, dxy) = bestNbr (0, ~1, Real.posInf)
-                  in
-                    if y = prev then
-                      let
-                        val a = Int.min (top, y)
-                        val b = Int.max (top, y)
-                        val na = Array.sub (sizes, a)
-                        val nb = Array.sub (sizes, b)
-                        val () = chainLen := !chainLen - 2
-                        val () = rawMerges := (a, b, dxy, step) :: !rawMerges
-                        fun updAll c =
-                          if c >= n then ()
-                          else
-                            (if c <> a andalso c <> b andalso Array.sub (active, c) then
-                               setD (a, c, Real.max (dxy, updateDist (a, b, na, nb, dxy, c)))
-                             else ();
-                             updAll (c + 1))
-                      in
-                        updAll 0;
-                        Array.update (active, b, false);
-                        Array.update (sizes, a, na + nb)
-                      end
-                    else
-                      (Array.update (chain, !chainLen, y);
-                       chainLen := !chainLen + 1;
-                       advance ())
-                  end
-              in
-                advance ();
-                nnChain (step + 1)
-              end
-
-          val () = nnChain 0
-          val sorted = sortMergesAsc (!rawMerges)
-          val sortedPairs = List.map (fn (a, b, d, _) => (a, b, d)) sorted
-          val (linkageTensor, _, _, mergeDists, _) = buildSciPyLinkageFromEdges (n, sortedPairs)
+            in pack 0 end
+          val linkageTensor = Tensor.fromRealVector ([n - 1, 4], RealArray.vector zArr)
           val kCut =
             case (#nClusters cfg, #distanceThreshold cfg) of
               (SOME k, NONE) => k
@@ -2898,7 +2900,7 @@ struct
                 let
                   fun countAbove (r, acc) =
                     if r >= n - 1 then acc
-                    else if RealArray.sub (mergeDists, r) >= thresh then countAbove (r + 1, acc + 1)
+                    else if RealVector.sub (heights, r) >= thresh then countAbove (r + 1, acc + 1)
                     else countAbove (r + 1, acc)
                 in
                   Int.min (n, 1 + countAbove (0, 0))

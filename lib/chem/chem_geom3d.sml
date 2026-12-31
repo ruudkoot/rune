@@ -1411,7 +1411,7 @@ struct
             end
 
           (* Sample distances and compute initial 4D coordinates via metric matrix *)
-          fun sampleInitial4D (rng0 : Random.gen) : real vector * Random.gen =
+          fun sampleInitial4D (rng0 : Random.gen) : RealVector.vector * Random.gen =
             let
               val D = Array.array (n * n, 0.0)
               val curL = Array.tabulate (n * n, fn idx => Array.sub (L, idx))
@@ -1559,20 +1559,20 @@ struct
                   jitter 0
                 end
             in
-              (Array.vector coords4, !rngRef)
+              (RealVector.tabulate (Array.length coords4, fn i => Array.sub (coords4, i)), !rngRef)
             end
 
           (* 4D/3D Objective and Exact Analytic Gradient *)
           fun evalEnergyAndGrad (dim : int, wWeight : real, chiralWeight : real)
-                                (x : real vector) : real * real vector =
+                                (x : RealVector.vector) : real * RealVector.vector =
             let
-              val g = Array.array (dim * n, 0.0)
+              val g = RealArray.array (dim * n, 0.0)
               val totalE = ref 0.0
               fun addG (atomIdx, comp, dv) =
                 let val idx = dim * atomIdx + comp
-                in Array.update (g, idx, Array.sub (g, idx) + dv)
+                in RealArray.update (g, idx, RealArray.sub (g, idx) + dv)
                 end
-              fun coord (atomIdx, comp) = Vector.sub (x, dim * atomIdx + comp)
+              fun coord (atomIdx, comp) = RealVector.sub (x, dim * atomIdx + comp)
               fun pt3Of i = Geom3d.pt3 (coord (i, 0), coord (i, 1), coord (i, 2))
 
               (* 1. Distance bounds violations *)
@@ -1817,25 +1817,25 @@ struct
                   end
                 else ()
             in
-              (!totalE, Array.vector g)
+              (!totalE, RealArray.vector g)
             end
 
-          fun vecEqBits (a : real vector, b : real vector) : bool =
+          fun vecEqBits (a : RealVector.vector, b : RealVector.vector) : bool =
             let
-              val na = Vector.length a
+              val na = RealVector.length a
               fun lp i =
                 if i >= na then true
-                else if Real.== (Vector.sub (a, i), Vector.sub (b, i)) then lp (i + 1)
+                else if Real.== (RealVector.sub (a, i), RealVector.sub (b, i)) then lp (i + 1)
                 else false
             in
-              na = Vector.length b andalso lp 0
+              na = RealVector.length b andalso lp 0
             end
 
-          fun runLbfgs (dim : int, wWeight : real, chiralWeight : real, maxIt : int, x0 : real vector) : real vector =
+          fun runLbfgs (dim : int, wWeight : real, chiralWeight : real, maxIt : int, x0 : RealVector.vector) : RealVector.vector =
             let
-              val lastX : real vector option ref = ref NONE
-              val lastEG : (real * real vector) ref = ref (0.0, x0)
-              fun evalCached (v : real vector) : real * real vector =
+              val lastX : RealVector.vector option ref = ref NONE
+              val lastEG : (real * RealVector.vector) ref = ref (0.0, x0)
+              fun evalCached (v : RealVector.vector) : real * RealVector.vector =
                 case !lastX of
                   SOME prev =>
                     if vecEqBits (v, prev) then !lastEG
@@ -1859,7 +1859,7 @@ struct
                 }))
                 handle MathError.Error _ => x0
             in
-              if Vector.all Real.isFinite cand then cand else x0
+              if RealVector.all Real.isFinite cand then cand else x0
             end
 
           fun checkChiralityOk (pts : Geom3d.point3 vector) : bool =
@@ -1894,18 +1894,18 @@ struct
               val cw = if enforceChirality then 2.0 else 0.0
               val x4_1 = runLbfgs (4, 0.05, cw, 200, x4_0)
               val x4_2 = runLbfgs (4, 1.0, cw, 150, x4_1)
-              val x3_0 = Vector.tabulate (3 * n, fn idx =>
+              val x3_0 = RealVector.tabulate (3 * n, fn idx =>
                 let
                   val a = idx div 3
                   val c = idx mod 3
                 in
-                  Vector.sub (x4_2, 4 * a + c)
+                  RealVector.sub (x4_2, 4 * a + c)
                 end)
               val x3_1 = runLbfgs (3, 0.0, cw * 2.0, 200, x3_0)
               val pts = Vector.tabulate (n, fn i =>
-                Geom3d.pt3 (Vector.sub (x3_1, 3 * i),
-                            Vector.sub (x3_1, 3 * i + 1),
-                            Vector.sub (x3_1, 3 * i + 2)))
+                Geom3d.pt3 (RealVector.sub (x3_1, 3 * i),
+                            RealVector.sub (x3_1, 3 * i + 1),
+                            RealVector.sub (x3_1, 3 * i + 2)))
               val finiteOk =
                 Vector.all (fn p =>
                   Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)) pts

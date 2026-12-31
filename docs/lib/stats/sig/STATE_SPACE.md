@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/state\_space\_sig.sml](../../../../lib/stats/state_space_sig.sml) |
 
@@ -30,7 +30,8 @@ series, and Hamilton-Kim Markov-switching autoregressive models.
 
 [Filtering &amp; Smoothing](#filtering--smoothing) &middot;
 [Structural Time Series &amp; Forecasting](#structural-time-series--forecasting) &middot;
-[Markov-Switching Autoregressive Models](#markov-switching-autoregressive-models)
+[Markov-Switching Autoregressive Models](#markov-switching-autoregressive-models) &middot;
+[Square-Root Kalman, EKF, UKF &amp; Bootstrap Particle Filter (\`G13E\*\`)](#square-root-kalman-ekf-ukf--bootstrap-particle-filter-g13e)
 
 ## Interface
 
@@ -140,6 +141,67 @@ sig
   }
   val <a href="#val-defaultmarkovspec">defaultMarkovSpec</a> : int -&gt; markov_switching_spec
   val <a href="#val-fitmarkovswitching">fitMarkovSwitching</a> : markov_switching_spec -&gt; Tensor.f64 -&gt; markov_switching_fit
+  type <a href="#type-sqrt_kalman_result">sqrt_kalman_result</a> = {
+    <a href="#fld-sqrt_kalman_result.filteredstates">filteredStates</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.filteredsqrtcov">filteredSqrtCov</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.filteredcov">filteredCov</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.predictedstates">predictedStates</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.predictedsqrtcov">predictedSqrtCov</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.predictedcov">predictedCov</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.innovations">innovations</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.innovationcov">innovationCov</a> : Tensor.f64,
+    <a href="#fld-sqrt_kalman_result.loglik">logLik</a> : real,
+    <a href="#fld-sqrt_kalman_result.loglikterms">logLikTerms</a> : Tensor.f64
+  }
+  type <a href="#type-nonlinear_filter_result">nonlinear_filter_result</a> = {
+    <a href="#fld-nonlinear_filter_result.filteredstates">filteredStates</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.filteredcov">filteredCov</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.predictedstates">predictedStates</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.predictedcov">predictedCov</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.innovations">innovations</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.innovationcov">innovationCov</a> : Tensor.f64,
+    <a href="#fld-nonlinear_filter_result.loglik">logLik</a> : real
+  }
+  type <a href="#type-particle_filter_result">particle_filter_result</a> = {
+    <a href="#fld-particle_filter_result.filteredmeans">filteredMeans</a> : Tensor.f64,
+    <a href="#fld-particle_filter_result.filteredvars">filteredVars</a> : Tensor.f64,
+    <a href="#fld-particle_filter_result.ess">ess</a> : Tensor.f64,
+    <a href="#fld-particle_filter_result.loglik">logLik</a> : real,
+    <a href="#fld-particle_filter_result.nresamples">nResamples</a> : int,
+    <a href="#fld-particle_filter_result.rng">rng</a> : Random.gen
+  }
+  val <a href="#val-kalmanfiltersqrt">kalmanFilterSqrt</a> : ssm_spec -&gt; Tensor.f64 -&gt; sqrt_kalman_result
+  val <a href="#val-ekffilter">ekfFilter</a> : {
+    <a href="#fld-ekffilter.transfn">transFn</a> : RealVector.vector * int -&gt; RealVector.vector,
+    <a href="#fld-ekffilter.obsfn">obsFn</a> : RealVector.vector * int -&gt; RealVector.vector,
+    <a href="#fld-ekffilter.transjac">transJac</a> : (RealVector.vector * int -&gt; Tensor.f64) option,
+    <a href="#fld-ekffilter.obsjac">obsJac</a> : (RealVector.vector * int -&gt; Tensor.f64) option,
+    <a href="#fld-ekffilter.q">Q</a> : Tensor.f64,
+    <a href="#fld-ekffilter.h">H</a> : Tensor.f64,
+    <a href="#fld-ekffilter.a1">a1</a> : Tensor.f64,
+    <a href="#fld-ekffilter.p1">P1</a> : Tensor.f64
+  } -&gt; Tensor.f64 -&gt; nonlinear_filter_result
+  val <a href="#val-ukffilter">ukfFilter</a> : {
+    <a href="#fld-ukffilter.transfn">transFn</a> : RealVector.vector * int -&gt; RealVector.vector,
+    <a href="#fld-ukffilter.obsfn">obsFn</a> : RealVector.vector * int -&gt; RealVector.vector,
+    <a href="#fld-ukffilter.q">Q</a> : Tensor.f64,
+    <a href="#fld-ukffilter.h">H</a> : Tensor.f64,
+    <a href="#fld-ukffilter.a1">a1</a> : Tensor.f64,
+    <a href="#fld-ukffilter.p1">P1</a> : Tensor.f64,
+    <a href="#fld-ukffilter.alpha">alpha</a> : real,
+    <a href="#fld-ukffilter.beta">beta</a> : real,
+    <a href="#fld-ukffilter.kappa">kappa</a> : real
+  } -&gt; Tensor.f64 -&gt; nonlinear_filter_result
+  val <a href="#val-particlefilter">particleFilter</a> : {
+    <a href="#fld-particlefilter.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-particlefilter.statedim">stateDim</a> : int,
+    <a href="#fld-particlefilter.nparticles">nParticles</a> : int,
+    <a href="#fld-particlefilter.essthreshold">essThreshold</a> : real,
+    <a href="#fld-particlefilter.initdraw">initDraw</a> : Random.gen -&gt; RealVector.vector * Random.gen,
+    <a href="#fld-particlefilter.stepstate">stepState</a> : RealVector.vector * int * Random.gen -&gt; RealVector.vector * Random.gen,
+    <a href="#fld-particlefilter.obsloglik">obsLogLik</a> : RealVector.vector * RealVector.vector * int -&gt; real,
+    <a href="#fld-particlefilter.rng">rng</a> : Random.gen
+  } -&gt; Tensor.f64 -&gt; particle_filter_result
 end
 </pre>
 
@@ -488,6 +550,196 @@ val fitMarkovSwitching : markov_switching_spec -> Tensor.f64 -> markov_switching
 `fitMarkovSwitching spec y` fits a `K`\-regime Markov-switching autoregressive model via Hamilton filter and Kim smoother.
 
 **Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `spec` is invalid, `y` is non-finite or too short, or estimation fails.
+
+## Square-Root Kalman, EKF, UKF &amp; Bootstrap Particle Filter (\`G13E\*\`)
+
+### <a name="type-sqrt_kalman_result"></a>`sqrt_kalman_result`
+
+```sml
+type sqrt_kalman_result = {
+  filteredStates : Tensor.f64,
+  filteredSqrtCov : Tensor.f64,
+  filteredCov : Tensor.f64,
+  predictedStates : Tensor.f64,
+  predictedSqrtCov : Tensor.f64,
+  predictedCov : Tensor.f64,
+  innovations : Tensor.f64,
+  innovationCov : Tensor.f64,
+  logLik : real,
+  logLikTerms : Tensor.f64
+}
+```
+
+Output of [`kalmanFilterSqrt`](#val-kalmanfiltersqrt) preserving lower-triangular square-root covariance factors `S` (`P = S S^T`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-sqrt_kalman_result.filteredstates"></a>`filteredStates` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.filteredsqrtcov"></a>`filteredSqrtCov` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.filteredcov"></a>`filteredCov` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.predictedstates"></a>`predictedStates` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.predictedsqrtcov"></a>`predictedSqrtCov` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.predictedcov"></a>`predictedCov` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.innovations"></a>`innovations` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.innovationcov"></a>`innovationCov` | `Tensor.f64` |  |
+| <a name="fld-sqrt_kalman_result.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-sqrt_kalman_result.loglikterms"></a>`logLikTerms` | `Tensor.f64` |  |
+
+### <a name="type-nonlinear_filter_result"></a>`nonlinear_filter_result`
+
+```sml
+type nonlinear_filter_result = {
+  filteredStates : Tensor.f64,
+  filteredCov : Tensor.f64,
+  predictedStates : Tensor.f64,
+  predictedCov : Tensor.f64,
+  innovations : Tensor.f64,
+  innovationCov : Tensor.f64,
+  logLik : real
+}
+```
+
+Output of nonlinear [`ekfFilter`](#val-ekffilter) or [`ukfFilter`](#val-ukffilter).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-nonlinear_filter_result.filteredstates"></a>`filteredStates` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.filteredcov"></a>`filteredCov` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.predictedstates"></a>`predictedStates` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.predictedcov"></a>`predictedCov` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.innovations"></a>`innovations` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.innovationcov"></a>`innovationCov` | `Tensor.f64` |  |
+| <a name="fld-nonlinear_filter_result.loglik"></a>`logLik` | `real` |  |
+
+### <a name="type-particle_filter_result"></a>`particle_filter_result`
+
+```sml
+type particle_filter_result = {
+  filteredMeans : Tensor.f64,
+  filteredVars : Tensor.f64,
+  ess : Tensor.f64,
+  logLik : real,
+  nResamples : int,
+  rng : Random.gen
+}
+```
+
+Output of Sequential Importance Resampling ([`particleFilter`](#val-particlefilter)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-particle_filter_result.filteredmeans"></a>`filteredMeans` | `Tensor.f64` |  |
+| <a name="fld-particle_filter_result.filteredvars"></a>`filteredVars` | `Tensor.f64` |  |
+| <a name="fld-particle_filter_result.ess"></a>`ess` | `Tensor.f64` |  |
+| <a name="fld-particle_filter_result.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-particle_filter_result.nresamples"></a>`nResamples` | `int` |  |
+| <a name="fld-particle_filter_result.rng"></a>`rng` | `Random.gen` |  |
+
+### <a name="val-kalmanfiltersqrt"></a>`kalmanFilterSqrt`
+
+```sml
+val kalmanFilterSqrt : ssm_spec -> Tensor.f64 -> sqrt_kalman_result
+```
+
+`kalmanFilterSqrt spec y` runs the QR Square-Root Kalman filter propagating lower-triangular factors `S` with guaranteed PSD covariances.
+
+Supports time-varying matrices and missing `NaN` observations; requires proper finite `P1` (`diffuse = false`).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatches, `diffuse = true`, non-finite system matrices, or singular innovation covariance.
+
+**Equivalents** NAG `g13ea`, `g13eb`, `g13ec`, `g13ed`, `g13ee`, `g13ef`.
+
+### <a name="val-ekffilter"></a>`ekfFilter`
+
+```sml
+val ekfFilter : {
+  transFn : RealVector.vector * int -> RealVector.vector,
+  obsFn : RealVector.vector * int -> RealVector.vector,
+  transJac : (RealVector.vector * int -> Tensor.f64) option,
+  obsJac : (RealVector.vector * int -> Tensor.f64) option,
+  Q : Tensor.f64,
+  H : Tensor.f64,
+  a1 : Tensor.f64,
+  P1 : Tensor.f64
+} -> Tensor.f64 -> nonlinear_filter_result
+```
+
+`ekfFilter spec y` runs the Extended Kalman Filter for nonlinear transition `transFn` and observation `obsFn` with analytic or FD Jacobians.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-PSD covariances, non-finite model evaluations, or singular innovation covariance.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ekffilter.transfn"></a>`transFn` | `RealVector.vector * int -> RealVector.vector` |  |
+| <a name="fld-ekffilter.obsfn"></a>`obsFn` | `RealVector.vector * int -> RealVector.vector` |  |
+| <a name="fld-ekffilter.transjac"></a>`transJac` | `(RealVector.vector * int -> Tensor.f64) option` |  |
+| <a name="fld-ekffilter.obsjac"></a>`obsJac` | `(RealVector.vector * int -> Tensor.f64) option` |  |
+| <a name="fld-ekffilter.q"></a>`Q` | `Tensor.f64` |  |
+| <a name="fld-ekffilter.h"></a>`H` | `Tensor.f64` |  |
+| <a name="fld-ekffilter.a1"></a>`a1` | `Tensor.f64` |  |
+| <a name="fld-ekffilter.p1"></a>`P1` | `Tensor.f64` |  |
+
+### <a name="val-ukffilter"></a>`ukfFilter`
+
+```sml
+val ukfFilter : {
+  transFn : RealVector.vector * int -> RealVector.vector,
+  obsFn : RealVector.vector * int -> RealVector.vector,
+  Q : Tensor.f64,
+  H : Tensor.f64,
+  a1 : Tensor.f64,
+  P1 : Tensor.f64,
+  alpha : real,
+  beta : real,
+  kappa : real
+} -> Tensor.f64 -> nonlinear_filter_result
+```
+
+`ukfFilter spec y` runs the Unscented Kalman Filter using Merwe scaled sigma points (`alpha`, `beta`, `kappa`).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid sigma parameters, shape mismatch, non-PSD covariances, or singular innovation covariance.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ukffilter.transfn"></a>`transFn` | `RealVector.vector * int -> RealVector.vector` |  |
+| <a name="fld-ukffilter.obsfn"></a>`obsFn` | `RealVector.vector * int -> RealVector.vector` |  |
+| <a name="fld-ukffilter.q"></a>`Q` | `Tensor.f64` |  |
+| <a name="fld-ukffilter.h"></a>`H` | `Tensor.f64` |  |
+| <a name="fld-ukffilter.a1"></a>`a1` | `Tensor.f64` |  |
+| <a name="fld-ukffilter.p1"></a>`P1` | `Tensor.f64` |  |
+| <a name="fld-ukffilter.alpha"></a>`alpha` | `real` |  |
+| <a name="fld-ukffilter.beta"></a>`beta` | `real` |  |
+| <a name="fld-ukffilter.kappa"></a>`kappa` | `real` |  |
+
+### <a name="val-particlefilter"></a>`particleFilter`
+
+```sml
+val particleFilter : {
+  limits : StatsLimits.t,
+  stateDim : int,
+  nParticles : int,
+  essThreshold : real,
+  initDraw : Random.gen -> RealVector.vector * Random.gen,
+  stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,
+  obsLogLik : RealVector.vector * RealVector.vector * int -> real,
+  rng : Random.gen
+} -> Tensor.f64 -> particle_filter_result
+```
+
+`particleFilter spec y` runs a Bootstrap Sequential Monte Carlo (SMC) filter with systematic resampling and explicit [`Random.gen`](../../random/sig/RANDOM.md#type-gen).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `nParticles`, `essThreshold`, or limit violation.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-particlefilter.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-particlefilter.statedim"></a>`stateDim` | `int` |  |
+| <a name="fld-particlefilter.nparticles"></a>`nParticles` | `int` |  |
+| <a name="fld-particlefilter.essthreshold"></a>`essThreshold` | `real` |  |
+| <a name="fld-particlefilter.initdraw"></a>`initDraw` | `Random.gen -> RealVector.vector * Random.gen` |  |
+| <a name="fld-particlefilter.stepstate"></a>`stepState` | `RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen` |  |
+| <a name="fld-particlefilter.obsloglik"></a>`obsLogLik` | `RealVector.vector * RealVector.vector * int -> real` |  |
+| <a name="fld-particlefilter.rng"></a>`rng` | `Random.gen` |  |
 
 ---
 

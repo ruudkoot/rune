@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 73 of 73 entries documented |
+| Documentation | 85 of 85 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/time\_series\_sig.sml](../../../../lib/stats/time_series_sig.sml) |
 
@@ -30,7 +30,8 @@ ARCH-LM, GARCH/EGARCH/GJR-GARCH/APARCH, and DCC-GARCH volatility models.
 [Diagnostics, Unit-Root Tests &amp; Decomposition](#diagnostics-unit-root-tests--decomposition) &middot;
 [Univariate Forecasting (\`ARIMA\`, \`SARIMAX\`, \`autoArima\`, \`ETS\`)](#univariate-forecasting-arima-sarimax-autoarima-ets) &middot;
 [Multivariate Time Series (\`VAR\`, \`SVAR\`, \`IRF\`, \`FEVD\`, \`Johansen\`, \`VECM\`)](#multivariate-time-series-var-svar-irf-fevd-johansen-vecm) &middot;
-[Volatility Econometrics (\`ARCH-LM\`, \`GARCH\`, \`EGARCH\`, \`GJR\`, \`APARCH\`, \`DCC\`)](#volatility-econometrics-arch-lm-garch-egarch-gjr-aparch-dcc)
+[Volatility Econometrics (\`ARCH-LM\`, \`GARCH\`, \`EGARCH\`, \`GJR\`, \`APARCH\`, \`DCC\`)](#volatility-econometrics-arch-lm-garch-egarch-gjr-aparch-dcc) &middot;
+[VARMA, Transfer Functions / Pre-Whitening, BEKK/CCC-GARCH &amp; Inhomogeneous EMA (\`G13\`)](#varma-transfer-functions--pre-whitening-bekkccc-garch--inhomogeneous-ema-g13)
 
 ## Interface
 
@@ -417,6 +418,109 @@ sig
   val <a href="#val-forecastdccgarch">forecastDccGarch</a> : {<a href="#fld-forecastdccgarch.horizon">horizon</a> : int} -&gt; dcc_garch_fit -&gt; {
     correlations : Tensor.f64,
     covariances : Tensor.f64
+  }
+  type <a href="#type-varma_fit">varma_fit</a> = {
+    <a href="#fld-varma_fit.p">p</a> : int,
+    <a href="#fld-varma_fit.q">q</a> : int,
+    <a href="#fld-varma_fit.k">k</a> : int,
+    <a href="#fld-varma_fit.nobs">nObs</a> : int,
+    <a href="#fld-varma_fit.mean">mean</a> : Tensor.f64,
+    <a href="#fld-varma_fit.ar">ar</a> : Tensor.f64,
+    <a href="#fld-varma_fit.ma">ma</a> : Tensor.f64,
+    <a href="#fld-varma_fit.cov">cov</a> : Tensor.f64,
+    <a href="#fld-varma_fit.residuals">residuals</a> : Tensor.f64,
+    <a href="#fld-varma_fit.lasty">lastY</a> : Tensor.f64,
+    <a href="#fld-varma_fit.lasteps">lastEps</a> : Tensor.f64,
+    <a href="#fld-varma_fit.loglik">logLik</a> : real,
+    <a href="#fld-varma_fit.aic">aic</a> : real,
+    <a href="#fld-varma_fit.bic">bic</a> : real,
+    <a href="#fld-varma_fit.converged">converged</a> : bool
+  }
+  type <a href="#type-transfer_fit">transfer_fit</a> = {
+    <a href="#fld-transfer_fit.delay">delay</a> : int,
+    <a href="#fld-transfer_fit.intercept">intercept</a> : real,
+    <a href="#fld-transfer_fit.omega">omega</a> : RealVector.vector,
+    <a href="#fld-transfer_fit.delta">delta</a> : RealVector.vector,
+    <a href="#fld-transfer_fit.ar">ar</a> : RealVector.vector,
+    <a href="#fld-transfer_fit.ma">ma</a> : RealVector.vector,
+    <a href="#fld-transfer_fit.sigma2">sigma2</a> : real,
+    <a href="#fld-transfer_fit.fitted">fitted</a> : Tensor.f64,
+    <a href="#fld-transfer_fit.residuals">residuals</a> : Tensor.f64,
+    <a href="#fld-transfer_fit.loglik">logLik</a> : real,
+    <a href="#fld-transfer_fit.aic">aic</a> : real,
+    <a href="#fld-transfer_fit.bic">bic</a> : real,
+    <a href="#fld-transfer_fit.converged">converged</a> : bool
+  }
+  type <a href="#type-ccc_garch_fit">ccc_garch_fit</a> = {
+    <a href="#fld-ccc_garch_fit.k">k</a> : int,
+    <a href="#fld-ccc_garch_fit.n">n</a> : int,
+    <a href="#fld-ccc_garch_fit.corr">corr</a> : Tensor.f64,
+    <a href="#fld-ccc_garch_fit.volatilities">volatilities</a> : Tensor.f64,
+    <a href="#fld-ccc_garch_fit.covariances">covariances</a> : Tensor.f64,
+    <a href="#fld-ccc_garch_fit.loglik">logLik</a> : real,
+    <a href="#fld-ccc_garch_fit.aic">aic</a> : real,
+    <a href="#fld-ccc_garch_fit.bic">bic</a> : real
+  }
+  type <a href="#type-bekk_garch_fit">bekk_garch_fit</a> = {
+    <a href="#fld-bekk_garch_fit.k">k</a> : int,
+    <a href="#fld-bekk_garch_fit.n">n</a> : int,
+    <a href="#fld-bekk_garch_fit.diagonal">diagonal</a> : bool,
+    <a href="#fld-bekk_garch_fit.cmat">cMat</a> : Tensor.f64,
+    <a href="#fld-bekk_garch_fit.amat">aMat</a> : Tensor.f64,
+    <a href="#fld-bekk_garch_fit.bmat">bMat</a> : Tensor.f64,
+    <a href="#fld-bekk_garch_fit.covariances">covariances</a> : Tensor.f64,
+    <a href="#fld-bekk_garch_fit.loglik">logLik</a> : real,
+    <a href="#fld-bekk_garch_fit.aic">aic</a> : real,
+    <a href="#fld-bekk_garch_fit.bic">bic</a> : real,
+    <a href="#fld-bekk_garch_fit.converged">converged</a> : bool
+  }
+  datatype <a href="#type-inhomo_interp">inhomo_interp</a> =
+      <a href="#con-interpprevious">InterpPrevious</a>
+    | <a href="#con-interplinear">InterpLinear</a>
+    | <a href="#con-interpnext">InterpNext</a>
+  val <a href="#val-fitvarma">fitVarma</a> : {
+    <a href="#fld-fitvarma.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-fitvarma.p">p</a> : int,
+    <a href="#fld-fitvarma.q">q</a> : int,
+    <a href="#fld-fitvarma.maxiter">maxIter</a> : int
+  } -&gt; Tensor.f64 -&gt; varma_fit
+  val <a href="#val-forecastvarma">forecastVarma</a> : {<a href="#fld-forecastvarma.horizon">horizon</a> : int} -&gt; varma_fit -&gt; {
+    mean : Tensor.f64,
+    cov : Tensor.f64
+  }
+  val <a href="#val-prewhiten">prewhiten</a> : {<a href="#fld-prewhiten.arorder">arOrder</a> : int, <a href="#fld-prewhiten.maxlag">maxLag</a> : int, <a href="#fld-prewhiten.alpha">alpha</a> : real} -&gt; Tensor.f64 * Tensor.f64 -&gt; {
+    arFilter : RealVector.vector,
+    alphaX : Tensor.f64,
+    betaY : Tensor.f64,
+    lags : Tensor.i64,
+    ccf : Tensor.f64
+  }
+  val <a href="#val-fittransferfunction">fitTransferFunction</a> : {
+    <a href="#fld-fittransferfunction.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-fittransferfunction.delay">delay</a> : int,
+    <a href="#fld-fittransferfunction.border">bOrder</a> : int,
+    <a href="#fld-fittransferfunction.rorder">rOrder</a> : int,
+    <a href="#fld-fittransferfunction.arorder">arOrder</a> : int,
+    <a href="#fld-fittransferfunction.maorder">maOrder</a> : int,
+    <a href="#fld-fittransferfunction.maxiter">maxIter</a> : int
+  } -&gt; {x : Tensor.f64, y : Tensor.f64} -&gt; transfer_fit
+  val <a href="#val-fitcccgarch">fitCccGarch</a> : {<a href="#fld-fitcccgarch.p">p</a> : int, <a href="#fld-fitcccgarch.q">q</a> : int} -&gt; Tensor.f64 -&gt; ccc_garch_fit
+  val <a href="#val-fitbekkgarch">fitBekkGarch</a> : {
+    <a href="#fld-fitbekkgarch.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-fitbekkgarch.diagonal">diagonal</a> : bool,
+    <a href="#fld-fitbekkgarch.maxiter">maxIter</a> : int
+  } -&gt; Tensor.f64 -&gt; bekk_garch_fit
+  val <a href="#val-inhomogeneousema">inhomogeneousEma</a> : {
+    <a href="#fld-inhomogeneousema.tau">tau</a> : real,
+    <a href="#fld-inhomogeneousema.order">order</a> : int,
+    <a href="#fld-inhomogeneousema.interp">interp</a> : inhomo_interp
+  } -&gt; {
+    times : RealVector.vector,
+    values : RealVector.vector
+  } -&gt; {
+    ema : RealVector.vector,
+    emaStages : Tensor.f64,
+    volatility : RealVector.vector
   }
 end
 </pre>
@@ -1777,6 +1881,330 @@ val forecastDccGarch : {horizon : int} -> dcc_garch_fit -> {
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-forecastdccgarch.horizon"></a>`horizon` | `int` |  |
+
+## VARMA, Transfer Functions / Pre-Whitening, BEKK/CCC-GARCH &amp; Inhomogeneous EMA (\`G13\`)
+
+### <a name="type-varma_fit"></a>`varma_fit`
+
+```sml
+type varma_fit = {
+  p : int,
+  q : int,
+  k : int,
+  nObs : int,
+  mean : Tensor.f64,
+  ar : Tensor.f64,
+  ma : Tensor.f64,
+  cov : Tensor.f64,
+  residuals : Tensor.f64,
+  lastY : Tensor.f64,
+  lastEps : Tensor.f64,
+  logLik : real,
+  aic : real,
+  bic : real,
+  converged : bool
+}
+```
+
+Fitted multivariate `VARMA(p, q)` model estimated via Hannan-Rissanen initialization and exact state-space Gaussian MLE.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-varma_fit.p"></a>`p` | `int` |  |
+| <a name="fld-varma_fit.q"></a>`q` | `int` |  |
+| <a name="fld-varma_fit.k"></a>`k` | `int` |  |
+| <a name="fld-varma_fit.nobs"></a>`nObs` | `int` |  |
+| <a name="fld-varma_fit.mean"></a>`mean` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.ar"></a>`ar` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.ma"></a>`ma` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.cov"></a>`cov` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.residuals"></a>`residuals` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.lasty"></a>`lastY` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.lasteps"></a>`lastEps` | `Tensor.f64` |  |
+| <a name="fld-varma_fit.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-varma_fit.aic"></a>`aic` | `real` |  |
+| <a name="fld-varma_fit.bic"></a>`bic` | `real` |  |
+| <a name="fld-varma_fit.converged"></a>`converged` | `bool` |  |
+
+### <a name="type-transfer_fit"></a>`transfer_fit`
+
+```sml
+type transfer_fit = {
+  delay : int,
+  intercept : real,
+  omega : RealVector.vector,
+  delta : RealVector.vector,
+  ar : RealVector.vector,
+  ma : RealVector.vector,
+  sigma2 : real,
+  fitted : Tensor.f64,
+  residuals : Tensor.f64,
+  logLik : real,
+  aic : real,
+  bic : real,
+  converged : bool
+}
+```
+
+Fitted Box-Jenkins rational transfer-function / ARMAX model (`g13b*`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-transfer_fit.delay"></a>`delay` | `int` |  |
+| <a name="fld-transfer_fit.intercept"></a>`intercept` | `real` |  |
+| <a name="fld-transfer_fit.omega"></a>`omega` | `RealVector.vector` |  |
+| <a name="fld-transfer_fit.delta"></a>`delta` | `RealVector.vector` |  |
+| <a name="fld-transfer_fit.ar"></a>`ar` | `RealVector.vector` |  |
+| <a name="fld-transfer_fit.ma"></a>`ma` | `RealVector.vector` |  |
+| <a name="fld-transfer_fit.sigma2"></a>`sigma2` | `real` |  |
+| <a name="fld-transfer_fit.fitted"></a>`fitted` | `Tensor.f64` |  |
+| <a name="fld-transfer_fit.residuals"></a>`residuals` | `Tensor.f64` |  |
+| <a name="fld-transfer_fit.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-transfer_fit.aic"></a>`aic` | `real` |  |
+| <a name="fld-transfer_fit.bic"></a>`bic` | `real` |  |
+| <a name="fld-transfer_fit.converged"></a>`converged` | `bool` |  |
+
+### <a name="type-ccc_garch_fit"></a>`ccc_garch_fit`
+
+```sml
+type ccc_garch_fit = {
+  k : int,
+  n : int,
+  corr : Tensor.f64,
+  volatilities : Tensor.f64,
+  covariances : Tensor.f64,
+  logLik : real,
+  aic : real,
+  bic : real
+}
+```
+
+Fitted Bollerslev Constant Conditional Correlation (`CCC-GARCH`) multivariate volatility model.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ccc_garch_fit.k"></a>`k` | `int` |  |
+| <a name="fld-ccc_garch_fit.n"></a>`n` | `int` |  |
+| <a name="fld-ccc_garch_fit.corr"></a>`corr` | `Tensor.f64` |  |
+| <a name="fld-ccc_garch_fit.volatilities"></a>`volatilities` | `Tensor.f64` |  |
+| <a name="fld-ccc_garch_fit.covariances"></a>`covariances` | `Tensor.f64` |  |
+| <a name="fld-ccc_garch_fit.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-ccc_garch_fit.aic"></a>`aic` | `real` |  |
+| <a name="fld-ccc_garch_fit.bic"></a>`bic` | `real` |  |
+
+### <a name="type-bekk_garch_fit"></a>`bekk_garch_fit`
+
+```sml
+type bekk_garch_fit = {
+  k : int,
+  n : int,
+  diagonal : bool,
+  cMat : Tensor.f64,
+  aMat : Tensor.f64,
+  bMat : Tensor.f64,
+  covariances : Tensor.f64,
+  logLik : real,
+  aic : real,
+  bic : real,
+  converged : bool
+}
+```
+
+Fitted Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`H_t = C C^T + A e e^T A^T + B H B^T`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-bekk_garch_fit.k"></a>`k` | `int` |  |
+| <a name="fld-bekk_garch_fit.n"></a>`n` | `int` |  |
+| <a name="fld-bekk_garch_fit.diagonal"></a>`diagonal` | `bool` |  |
+| <a name="fld-bekk_garch_fit.cmat"></a>`cMat` | `Tensor.f64` |  |
+| <a name="fld-bekk_garch_fit.amat"></a>`aMat` | `Tensor.f64` |  |
+| <a name="fld-bekk_garch_fit.bmat"></a>`bMat` | `Tensor.f64` |  |
+| <a name="fld-bekk_garch_fit.covariances"></a>`covariances` | `Tensor.f64` |  |
+| <a name="fld-bekk_garch_fit.loglik"></a>`logLik` | `real` |  |
+| <a name="fld-bekk_garch_fit.aic"></a>`aic` | `real` |  |
+| <a name="fld-bekk_garch_fit.bic"></a>`bic` | `real` |  |
+| <a name="fld-bekk_garch_fit.converged"></a>`converged` | `bool` |  |
+
+### <a name="type-inhomo_interp"></a>`inhomo_interp`
+
+```sml
+datatype inhomo_interp =
+    InterpPrevious
+  | InterpLinear
+  | InterpNext
+```
+
+Interpolation mode for Muller inhomogeneous time-series iterated EMA operators (`g13me`/`g13mf`).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-interpprevious"></a>`InterpPrevious` |  | Piece-wise constant previous observation interpolation. |
+| <a name="con-interplinear"></a>`InterpLinear` |  | Linear interpolation between consecutive irregular timestamps. |
+| <a name="con-interpnext"></a>`InterpNext` |  | Piece-wise constant next observation interpolation. |
+
+### <a name="val-fitvarma"></a>`fitVarma`
+
+```sml
+val fitVarma : {
+  limits : StatsLimits.t,
+  p : int,
+  q : int,
+  maxIter : int
+} -> Tensor.f64 -> varma_fit
+```
+
+`fitVarma opts y` fits a multivariate `VARMA(p, q)` model on `[n, k]` series `y` via exact state-space Kalman log-likelihood and L-BFGS.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite inputs, invalid orders, or limit violation.
+
+**Equivalents** NAG `g13dd`, `g13dc`, `g13dj`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fitvarma.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-fitvarma.p"></a>`p` | `int` |  |
+| <a name="fld-fitvarma.q"></a>`q` | `int` |  |
+| <a name="fld-fitvarma.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-forecastvarma"></a>`forecastVarma`
+
+```sml
+val forecastVarma : {horizon : int} -> varma_fit -> {
+  mean : Tensor.f64,
+  cov : Tensor.f64
+}
+```
+
+`forecastVarma opts fit` computes `horizon`\-step ahead VARMA point forecasts `[horizon, k]` and forecast MSE covariances `[horizon, k, k]`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or exceeds limits.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-forecastvarma.horizon"></a>`horizon` | `int` |  |
+
+### <a name="val-prewhiten"></a>`prewhiten`
+
+```sml
+val prewhiten : {arOrder : int, maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {
+  arFilter : RealVector.vector,
+  alphaX : Tensor.f64,
+  betaY : Tensor.f64,
+  lags : Tensor.i64,
+  ccf : Tensor.f64
+}
+```
+
+`prewhiten opts (x, y)` fits an `AR(arOrder)` filter to input `x`, applies it to both `x` and `y`, and returns whitened series and cross-correlations.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on length mismatch, insufficient data, or invalid `arOrder`/`maxLag`.
+
+**Equivalents** NAG `g13ba`, `g13bb`; Box &amp; Jenkins (1976).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-prewhiten.arorder"></a>`arOrder` | `int` |  |
+| <a name="fld-prewhiten.maxlag"></a>`maxLag` | `int` |  |
+| <a name="fld-prewhiten.alpha"></a>`alpha` | `real` |  |
+
+### <a name="val-fittransferfunction"></a>`fitTransferFunction`
+
+```sml
+val fitTransferFunction : {
+  limits : StatsLimits.t,
+  delay : int,
+  bOrder : int,
+  rOrder : int,
+  arOrder : int,
+  maOrder : int,
+  maxIter : int
+} -> {x : Tensor.f64, y : Tensor.f64} -> transfer_fit
+```
+
+`fitTransferFunction opts {x, y}` fits a Box-Jenkins transfer-function / ARMAX model `y_t = c + (omega(B) / delta(B)) x_{t-delay} + (theta(B) / phi(B)) a_t`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on length mismatch, invalid orders/delay, non-finite inputs, or limit violation.
+
+**Equivalents** NAG `g13be`, `g13bj`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fittransferfunction.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-fittransferfunction.delay"></a>`delay` | `int` |  |
+| <a name="fld-fittransferfunction.border"></a>`bOrder` | `int` |  |
+| <a name="fld-fittransferfunction.rorder"></a>`rOrder` | `int` |  |
+| <a name="fld-fittransferfunction.arorder"></a>`arOrder` | `int` |  |
+| <a name="fld-fittransferfunction.maorder"></a>`maOrder` | `int` |  |
+| <a name="fld-fittransferfunction.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-fitcccgarch"></a>`fitCccGarch`
+
+```sml
+val fitCccGarch : {p : int, q : int} -> Tensor.f64 -> ccc_garch_fit
+```
+
+`fitCccGarch opts y` fits a Bollerslev Constant Conditional Correlation (`CCC-GARCH`) model on `[n, k]` returns `y`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `k < 2`, insufficient observations, non-finite inputs, or invalid `(p, q)`.
+
+**Equivalents** NAG `g13f*`; Bollerslev (1990).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fitcccgarch.p"></a>`p` | `int` |  |
+| <a name="fld-fitcccgarch.q"></a>`q` | `int` |  |
+
+### <a name="val-fitbekkgarch"></a>`fitBekkGarch`
+
+```sml
+val fitBekkGarch : {
+  limits : StatsLimits.t,
+  diagonal : bool,
+  maxIter : int
+} -> Tensor.f64 -> bekk_garch_fit
+```
+
+`fitBekkGarch opts y` fits a PSD-guaranteed Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`diagonal = true` or full) on `[n, k]` returns `y`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `k < 2`, insufficient observations, non-finite inputs, or limit violation.
+
+**Equivalents** NAG `g13f*`; Engle &amp; Kroner (1995).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fitbekkgarch.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-fitbekkgarch.diagonal"></a>`diagonal` | `bool` |  |
+| <a name="fld-fitbekkgarch.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-inhomogeneousema"></a>`inhomogeneousEma`
+
+```sml
+val inhomogeneousEma : {
+  tau : real,
+  order : int,
+  interp : inhomo_interp
+} -> {
+  times : RealVector.vector,
+  values : RealVector.vector
+} -> {
+  ema : RealVector.vector,
+  emaStages : Tensor.f64,
+  volatility : RealVector.vector
+}
+```
+
+`inhomogeneousEma opts {times, values}` computes Muller's iterated EMA and realized volatility on irregularly spaced timestamps.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-increasing timestamps, length mismatch, `tau <= 0`, `order < 1`, or non-finite inputs.
+
+**Equivalents** NAG `g13me`, `g13mf`; Zumbach &amp; Muller (2001).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inhomogeneousema.tau"></a>`tau` | `real` |  |
+| <a name="fld-inhomogeneousema.order"></a>`order` | `int` |  |
+| <a name="fld-inhomogeneousema.interp"></a>`interp` | `inhomo_interp` |  |
 
 ---
 

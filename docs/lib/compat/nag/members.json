@@ -1,0 +1,1133 @@
+{
+ "signatures": {
+  "NAG": {
+   "doc": "Unified NAG Mark 31.1 compatibility facade (`NAG`) unifying all ten\nchapter-scoped slices, all 48 chapter modules, and the 51-chapter ledger.\n\nExposes the complete NAG Mark 31.1 chapter ledger (`44` active mathematical\nchapters, `2` mapped utility chapters, and `5` excluded platform chapters),\nevery chapter sub-structure under `Nag.<Chapter>`, and flagship short-name\nand descriptive long-name convenience re-exports across all ten slices with\nzero algorithmic logic in the compatibility layer.\n\n**Equivalents** NAG Library Mark 31.1 (`A02`, `C02`, `C05`, `C06`, `C09`,\n`D01`\\-`D06`, `E01`, `E02`, `E04`, `E05`, `F01`\\-`F08`, `F10`, `F11`, `F12`,\n`F16`, `G01`\\-`G05`, `G07`, `G08`, `G10`\\-`G13`, `G22`, `H`, `M01`, `S`,\n`S30`, `X01`\\-`X03`, `X05`).\n\n",
+   "page": "sig/NAG.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "markVersion",
+     "spec": "val markVersion : string",
+     "doc": "NAG Library manual release string (`\"Mark 31.1\"`).\n\n",
+     "page": "sig/NAG.md#val-markversion"
+    },
+    {
+     "kind": "datatype",
+     "name": "chapter_status",
+     "spec": "datatype chapter_status =\n    InScopeMath\n  | MappedExisting\n  | ExcludedPlatform",
+     "doc": "Mechanical disposition of a NAG Mark 31.1 chapter in Rune.\n\n",
+     "page": "sig/NAG.md#type-chapter_status"
+    },
+    {
+     "kind": "type",
+     "name": "chapter_info",
+     "spec": "type chapter_info = {\n  chapter : string,\n  title : string,\n  status : chapter_status,\n  slice : string,\n  moduleName : string,\n  nativeLibs : string list,\n  note : string\n}",
+     "doc": "Ledger record accounting for one canonical NAG Mark 31.1 chapter.\n\n",
+     "page": "sig/NAG.md#type-chapter_info"
+    },
+    {
+     "kind": "val",
+     "name": "chapters",
+     "spec": "val chapters : chapter_info list",
+     "doc": "All 51 NAG Mark 31.1 FL chapters (50 CL chapters; `P01` is FL-only) in canonical order.\n\n",
+     "page": "sig/NAG.md#val-chapters"
+    },
+    {
+     "kind": "val",
+     "name": "chapterInfo",
+     "spec": "val chapterInfo : string -> chapter_info option",
+     "doc": "`chapterInfo code` looks up a Mark 31.1 chapter case-insensitively.\n\nSub-chapter codes under Chapter `S` (`\"S01\"`\\-`\"S22\"` and `\"S30\"`) resolve\nto the canonical `\"S\"` chapter record. Returns `NONE` for unknown codes.\n\n",
+     "page": "sig/NAG.md#val-chapterinfo"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeChapters",
+     "spec": "val inScopeChapters : chapter_info list",
+     "doc": "The 44 active mathematical and statistical chapters (`status = InScopeMath`).\n\n",
+     "page": "sig/NAG.md#val-inscopechapters"
+    },
+    {
+     "kind": "val",
+     "name": "mappedExistingChapters",
+     "spec": "val mappedExistingChapters : chapter_info list",
+     "doc": "The 2 utility chapters mapped to existing Rune libraries (`M01` and `X05`).\n\n",
+     "page": "sig/NAG.md#val-mappedexistingchapters"
+    },
+    {
+     "kind": "val",
+     "name": "excludedPlatformChapters",
+     "spec": "val excludedPlatformChapters : chapter_info list",
+     "doc": "The 5 excluded platform/non-math chapters (`A00`, `P01`, `X04`, `X06`, `X07`).\n\n",
+     "page": "sig/NAG.md#val-excludedplatformchapters"
+    },
+    {
+     "kind": "structure",
+     "name": "A02",
+     "spec": "structure A02 : NAG_A02",
+     "doc": "Chapter `A02` complex arithmetic (`NagA02` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-a02"
+    },
+    {
+     "kind": "structure",
+     "name": "C02",
+     "spec": "structure C02 : NAG_C02",
+     "doc": "Chapter `C02` polynomial roots (`NagC02` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-c02"
+    },
+    {
+     "kind": "structure",
+     "name": "C05",
+     "spec": "structure C05 : NAG_C05",
+     "doc": "Chapter `C05` transcendental roots and nonlinear systems (`NagC05` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-c05"
+    },
+    {
+     "kind": "structure",
+     "name": "C06Series",
+     "spec": "structure C06Series : NAG_C06_SERIES",
+     "doc": "Chapter `C06` series acceleration and inverse Laplace (`NagC06Series` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-c06series"
+    },
+    {
+     "kind": "structure",
+     "name": "C06",
+     "spec": "structure C06 : NAG_C06",
+     "doc": "Chapter `C06` FFT, DCT/DST, and Fast Gauss Transform (`NagC06` in `compat/nag/sparsefft`).\n\n",
+     "page": "sig/NAG.md#str-c06"
+    },
+    {
+     "kind": "structure",
+     "name": "C09",
+     "spec": "structure C09 : NAG_C09",
+     "doc": "Chapter `C09` 1D/2D/3D wavelet transforms (`NagC09` in `compat/nag/sparsefft`).\n\n",
+     "page": "sig/NAG.md#str-c09"
+    },
+    {
+     "kind": "structure",
+     "name": "D01",
+     "spec": "structure D01 : NAG_D01",
+     "doc": "Chapter `D01` 1D and multidimensional quadrature (`NagD01` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-d01"
+    },
+    {
+     "kind": "structure",
+     "name": "D02",
+     "spec": "structure D02 : NAG_D02",
+     "doc": "Chapter `D02` ODE IVP, DAE, BVP, and Sturm-Liouville (`NagD02` in `compat/nag/diffeq`).\n\n",
+     "page": "sig/NAG.md#str-d02"
+    },
+    {
+     "kind": "structure",
+     "name": "D03",
+     "spec": "structure D03 : NAG_D03",
+     "doc": "Chapter `D03` parabolic, hyperbolic, elliptic, and FEM PDEs (`NagD03` in `compat/nag/pde`).\n\n",
+     "page": "sig/NAG.md#str-d03"
+    },
+    {
+     "kind": "structure",
+     "name": "D04",
+     "spec": "structure D04 : NAG_D04",
+     "doc": "Chapter `D04` numerical differentiation (`NagD04` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-d04"
+    },
+    {
+     "kind": "structure",
+     "name": "D05",
+     "spec": "structure D05 : NAG_D05",
+     "doc": "Chapter `D05` Fredholm, Volterra, and Abel integral equations (`NagD05` in `compat/nag/diffeq`).\n\n",
+     "page": "sig/NAG.md#str-d05"
+    },
+    {
+     "kind": "structure",
+     "name": "D06",
+     "spec": "structure D06 : NAG_D06",
+     "doc": "Chapter `D06` 2D boundary discretization and quality meshing (`NagD06` in `compat/nag/pde`).\n\n",
+     "page": "sig/NAG.md#str-d06"
+    },
+    {
+     "kind": "structure",
+     "name": "E01",
+     "spec": "structure E01 : NAG_E01",
+     "doc": "Chapter `E01` 1D, gridded, and scattered interpolation (`NagE01` in `compat/nag/interp`).\n\n",
+     "page": "sig/NAG.md#str-e01"
+    },
+    {
+     "kind": "structure",
+     "name": "E02",
+     "spec": "structure E02 : NAG_E02",
+     "doc": "Chapter `E02` B-spline, Chebyshev, minimax, and rational fitting (`NagE02` in `compat/nag/interp`).\n\n",
+     "page": "sig/NAG.md#str-e02"
+    },
+    {
+     "kind": "structure",
+     "name": "E04",
+     "spec": "structure E04 : NAG_E04",
+     "doc": "Chapter `E04` NOMS handle-based and direct local optimization (`NagE04` in `compat/nag/opt`).\n\n",
+     "page": "sig/NAG.md#str-e04"
+    },
+    {
+     "kind": "structure",
+     "name": "E05",
+     "spec": "structure E05 : NAG_E05",
+     "doc": "Chapter `E05` global optimization (`NagE05` in `compat/nag/opt`).\n\n",
+     "page": "sig/NAG.md#str-e05"
+    },
+    {
+     "kind": "structure",
+     "name": "F01",
+     "spec": "structure F01 : NAG_F01",
+     "doc": "Chapter `F01` matrix operations, matrix functions, and Riccati (`NagF01` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f01"
+    },
+    {
+     "kind": "structure",
+     "name": "F02",
+     "spec": "structure F02 : NAG_F02",
+     "doc": "Chapter `F02` dense eigenvalues, eigenvectors, and QEP/PEP (`NagF02` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f02"
+    },
+    {
+     "kind": "structure",
+     "name": "F03",
+     "spec": "structure F03 : NAG_F03",
+     "doc": "Chapter `F03` general, SPD, and banded determinants (`NagF03` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f03"
+    },
+    {
+     "kind": "structure",
+     "name": "F04",
+     "spec": "structure F04 : NAG_F04",
+     "doc": "Chapter `F04` simultaneous linear equations and Toeplitz (`NagF04` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f04"
+    },
+    {
+     "kind": "structure",
+     "name": "F05",
+     "spec": "structure F05 : NAG_F05",
+     "doc": "Chapter `F05` matrix orthogonalization (`NagF05` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f05"
+    },
+    {
+     "kind": "structure",
+     "name": "F06",
+     "spec": "structure F06 : NAG_F06",
+     "doc": "Chapter `F06` BLAS linear algebra support (`NagF06` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f06"
+    },
+    {
+     "kind": "structure",
+     "name": "F07",
+     "spec": "structure F07 : NAG_F07",
+     "doc": "Chapter `F07` LAPACK linear equations (`NagF07` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f07"
+    },
+    {
+     "kind": "structure",
+     "name": "F08",
+     "spec": "structure F08 : NAG_F08",
+     "doc": "Chapter `F08` LAPACK least squares and eigenvalues (`NagF08` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f08"
+    },
+    {
+     "kind": "structure",
+     "name": "F10",
+     "spec": "structure F10 : NAG_F10",
+     "doc": "Chapter `F10` randomized numerical linear algebra (`NagF10` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f10"
+    },
+    {
+     "kind": "structure",
+     "name": "F11",
+     "spec": "structure F11 : NAG_F11",
+     "doc": "Chapter `F11` large-scale sparse linear systems (`NagF11` in `compat/nag/sparsefft`).\n\n",
+     "page": "sig/NAG.md#str-f11"
+    },
+    {
+     "kind": "structure",
+     "name": "F12",
+     "spec": "structure F12 : NAG_F12",
+     "doc": "Chapter `F12` large-scale sparse eigenproblems and FEAST (`NagF12` in `compat/nag/sparsefft`).\n\n",
+     "page": "sig/NAG.md#str-f12"
+    },
+    {
+     "kind": "structure",
+     "name": "F16",
+     "spec": "structure F16 : NAG_F16",
+     "doc": "Chapter `F16` extended-precision BLAS, norms, and integer vectors (`NagF16` in `compat/nag/linalg`).\n\n",
+     "page": "sig/NAG.md#str-f16"
+    },
+    {
+     "kind": "structure",
+     "name": "G01",
+     "spec": "structure G01 : NAG_G01",
+     "doc": "Chapter `G01` descriptive statistics and probability distributions (`NagG01` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g01"
+    },
+    {
+     "kind": "structure",
+     "name": "G02",
+     "spec": "structure G02 : NAG_G02",
+     "doc": "Chapter `G02` correlation, nearest correlation, and regression (`NagG02` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g02"
+    },
+    {
+     "kind": "structure",
+     "name": "G03",
+     "spec": "structure G03 : NAG_G03",
+     "doc": "Chapter `G03` multivariate methods (`NagG03` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g03"
+    },
+    {
+     "kind": "structure",
+     "name": "G04",
+     "spec": "structure G04 : NAG_G04",
+     "doc": "Chapter `G04` analysis of variance and design of experiments (`NagG04` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g04"
+    },
+    {
+     "kind": "structure",
+     "name": "G05",
+     "spec": "structure G05 : NAG_G05",
+     "doc": "Chapter `G05` random number generators, QMC, and stochastic processes (`NagG05` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g05"
+    },
+    {
+     "kind": "structure",
+     "name": "G07",
+     "spec": "structure G07 : NAG_G07",
+     "doc": "Chapter `G07` univariate estimation and robust statistics (`NagG07` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g07"
+    },
+    {
+     "kind": "structure",
+     "name": "G08",
+     "spec": "structure G08 : NAG_G08",
+     "doc": "Chapter `G08` nonparametric hypothesis tests (`NagG08` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g08"
+    },
+    {
+     "kind": "structure",
+     "name": "G10",
+     "spec": "structure G10 : NAG_G10",
+     "doc": "Chapter `G10` statistical smoothing splines, KDE, and isotonic regression (`NagG10` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g10"
+    },
+    {
+     "kind": "structure",
+     "name": "G11",
+     "spec": "structure G11 : NAG_G11",
+     "doc": "Chapter `G11` contingency tables and log-linear/probit models (`NagG11` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g11"
+    },
+    {
+     "kind": "structure",
+     "name": "G12",
+     "spec": "structure G12 : NAG_G12",
+     "doc": "Chapter `G12` survival analysis and life tables (`NagG12` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g12"
+    },
+    {
+     "kind": "structure",
+     "name": "G13",
+     "spec": "structure G13 : NAG_G13",
+     "doc": "Chapter `G13` time series, state space, GARCH, and changepoints (`NagG13` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g13"
+    },
+    {
+     "kind": "structure",
+     "name": "G22",
+     "spec": "structure G22 : NAG_G22",
+     "doc": "Chapter `G22` linear model formula specification (`NagG22` in `compat/nag/stats`).\n\n",
+     "page": "sig/NAG.md#str-g22"
+    },
+    {
+     "kind": "structure",
+     "name": "H",
+     "spec": "structure H : NAG_H",
+     "doc": "Chapter `H` operations research: MILP, MINLP, transport, TSP, subsets (`NagH` in `compat/nag/opt`).\n\n",
+     "page": "sig/NAG.md#str-h"
+    },
+    {
+     "kind": "structure",
+     "name": "M01",
+     "spec": "structure M01 : NAG_M01",
+     "doc": "Chapter `M01` sorting, ranking, and searching (`NagM01` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-m01"
+    },
+    {
+     "kind": "structure",
+     "name": "S",
+     "spec": "structure S : NAG_S",
+     "doc": "Chapter `S` (`S01`\\-`S22`) approximations of special functions (`NagS` in `compat/nag/core`).\n\n",
+     "page": "sig/NAG.md#str-s"
+    },
+    {
+     "kind": "structure",
+     "name": "S30",
+     "spec": "structure S30 : NAG_S30",
+     "doc": "Chapter `S30` financial option pricing, Greeks, and implied volatility (`NagS30` in `compat/nag/finance`).\n\n",
+     "page": "sig/NAG.md#str-s30"
+    },
+    {
+     "kind": "structure",
+     "name": "X01",
+     "spec": "structure X01 : NAG_X01",
+     "doc": "Chapter `X01` mathematical constants (`NagX01` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-x01"
+    },
+    {
+     "kind": "structure",
+     "name": "X02",
+     "spec": "structure X02 : NAG_X02",
+     "doc": "Chapter `X02` IEEE-754 machine constants (`NagX02` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-x02"
+    },
+    {
+     "kind": "structure",
+     "name": "X03",
+     "spec": "structure X03 : NAG_X03",
+     "doc": "Chapter `X03` extended-precision inner products (`NagX03` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-x03"
+    },
+    {
+     "kind": "structure",
+     "name": "X05",
+     "spec": "structure X05 : NAG_X05",
+     "doc": "Chapter `X05` date and time utilities (`NagX05` in `compat/nag/base`).\n\n",
+     "page": "sig/NAG.md#str-x05"
+    },
+    {
+     "kind": "val",
+     "name": "x01aa",
+     "spec": "val x01aa : real",
+     "doc": "Ratio of a circle's circumference to its diameter (`NagX01.x01aa`).\n\n**Equivalents** NAG `x01aa` (`nag_pi`).\n\n",
+     "page": "sig/NAG.md#val-x01aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pi",
+     "spec": "val nag_pi : real",
+     "doc": "Ratio of a circle's circumference to its diameter (`x01aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_pi"
+    },
+    {
+     "kind": "val",
+     "name": "x01ab",
+     "spec": "val x01ab : real",
+     "doc": "Euler-Mascheroni constant `gamma` (`NagX01.x01ab`).\n\n**Equivalents** NAG `x01ab` (`nag_euler`).\n\n",
+     "page": "sig/NAG.md#val-x01ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_euler",
+     "spec": "val nag_euler : real",
+     "doc": "Euler-Mascheroni constant `gamma` (`x01ab`).\n\n",
+     "page": "sig/NAG.md#val-nag_euler"
+    },
+    {
+     "kind": "val",
+     "name": "x02aj",
+     "spec": "val x02aj : real",
+     "doc": "Unit roundoff `2^-53` (`NagX02.x02aj`).\n\n**Equivalents** NAG `x02aj` (`nag_machine_precision`).\n\n",
+     "page": "sig/NAG.md#val-x02aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_precision",
+     "spec": "val nag_machine_precision : real",
+     "doc": "Unit roundoff `2^-53` (`x02aj`).\n\n",
+     "page": "sig/NAG.md#val-nag_machine_precision"
+    },
+    {
+     "kind": "val",
+     "name": "x03aa",
+     "spec": "val x03aa : RealVector.vector * RealVector.vector -> real",
+     "doc": "`x03aa (x, y)` computes the compensated extended-precision real inner product (`NagX03.x03aa`).\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod`).\n\n",
+     "page": "sig/NAG.md#val-x03aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_inner_prod",
+     "spec": "val nag_real_inner_prod : RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_real_inner_prod (x, y)` computes the compensated real inner product (`x03aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_inner_prod"
+    },
+    {
+     "kind": "val",
+     "name": "a02aa",
+     "spec": "val a02aa : A02.complex -> A02.complex",
+     "doc": "`a02aa z` computes the principal complex square root (`NagA02.a02aa`).\n\n**Equivalents** NAG `a02aa` (`nag_complex_sqrt`).\n\n",
+     "page": "sig/NAG.md#val-a02aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_sqrt",
+     "spec": "val nag_complex_sqrt : A02.complex -> A02.complex",
+     "doc": "`nag_complex_sqrt z` computes the principal complex square root (`a02aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_complex_sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "a02ab",
+     "spec": "val a02ab : A02.complex -> real",
+     "doc": "`a02ab z` computes the overflow-safe complex modulus `|z|` (`NagA02.a02ab`).\n\n**Equivalents** NAG `a02ab` (`nag_complex_abs`).\n\n",
+     "page": "sig/NAG.md#val-a02ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_abs",
+     "spec": "val nag_complex_abs : A02.complex -> real",
+     "doc": "`nag_complex_abs z` computes the overflow-safe complex modulus `|z|` (`a02ab`).\n\n",
+     "page": "sig/NAG.md#val-nag_complex_abs"
+    },
+    {
+     "kind": "val",
+     "name": "m01ca",
+     "spec": "val m01ca : M01.sort_order -> real vector -> real vector",
+     "doc": "`m01ca ord v` returns a sorted copy of real vector `v` in order `ord` (`NagM01.m01ca`).\n\n**Equivalents** NAG `m01ca` (`nag_real_sort`).\n\n",
+     "page": "sig/NAG.md#val-m01ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_sort",
+     "spec": "val nag_real_sort : M01.sort_order -> real vector -> real vector",
+     "doc": "`nag_real_sort ord v` returns a sorted copy of real vector `v` (`m01ca`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_sort"
+    },
+    {
+     "kind": "val",
+     "name": "x05aa",
+     "spec": "val x05aa : unit -> X05.date_time",
+     "doc": "`x05aa ()` returns the current UTC calendar date and time (`NagX05.x05aa`).\n\n**Equivalents** NAG `x05aa` (`nag_date_time`).\n\n",
+     "page": "sig/NAG.md#val-x05aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_date_time",
+     "spec": "val nag_date_time : unit -> X05.date_time",
+     "doc": "`nag_date_time ()` returns the current UTC calendar date and time (`x05aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_date_time"
+    },
+    {
+     "kind": "val",
+     "name": "c02af",
+     "spec": "val c02af : C02.complex vector -> C02.complex vector",
+     "doc": "`c02af coeffs` computes all roots of a complex polynomial in descending-degree order (`NagC02.c02af`).\n\n**Equivalents** NAG `c02af` (`nag_zeros_poly_complex`).\n\n",
+     "page": "sig/NAG.md#val-c02af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_complex",
+     "spec": "val nag_zeros_poly_complex : C02.complex vector -> C02.complex vector",
+     "doc": "`nag_zeros_poly_complex coeffs` computes all roots of a complex polynomial (`c02af`).\n\n",
+     "page": "sig/NAG.md#val-nag_zeros_poly_complex"
+    },
+    {
+     "kind": "val",
+     "name": "c02ag",
+     "spec": "val c02ag : RealVector.vector -> C02.complex vector",
+     "doc": "`c02ag coeffs` computes all complex roots of a real polynomial (`NagC02.c02ag`).\n\n**Equivalents** NAG `c02ag` (`nag_zeros_poly_real`).\n\n",
+     "page": "sig/NAG.md#val-c02ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zeros_poly_real",
+     "spec": "val nag_zeros_poly_real : RealVector.vector -> C02.complex vector",
+     "doc": "`nag_zeros_poly_real coeffs` computes all complex roots of a real polynomial (`c02ag`).\n\n",
+     "page": "sig/NAG.md#val-nag_zeros_poly_real"
+    },
+    {
+     "kind": "val",
+     "name": "c05ay",
+     "spec": "val c05ay : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> C05.root_result",
+     "doc": "`c05ay spec` locates a simple root of a continuous 1D function on `[a, b]` (`NagC05.c05ay`).\n\n**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`).\n\n",
+     "page": "sig/NAG.md#val-c05ay"
+    },
+    {
+     "kind": "val",
+     "name": "nag_zero_cont_func_bd_1",
+     "spec": "val nag_zero_cont_func_bd_1 : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> C05.root_result",
+     "doc": "`nag_zero_cont_func_bd_1 spec` locates a bracketed 1D root (`c05ay`).\n\n",
+     "page": "sig/NAG.md#val-nag_zero_cont_func_bd_1"
+    },
+    {
+     "kind": "val",
+     "name": "c06ba",
+     "spec": "val c06ba : RealVector.vector -> C06Series.accel_result",
+     "doc": "`c06ba terms` accelerates convergence of a real series via Levin's u-transform (`NagC06Series.c06ba`).\n\n**Equivalents** NAG `c06ba` (`nag_sum_accelerate_levin`).\n\n",
+     "page": "sig/NAG.md#val-c06ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sum_accelerate_levin",
+     "spec": "val nag_sum_accelerate_levin : RealVector.vector -> C06Series.accel_result",
+     "doc": "`nag_sum_accelerate_levin terms` accelerates a real series (`c06ba`).\n\n",
+     "page": "sig/NAG.md#val-nag_sum_accelerate_levin"
+    },
+    {
+     "kind": "val",
+     "name": "d01aj",
+     "spec": "val d01aj : D01.quad_opts -> (real -> real) * real * real -> D01.quad_result",
+     "doc": "`d01aj opts (f, a, b)` evaluates a finite-interval 1D integral via adaptive QAGS (`NagD01.d01aj`).\n\n**Equivalents** NAG `d01aj` (`nag_quad_1d_fin_gen`).\n\n",
+     "page": "sig/NAG.md#val-d01aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quad_1d_fin_gen",
+     "spec": "val nag_quad_1d_fin_gen : D01.quad_opts -> (real -> real) * real * real -> D01.quad_result",
+     "doc": "`nag_quad_1d_fin_gen opts (f, a, b)` evaluates a finite 1D integral (`d01aj`).\n\n",
+     "page": "sig/NAG.md#val-nag_quad_1d_fin_gen"
+    },
+    {
+     "kind": "val",
+     "name": "d04aa",
+     "spec": "val d04aa : {\n  f : real -> real,\n  x : real,\n  maxOrder : int,\n  step : real\n} -> D04.deriv_result",
+     "doc": "`d04aa spec` estimates derivatives of a smooth 1D function via Neville extrapolation (`NagD04.d04aa`).\n\n**Equivalents** NAG `d04aa` (`nag_numdiff_1d_high_order`).\n\n",
+     "page": "sig/NAG.md#val-d04aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_numdiff_1d_high_order",
+     "spec": "val nag_numdiff_1d_high_order : {\n  f : real -> real,\n  x : real,\n  maxOrder : int,\n  step : real\n} -> D04.deriv_result",
+     "doc": "`nag_numdiff_1d_high_order spec` estimates high-order 1D derivatives (`d04aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_numdiff_1d_high_order"
+    },
+    {
+     "kind": "val",
+     "name": "s15ae",
+     "spec": "val s15ae : real -> real",
+     "doc": "`s15ae x` computes the error function `erf(x)` (`NagS.s15ae`).\n\n**Equivalents** NAG `s15ae` (`nag_specfun_erf`).\n\n",
+     "page": "sig/NAG.md#val-s15ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_erf",
+     "spec": "val nag_specfun_erf : real -> real",
+     "doc": "`nag_specfun_erf x` computes the error function `erf(x)` (`s15ae`).\n\n",
+     "page": "sig/NAG.md#val-nag_specfun_erf"
+    },
+    {
+     "kind": "val",
+     "name": "s17ae",
+     "spec": "val s17ae : real -> real",
+     "doc": "`s17ae x` computes the Bessel function of the first kind `J_0(x)` (`NagS.s17ae`).\n\n**Equivalents** NAG `s17ae` (`nag_specfun_bessel_j0`).\n\n",
+     "page": "sig/NAG.md#val-s17ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_specfun_bessel_j0",
+     "spec": "val nag_specfun_bessel_j0 : real -> real",
+     "doc": "`nag_specfun_bessel_j0 x` computes `J_0(x)` (`s17ae`).\n\n",
+     "page": "sig/NAG.md#val-nag_specfun_bessel_j0"
+    },
+    {
+     "kind": "val",
+     "name": "f01ec",
+     "spec": "val f01ec : Tensor.f64 -> Tensor.f64",
+     "doc": "`f01ec a` computes the matrix exponential `exp(A)` of real square matrix `a` (`NagF01.f01ec`).\n\n**Equivalents** NAG `f01ec` (`nag_real_mat_exp`).\n\n",
+     "page": "sig/NAG.md#val-f01ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_mat_exp",
+     "spec": "val nag_real_mat_exp : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_real_mat_exp a` computes `exp(A)` (`f01ec`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_mat_exp"
+    },
+    {
+     "kind": "val",
+     "name": "f02fa",
+     "spec": "val f02fa : {uplo : F02.uplo} -> Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`f02fa {uplo} a` computes all eigenvalues and eigenvectors of real symmetric `a` (`NagF02.f02fa`).\n\n**Equivalents** NAG `f02fa` (`nag_real_symm_all_eigenvalues`).\n\n",
+     "page": "sig/NAG.md#val-f02fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_symm_all_eigenvalues",
+     "spec": "val nag_real_symm_all_eigenvalues : {uplo : F02.uplo} -> Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}",
+     "doc": "`nag_real_symm_all_eigenvalues {uplo} a` computes symmetric eigendecomposition (`f02fa`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_symm_all_eigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "f03ba",
+     "spec": "val f03ba : 'a Tensor.t -> {sign : 'a Tensor.t, logabsdet : Tensor.f64}",
+     "doc": "`f03ba a` computes overflow-safe `{sign, logabsdet}` of square matrix `a` (`NagF03.f03ba`).\n\n**Equivalents** NAG `f03ba` (`nag_real_gen_slogdet`).\n\n",
+     "page": "sig/NAG.md#val-f03ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_gen_slogdet",
+     "spec": "val nag_real_gen_slogdet : 'a Tensor.t -> {sign : 'a Tensor.t, logabsdet : Tensor.f64}",
+     "doc": "`nag_real_gen_slogdet a` computes `{sign, logabsdet}` of `a` (`f03ba`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_gen_slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "f04ba",
+     "spec": "val f04ba : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f04ba (a, b)` solves linear system `A X = B` via partial-pivoted LU (`NagF04.f04ba`).\n\n**Equivalents** NAG `f04ba` (`nag_real_lin_eqn`).\n\n",
+     "page": "sig/NAG.md#val-f04ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_lin_eqn",
+     "spec": "val nag_real_lin_eqn : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_real_lin_eqn (a, b)` solves `A X = B` (`f04ba`).\n\n",
+     "page": "sig/NAG.md#val-nag_real_lin_eqn"
+    },
+    {
+     "kind": "val",
+     "name": "f07ad",
+     "spec": "val f07ad : 'a Tensor.t -> {p : Tensor.i64, l : 'a Tensor.t, u : 'a Tensor.t}",
+     "doc": "`f07ad a` computes the partial-pivoted LU factorization `P A = L U` (`NagF07.f07ad`).\n\n**Equivalents** NAG `f07ad` (`nag_dgetrf`).\n\n",
+     "page": "sig/NAG.md#val-f07ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dgetrf",
+     "spec": "val nag_dgetrf : 'a Tensor.t -> {p : Tensor.i64, l : 'a Tensor.t, u : 'a Tensor.t}",
+     "doc": "`nag_dgetrf a` computes LU factorization `P A = L U` (`f07ad`).\n\n",
+     "page": "sig/NAG.md#val-nag_dgetrf"
+    },
+    {
+     "kind": "val",
+     "name": "f08fa",
+     "spec": "val f08fa : {uplo : F08.uplo} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`f08fa {uplo} a` computes all eigenvalues and eigenvectors of symmetric/Hermitian `a` (`NagF08.f08fa`).\n\n**Equivalents** NAG `f08fa` (`nag_dsyev`).\n\n",
+     "page": "sig/NAG.md#val-f08fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dsyev",
+     "spec": "val nag_dsyev : {uplo : F08.uplo} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`nag_dsyev {uplo} a` computes symmetric/Hermitian eigendecomposition (`f08fa`).\n\n",
+     "page": "sig/NAG.md#val-nag_dsyev"
+    },
+    {
+     "kind": "val",
+     "name": "f10ca",
+     "spec": "val f10ca : {rank : int, oversample : int, powerIter : int, sketch : F10.sketch_kind} ->\n            Tensor.f64 -> Random.gen ->\n            {u : Tensor.f64, s : Tensor.f64, vt : Tensor.f64} * Random.gen",
+     "doc": "`f10ca opts a gen` computes a deterministic truncated randomized SVD of `a` (`NagF10.f10ca`).\n\n**Equivalents** NAG `f10ca` (`nag_rand_svd`).\n\n",
+     "page": "sig/NAG.md#val-f10ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_svd",
+     "spec": "val nag_rand_svd : {rank : int, oversample : int, powerIter : int, sketch : F10.sketch_kind} ->\n                   Tensor.f64 -> Random.gen ->\n                   {u : Tensor.f64, s : Tensor.f64, vt : Tensor.f64} * Random.gen",
+     "doc": "`nag_rand_svd opts a gen` computes truncated randomized SVD (`f10ca`).\n\n",
+     "page": "sig/NAG.md#val-nag_rand_svd"
+    },
+    {
+     "kind": "val",
+     "name": "f16ea",
+     "spec": "val f16ea : {prec : F16.acc_prec} -> Tensor.f64 * Tensor.f64 -> real",
+     "doc": "`f16ea {prec} (x, y)` computes extended-precision real dot product (`NagF16.f16ea`).\n\n**Equivalents** NAG `f16ea` (`nag_ddot_ex`).\n\n",
+     "page": "sig/NAG.md#val-f16ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ddot_ex",
+     "spec": "val nag_ddot_ex : {prec : F16.acc_prec} -> Tensor.f64 * Tensor.f64 -> real",
+     "doc": "`nag_ddot_ex {prec} (x, y)` computes extended-precision real dot product (`f16ea`).\n\n",
+     "page": "sig/NAG.md#val-nag_ddot_ex"
+    },
+    {
+     "kind": "val",
+     "name": "c06pa",
+     "spec": "val c06pa : Tensor.f64 -> Tensor.c128",
+     "doc": "`c06pa x` computes the 1D real-to-Hermitian forward FFT (`NagC06.c06pa`).\n\n**Equivalents** NAG `c06pa` (`nag_fft_real_1d`).\n\n",
+     "page": "sig/NAG.md#val-c06pa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_real_1d",
+     "spec": "val nag_fft_real_1d : Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_fft_real_1d x` computes the 1D real-to-Hermitian forward FFT (`c06pa`).\n\n",
+     "page": "sig/NAG.md#val-nag_fft_real_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pc",
+     "spec": "val c06pc : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`c06pc {forward} x` computes the 1D complex-to-complex FFT or inverse FFT (`NagC06.c06pc`).\n\n**Equivalents** NAG `c06pc` (`nag_fft_complex_1d`).\n\n",
+     "page": "sig/NAG.md#val-c06pc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_complex_1d",
+     "spec": "val nag_fft_complex_1d : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_fft_complex_1d {forward} x` computes the 1D complex FFT (`c06pc`).\n\n",
+     "page": "sig/NAG.md#val-nag_fft_complex_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ca",
+     "spec": "val c09ca : {wavelet : C09.family, mode : C09.border_mode, limits : FftError.limits} ->\n            Tensor.f64 -> {cA : Tensor.f64, cD : Tensor.f64}",
+     "doc": "`c09ca opts x` computes a single-level 1D discrete wavelet transform (`NagC09.c09ca`).\n\n**Equivalents** NAG `c09ca` (`nag_dwt_1d`).\n\n",
+     "page": "sig/NAG.md#val-c09ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dwt_1d",
+     "spec": "val nag_dwt_1d : {wavelet : C09.family, mode : C09.border_mode, limits : FftError.limits} ->\n                 Tensor.f64 -> {cA : Tensor.f64, cD : Tensor.f64}",
+     "doc": "`nag_dwt_1d opts x` computes a single-level 1D DWT (`c09ca`).\n\n",
+     "page": "sig/NAG.md#val-nag_dwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "f11ja",
+     "spec": "val f11ja : F11.chol_options -> 'a SparseMat.t -> 'a F11.chol_factor",
+     "doc": "`f11ja opts a` computes sparse Cholesky factorization of SPD/HPD matrix `a` (`NagF11.f11ja`).\n\n**Equivalents** NAG `f11ja` (`nag_sparse_chol_factor`).\n\n",
+     "page": "sig/NAG.md#val-f11ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_chol_factor",
+     "spec": "val nag_sparse_chol_factor : F11.chol_options -> 'a SparseMat.t -> 'a F11.chol_factor",
+     "doc": "`nag_sparse_chol_factor opts a` computes sparse Cholesky factorization (`f11ja`).\n\n",
+     "page": "sig/NAG.md#val-nag_sparse_chol_factor"
+    },
+    {
+     "kind": "val",
+     "name": "f11md",
+     "spec": "val f11md : F11.lu_options -> 'a SparseMat.t -> 'a F11.lu_factor",
+     "doc": "`f11md opts a` computes sparse LU factorization of general matrix `a` (`NagF11.f11md`).\n\n**Equivalents** NAG `f11md` (`nag_sparse_lu_factor`).\n\n",
+     "page": "sig/NAG.md#val-f11md"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_lu_factor",
+     "spec": "val nag_sparse_lu_factor : F11.lu_options -> 'a SparseMat.t -> 'a F11.lu_factor",
+     "doc": "`nag_sparse_lu_factor opts a` computes sparse LU factorization (`f11md`).\n\n",
+     "page": "sig/NAG.md#val-nag_sparse_lu_factor"
+    },
+    {
+     "kind": "val",
+     "name": "f12ja",
+     "spec": "val f12ja : F12.feast_options",
+     "doc": "Default FEAST contour-integration subspace eigensolver options (`NagF12.f12ja`).\n\n**Equivalents** NAG `f12ja` (`nag_feast_default_opts`).\n\n",
+     "page": "sig/NAG.md#val-f12ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_default_opts",
+     "spec": "val nag_feast_default_opts : F12.feast_options",
+     "doc": "Default FEAST eigensolver options (`f12ja`).\n\n",
+     "page": "sig/NAG.md#val-nag_feast_default_opts"
+    },
+    {
+     "kind": "val",
+     "name": "f12jb",
+     "spec": "val f12jb : F12.feast_options -> {a : 'a SparseMat.t, emin : real, emax : real} -> 'a F12.feast_hermitian_result",
+     "doc": "`f12jb opts spec` finds all Hermitian eigenvalues in `[emin, emax]` via FEAST (`NagF12.f12jb`).\n\n**Equivalents** NAG `f12jb` (`nag_feast_hermitian`).\n\n",
+     "page": "sig/NAG.md#val-f12jb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_hermitian",
+     "spec": "val nag_feast_hermitian : F12.feast_options -> {a : 'a SparseMat.t, emin : real, emax : real} -> 'a F12.feast_hermitian_result",
+     "doc": "`nag_feast_hermitian opts spec` finds interior Hermitian eigenpairs via FEAST (`f12jb`).\n\n",
+     "page": "sig/NAG.md#val-nag_feast_hermitian"
+    },
+    {
+     "kind": "val",
+     "name": "e01be",
+     "spec": "val e01be : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`e01be (x, f)` builds a monotonicity-preserving piecewise cubic Hermite interpolant (`NagE01.e01be`).\n\n**Equivalents** NAG `e01be` (`nag_1d_monotonic_interpolant`).\n\n",
+     "page": "sig/NAG.md#val-e01be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_interpolant",
+     "spec": "val nag_1d_monotonic_interpolant : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`nag_1d_monotonic_interpolant (x, f)` builds a monotonic PCHIP interpolant (`e01be`).\n\n",
+     "page": "sig/NAG.md#val-nag_1d_monotonic_interpolant"
+    },
+    {
+     "kind": "val",
+     "name": "e01bf",
+     "spec": "val e01bf : Spline.t * RealVector.vector -> RealVector.vector",
+     "doc": "`e01bf (s, px)` evaluates a monotonic cubic Hermite interpolant at points `px` (`NagE01.e01bf`).\n\n**Equivalents** NAG `e01bf` (`nag_1d_monotonic_eval`).\n\n",
+     "page": "sig/NAG.md#val-e01bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_eval",
+     "spec": "val nag_1d_monotonic_eval : Spline.t * RealVector.vector -> RealVector.vector",
+     "doc": "`nag_1d_monotonic_eval (s, px)` evaluates a monotonic interpolant (`e01bf`).\n\n",
+     "page": "sig/NAG.md#val-nag_1d_monotonic_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e02ba",
+     "spec": "val e02ba : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int\n} -> BSplineFit.curve",
+     "doc": "`e02ba spec` fits a weighted least-squares B-spline curve with given interior knots (`NagE02.e02ba`).\n\n**Equivalents** NAG `e02ba` (`nag_1d_spline_fit_knots`).\n\n",
+     "page": "sig/NAG.md#val-e02ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_fit_knots",
+     "spec": "val nag_1d_spline_fit_knots : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int\n} -> BSplineFit.curve",
+     "doc": "`nag_1d_spline_fit_knots spec` fits a weighted least-squares B-spline curve (`e02ba`).\n\n",
+     "page": "sig/NAG.md#val-nag_1d_spline_fit_knots"
+    },
+    {
+     "kind": "val",
+     "name": "e02ad",
+     "spec": "val e02ad : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result",
+     "doc": "`e02ad spec` computes weighted least-squares 1D Chebyshev series fits (`NagE02.e02ad`).\n\n**Equivalents** NAG `e02ad` (`nag_1d_cheb_fit`).\n\n",
+     "page": "sig/NAG.md#val-e02ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_fit",
+     "spec": "val nag_1d_cheb_fit : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result",
+     "doc": "`nag_1d_cheb_fit spec` computes a 1D Chebyshev series fit (`e02ad`).\n\n",
+     "page": "sig/NAG.md#val-nag_1d_cheb_fit"
+    },
+    {
+     "kind": "val",
+     "name": "d02cj",
+     "spec": "val d02cj : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`d02cj spec` integrates a non-stiff ODE IVP via Adams-Bashforth-Moulton (`NagD02.d02cj`).\n\n**Equivalents** NAG `d02cj` (`nag_ode_ivp_adams_roots`).\n\n",
+     "page": "sig/NAG.md#val-d02cj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_adams_roots",
+     "spec": "val nag_ode_ivp_adams_roots : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`nag_ode_ivp_adams_roots spec` integrates an ODE IVP with Adams method (`d02cj`).\n\n",
+     "page": "sig/NAG.md#val-nag_ode_ivp_adams_roots"
+    },
+    {
+     "kind": "val",
+     "name": "d05aa",
+     "spec": "val d05aa : {\n  kernel : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`d05aa spec` solves a smooth linear Fredholm integral equation of the second kind (`NagD05.d05aa`).\n\n**Equivalents** NAG `d05aa` (`nag_inteq_fredholm2_smooth`).\n\n",
+     "page": "sig/NAG.md#val-d05aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_fredholm2_smooth",
+     "spec": "val nag_inteq_fredholm2_smooth : {\n  kernel : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`nag_inteq_fredholm2_smooth spec` solves a Fredholm 2nd-kind equation (`d05aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_inteq_fredholm2_smooth"
+    },
+    {
+     "kind": "val",
+     "name": "d03pc",
+     "spec": "val d03pc : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03pc opts spec` solves a 1D parabolic PDE system via Method of Lines FD (`NagD03.d03pc`).\n\n**Equivalents** NAG `d03pc` (`nag_pde_1d_parab_fd`).\n\n",
+     "page": "sig/NAG.md#val-d03pc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_fd",
+     "spec": "val nag_pde_1d_parab_fd : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_fd opts spec` solves a 1D parabolic PDE via MOL FD (`d03pc`).\n\n",
+     "page": "sig/NAG.md#val-nag_pde_1d_parab_fd"
+    },
+    {
+     "kind": "val",
+     "name": "d06aa",
+     "spec": "val d06aa : Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06aa pslg` builds a 2D constrained Delaunay triangulation of a PSLG (`NagD06.d06aa`).\n\n**Equivalents** NAG `d06aa` (`nag_mesh2d_inc`).\n\n",
+     "page": "sig/NAG.md#val-d06aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_inc",
+     "spec": "val nag_mesh2d_inc : Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_inc pslg` builds a 2D incremental CDT mesh (`d06aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_mesh2d_inc"
+    },
+    {
+     "kind": "val",
+     "name": "e04ra",
+     "spec": "val e04ra : int -> E04.noms_handle",
+     "doc": "`e04ra nvar` initializes an immutable NOMS optimization handle with `nvar` variables (`NagE04.e04ra`).\n\n**Equivalents** NAG `e04ra` (`nag_opt_handle_init`).\n\n",
+     "page": "sig/NAG.md#val-e04ra"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_init",
+     "spec": "val nag_opt_handle_init : int -> E04.noms_handle",
+     "doc": "`nag_opt_handle_init nvar` initializes a NOMS handle (`e04ra`).\n\n",
+     "page": "sig/NAG.md#val-nag_opt_handle_init"
+    },
+    {
+     "kind": "val",
+     "name": "e04mt",
+     "spec": "val e04mt : E04.noms_handle -> OptModel.solution",
+     "doc": "`e04mt h` solves an LP model in NOMS handle `h` via Mehrotra interior-point method (`NagE04.e04mt`).\n\n**Equivalents** NAG `e04mt` (`nag_opt_handle_solve_lp_ipm`).\n\n",
+     "page": "sig/NAG.md#val-e04mt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_handle_solve_lp_ipm",
+     "spec": "val nag_opt_handle_solve_lp_ipm : E04.noms_handle -> OptModel.solution",
+     "doc": "`nag_opt_handle_solve_lp_ipm h` solves a NOMS LP via IPM (`e04mt`).\n\n",
+     "page": "sig/NAG.md#val-nag_opt_handle_solve_lp_ipm"
+    },
+    {
+     "kind": "val",
+     "name": "e05jb",
+     "spec": "val e05jb : OptGlobal.mcs_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`e05jb opts prob` performs box-constrained global optimization via MCS (`NagE05.e05jb`).\n\n**Equivalents** NAG `e05jb` (`nag_glopt_bnd_mcs_solve`).\n\n",
+     "page": "sig/NAG.md#val-e05jb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_glopt_bnd_mcs_solve",
+     "spec": "val nag_glopt_bnd_mcs_solve : OptGlobal.mcs_options -> OptGlobal.box_problem -> OptGlobal.solution",
+     "doc": "`nag_glopt_bnd_mcs_solve opts prob` runs multilevel coordinate search (`e05jb`).\n\n",
+     "page": "sig/NAG.md#val-nag_glopt_bnd_mcs_solve"
+    },
+    {
+     "kind": "val",
+     "name": "h02bk",
+     "spec": "val h02bk : OptMilp.options -> OptMilp.problem -> OptMilp.solution",
+     "doc": "`h02bk opts prob` solves a sparse Mixed-Integer Linear Program via branch-and-cut (`NagH.h02bk`).\n\n**Equivalents** NAG `h02bk` (`nag_mip_ilp_sparse`).\n\n",
+     "page": "sig/NAG.md#val-h02bk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mip_ilp_sparse",
+     "spec": "val nag_mip_ilp_sparse : OptMilp.options -> OptMilp.problem -> OptMilp.solution",
+     "doc": "`nag_mip_ilp_sparse opts prob` solves a sparse MILP (`h02bk`).\n\n",
+     "page": "sig/NAG.md#val-nag_mip_ilp_sparse"
+    },
+    {
+     "kind": "val",
+     "name": "g01aa",
+     "spec": "val g01aa : real vector -> Stats.summary",
+     "doc": "`g01aa x` computes one-variable summary statistics of sample `x` (`NagG01.g01aa`).\n\n**Equivalents** NAG `g01aa` (`nag_summary_stats_1var`).\n\n",
+     "page": "sig/NAG.md#val-g01aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_summary_stats_1var",
+     "spec": "val nag_summary_stats_1var : real vector -> Stats.summary",
+     "doc": "`nag_summary_stats_1var x` computes 1-variable summary statistics (`g01aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_summary_stats_1var"
+    },
+    {
+     "kind": "val",
+     "name": "g01ea",
+     "spec": "val g01ea : real -> real",
+     "doc": "`g01ea x` computes the lower-tail standard Normal CDF `Phi(x)` (`NagG01.g01ea`).\n\n**Equivalents** NAG `g01ea` (`nag_prob_normal`).\n\n",
+     "page": "sig/NAG.md#val-g01ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_normal",
+     "spec": "val nag_prob_normal : real -> real",
+     "doc": "`nag_prob_normal x` computes the standard Normal CDF `Phi(x)` (`g01ea`).\n\n",
+     "page": "sig/NAG.md#val-nag_prob_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g02aa",
+     "spec": "val g02aa : {limits : StatsLimits.t, matrix : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`g02aa args` computes the nearest correlation matrix in Frobenius norm (`NagG02.g02aa`).\n\n**Equivalents** NAG `g02aa` (`nag_correg_corrmat_nearest`).\n\n",
+     "page": "sig/NAG.md#val-g02aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest",
+     "spec": "val nag_correg_corrmat_nearest : {limits : StatsLimits.t, matrix : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`nag_correg_corrmat_nearest args` computes the nearest correlation matrix (`g02aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_correg_corrmat_nearest"
+    },
+    {
+     "kind": "val",
+     "name": "g03aa",
+     "spec": "val g03aa : {limits : StatsLimits.t, data : Tensor.f64, nComponents : int option, standardize : bool} -> StatsMultivar.pca_result",
+     "doc": "`g03aa args` performs principal component analysis on data matrix `data` (`NagG03.g03aa`).\n\n**Equivalents** NAG `g03aa` (`nag_mv_prin_comp`).\n\n",
+     "page": "sig/NAG.md#val-g03aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_prin_comp",
+     "spec": "val nag_mv_prin_comp : {limits : StatsLimits.t, data : Tensor.f64, nComponents : int option, standardize : bool} -> StatsMultivar.pca_result",
+     "doc": "`nag_mv_prin_comp args` performs principal component analysis (`g03aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_mv_prin_comp"
+    },
+    {
+     "kind": "val",
+     "name": "g05kf",
+     "spec": "val g05kf : RandomEngine.engine * Word64.word -> G05.rng_state",
+     "doc": "`g05kf (engine, seed)` initializes a repeatable immutable PRNG state (`NagG05.g05kf`).\n\n**Equivalents** NAG `g05kf` (`nag_rand_init_repeat`).\n\n",
+     "page": "sig/NAG.md#val-g05kf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_init_repeat",
+     "spec": "val nag_rand_init_repeat : RandomEngine.engine * Word64.word -> G05.rng_state",
+     "doc": "`nag_rand_init_repeat (engine, seed)` initializes a repeatable PRNG state (`g05kf`).\n\n",
+     "page": "sig/NAG.md#val-nag_rand_init_repeat"
+    },
+    {
+     "kind": "val",
+     "name": "g13na",
+     "spec": "val g13na : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`g13na opts x` detects exact optimal multiple changepoints via PELT (`NagG13.g13na`).\n\n**Equivalents** NAG `g13na` (`nag_tsa_cp_pelt`).\n\n",
+     "page": "sig/NAG.md#val-g13na"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_cp_pelt",
+     "spec": "val nag_tsa_cp_pelt : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`nag_tsa_cp_pelt opts x` detects multiple changepoints via PELT (`g13na`).\n\n",
+     "page": "sig/NAG.md#val-nag_tsa_cp_pelt"
+    },
+    {
+     "kind": "val",
+     "name": "g22ya",
+     "spec": "val g22ya : {\n  limits : StatsLimits.t,\n  vars : StatsFormula.var_spec vector,\n  formula : string\n} -> G22.formula_handle",
+     "doc": "`g22ya args` initializes an immutable Wilkinson linear-model formula handle (`NagG22.g22ya`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_init`).\n\n",
+     "page": "sig/NAG.md#val-g22ya"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_init",
+     "spec": "val nag_lm_formula_init : {\n  limits : StatsLimits.t,\n  vars : StatsFormula.var_spec vector,\n  formula : string\n} -> G22.formula_handle",
+     "doc": "`nag_lm_formula_init args` initializes a Wilkinson formula handle (`g22ya`).\n\n",
+     "page": "sig/NAG.md#val-nag_lm_formula_init"
+    },
+    {
+     "kind": "val",
+     "name": "s30aa",
+     "spec": "val s30aa : {\n  kind : S30.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`s30aa spec` computes the Black-Scholes-Merton European option price (`NagS30.s30aa`).\n\n**Equivalents** NAG `s30aa` (`nag_opt_bsm_price`).\n\n",
+     "page": "sig/NAG.md#val-s30aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bsm_price",
+     "spec": "val nag_opt_bsm_price : {\n  kind : S30.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`nag_opt_bsm_price spec` computes the BSM European option price (`s30aa`).\n\n",
+     "page": "sig/NAG.md#val-nag_opt_bsm_price"
+    },
+    {
+     "kind": "val",
+     "name": "s30ab",
+     "spec": "val s30ab : {\n  kind : S30.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> S30.greeks",
+     "doc": "`s30ab spec` computes the BSM European option price and analytical Greeks (`NagS30.s30ab`).\n\n**Equivalents** NAG `s30ab` (`nag_opt_bsm_greeks`).\n\n",
+     "page": "sig/NAG.md#val-s30ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_opt_bsm_greeks",
+     "spec": "val nag_opt_bsm_greeks : {\n  kind : S30.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> S30.greeks",
+     "doc": "`nag_opt_bsm_greeks spec` computes BSM price and analytical Greeks (`s30ab`).\n\n",
+     "page": "sig/NAG.md#val-nag_opt_bsm_greeks"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Nag": "NAG"
+ }
+}

@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 165 requirements across 48 files become 24 nodes and 30 arrows.
+that what is left is the shape of the library and not a wall of lines: the 177 requirements across 50 files become 25 nodes and 31 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Numerical computing and statistics<br>(24)"]
+  a0["Numerical computing and statistics<br>(25)"]
 ```
 
 ## Numerical computing and statistics
@@ -47,13 +47,14 @@ flowchart TD
   n14["SparseDirect : SPARSE_DIRECT"]
   n15["SparsePrecond : SPARSE_PRECOND"]
   n16["SparseKrylov : SPARSE_KRYLOV"]
-  n17["SparseEigen : SPARSE_EIGEN"]
-  n18["SparseFunc : SPARSE_FUNC"]
-  n19["SparseExact : SPARSE_EXACT"]
-  n20["SparseMtx : SPARSE_MTX"]
-  n21["SparseHb : SPARSE_HB"]
-  n22["SparsePretty : SPARSE_PRETTY"]
-  n23["SparseRepl : SPARSE_REPL"]
+  n17["SparseKrylovRev : SPARSE_KRYLOV_REV"]
+  n18["SparseEigen : SPARSE_EIGEN"]
+  n19["SparseFunc : SPARSE_FUNC"]
+  n20["SparseExact : SPARSE_EXACT"]
+  n21["SparseMtx : SPARSE_MTX"]
+  n22["SparseHb : SPARSE_HB"]
+  n23["SparsePretty : SPARSE_PRETTY"]
+  n24["SparseRepl : SPARSE_REPL"]
   n1 --> n0
   n3 --> n2
   n3 --> n1
@@ -74,16 +75,17 @@ flowchart TD
   n14 --> n13
   n15 --> n14
   n16 --> n6
-  n17 --> n14
   n17 --> n16
-  n18 --> n5
-  n18 --> n6
-  n19 --> n3
-  n20 --> n5
+  n18 --> n14
+  n18 --> n16
+  n19 --> n5
+  n19 --> n6
+  n20 --> n3
   n21 --> n5
   n22 --> n5
-  n22 --> n7
-  n23 --> n22
+  n23 --> n5
+  n23 --> n7
+  n24 --> n23
 ```
 
 ---

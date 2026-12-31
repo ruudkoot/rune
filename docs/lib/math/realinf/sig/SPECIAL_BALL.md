@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 118 of 118 entries documented |
+| Documentation | 122 of 122 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/special\_ball\_sig.sml](../../../../../lib/math/realinf/special_ball_sig.sml) |
 
@@ -38,7 +38,8 @@ Rigorous real and complex special mathematical functions on [`RealBall.t`](../si
 [Gamma half-integers, Tricomi U, and Bessel/Hankel additions](#gamma-half-integers-tricomi-u-and-besselhankel-additions) &middot;
 [Lerch transcendent, multiple polylogarithms, and multiple zeta values](#lerch-transcendent-multiple-polylogarithms-and-multiple-zeta-values) &middot;
 [Inverse Mellin transforms of Gamma products (Dokchitser/Molin kernels)](#inverse-mellin-transforms-of-gamma-products-dokchitsermolin-kernels) &middot;
-[Dedekind eta, Weber functions, theta nulls, Jacobi elliptic, and roots of unity](#dedekind-eta-weber-functions-theta-nulls-jacobi-elliptic-and-roots-of-unity)
+[Dedekind eta, Weber functions, theta nulls, Jacobi elliptic, and roots of unity](#dedekind-eta-weber-functions-theta-nulls-jacobi-elliptic-and-roots-of-unity) &middot;
+[Mathieu characteristic values and periodic functions](#mathieu-characteristic-values-and-periodic-functions)
 
 ## Interface
 
@@ -165,6 +166,10 @@ sig
   val <a href="#val-thetanull">thetaNull</a> : int -&gt; ComplexBall.t * int -&gt; ComplexBall.t
   val <a href="#val-elljacobi">ellJacobi</a> : int -&gt; ComplexBall.t * ComplexBall.t -&gt; {<a href="#fld-elljacobi.sn">sn</a> : ComplexBall.t, <a href="#fld-elljacobi.cn">cn</a> : ComplexBall.t, <a href="#fld-elljacobi.dn">dn</a> : ComplexBall.t}
   val <a href="#val-rootsof1">rootsOf1</a> : int -&gt; int -&gt; ComplexBall.t
+  val <a href="#val-mathieua">mathieuA</a> : int -&gt; int * RealBall.t -&gt; RealBall.t
+  val <a href="#val-mathieub">mathieuB</a> : int -&gt; int * RealBall.t -&gt; RealBall.t
+  val <a href="#val-mathieuce">mathieuCe</a> : int -&gt; int * RealBall.t * RealBall.t -&gt; RealBall.t
+  val <a href="#val-mathieuse">mathieuSe</a> : int -&gt; int * RealBall.t * RealBall.t -&gt; RealBall.t
 end
 </pre>
 
@@ -1207,6 +1212,56 @@ val rootsOf1 : int -> int -> ComplexBall.t
 `rootsOf1 prec n` computes the primitive `n`\-th root of unity `exp(2*pi*i/n)` (`n >= 1`).
 
 **Equivalents** PARI/GP `rootsof1`.
+
+## Mathieu characteristic values and periodic functions
+
+### <a name="val-mathieua"></a>`mathieuA`
+
+```sml
+val mathieuA : int -> int * RealBall.t -> RealBall.t
+```
+
+`mathieuA prec (r, q)` computes the characteristic value `a_r(q)` of the even periodic Mathieu function (`r >= 0`).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `r < 0`.
+
+**Equivalents** NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_a`; Mathematica `MathieuCharacteristicA`.
+
+### <a name="val-mathieub"></a>`mathieuB`
+
+```sml
+val mathieuB : int -> int * RealBall.t -> RealBall.t
+```
+
+`mathieuB prec (r, q)` computes the characteristic value `b_r(q)` of the odd periodic Mathieu function (`r >= 1`).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `r < 1`.
+
+**Equivalents** NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_b`; Mathematica `MathieuCharacteristicB`.
+
+### <a name="val-mathieuce"></a>`mathieuCe`
+
+```sml
+val mathieuCe : int -> int * RealBall.t * RealBall.t -> RealBall.t
+```
+
+`mathieuCe prec (r, q, x)` computes the even periodic Mathieu function `ce_r(x, q)` in radians (`r >= 0`).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `r < 0`.
+
+**Equivalents** NAG Mark 31.1 `S22`; SciPy `special.mathieu_cem`; Mathematica `MathieuC`.
+
+### <a name="val-mathieuse"></a>`mathieuSe`
+
+```sml
+val mathieuSe : int -> int * RealBall.t * RealBall.t -> RealBall.t
+```
+
+`mathieuSe prec (r, q, x)` computes the odd periodic Mathieu function `se_r(x, q)` in radians (`r >= 1`).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `r < 1`.
+
+**Equivalents** NAG Mark 31.1 `S22`; SciPy `special.mathieu_sem`; Mathematica `MathieuS`.
 
 ---
 
