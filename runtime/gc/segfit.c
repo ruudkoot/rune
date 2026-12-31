@@ -12,7 +12,8 @@
    goes into free blocks alone. A chunk whose blocks are all free goes back
    to the pool. Objects that were in the heap before it became this space
    (heap_init's) lie side by side in blocks of no class, which become free
-   when nothing in them is reached. */
+   when nothing in them is reached, neither what begins in them nor what
+   runs into them from the block before. */
 #include "gc/gc.h"
 #include <string.h>
 
@@ -197,9 +198,16 @@ static size_t marked(Chunk *c, size_t b) {
     return n;
 }
 
-/* After a full collection marked: each block's bits counted -- none, and it
-   is free; free cells, and it goes on its class's list -- and a chunk with
-   every block free given back */
+/* whether an object that begins in an earlier block reaches into block b: one
+   of objects side by side, which no block's end holds up as it does a class's cells */
+static int runs_into(Chunk *c, size_t b) {
+    size_t at = b << SF_BLOCK_SHIFT;
+    return at > c->payload && chunk_object_covering(c, at - c->payload) != CHUNK_END;
+}
+
+/* After a full collection marked: each block's bits counted -- none, and no
+   object that runs into it, and it is free; free cells, and it goes on its
+   class's list -- and a chunk with every block free given back */
 void segfit_sweep(VM *vm, int counted) {
     forget_blocks(vm);
     vm->gc.sf_nfree = 0;
@@ -212,7 +220,7 @@ void segfit_sweep(VM *vm, int counted) {
             char *block = (char *)c + (b << SF_BLOCK_SHIFT);
             size_t m = !blocks[b].cls ? 0 : counted == SWEEP_COUNTED ? blocks[b].marked : marked(c, b);
             blocks[b].marked = 0;
-            if (!m) {
+            if (!m && !(blocks[b].cls == SF_MIXED && runs_into(c, b))) {
                 blocks[b].cls = 0;
                 push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, block);
                 continue;

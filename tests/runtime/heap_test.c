@@ -446,6 +446,35 @@ int main(void) {
         vm_destroy(sv);
     }
 
+    /* What lay in the heap before it was segregated, or was slid down at the
+       limit, lies side by side: a block in which nothing begins is not free
+       while an object of the block before runs into it */
+    {
+        VM *rv = new_vm(1 << 20);
+        rv->gc.old_kind = OLD_SEGFIT;
+        enum { N = 200, LEN = 400 };
+        for (int i = 0; i < N; i++) vm_push(rv, tuple(rv, LEN, 1000 * i));
+        heap_nursery(rv, 1 << 14);
+        int over = -1;
+        for (int i = N / 2; i < N && over < 0; i++) {
+            char *t = (char *)val_ptr(rv->stack[i]);
+            if ((uintptr_t)t >> SF_BLOCK_SHIFT != (uintptr_t)(t + obj_size((Obj *)t) - 1) >> SF_BLOCK_SHIFT) over = i;
+        }
+        CHECK("an object lies in two blocks", over >= 0);
+        for (int i = 0; i < N; i++) if (i != over) rv->stack[i] = mk_unit();
+        vm_gc(rv, 0);
+        CHECK("it is not moved, and the heap without the others passes heap_check", heap_check(rv, NULL) == NULL);
+        for (int k = 0; k < 40; k++) for (int i = 0; i < N; i++) if (i != over) rv->stack[i] = tuple(rv, (uint32_t)(1 + i % 5), 7 * i);
+        collect_minor(rv);
+        for (int i = 0; i < N; i++) if (i != over) rv->stack[i] = tuple(rv, 100, 7 * i);
+        collect_minor(rv);
+        Obj *t = val_ptr(rv->stack[over]);
+        int whole = obj_len(t) == LEN;
+        for (uint32_t k = 0; whole && k < LEN; k++) whole = obj_field(t, k) == mk_imm(1000 * over + (int)k);
+        CHECK("and it is whole once others were placed after a collection", whole && heap_check(rv, NULL) == NULL);
+        vm_destroy(rv);
+    }
+
     /* The mark-compact old space (runtime/gc/compact.c; --old-space compact):
        a full collection slides what it reaches down to the first chunk's
        payload, in order, every pointer made the object's new place, and
