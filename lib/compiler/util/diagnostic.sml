@@ -160,7 +160,7 @@ struct
       val lineIdx = #1 (Source.lineCol (sf, stop)) - line - 1
       val lineStart = Vector.sub (lineStarts, lineIdx)
       fun go (i, col) =
-        if i >= stop then (lineIdx + 1, col)
+        if i >= stop then (line + lineIdx + 1, col)
         else
           let val (c, k) = Utf8.next (text, i)
           in go (i + k, col + (if c > 0xFFFF then 2 else 1)) end
@@ -197,7 +197,8 @@ struct
         | NONE => NONE
       val plain =
         let val (t, m) = (!theme, !mode)
-        in theme := NONE; mode := Full; (render (level, sp, msg) before (theme := t; mode := m)) end
+            fun back () = (theme := t; mode := m)
+        in theme := NONE; mode := Full; (render (level, sp, msg) handle e => (back (); raise e)) before back () end
     in
       {severity = level, message = msg, path = Source.pathOf file,
        startByte = start, endByte = stop, range = range, rendered = plain}
