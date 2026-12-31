@@ -96,10 +96,31 @@ struct
          [Mem (LDRX, 17, Off (2, 8)), Arith (SUBS, X, zr, 0, Reg 17), Bcond (NE, Int 8), Mem (STRX, 3, Off (2, 8)), mov (0, 17)],
          fn a => N.casMR (a, 2, 8, 0, 3)))
 
+  (* an object's header, written as one number of 32 bits, whose upper half is
+     the constructor's tag, up to 65535: past an int of 31 bits, or of 32 *)
+  fun testHeader () =
+    let
+      fun x64 contag =
+        let val a = NativeAsm.new () val slow = NativeAsm.label a
+        in
+          NativeSequences.alloc (a, 3, contag, 1, X64.rax, slow); NativeAsm.bind (a, slow);
+          Hex.encode (#code (X64Buffer.finish (a, fn _ => true)))
+        end
+      fun a64 contag =
+        Hex.encode (code (fn a => let val slow = N.label a in NativeSequencesA64.alloc (a, 3, contag, 1, 1, slow); N.bind (a, slow) end))
+      fun word i = let val w = #1 (encode i) in Hex.encode (Word8Vector.tabulate (4, fn k => Word8.fromLarge (Word32.toLarge (Word32.>> (w, Word.fromInt (8 * k)))))) end
+      fun has (what, part, whole) = Expect.check (what, fn () => String.isSubstring part whole)
+    in
+      List.app (fn (contag, bytes) =>
+                  (has ("x86-64, " ^ Int.toString contag, "0300" ^ bytes ^ "c7", x64 contag);
+                   has ("AArch64, " ^ Int.toString contag, word (Wide (MOVK, X, 17, contag, 16)), a64 contag)))
+               [(16383, "ff3f"), (16384, "0040"), (32767, "ff7f"), (32768, "0080"), (65535, "ffff")]
+    end
+
   val tests =
     Test.describe "native/asm_a64"
       [Test.it "offsets" testOffsets, Test.it "immediates" testImmediates, Test.it "copies" testCopies, Test.it "jumps" testJumps,
-       Test.it "shared" testShared]
+       Test.it "shared" testShared, Test.it "a header" testHeader]
 end
 
 structure NativeAsmA64Main = Main (struct val name = "native/asm_a64" val tests = NativeAsmA64Tests.tests end)

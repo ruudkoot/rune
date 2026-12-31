@@ -95,7 +95,12 @@ void as_st32(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st32 (a, %s, %
 void as_st16(Asm *a, int base, int32_t disp, int rs) { (void)base; (void)disp; (void)rs; NO("a store of 16 bits"); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st8 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st64i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
-void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st32i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
+/* (a word whose high half is not 0, as an object's header has its constructor tag there, by its halves: a parameter of the
+   high one times 65536 would be past a 31-bit int) */
+void as_st32i(Asm *a, int base, int32_t disp, int32_t v) {
+    if (v >= 65536) emit(a, "N.st32h (a, %s, %d, %d, %d)", reg(a, base), (int)disp, (int)(v & 0xFFFF), (int)(v >> 16));
+    else emit(a, "N.st32i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v);
+}
 void as_st8i(Asm *a, int base, int32_t disp, int v) { emit(a, "N.st8i (a, %s, %d, %d)", reg(a, base), (int)disp, v); }
 void as_ld64x(Asm *a, int rd, int base, int index, int scale, int32_t disp) {
     emit(a, "N.ld64x (a, %s, %s, %s, %d, %d)", reg(a, rd), reg(a, base), reg(a, index), scale, (int)disp);

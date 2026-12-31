@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_ASM`](../sig/NATIVE_ASM.md) |
 | Status | required |
-| Members | 81 |
+| Members | 82 |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_a64.sml](../../../../lib/native/native_asm_a64.sml) |
 
@@ -96,6 +96,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`shlRI`](../sig/NATIVE_ASM.md#val-shlri) | `A64Buffer.t * int * int -> unit` |
 | val | [`shrRI`](../sig/NATIVE_ASM.md#val-shrri) | `A64Buffer.t * int * int -> unit` |
 | val | [`st32`](../sig/NATIVE_ASM.md#val-st32) | `A64Buffer.t * int * int * int -> unit` |
+| val | [`st32h`](../sig/NATIVE_ASM.md#val-st32h) | `A64Buffer.t * int * int * int * int -> unit` |
 | val | [`st32i`](../sig/NATIVE_ASM.md#val-st32i) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`st64`](../sig/NATIVE_ASM.md#val-st64) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`st64i`](../sig/NATIVE_ASM.md#val-st64i) | `A64Buffer.t * int * int * int -> unit` |

@@ -51,6 +51,8 @@ struct
   fun st8 (a, b, k, r) = emit (a, X.Mov (X.B, R r, m (b, k)))
   fun st64i (a, b, k, n) = emit (a, X.Mov (X.Q, i n, m (b, k)))
   fun st32i (a, b, k, n) = emit (a, X.Mov (X.L, i n, m (b, k)))
+  fun halves (lo, hi) = IntInf.+ (IntInf.fromInt lo, IntInf.* (65536, IntInf.fromInt hi))
+  fun st32h (a, b, k, lo, hi) = emit (a, X.Mov (X.L, X.I (X.Int (halves (lo, hi))), m (b, k)))
   fun st8i (a, b, k, n) = emit (a, X.Mov (X.B, i n, m (b, k)))
   fun lea (a, d, b, k) = emit (a, X.Lea (X.Q, X.Base {base = SOME b, index = NONE, disp = X.Int (IntInf.fromInt k)}, d))
   fun leax (a, d, b, x, s, k) = emit (a, X.Lea (X.Q, X.Base {base = SOME b, index = SOME (x, s), disp = X.Int (IntInf.fromInt k)}, d))

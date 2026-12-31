@@ -188,6 +188,13 @@
     },
     {
      "kind": "val",
+     "name": "st32h",
+     "spec": "val st32h : t * reg * int * int * int -> unit",
+     "doc": "`st32h (a, b, k, lo, hi)` stores the 32 bits of `lo + 65536 * hi` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st32h"
+    },
+    {
+     "kind": "val",
      "name": "st8i",
      "spec": "val st8i : t * reg * int * int -> unit",
      "doc": "`st8i (a, b, k, n)` stores the byte `n` at `b + k`.\n\n",

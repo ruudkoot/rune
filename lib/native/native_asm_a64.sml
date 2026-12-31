@@ -79,6 +79,8 @@ struct
     | immediate (a, n) = (movInt (a, own, n); own)
   fun st64i (a, b, k, n) = st64 (a, b, k, immediate (a, n))
   fun st32i (a, b, k, n) = st32 (a, b, k, immediate (a, n))
+  fun st32h (a, b, k, lo, hi) =
+    (movRI (a, own, IntInf.+ (IntInf.fromInt lo, IntInf.* (65536, IntInf.fromInt hi))); st32 (a, b, k, own))
   fun st8i (a, b, k, n) = st8 (a, b, k, immediate (a, n))
 
   fun shiftOf s = case s of 1 => 0 | 2 => 1 | 4 => 2 | 8 => 3 | _ => raise A.Encode ("a scale of " ^ Int.toString s)
