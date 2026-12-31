@@ -19,7 +19,7 @@
    See also: `CHAR`, `SUBSTRING`, `STRING_CVT`, `TEXT`, `MONO_VECTOR`
 
    Erratum: `STRING/string-types`. The specification writes the types of
-   `toString`, `scan`, `fromString`, `toCString` and `fromCString` with
+   `toString`, `fromString`, `toCString` and `fromCString` with
    `String.string`, because the text of an escape is always of 8-bit
    characters, also for `WideString`. They are kept as written. *)
 signature STRING =

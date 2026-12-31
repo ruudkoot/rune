@@ -89,8 +89,17 @@ struct
       val entries = List.filter (fn e : BasisManifest.entry => not (isSome (#view e))) (DocElab.entriesOf dir)
       val scope = BasisManifest.scopeOf entries
       fun visible key = case scope of NONE => true | SOME exports => List.exists (fn exported => exported = key) exports
-      val files = List.map (fn e : BasisManifest.entry => (e, List.filter (not o isSeal) (DocExtract.file (dir ^ "/" ^ #file e))))
-                           entries
+      val read = List.map (fn e : BasisManifest.entry => (e, DocExtract.file (dir ^ "/" ^ #file e))) entries
+      val seals = List.filter isSeal (List.concat (List.map #2 read))
+      (* a structure that a seal file seals with :> is sealed so for a program *)
+      fun sealed (m as I.Struct r) =
+            (case List.find (fn I.Struct {name, ascription = SOME {opaque, ...}, ...} => opaque andalso name = #name r | _ => false) seals of
+               SOME (I.Struct {ascription, ...}) =>
+                 I.Struct {name = #name r, file = #file r, span = #span r, doc = #doc r, ascription = ascription,
+                           rhs = #rhs r, subs = #subs r, members = #members r, notes = #notes r, twins = #twins r}
+             | _ => m)
+        | sealed m = m
+      val files = List.map (fn (e, ms) => (e, List.map sealed (List.filter (not o isSeal) ms))) read
       val tops = List.concat (List.map #2 files)
       (* A structure bound by name to one the header does not export,
          `structure Shapes = ShapesImpl`, or to a structure inside one, is
@@ -2440,7 +2449,7 @@ struct
       ^ "- **required of the top level** (" ^ Int.toString (count ByTopLevel) ^ "): the top level is defined to have the type of that\n"
       ^ "  structure, as `int` is `Int.int`;\n"
       ^ "- **the implementation's choice** (" ^ Int.toString (count ByChoice) ^ "): the structure is another structure by name, which the\n"
-      ^ "  specification leaves open, as `Position` is `Int` here; a program that relies on it is not portable;\n"
+      ^ "  specification leaves open, as `LargeWord` is `Word64` here; a program that relies on it is not portable;\n"
       ^ "- **abstract in the specification** (" ^ Int.toString (count Leak) ^ "): nothing says which type it is, and the library shows\n"
       ^ "  what it is made of. A program that relies on it is not portable, and the type checker of another\n"
       ^ "  system rejects it. There should be none of these.\n\n"
