@@ -42,11 +42,22 @@ struct
   val () = CompilerState.cellRoot ("Stack.funcArity", funcArity)
 
   (* Whether an operation is made again where its value is used, rather
-     than kept: but a captured value in a suspension's code, which reads
-     them at its entry, before it goes under evaluation (Low.hoistEnv) *)
+     than kept, a global's where nothing may have set it since (func,
+     stale): but a captured value in a suspension's code, which reads
+     them at its entry, before it goes under evaluation (Lower.function) *)
   fun remat (suspension : bool) (oper : L.operation) : bool =
     case oper of
       L.Const _ => true | L.Unit => true | L.Con0 _ => true | L.Global _ => true | L.Env _ => not suspension | L.Self => true
+    | _ => false
+
+  (* Whether a global may hold another value after it. *)
+  fun sets (oper : L.operation) : bool =
+    case oper of
+      L.SetGlobal _ => true
+    | L.Call _ => true
+    | L.CallN _ => true
+    | L.CallK _ => true
+    | L.Prim (p, _) => Effects.has (#vm (Effects.primFacts p), Effects.orb (Effects.writes, Effects.system))
     | _ => false
 
   (* Whether an operation leaves a value on the stack. *)
@@ -86,7 +97,27 @@ struct
                                   | _ => ()) instrs;
                        List.app use (L.transferUses transfer)))
                    blocks
-      fun isRemat x = case Array.sub (defs, x) of SOME oper => remat oper | NONE => false
+      (* the globals' values read in another block than they were taken in,
+         or after a step that may have set the global: kept. madeAt: which
+         stretch of a block without such a step each was taken in. *)
+      val stale : bool array = Array.array (nv, false)
+      val () =
+        let
+          val stretch = ref 0
+          val madeAt : int array = Array.array (nv, 0)
+          fun read x = case Array.sub (defs, x) of
+                         SOME (L.Global _) => if Array.sub (madeAt, x) = !stretch then () else Array.update (stale, x, true)
+                       | _ => ()
+          fun instr (L.Def (x, oper)) =
+                (List.app read (L.uses oper);
+                 if sets oper then stretch := !stretch + 1 else ();
+                 Array.update (madeAt, x, !stretch))
+            | instr _ = ()
+        in
+          Vector.app (fn ({instrs, transfer, ...} : L.block) =>
+                        (stretch := !stretch + 1; List.app instr instrs; List.app read (L.transferUses transfer))) blocks
+        end
+      fun isRemat x = case Array.sub (defs, x) of SOME oper => remat oper andalso not (Array.sub (stale, x)) | NONE => false
 
       (* where each block's jump goes when it only returns its parameter *)
       fun returnsParam i =
@@ -127,7 +158,7 @@ struct
                fun step (i, pending) =
                  case i of
                    L.Def (x, oper) =>
-                     if remat oper then pending
+                     if isRemat x then pending
                      else
                        let val pending = operands (L.uses oper, pending)
                        in if pushes oper andalso usesOf x = 1 then x :: pending else [] end
@@ -237,7 +268,7 @@ struct
              pendingTrees := !pendingTrees - 1)
         | NONE =>
             (case Array.sub (defs, x) of
-               SOME oper => if remat oper then operation oper else op' (Opcodes.LOCAL, [slotOf x])
+               SOME oper => if isRemat x then operation oper else op' (Opcodes.LOCAL, [slotOf x])
              | NONE => op' (Opcodes.LOCAL, [slotOf x]))
       (* An operation: its operands pushed, and then it, where it was. *)
       and operation oper =
@@ -297,7 +328,7 @@ struct
       (* The code of a definition: a tree is kept for its use; a value
          stored, or dropped where nothing uses it. *)
       fun definition (x, oper) =
-        if remat oper then ()
+        if isRemat x then ()
         else if isTree x then
           let
             val saved = !code

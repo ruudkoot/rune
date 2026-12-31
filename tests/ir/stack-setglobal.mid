@@ -1,0 +1,19 @@
+(* dump: --passes= --target=stack --dump-after=stack *)
+(* The stack target makes a global's value again where it is used, instead of keeping it, but not over a call or a
+   SetGlobal, which may have given the global another: before and twice give what g1 was when they read it first,
+   from a local, and twice's second read is made where the tuple is. *)
+(val g1 : int (return 1))
+(funs
+  (fn g3 ((v1 : int)) : unit "change"
+    (return (setglobal g1 v1))))
+(funs
+  (fn g4 ((v2 : int)) : int "before"
+    (let (v3 : int) g1
+    (let (v4 : unit) (app g3 v2)
+    (return v3)))))
+(funs
+  (fn g5 ((v5 : int)) : (int * int) "twice"
+    (let (v6 : int) g1
+    (let (v7 : unit) (setglobal g1 v5)
+    (let (v8 : int) g1
+    (return (tuple v6 v8)))))))
