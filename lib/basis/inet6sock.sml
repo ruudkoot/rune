@@ -57,7 +57,10 @@ struct
                 if k = 3 then (if n <= 255 then SOME (n, rest) else NONE)
                 else
                   case rest of
-                    c :: more => if Char.isDigit c then go (n * 10 + (Char.ord c - Char.ord #"0"), k + 1, more)
+                    c :: more => if Char.isDigit c then
+                                   (* (inet_pton takes no 0 before another digit) *)
+                                   if k > 0 andalso n = 0 then NONE
+                                   else go (n * 10 + (Char.ord c - Char.ord #"0"), k + 1, more)
                                  else if k = 0 then NONE else SOME (n, rest)
                   | [] => if k = 0 then NONE else SOME (n, rest)
             in go (0, 0, rest) end
@@ -98,11 +101,10 @@ struct
         in go (cs, []) end
       (* the groups after the "::", which may not have another *)
       fun after cs = case parts cs of SOME (back, NONE) => SOME back | _ => NONE
-      (* glibc writes the dotted tail for a mapped or a compatible address *)
+      (* glibc writes the dotted tail for a mapped or a compatible address,
+         of which one whose seventh group is 0 too, as "::2", is none *)
       fun dotted (base, len, g : int list) =
-        base = 0 andalso (len = 6
-                          orelse (len = 7 andalso List.nth (g, 7) <> 1)
-                          orelse (len = 5 andalso List.nth (g, 5) = 65535))
+        base = 0 andalso (len = 6 orelse (len = 5 andalso List.nth (g, 5) = 65535))
       (* the longest run of zero groups, leftmost on a tie, of two or more *)
       fun longestZeros g =
         let

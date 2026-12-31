@@ -73,6 +73,8 @@ struct
                 fn () => Option.map INet6Sock.toString (INet6Sock.fromString "127.0.0.1"))
   val () = eqO ("INet6Sock.fromString/mapped-IPv4", SOME "::ffff:127.0.0.1",
                 fn () => Option.map INet6Sock.toString (INet6Sock.fromString "::ffff:127.0.0.1"))
+  val () = eqO ("INet6Sock.fromString/a-leading-zero-in-the-dotted-tail", NONE,
+                fn () => Option.map INet6Sock.toString (INet6Sock.fromString "::ffff:127.0.0.01"))
   val () = eqO ("INet6Sock.fromString/not-an-address", NONE,
                 fn () => Option.map INet6Sock.toString (INet6Sock.fromString "not an address"))
   val () = eqO ("INet6Sock.fromString/trailing-text", NONE,
