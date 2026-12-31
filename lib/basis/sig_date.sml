@@ -239,6 +239,16 @@ sig
      its own time zone": one at offset `t` west of UTC is the UTC reading of
      its fields plus `t`. A local date is converted by the C library.
 
+     Reading: `Date.toTime/fields-out-of-range`. A date that `scan` gave may
+     have fields no calendar has, as the thirtieth of February. `toTime` is
+     "the analogue of the ISO C function mktime", which carries what is over
+     into the field above, so that this date is the moment of the first or the
+     second of March; the specification has `toTime` raise `Date` for a moment
+     that is no `Time.time` and for nothing else, while `fmt` and `toString`
+     refuse an invalid date.
+
+     Pinned by: `Date.toTime/fields-out-of-range`
+
      Raises: `Date` if the moment does not fit in a `Time.time`.
 
      Example: `Time.toSeconds (toTime (date {year = 1970, month = Jan, day = 2,

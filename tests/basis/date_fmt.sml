@@ -218,6 +218,12 @@ struct
   val () = eqFO ("Date.fromString/morning", SOME (1995, Date.Mar, 5, 9, 7, 3), fn () => fromString "Sun Mar 05 09:07:03 1995")
   val () = eqFO ("Date.fromString/no-consistency-check-of-the-weekday", SOME example,
                  fn () => fromString "Mon Mar 08 19:06:45 1995")
+  (* what no calendar has is carried, as mktime carries it; the specification
+     has toTime raise Date for a moment that is no time and for nothing else *)
+  val () = eqB ("Date.toTime/fields-out-of-range", true,
+                fn () => Date.toTime (valOf (Date.fromString "Sun Feb 30 12:00:00 2003"))
+                         = Date.toTime (Date.date {year = 2003, month = Date.Mar, day = 2, hour = 12, minute = 0,
+                                                   second = 0, offset = NONE}))
   val () = eqFO ("Date.fromString/empty", NONE, fn () => fromString "")
   val () = eqFO ("Date.fromString/blank", NONE, fn () => fromString "    ")
   val () = eqFO ("Date.fromString/letters", NONE, fn () => fromString "hello")
