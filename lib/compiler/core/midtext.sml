@@ -329,6 +329,8 @@ struct
                  else if at (i + 1) = #"^" then quoted (i + 3)
                  else if Char.isDigit (at (i + 1)) then quoted (i + 4)
                  else if at (i + 1) = #"u" then quoted (i + 6)
+                 (* a gap, up to the backslash that ends it *)
+                 else if Char.isSpace (at (i + 1)) then quoted (span (i + 1, Char.isSpace) + 1)
                  else quoted (i + 2)
              | _ => quoted (i + 1)
       (* the end of a comment whose opening bracket ends before i; comments
@@ -414,10 +416,16 @@ struct
       fun eat t = if peek () = SOME t then ignore (next ()) else fail (tokenText t)
       fun id () = case next () of ID s => s | _ => fail "a name"
       fun keyword k = case next () of ID s => if s = k then () else fail k | _ => fail k
+      (* the number a token is, whole, where an int holds it *)
+      fun wholeNumber s = CharVector.all Char.isDigit (if String.isPrefix "~" s then String.extract (s, 1, NONE) else s)
+      fun numberOf s = if wholeNumber s then Int.fromString s handle Overflow => NONE else NONE
       fun int () =
-        case next () of
-          NUM s => (case Int.fromString s of SOME i => i | NONE => fail "a number")
-        | _ => fail "a number"
+        let val here = where' ()
+        in
+          case next () of
+            NUM s => (case numberOf s of SOME i => i | NONE => raise Syntax ("expected a number that an int holds, not " ^ s ^ here))
+          | _ => fail "a number"
+        end
       fun str () = case next () of STR s => s | _ => fail "a string"
       (* a constructor's tag, of one with an argument (boxed) or not: one
          the loaders take, whatever front end numbered it (big-adts D10:
@@ -470,8 +478,11 @@ struct
                     | count (rest, k) = (k, rest)
                   val (k, rest) = count (rest, 0)
                 in ignore (declare (n, k)); scan rest end
-            | (LP, _) :: (ID "abstract", _) :: (ID n, _) :: (NUM a, _) :: rest =>
-                (ignore (declare (n, valOf (Int.fromString a))); scan rest)
+            | (LP, _) :: (ID "abstract", _) :: (ID n, _) :: (NUM a, i) :: rest =>
+                (case numberOf a of
+                   SOME k => if k >= 0 then (ignore (declare (n, k)); scan rest)
+                             else raise Syntax ("the type " ^ n ^ " takes no " ^ a ^ " arguments at " ^ Int.toString i)
+                 | NONE => raise Syntax ("the type " ^ n ^ " takes no " ^ a ^ " arguments at " ^ Int.toString i))
             | _ :: rest => scan rest
             | [] => ()
         in scan (!toks) end
@@ -606,13 +617,16 @@ struct
 
       fun const (s : string) : Literal.const * Ty.ty =
         if String.isPrefix "0w" s then
-          (case IntInf.fromString (String.extract (s, 2, NONE)) of
-             SOME w => (Literal.CWord w, defaultTy (Literal.CWord w))
-           | NONE => fail "a word")
+          let val digits = String.extract (s, 2, NONE)
+          in
+            case if CharVector.all Char.isDigit digits then IntInf.fromString digits else NONE of
+              SOME w => (Literal.CWord w, defaultTy (Literal.CWord w))
+            | NONE => fail "a word"
+          end
         else if CharVector.exists (fn c => c = #"." orelse c = #"E" orelse c = #"e") s then
           (Literal.CReal s, defaultTy (Literal.CReal s))
         else
-          (case IntInf.fromString s of
+          (case if wholeNumber s then IntInf.fromString s else NONE of
              SOME i => (Literal.CInt i, Ty.int)
            | NONE => fail "a number")
 

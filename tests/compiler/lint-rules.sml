@@ -967,7 +967,15 @@ struct
      textP ("a datatype given none for one", "(datatype pair ('a) (0 \"P\" : 'a * 'a))\n(val g1 : pair (return (con0 0 : pair)))",
             "the type pair takes 1 argument, not 0");
      textP ("a built-in type given an argument it does not take", "(val g1 : int int (return 1))",
-            "the type int takes 0 arguments, not 1"))
+            "the type int takes 0 arguments, not 1");
+     textP ("a tag past every int", "(datatype t () (0 \"A\"))\n(val g1 : t (return (con0 99999999999999999999 : t)))",
+            "expected a number that an int holds, not 99999999999999999999");
+     textP ("a tag that is no whole number", "(datatype t () (0 \"A\"))\n(val g1 : t (return (con0 0.5 : t)))",
+            "expected a number that an int holds, not 0.5");
+     textP ("an abstract type of a number of arguments below 0", "(abstract box ~5)\n(val g1 : int (return 1))", "the type box takes no ~5 arguments");
+     textP ("an abstract type of more arguments than an int holds", "(abstract box 99999999999999999999)\n(val g1 : int (return 1))",
+            "the type box takes no 99999999999999999999 arguments");
+     textP ("a gap in a string, before its end", "(val g1 : string (return \"one\\  \n \\\"))\n(val g2 : string (return \"two\"))", ""))
 
   (* ---- Mid's Case (haskell98 M29, D8): a test of a datatype's value's
      tag, through Mid's text and its codec, and refused where it breaks a
