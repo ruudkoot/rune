@@ -82,7 +82,10 @@ struct
                  "cafcycle",
                  (* what a suspension captured, which a cycle that marks while it is
                     under evaluation reaches by its shade alone *)
-                 "captured"]
+                 "captured",
+                 (* a suspension's code that goes under evaluation after a branch, and
+                    reads what it captured before that *)
+                 "late"]
   fun source k = "tests/thunks/" ^ k ^ ".sml"
   fun args k = words (fromRoot ("tests/thunks/" ^ k ^ ".args"))
 

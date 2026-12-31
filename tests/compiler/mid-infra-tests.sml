@@ -627,12 +627,41 @@ struct
       handle e => (restore (); raise e)
     end
 
+  (* ---- 5. A match whose tags are past a table's room ---- *)
+
+  (* A match of 125,001 constructors, one in eight of 1,000,001, which are
+     near enough for a table: the table would have an entry more than a
+     SWITCH takes, so that the tags are halved first (Lower.caseFrom). At -O0,
+     where no pass folds it; and Mid's own lint would ask for the names of a
+     million constructors. *)
+  fun testWideCase () : unit =
+    let
+      val (savedLint, savedLevel) = (!Pass.lintGiven, !Pass.level)
+      val () = (Pass.lintGiven := SOME 0; Pass.level := 0)
+      val many = Ty.con (Stamp.fresh (), "many", [])
+      val (g, x) = (MB.fresh (), MB.fresh ())
+      fun returns n = M.Return (M.Atom (MB.cInt n))
+      val mid =
+        [M.Funs [{name = g, label = SOME "wide", place = NONE, tyvars = [], params = [(x, many)], result = Ty.int,
+                  body = M.Case (MB.aVar x, List.tabulate (125001, fn k => (8 * k, returns k)), SOME (returns ~1))}],
+         M.Do ([], MB.let1 (Ty.int, MB.appG (g, [M.Con0 (1000000, many)]), fn n =>
+                     MB.let1 (Ty.string, MB.prim1 ("int_to_string", Ty.int, Ty.string, n), fn s =>
+                       MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, s), M.Return (M.Atom M.Unit)))))]
+      val made = (ignore (MB.compileWholeMid mid); "code")
+                 handle Error.CompileError (_, why) => why
+    in
+      Pass.lintGiven := savedLint;
+      Pass.level := savedLevel;
+      assertEqStr (made, "code", "a match of tags up to 1,000,000")
+    end
+
   fun main () : unit =
     (testMidBuilderBoundsAndHelpers ();
      withTempDir (fn d =>
        (testSupportAndRlb1 d;
         testStoreAndBugs d;
         testCliAndLinkMemo d));
+     testWideCase ();
      print "mid-infra-tests: ALL PASSED\n")
 end
 

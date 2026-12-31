@@ -1586,9 +1586,10 @@ its own, and forcing one is one step.
   _prim "thunk_self_update" : ...`) has a function of its own that says it, which an
   application in the program makes the primitive again (`Translate`), and which is
   refused where something names it, a structure's record that holds it for one.
-* **Below Mid**: `Low.hoistEnv` reads each value a suspension's code captured once, at
-  its entry, where it is still unevaluated: after `BLACKHOLE` the collector follows none
-  of its fields. Each target makes a force `FORCE`, and where the value is an
+* **Below Mid**: `Lower` reads each value a suspension's code captured once, at its
+  entry, where it is still unevaluated: after `BLACKHOLE` the collector follows none of
+  its fields. What was read is a variable of the code like another, which a loop in it
+  carries round. Each target makes a force `FORCE`, and where the value is an
   unevaluated suspension `ENTER` with unit; the code's two steps are `BLACKHOLE` and
   `UPDATE` ([bytecode.md](bytecode.md)). A suspension is the closure `thunk_make` was
   given, made a `K_THUNK` in place (or a copy of one that captures nothing, which may
@@ -1656,7 +1657,7 @@ its own, and forcing one is one step.
   again, a raise leaves it to run again, and a body may outlive its own update -- the
   inner run updates it and returns, and the outer run goes on with its frame's closure
   an indirection, and updates it again, its value the one that stands. So `UPDATE` of a
-  closure that is an indirection already writes it again; `Low.hoistEnv` reads what
+  closure that is an indirection already writes it again; `Lower` reads what
   such code captured at its entry too, since after the inner run's update the collector
   follows the closure's first field alone; and where a function of the program says
   `UPDATE` and not `BLACKHOLE` (`Program`'s `reruns`, so never in SML's or Haskell's),
