@@ -132,7 +132,7 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : {encoding : encoding, littleEndian : bool, terminated : bool, text : string} -> string",
-     "doc": "`encode {encoding, littleEndian, terminated, text}` copies native text.\n\nUTF-8 is strict. WTF-8 permits lone surrogates; UTF-16 preserves them.\nTerminated text rejects embedded NUL and appends a native terminator.\n\n",
+     "doc": "`encode {encoding, littleEndian, terminated, text}` copies native text.\n\nUTF-8 is strict. WTF-8 permits lone surrogates; UTF-16 preserves them.\nBoth refuse a high surrogate followed by a low one, which WTF-8 writes as\nthe scalar value that they stand for.\nTerminated text rejects embedded NUL and appends a native terminator.\n\n",
      "page": "sig/FOREIGN_TEXT.md#val-encode"
     },
     {

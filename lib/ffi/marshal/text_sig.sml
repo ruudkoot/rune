@@ -10,6 +10,8 @@ sig
   (* `encode {encoding, littleEndian, terminated, text}` copies native text.
 
      UTF-8 is strict. WTF-8 permits lone surrogates; UTF-16 preserves them.
+     Both refuse a high surrogate followed by a low one, which WTF-8 writes as
+     the scalar value that they stand for.
      Terminated text rejects embedded NUL and appends a native terminator. *)
   val encode : {encoding : encoding, littleEndian : bool, terminated : bool, text : string} -> string
   (* `decode {encoding, littleEndian, terminated, bytes}` reads bounded text.
