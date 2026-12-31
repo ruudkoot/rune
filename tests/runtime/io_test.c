@@ -68,6 +68,17 @@ static const char *running = "", *backend, *self;
 static IoHub *hub;
 static Io *io;
 
+/* io_submit, for all that follows: a record that is under way is not begun
+   again. Where a check before it has failed (a mutant's, say) it may be, and
+   then the queue of a ring goes round in a circle: 256 requests a call for the
+   ten seconds that a test waits, each with memory of the kernel's, which no
+   limit of the process counts, until the machine has none left */
+static int begins(Io *c, IoOp *op, int line) {
+    if (op->state != 0) { FAIL("%s: a record that is under way is begun again, at line %d", running, line); exit(1); }
+    return io_submit(c, op);
+}
+#define io_submit(c, op) begins(c, op, __LINE__)
+
 /* a context, once the system gives one: the memory of a ring that is gone
    counts against its user's limit for a while yet */
 static Io *context(IoHub *h) {
