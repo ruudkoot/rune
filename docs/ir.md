@@ -2207,7 +2207,9 @@ says that it returns and changes nothing (*Effects*, above).
   `imm_eq`, `ptr_eq`, `string_eq`, the function of its type, or `poly_eq`
   where the type is not known. A type whose functions may call one another
   without end (a list, a tree: `Simplify.eqLoops`, a cycle reached among
-  the datatypes its workers call) has a budget of steps
+  the datatypes its workers call), or more than eight times by its shape
+  (forty datatypes, each of two fields of the one before, whose values may
+  be shared: `tests/lang/rt.equality_shared-types`), has a budget of steps
   (ir-and-optimization M2, the owner's word of 2026-12-21): its worker
   takes the steps left, an `int`, and gives back those left after it
   where the values are equal, `~1` where they are not, and `~2` where
@@ -2229,8 +2231,8 @@ says that it returns and changes nothing (*Effects*, above).
   `tests/ir/equality-budget.sml`). The answer is the worker's
   `r >= 0` where it ended, one test, so that what follows the wrapper
   where it is put is copied once, for its identity, as before the budget.
-  A type whose functions end by its shape alone has no budget, and its
-  worker gives a `bool`. Its cost, at `-O1` against the functions without
+  A type whose functions end sooner by its shape alone has no budget, and
+  its worker gives a `bool`. Its cost, at `-O1` against the functions without
   it (2026-12-21): tier 2 ran `boyer` 0.30% more instructions, `life`,
   `zebra` and `matrix-multiply` the same, MLton's 37 0.02% more in the
   geometric mean (`vliw` 0.21%) and `tests/perf` the same; the compiler so
@@ -2243,7 +2245,9 @@ says that it returns and changes nothing (*Effects*, above).
   of more than 256 nodes as a tree (`Simplify.eqBound`) has no function,
   and its `=` is `poly_eq`: a datatype whose constructor takes it at a
   bigger type, a non-uniform one, has a new type at each level, and
-  functions made for each would never end (`tests/lang/rt.equality_nonuniform`).
+  functions made for each would never end (`tests/lang/rt.equality_nonuniform`),
+  and a tuple of two of a tuple of two, and so on, has as many fields as
+  the tree (`tests/lang/rt.equality_shared-types`).
 * **`cse`** (in `simplify`, from `-O1`; ir-and-optimization M4, D10 B): as `simplify` walks a
   definition in its first round it keeps what each step made, and a step
   that made the same value as one before it -- the same operation on the

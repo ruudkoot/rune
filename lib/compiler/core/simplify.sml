@@ -416,18 +416,21 @@ struct
      2.2% fewer machine instructions, the compiler compiling itself 0.44%
      more, in 1% more code (docs/plans/performance.md, M5).
 
-     A type whose functions call one another without end (a list, a tree:
-     eqLoops) has a budget of steps (ir-and-optimization M2, the owner's
-     word of 2026-12-21): its worker takes the steps left and gives back
+     A type whose functions call one another without end (a list, a tree),
+     or more than eqShape times by its shape, as where each of forty
+     datatypes has two fields of the one before, whose values may be shared
+     (eqLoops), has a budget of steps (ir-and-optimization M2, the owner's word of
+     2026-12-21): its worker takes the steps left and gives back
      what is left where the values are equal, eqUnequal where they are
      not, and eqSpent where the budget ran out, which takes it out of
      every caller; the function `=` calls then gives the whole comparison
      to the runtime's walk (eq_walk, poly_eq to Lower). So compiled code
-     takes at most eqBudget steps of a comparison, and past them the walk
+     takes at most eqBudget steps of a comparison, each with what types
+     without a budget add to it, and past them the walk
      keeps what it promises: --equality-work's limit, pairs of shared
      values compared once, and the user's interrupt read as it goes, in
-     every engine. A type whose functions end by its shape alone has none
-     and gives a bool. *)
+     every engine. A type whose functions end sooner by its shape alone
+     has none and gives a bool. *)
   val equalities = ref false
   val () = CompilerState.cellRoot ("Simplify.equalities", equalities)
   (* each type's functions: the one `=` calls (top), and, for a type with a
@@ -443,6 +446,8 @@ struct
      as the walk takes before it remembers the pairs it compares
      (runtime/runtime.c, EQ_PLAIN) *)
   val eqBudget = 1048576
+  (* the most calls that a comparison at a type without a budget may take *)
+  val eqShape = 8
   (* what a worker with a budget gives where the values differ, and where
      its budget ran out; the steps left are never below 0 *)
   val eqUnequal = ~1
@@ -489,7 +494,7 @@ struct
     case Ty.view t of Ty.Con (stamp, _, _) => Ty.isOpen stamp | _ => false
 
   (* the largest type, in nodes as a tree (Ty.size), that = has a function
-     of its own at *)
+     of its own at, or is taken apart at in place *)
   val eqBound = 256
 
   fun eqKindOf (t : Ty.ty) : eqKind =
@@ -498,16 +503,21 @@ struct
     | NONE =>
         (case Ty.view t of
            Ty.Tuple [] => EqTrue
-         | Ty.Tuple ts => EqTuple ts
          (* a function of = for each type: past eqBound, the runtime's walk,
             since a datatype whose constructors name it at a bigger type
-            (a non-uniform one) gives a type at each level, without end *)
-         | _ => if groundTy t andalso Ty.size t <= eqBound andalso hasConsAt t andalso not (openLayout t) then EqFun
-                else EqPrim "poly_eq")
+            (a non-uniform one) gives a type at each level, without end, and
+            a tuple of two of a tuple of two, and so on, a test of each
+            field of the tree *)
+         | v => if Ty.size t > eqBound then EqPrim "poly_eq"
+                else
+                  case v of
+                    Ty.Tuple ts => EqTuple ts
+                  | _ => if groundTy t andalso hasConsAt t andalso not (openLayout t) then EqFun
+                         else EqPrim "poly_eq")
 
-  (* the datatypes whose functions t's worker calls: those of its fields,
-     through tuples *)
-  fun eqCallees (t : Ty.ty) : Ty.ty list =
+  (* the datatypes whose functions t's worker calls, for each constructor:
+     those of its fields, through tuples, each as often as it is called *)
+  fun eqCallees (t : Ty.ty) : Ty.ty list list =
     let
       fun parts (u, acc) =
         case eqKindOf u of
@@ -516,29 +526,35 @@ struct
         | _ => acc
     in
       case Ty.view t of
-        Ty.Tuple ts => List.foldl parts [] ts
-      | _ => List.foldl (fn ((_, SOME a), acc) => parts (a, acc) | (_, acc) => acc) [] (getOpt (consAt t, []))
+        Ty.Tuple ts => [List.foldl parts [] ts]
+      | _ => List.mapPartial (fn (_, arg) => Option.map (fn a => parts (a, [])) arg) (getOpt (consAt t, []))
     end
 
-  (* whether the functions of t may call one another without end: whether
-     a cycle is reached from t among the datatypes their workers call;
-     only such a type's has a budget *)
+  (* whether the functions of t may call one another more than eqShape
+     times in one comparison: without end, where a cycle is reached from t
+     among the datatypes their workers call, or by its shape, which bounds
+     the calls by those of the constructor with the most; only such a type's
+     has a budget *)
   fun eqLoops (t : Ty.ty) : bool =
     let
-      (* 1 on the path from t, 2 done *)
-      val seen : int StringMap.map ref = ref StringMap.empty
-      fun go u =
+      val most = eqShape + 1
+      (* the calls a comparison at each type takes at most, most or fewer:
+         those of a type on the path from t are without end *)
+      val calls : int StringMap.map ref = ref StringMap.empty
+      fun all us = List.foldl (fn (u, n) => if n = most then n else Int.min (most, n + go u)) 1 us
+      and go u =
         let val k = tyKey u
         in
-          case StringMap.find (!seen, k) of
-            SOME 1 => true
-          | SOME _ => false
+          case StringMap.find (!calls, k) of
+            SOME n => n
           | NONE =>
-              (seen := StringMap.insert (!seen, k, 1);
-               List.exists go (eqCallees u) before seen := StringMap.insert (!seen, k, 2))
+              let
+                val () = calls := StringMap.insert (!calls, k, most)
+                val n = List.foldl (fn (us, n) => Int.max (n, all us)) 1 (eqCallees u)
+              in calls := StringMap.insert (!calls, k, n); n end
         end
     in
-      go t
+      go t = most
     end
 
   fun eqTy t = Ty.arrow (Ty.tuple [t, t], Ty.bool)
