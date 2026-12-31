@@ -63,11 +63,14 @@ struct
       val d = Int.- (size s, size p)
       fun go i = Int.>= (i, size p) orelse (sub (p, i) = sub (s, Int.+ (i, d)) andalso go (Int.+ (i, 1)))
     in go 0 end
-  fun isSubstring p s =
-    let
-      val last = Int.- (size s, size p)
-      fun go i = Int.<= (i, last) andalso (isPrefix p (extract (s, i, SOME (size p))) orelse go (Int.+ (i, 1)))
-    in Int.>= (last, 0) andalso go 0 end
+  (* whether p is what s has from i on, which is as long at least; and the
+     first such place from i to last, or ~1 *)
+  fun matches (p, s, i) =
+    let fun go k = Int.>= (k, size p) orelse (sub (s, Int.+ (i, k)) = sub (p, k) andalso go (Int.+ (k, 1)))
+    in go 0 end
+  fun search (p, s, i, last) =
+    if Int.> (i, last) then ~1 else if matches (p, s, i) then i else search (p, s, Int.+ (i, 1), last)
+  fun isSubstring p s = Int.>= (search (p, s, 0, Int.- (size s, size p)), 0)
 
   val collate = V.collate
   val compare = collate RuneWideCharImpl.compare
@@ -186,9 +189,21 @@ struct
   fun concat l = V.concat (List.map string l)
   fun concatWith sep l = RuneWideString.concatWith sep (List.map string l)
   fun explode ss = VS.foldr (fn (c, acc) => c :: acc) [] ss
-  fun isPrefix s ss = RuneWideString.isPrefix s (string ss)
-  fun isSubstring s ss = RuneWideString.isSubstring s (string ss)
-  fun isSuffix s ss = RuneWideString.isSuffix s (string ss)
+  (* the first place of p in ss, or ~1, looked for where ss lies *)
+  fun search (p, ss) =
+    let
+      val (s, i, n) = base ss
+      val k = RuneWideString.search (p, s, i, Int.- (Int.+ (i, n), RuneWideString.size p))
+    in if Int.< (k, 0) then ~1 else Int.- (k, i) end
+  fun isPrefix p ss =
+    let val (s, i, n) = base ss
+    in Int.<= (RuneWideString.size p, n) andalso RuneWideString.matches (p, s, i) end
+  fun isSubstring p ss = Int.>= (search (p, ss), 0)
+  fun isSuffix p ss =
+    let
+      val (s, i, n) = base ss
+      val np = RuneWideString.size p
+    in Int.<= (np, n) andalso RuneWideString.matches (p, s, Int.- (Int.+ (i, n), np)) end
   val collate = VS.collate
   val compare = collate RuneWideCharImpl.compare
 
@@ -211,15 +226,7 @@ struct
   (* "the pair (pref, suff) where suff is the longest suffix of ss that has s
      as a prefix, and pref the prefix before it"; ss itself and the empty
      suffix when s does not occur *)
-  fun position s ss =
-    let
-      val n = RuneWideString.size s
-      val last = Int.- (size ss, n)
-      fun go i =
-        if Int.> (i, last) then size ss
-        else if RuneWideString.isPrefix s (string (slice (ss, i, SOME n))) then i
-        else go (Int.+ (i, 1))
-    in splitAt (ss, go 0) end
+  fun position p ss = splitAt (ss, case search (p, ss) of ~1 => size ss | k => k)
 
   (* "span (ss, ss') ... the substring from the start of ss to the end of
      ss'"; they must come from the same string *)

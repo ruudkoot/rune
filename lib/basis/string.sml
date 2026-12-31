@@ -62,22 +62,36 @@ struct
     let val np = size p and ns = size s
     in Int.<= (np, ns) andalso extractN (s, Int.- (ns, np), np) = p end
 
-  (* A string is made only at a place whose first character is right: one made
-     at every place cost seven times the search. *)
-  fun isSubstring p s =
+  (* whether p is what s has from i on, which is as long at least. A
+     difference near the start is found where the two lie; what is alike for
+     longer is compared by C, in pieces, each as long as all before it, since
+     a copy of the whole could be far more than has to be looked at. *)
+  fun matches (p, s, i) =
     let
-      val np = size p
-      val last = Int.- (size s, np)
-    in
-      np = 0
-      orelse
-        let
-          val first = sub (p, 0)
-          fun go i =
-            Int.<= (i, last)
-            andalso ((sub (s, i) = first andalso extractN (s, i, np) = p) orelse go (Int.+ (i, 1)))
-        in go 0 end
-    end
+      val n = size p
+      fun go k =
+        Int.>= (k, n)
+        orelse
+        (sub (s, Int.+ (i, k)) = sub (p, k)
+         andalso
+         (if Int.< (k, 8) then go (Int.+ (k, 1))
+          else
+            let val m = Int.min (Int.- (n, k), Int.max (k, 256))
+            in extractN (s, Int.+ (i, k), m) = extractN (p, k, m) andalso go (Int.+ (k, m)) end))
+    in go 0 end
+  (* the first such place from i to last, or ~1 *)
+  fun search (p, s, i, last) =
+    if Int.> (i, last) then ~1
+    else if size p = 0 then i
+    else
+      let
+        val first = sub (p, 0)
+        fun go i =
+          if Int.> (i, last) then ~1
+          else if sub (s, i) = first andalso matches (p, s, i) then i
+          else go (Int.+ (i, 1))
+      in go i end
+  fun isSubstring p s = Int.>= (search (p, s, 0, Int.- (size s, size p)), 0)
 
   (* fields: every delimiter separates; tokens: runs of delimiters collapse and empties vanish *)
   fun fields isDelim s =
