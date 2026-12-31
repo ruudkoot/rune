@@ -189,7 +189,7 @@
      "kind": "val",
      "name": "withArrays",
      "spec": "val withArrays : argument list -> (buffer list -> 'a) -> 'a",
-     "doc": "`withArrays arguments body` supplies native views in argument order.\n\nRanges of the same SML array share one backing allocation, preserving\noverlap and pointer aliasing. Inputs are snapshots; outputs copy back on\nevery returning path. Output bytes supersede callback-side SML writes.\nTemporary views close first; outputs then copy back before allocations\nclose.\n\n",
+     "doc": "`withArrays arguments body` supplies native views in argument order.\n\nRanges of the same SML array share one backing allocation, preserving\noverlap and pointer aliasing. Every range begins as a snapshot of its\narray; outputs copy back on every returning path, so an `Output` byte\nthat the native code does not write stays what it was. Output bytes\nsupersede callback-side SML writes.\nTemporary views close first; outputs then copy back before allocations\nclose.\n\n",
      "page": "sig/FOREIGN_MEMORY.md#val-witharrays"
     }
    ]

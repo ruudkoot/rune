@@ -45,8 +45,11 @@ struct
     in check("distinct arrays retain independence",result=2 andalso bytes a="\017\002\003\004" andalso bytes b="\018\002\003\004") end)
   val a=array()
   val ()=ForeignMemory.withArrays[argument a ForeignMemory.Output 1 2](fn buffers=>
-    (check("output storage initially zero",ForeignMemory.read(hd buffers,0,2)="\000\000");ForeignMemory.write(hd buffers,0,"XY")))
+    (check("output storage begins as the array",ForeignMemory.read(hd buffers,0,2)="\002\003");ForeignMemory.write(hd buffers,0,"XY")))
   val ()=check("output copies only selected range",bytes a="\001XY\004")
+  val a=array()
+  val caught=((ForeignMemory.withArrays[argument a ForeignMemory.Output 0 4](fn _=>raise Fail "body"));false)handle Fail message=>message="body"
+  val ()=check("an output that nothing was written to is as before",caught andalso bytes a="\001\002\003\004")
   val a=array()
   val caught=((ForeignMemory.withArrays[argument a ForeignMemory.InputOutput 0 4](fn buffers=>
       (ForeignMemory.write(hd buffers,0,"WXYZ");raise Fail "body"));false)handle Fail message=>message="body")
