@@ -2528,9 +2528,13 @@ static int p_string_concat_list(VM *vm) {
     int escaped = total >= LEN_ESCAPE;
     if (escaped) {
         total = 0;
-        for (Value x = l; val_is(x, T_PTR); x = list_tail(x)) total += obj_length(val_ptr(list_head(x)));
+        for (Value x = l; val_is(x, T_PTR); x = list_tail(x)) {
+            uint64_t m = obj_length(val_ptr(list_head(x)));
+            if (m > MAX_STRING - total) return raise_with(vm, 1, EXN_SIZE);   /* (before the sum wraps: one string may be many times in the list) */
+            total += m;
+        }
     }
-    Obj *r = total > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, total);
+    Obj *r = vm_try_alloc(vm, K_STRING, 0, total);
     if (!r) return raise_with(vm, 1, EXN_SIZE);
     uint64_t o = 0;
     if (escaped)
