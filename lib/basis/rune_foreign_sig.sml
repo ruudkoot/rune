@@ -80,6 +80,18 @@ sig
 
      Raises: `Error` for stale resources or out-of-bounds runs. *)
   val read : resource * Word64.word * int -> string
+  (* `terminated (memory, offset, limit, unitBytes)` copies bytes up to and with the first zero code unit.
+
+     A code unit is one byte or two. The answer is `NONE` where `limit`
+     bytes, or the known extent of the memory, end before one. The search
+     reads one unit after another and nothing past the terminator. Of a
+     returned pointer or a symbol, whose extent nothing here knows, the
+     caller promises that it can be read up to the terminator or to the
+     limit, whichever comes first.
+
+     Raises: `Error` for stale resources, an offset out of bounds, a negative
+     limit or another unit width. *)
+  val terminated : resource * Word64.word * int * int -> string option
   (* `write (memory, offset, bytes)` copies bytes into foreign storage.
 
      Raises: `Error` for stale resources or out-of-bounds runs. *)

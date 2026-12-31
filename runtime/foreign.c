@@ -367,6 +367,17 @@ int foreign_write(Foreign *f, ForeignId id, size_t offset, const void *data, siz
     if (length) memcpy(address, data, length);
     return 0;
 }
+int foreign_terminated(Foreign *f, ForeignId id, size_t offset, size_t limit, size_t unit, size_t *length) {
+    void *address;
+    if (unit != 1 && unit != 2) { fail(f, EINVAL, "a code unit is of one byte or two"); return -1; }
+    if (!region(f, id, offset, 0, &address)) return -1;
+    size_t extent = find(f, id)->length - offset;
+    if (extent > limit) extent = limit;
+    const unsigned char *bytes = address;
+    for (size_t at = 0; extent - at >= unit; at += unit)
+        if (!bytes[at] && (unit == 1 || !bytes[at + 1])) { *length = at + unit; return 0; }
+    return 1;
+}
 ForeignId foreign_view(Foreign *f, ForeignId id, size_t offset, size_t length) {
     void *address;
     if (!region(f, id, offset, length, &address)) return 0;
@@ -1073,6 +1084,7 @@ ForeignId foreign_program(Foreign *f) { unavailable(f);return 0; }
 ForeignId foreign_symbol(Foreign *f,ForeignId l,const char *p,size_t n) { (void)l;(void)p;(void)n;unavailable(f);return 0; }
 ForeignId foreign_memory(Foreign *f,size_t n) { (void)n;unavailable(f);return 0; }
 int foreign_read(Foreign *f,ForeignId r,size_t o,void *p,size_t n) { (void)r;(void)o;(void)p;(void)n;return unavailable(f); }
+int foreign_terminated(Foreign *f,ForeignId r,size_t o,size_t m,size_t u,size_t *n) { (void)r;(void)o;(void)m;(void)u;(void)n;return unavailable(f); }
 int foreign_write(Foreign *f,ForeignId r,size_t o,const void *p,size_t n) { (void)r;(void)o;(void)p;(void)n;return unavailable(f); }
 ForeignId foreign_view(Foreign *f,ForeignId r,size_t o,size_t n) { (void)r;(void)o;(void)n;unavailable(f);return 0; }
 ForeignId foreign_prepare(Foreign *f,ForeignId r,int a,ForeignType t,const ForeignType *p,size_t n) { (void)r;(void)a;(void)t;(void)p;(void)n;unavailable(f);return 0; }

@@ -544,10 +544,8 @@ struct
         "  fun readText encoding terminated pointer extent=\n" ^
         "    let val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1\n" ^
         "        val limit=case extent of NONE=>16777216 | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
-        "        fun loop(offset,parts)=if offset>limit-unitBytes then raise ForeignMemory.Bounds else\n" ^
-        "          let val bytes=RuneForeign.read(pointer,Word64.fromInt offset,unitBytes)\n" ^
-        "          in if CharVector.all(fn c=>c=Char.chr 0)bytes then String.concat(List.rev(bytes::parts)) else loop(offset+unitBytes,bytes::parts) end\n" ^
-        "        val bytes=if terminated then loop(0,[]) else case extent of SOME _=>RuneForeign.read(pointer,0w0,limit) | NONE=>raise ForeignMemory.Bounds\n" ^
+        "        val found=if terminated then RuneForeign.terminated(pointer,0w0,limit,unitBytes) else Option.map(fn _=>RuneForeign.read(pointer,0w0,limit))extent\n" ^
+        "        val bytes=case found of SOME bytes=>bytes | NONE=>raise ForeignMemory.Bounds\n" ^
         "    in ForeignText.decode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,bytes=bytes} end\n"
       val signatureText="(* Generated checked public foreign projection.\n\n   Area: Foreign interfaces *)\nsignature " ^ signatureName ^ " =\nsig\n" ^
         "  (* An explicit native session. *)\n  type session\n" ^ resourceSpecs ^ callbackSpecs ^

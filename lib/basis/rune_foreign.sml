@@ -71,6 +71,10 @@ struct
   fun read (memory, offset, length) =
     if length < 0 then failure "negative foreign read length" else
     let val (_, bytes, _) = request (4, identity memory, offset, wordBytes (Word64.fromInt length), "") in bytes end
+  fun terminated (memory, offset, limit, unitBytes) =
+    if limit < 0 orelse unitBytes <> 1 andalso unitBytes <> 2 then failure "invalid foreign terminator search" else
+    let val (found, bytes, _) = request (21, identity memory, offset, wordBytes (Word64.fromInt limit) ^ str (Char.chr unitBytes), "")
+    in if found <> 0w0 then SOME bytes else NONE end
   fun write (memory, offset, bytes) = (ignore (request (5, identity memory, offset, "", bytes)); ())
   fun view (memory, offset, length) =
     let val (id, _, _) = request (6, identity memory, offset, wordBytes length, "") in resource View id end

@@ -43,10 +43,8 @@ struct
   fun readText encoding terminated pointer extent=
     let val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1
         val limit=case extent of NONE=>16777216 | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))
-        fun loop(offset,parts)=if offset>limit-unitBytes then raise ForeignMemory.Bounds else
-          let val bytes=RuneForeign.read(pointer,Word64.fromInt offset,unitBytes)
-          in if CharVector.all(fn c=>c=Char.chr 0)bytes then String.concat(List.rev(bytes::parts)) else loop(offset+unitBytes,bytes::parts) end
-        val bytes=if terminated then loop(0,[]) else case extent of SOME _=>RuneForeign.read(pointer,0w0,limit) | NONE=>raise ForeignMemory.Bounds
+        val found=if terminated then RuneForeign.terminated(pointer,0w0,limit,unitBytes) else Option.map(fn _=>RuneForeign.read(pointer,0w0,limit))extent
+        val bytes=case found of SOME bytes=>bytes | NONE=>raise ForeignMemory.Bounds
     in ForeignText.decode{encoding=encoding,littleEndian=true,terminated=terminated,bytes=bytes} end
   datatype window = Handle_window of handleState
   fun unpack_window (Handle_window value)=value

@@ -1,0 +1,7 @@
+one byte: true
+from an offset: true
+two bytes: true
+none within the limit: true
+none in the extent: true
+refused: true
+nothing is left: true
