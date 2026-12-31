@@ -1568,12 +1568,12 @@ its own, and forcing one is one step.
 * **What a variable whose type is no `susp` holds is evaluated**: neither a suspension
   nor what one has become. That holds by types, but across a cast (`unsafe_cast`): a
   cast into a suspension is no instruction (`Lower` gives its value another name, and
-  the representation of the type it is cast from where it has none, as a captured
-  value read in a suspension's code has not), a force of what `Lower` knows is no
-  suspension -- a register of a representation, which such a cast left -- is the value
+  the representation of the type it is cast from where it has none), a force of what
+  `Lower` knows is no suspension -- a register of a representation, which such a cast
+  left, in the function or in the one that made its closure -- is the value
   itself, and a cast of a suspension to what is none, which is a force forgotten, is
   refused (`IrRules.leavesSusp`). A value cast where `Lower` does not see the force, one
-  a closure captures, is forced as it is: `FORCE` jumps where it is evaluated, and
+  a function is given, is forced as it is: `FORCE` jumps where it is evaluated, and
   `RegVerify` takes its way on for a test that the value is a pointer, which `ENTER`
   reads. `rune --check-casts` makes each other cast `any_check`, which stops the
   program where the value is a suspension, but one to `any`, which may hold one; without it the code is what it is with none.
@@ -2504,7 +2504,9 @@ leaves implicit is explicit.
   variables free in the code it makes of it -- not those of a tag tested
   again in a match, which no `Case` has an arm of (*Mid*) -- in the order
   of their stamps, less
-  itself, which it reads as `Self`; captured values are read with `Env i`.
+  itself, which it reads as `Self`; captured values are read with `Env i`,
+  each of the representation that it has in the function which makes the
+  closure (`Lower.capturedReps`), as `RegVerify` holds the closure's slot to.
   The functions of a group capture each other, and those not made yet are
   set after (`SetEnv`): flat closures.
 * **Constructors** (`Rep`, `lib/compiler/backend/rep.sml`, M11): one whose declared
@@ -2826,7 +2828,12 @@ either, unit, or anything (a polymorphic variable, or one nothing is said
 of). A function's parameters, a loop head's and a join point's have their
 types', so that a value passed to one may share its register, which the
 register target shares only within one representation (*The register
-target*). The dump lists them after a function's header (`reps v3:int ...`),
+target*). A read of a global has that of the global's type, one of a captured
+value that of the value where the closure is made, and what no type of Mid
+names has what its making says: a tuple made again, a closure, the function
+itself and a handler's exception are values in the heap. Where a number's
+representation says so, tier 2 tests no tag of it and keeps it in a machine
+register without one. The dump lists them after a function's header (`reps v3:int ...`),
 the variables of representation anything left out.
 
 ### The stack target

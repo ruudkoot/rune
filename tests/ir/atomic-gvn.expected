@@ -13,7 +13,7 @@ function f0 <toplevel> (v1, 0 captured)
     v11 = setglobal g2 v10
     v12 = ()
     return v12
-  reps v4:int v5:ptr v6:int v7:int v8:ptr
+  reps v2:ptr v4:int v5:ptr v6:int v7:int v8:ptr v9:ptr
 function f1 f (v1, 0 captured)
   b0:
     v2 = select 0 v1
