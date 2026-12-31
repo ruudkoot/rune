@@ -16,6 +16,13 @@ struct
      ("end", "the code runs off the end of main", ["function main 1", "UNIT"]),
      ("empty", "a function without code", ["function main 1", "function f 1", "UNIT", "RET"]),
      ("leaves", "bad jump target at 0", ["function main 1", "JUMP @f", "function f 1", "f:", "UNIT", "RET"]),
+     ("handler-left", "a handler still installed where main is left at 6",
+      ["function main 1", "PUSHHANDLER @h", "UNIT", "RET", "h:", "RET"]),
+     ("handler-tail", "a handler still installed where main is left at",
+      ["function main 1", "PUSHHANDLER @h", "UNIT", "TAILCALLK &main 1", "h:", "RET"]),
+     ("handler-none", "a handler removed at 0 where none is installed", ["function main 1", "POPHANDLER", "UNIT", "RET"]),
+     ("handler-ways", "handlers are installed at",
+      ["function main 1", "CON0 1", "JUMPIF @a", "PUSHHANDLER @h", "a:", "UNIT", "RET", "h:", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
@@ -25,6 +32,13 @@ struct
     [("end", "the code runs off the end of main", ["function main 1", "UNIT 0"]),
      ("end-call", "the code runs off the end of main", ["function main 1", "CALL 0 0", "RESULT 0", "function f 1", "RET 0"]),
      ("empty", "a function without code", ["function main 1", "function f 1", "RET 0"]),
+     ("handler-left", "a handler still installed where main is left at 5",
+      ["function main 1", "PUSHHANDLER @h", "RET 0", "h:", "CATCH 0", "RET 0"]),
+     ("handler-tail", "a handler still installed where main is left at 5",
+      ["function main 1", "PUSHHANDLER @h", "TAILCALL 0 0", "h:", "CATCH 0", "RET 0"]),
+     ("handler-none", "a handler removed at 0 where none is installed", ["function main 1", "POPHANDLER", "RET 0"]),
+     ("handler-ways", "handlers are installed at",
+      ["function main 1", "JUMPIF 0 @a", "PUSHHANDLER @h", "a:", "RET 0", "h:", "CATCH 0", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
   fun refused {vm, defs, listings, files, directory} =

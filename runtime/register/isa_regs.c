@@ -148,12 +148,84 @@ uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
 }
 
+/* what the check says of a byte of the code where an instruction begins */
+enum { START = 1,
+       START_HANDLES = 4 };  /* the first of a function that says PUSHHANDLER or POPHANDLER */
+
 /* whether the instruction after one of this opcode is come to from it */
 static int goes_on(int op) {
     switch (rop_flow[op]) {
     case FLOW_JUMP: case FLOW_TAILCALL: case FLOW_RETURN: case FLOW_RAISE: case FLOW_HALT: return 0;
     default: return 1;
     }
+}
+
+/* How many handlers of function fi are installed at each instruction that
+   it can reach from its entry (held, by how far from its start; -1 where
+   no way leads), or 0 and a message: the same whichever way it is reached,
+   one at least where one is removed, and none where the function is left,
+   so that a raise finds none but those of the frames there are (vm_raise,
+   which does not check). `work` has room for as many places as the function
+   has bytes. Called once the rest of the function is known to be sound. */
+static int handlers_walk(const Program *p, uint32_t fi, int32_t *held, uint32_t *work, char *err, size_t errlen) {
+    const Function *fn = &p->funcs[fi];
+    const uint32_t from = fn->code_offset;
+    size_t nwork = 0;
+    for (uint32_t i = 0; i < fn->code_end - from; i++) held[i] = -1;
+    held[0] = 0;
+    work[nwork++] = from;
+#define GOES(to_, n_) do { \
+        uint32_t t_ = (to_); \
+        int32_t *old_ = &held[t_ - from]; \
+        if (*old_ < 0) { *old_ = (n_); work[nwork++] = t_; } \
+        else if (*old_ != (n_)) { \
+            snprintf(err, errlen, "%d and %d handlers are installed at %u", *old_, (n_), t_); \
+            return 0; \
+        } \
+    } while (0)
+    while (nwork) {
+        uint32_t pc = work[--nwork];
+        const uint8_t *at = p->code + pc;
+        uint8_t op = at[0];
+        uint32_t len = rop_length(at);
+        int32_t n = held[pc - from];
+        if (op == ROP_PUSHHANDLER) {
+            GOES((uint32_t)read_i32(at + 1), n);
+            n++;
+        } else if (op == ROP_POPHANDLER) {
+            if (n == 0) { snprintf(err, errlen, "a handler removed at %u where none is installed", pc); return 0; }
+            n--;
+        } else if (n > 0 && (rop_flow[op] == FLOW_RETURN || rop_flow[op] == FLOW_TAILCALL)) {
+            snprintf(err, errlen, "a handler still installed where %s is left at %u", fn->name, pc);
+            return 0;
+        }
+        if (rop_flow[op] == FLOW_SWITCH) {
+            uint32_t m = (uint32_t)read_i32(at + 5);
+            for (uint32_t k = 0; k < m; k++) GOES((uint32_t)read_i32(at + len + 5 * k + 1), n);
+            GOES(pc + len + 5 * m, n);
+            continue;
+        }
+        for (int k = 0; k < rop_nfixed[op]; k++)
+            if (rop_kinds[op][k] == RK_LABEL) GOES((uint32_t)read_i32(at + 1 + 4 * k), n);
+        if (goes_on(op)) GOES(pc + len, n);
+    }
+#undef GOES
+    return 1;
+}
+/* the room of handlers_walk for the largest of the functions from first on
+   that say something of a handler, or 0; *any whether one does */
+static int handlers_room(const Program *p, uint32_t first, const uint8_t *starts, int32_t **held, uint32_t **work, int *any) {
+    const uint32_t base = p->funcs[first].code_offset;
+    size_t most = 0;
+    *held = NULL; *work = NULL;
+    for (uint32_t i = first; i < p->nfuncs; i++) {
+        size_t n = p->funcs[i].code_end - p->funcs[i].code_offset;
+        if ((starts[p->funcs[i].code_offset - base] & START_HANDLES) && n > most) most = n;
+    }
+    if (!(*any = most > 0)) return 1;
+    *held = malloc(most * sizeof **held);
+    *work = malloc(most * sizeof **work);
+    return *held && *work;
 }
 
 uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t errlen) {
@@ -208,7 +280,13 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             bad = !operand_ok(p, fi, op, RK_REGISTER, read_i32(at + 1 + 4 * (rop_nfixed[op] + i)));
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
         facts_of(&facts, at, n);
-        starts[pc - base] = 1;
+        starts[pc - base] = START;
+        switch (op) {
+        case ROP_PUSHHANDLER: case ROP_POPHANDLER:
+            starts[p->funcs[fi].code_offset - base] |= START_HANDLES;
+            break;
+        default: break;
+        }
         before = op;
         pc += len;
     }
@@ -240,6 +318,16 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                 }
             }
         pc += rop_length(at);
+    }
+    {
+        int32_t *held;
+        uint32_t *work;
+        int any, ok = handlers_room(p, first, starts, &held, &work, &any) || fail(err, errlen, "out of memory");
+        for (uint32_t i = first; ok && any && i < p->nfuncs; i++)
+            if (starts[p->funcs[i].code_offset - base] & START_HANDLES) ok = handlers_walk(p, i, held, work, err, errlen);
+        free(held);
+        free(work);
+        if (!ok) { free(starts); return NULL; }
     }
     /* the representations section, where the file has one: its blocks
        and loop heads begin at instructions of their functions, and each
