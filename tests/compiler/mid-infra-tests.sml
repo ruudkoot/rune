@@ -218,7 +218,9 @@ struct
     end
 
   (* A unit's file: one who reads it while another is written in its place
-     has the old one whole. *)
+     has the old one whole; and one with any four of its bytes made a number
+     that no count, place or stamp is, is read or refused by Bad, and by
+     nothing else. *)
   fun unitFiles (tmpDir : string, tgt : string, fp : int, u : Link.unitCode, other : Link.unitCode) : unit =
     let
       val path = OS.Path.joinDirFile {dir = tmpDir, file = "unit_" ^ tgt ^ ".rbu"}
@@ -229,7 +231,17 @@ struct
       val seen = Byte.bytesToString (BinIO.inputAll reader) before BinIO.closeIn reader
       val () = assert (seen = old, "a unit's file is replaced, not written over, on " ^ tgt)
       val () = assert (StoreCli.readBytes path = String.concat (UnitFile.chunks (fp, other)), "the unit's file is the new one on " ^ tgt)
-    in () end
+      val numbers = ["\127\255\255\255", "\255\255\255\255", "\000\000\000\128", "\255\255\255\063", "\255\255\255\127", "\000\000\001\192"]
+      fun damaged at =
+        List.app (fn n =>
+          let val s = String.substring (old, 0, at) ^ n ^ String.extract (old, at + 4, NONE)
+          in
+            (ignore (UnitFile.read s) handle UnitFile.Bad _ => ());
+            (ignore (UnitFile.namedOf s) handle UnitFile.Bad _ => ())
+          end
+          handle e => raise TestFail ("a unit damaged at byte " ^ Int.toString at ^ " raises " ^ exnName e ^ " on " ^ tgt)) numbers
+      fun from at = if at + 4 > String.size old then () else (damaged at; from (at + 1))
+    in from 0 end
 
   fun testSupportAndRlb1 (tmpDir : string) : unit =
     let
