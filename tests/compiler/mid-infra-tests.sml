@@ -113,6 +113,25 @@ struct
         val code = MB.compileWholeMid prog
       in
         assert (not (null (#funcs code)), "compileWholeMid produced functions")
+      end;
+
+      (* what the passes keep of a unit for those after it says nothing of a
+         unit of Mid, and stays *)
+      let
+        val g = MB.fresh () and x = MB.fresh ()
+        fun made () =
+          String.concat (UnitFile.chunks (0, MB.compileMidUnit
+            {identity = "tables",
+             mid = [M.Val (x, ([], Ty.int), M.Return (MB.prim2 ("int_add", Ty.int, Ty.int, Ty.int, MB.aGlob g, MB.cInt 1)))],
+             imports = [(g, {unit = "other", number = 1}, ([], Ty.int), false)], exports = [(x, "x")],
+             onError = fn msg => TestFail msg}))
+        val alone = made ()
+        val constants = !Simplify.constantsBefore
+      in
+        StampTable.insert (constants, g, MB.cInt 99);
+        assert (made () = alone, "a constant of a unit before is none of an import's");
+        assert (isSome (StampTable.find (!Simplify.constantsBefore, g)), "a compile of Mid leaves the passes' tables as they were");
+        StampTable.remove (constants, g)
       end
     end
 
