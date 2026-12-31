@@ -119,7 +119,7 @@ struct
   (* The processors that a run is pinned to where nobody names any: every other
      one of the first thirteen, which is a thread of each core where a core has
      two in a row, as far as this process may use them, and all that it may
-     use where that is none (a job of CI has two or four). `allowed` reads the
+     use where that is none (a job of CI has fewer than five). `allowed` reads the
      system's list of those, "0-3,8". *)
   fun allowed text=List.concat (List.map (fn part => case List.map integer (fields #"-" (trim part)) of
         [n] => [n] | [low,high] => List.tabulate (high-low+1,fn i => low+i) | _ => raise Failed ("not a list of processors: " ^ text))

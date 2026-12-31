@@ -146,8 +146,9 @@ those that use them, of the REPL's libraries, the runner and the documentation p
 pushed. No failure of this branch was a wrong result of a program, and none could be seen on the machine the roadmap was
 written on, which has 16 processors: a test and a measurement that took a machine for larger than it is, the suites of
 the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
-and programs that did not end on two processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
-`shards-uneven`). The checks run in twelve shards since, and the nightly's group `lang` in five.
+and programs that did not end on few processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
+`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`). The checks run in twelve shards since, and the nightly's
+group `lang` in five.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -19975,6 +19976,11 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
 - **A time limit over a computation that never waits** ends when the computation does (D11), so HOL4's time limits for
   its tactics are not what they are on Poly/ML. HOL4's futures ran on the shim for a trial (M22); a port of its threads
   was not made.
+- **Fibers that wait by yielding, on fewer processors than the workers are,** take a time slice of the system for each
+  step: a worker whose fibers all yield keeps its processor until the system takes it. `tests/fibers/parks.sml`, 3,000
+  rounds that four fibers wait for so, takes no tenth of a second with four workers on four processors, 23 s on two and
+  60 s on one, and is right every time `[counted]`. A fiber that parks does not have this. A worker could give its
+  processor away after some yields that found nothing else to run; that was not tried.
 - **An idle worker runs no expired timer of a busy one** (M15). The busy one looks once in 61 turns and
   at the end of each quantum, 10 ms, and the watchdog where it is away.
 
@@ -20768,11 +20774,11 @@ and in the campaign by luck: it takes a pipe that is full while its reader needs
 `tests/fibers/aside.sml` mostly was in time. It waits until the pipe is full now, and the mutant hung in 8 of 8 runs.
 
 **`asked-again`: `--gc-stress` starves the workers of a machine with fewer processors than they are** (found 2026-12-31
-in the pull request's checks, which have two; ours, since M16). With a collection before every allocation a worker that
-goes on after a stop asks for the next some allocations later. The others were not yet given a processor since, are
-stopped again, and come no further: `fibers/pins`, `fibers/cutfiles` and `fibers/handed` "do not end" there. Without the
-option nothing asks so often. **Mended**: under `--gc-stress` alone a worker that let the others go gives its processor
-away once (`world_go`, `runtime/world.c`).
+in the pull request's checks, whose machines have few; ours, since M16). With a collection before every allocation a
+worker that goes on after a stop asks for the next some allocations later. The others were not yet given a processor
+since, are stopped again, and come no further: `fibers/pins`, `fibers/cutfiles` and `fibers/handed` "do not end" there.
+Without the option nothing asks so often. **Mended**: under `--gc-stress` alone a worker that let the others go gives
+its processor away once (`world_go`, `runtime/world.c`).
 
 **`alarm-first`: a test set an alarm of a second before it made what it was to write** (found with the one above; the
 test's fault). Where the second passed first, as it may on a slow machine, the fiber was interrupted with nothing
@@ -20785,19 +20791,43 @@ request's checks; M1's fault). It pinned what it measures to the processors 2 to
 not there: `measurement/standing-gate`, `measurement/operations`. **Mended**: it takes those of them that the process
 may run on, and any other where none is.
 
-**`shards-uneven`: suites whose CPU nothing recorded** (found 2026-12-31 in the pull request's checks). A shard is cut by
-the CPU that `tests/runner/levels.tsv` predicts, and a suite without a line is taken for the mean of all. `concurrency`
-and `fibers` had none, nor had `cl`, `hs-standing`, `aot-aarch64`, `exe-aarch64`, `lsp-oracle` and `vm-state`: three of
-eight shards were stopped after 120 minutes. **Mended**: 563 tests have a line of their own and 13 suites one for the
-rest, from CI's own record of the run before, and the checks are cut in twelve. `make check` is not touched by it: its
-selection is the same, test for test.
+**`shards-uneven`: tests whose CPU nothing recorded** (found 2026-12-31 in the pull request's checks). A shard is cut by
+the CPU that `tests/runner/levels.tsv` predicts, and a test without a line is taken for the mean of its suite, or of
+all. `concurrency` and `fibers` had no line at all, nor had `cl`, `hs-standing`, `aot-aarch64`, `exe-aarch64` and
+`vm-state`: three of eight shards were stopped after 120 minutes. **Mended**: the checks are cut in twelve, and the
+first run of these that had all of the campaign says what each test takes. 1,134 tests have a line of their own since
+that had none, and 757 a better one. Before that the twelve took 59 to 105 minutes, 74 in the mean `[counted]`. `make
+check` is not touched by it: its selection is the same, test for test.
+
+**`stopped-twice`: a test of the collector took two stops for one** (found 2026-12-31 in the pull request's checks; the
+test's fault, since M18). `tests/runtime/collectors_test.c` stops a marker in the middle of a long object, and looks
+whether another goes on with what is left. Under `--gc-stress` who stops the world first makes a collection, so that
+the world stands twice in a row, and a marker that had a processor in between marked all the rest. The test then went
+on with a cycle that was over, and what it said last was that a field is no object's. On eight processors with 32 of
+them at once 4 of 2,967 runs failed, and with `asked-again` mended, which gives that marker its turn, 2,340 of 6,298
+`[counted]`. **Mended**: the marker stays away until the test sends one. 4,060 runs were right.
+
+**`short-piece`: a test of reads lost its place in the file** (found 2026-12-31 in the pull request's checks; the test's
+fault, since M14). Two fibers read a file by one descriptor, and `tests/fibers/diskreads.sml` tells where a piece is from
+by the first number of a line in it. A piece ends where the pages end that are cached, and may be too short to have one.
+In 14 of 855 runs beside much other work it was so, with pieces of 510 and 911 bytes, and in each all the 500,000 bytes
+were there once `[counted]`. **Mended**: a piece without a number has to fill a gap.
+
+**`few-tries`: mutants that are caught as the processors fall** (found 2026-12-31: `cycle-names` got away in the pull
+request's checks, in 3 runs). The 79 mutants of the runtime that take several workers were run 20 times each on two
+processors, and those that ever got away 30 times on four with two runs at once, as in CI `[counted]`. `cycle-names`,
+which was caught 3 times in 36 on two, was in 30 of 30 on four. Sixteen have more tries now. By the rates on four
+processors fewer than one check in 100,000 misses any of the 79; by those on two `cycle-names`, `path-read-again` and
+`park-lets-first` get away in 3 to 5 of 100, two others in 1 of 200, and `shade-end` and `kept-bytes-called` were not
+seen there at all.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
 build files that no module of theirs uses. `low-level/hygiene-area-colocation`: the five new libraries under `lib/math`
 said another area than the others there. `low-level/hygiene-word31`: a hash of `lib/geom2d/geom2d_fem_mesh.sml`
 multiplied in the default word, whose width differs between machines. **Mended** in a commit of its own. The hash takes
-32-bit words, and since its tables' sizes are powers of two, every place in them is the one it was.
+32-bit words, and since its tables' sizes are powers of two, every place in them is the one it was. The REPL says one
+library fewer for `lib/stats`, which the four tests `repl/*` of it now expect.
 
 **`filter-record`: MLton builds none of the libraries' tests** (found 2026-12-31 in master's nightly; master's, since the
 audits of its libraries of 27 December). `TestFilter.matches` selects fields of a record whose type nothing in the
