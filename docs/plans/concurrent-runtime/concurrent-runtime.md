@@ -147,8 +147,8 @@ pushed. No failure of this branch was a wrong result of a program, and none coul
 written on, which has 16 processors: a test and a measurement that took a machine for larger than it is, the suites of
 the fibers and of several workers that the shards knew no CPU of, so that three of the eight ran out of their two hours,
 and programs that did not end on few processors (*Appendix: defects*, `asked-again`, `alarm-first`, `gate-processors`,
-`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`). The checks run in twelve shards since, and the nightly's
-group `lang` in five.
+`shards-uneven`, `stopped-twice`, `short-piece`, `few-tries`, `machine-eaten`). The checks run in twelve shards since,
+and the nightly's group `lang` in five.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20820,6 +20820,17 @@ which was caught 3 times in 36 on two, was in 30 of 30 on four. Sixteen have mor
 processors fewer than one check in 100,000 misses any of the 79; by those on two `cycle-names`, `path-read-again` and
 `park-lets-first` get away in 3 to 5 of 100, two others in 1 of 200, and `shade-end` and `kept-bytes-called` were not
 seen there at all.
+
+**`machine-eaten`: a mutant took the machine that it ran on** (found 2026-12-31 in the pull request's checks; the test's
+fault, since M12). Three parts of the checks ended with GitHub's machine, on 26 and twice on 31 December, with no test
+failed. The mutant `io-close-bars` was in the part of 26 December, and in that of the last it was the next to begin, 16
+seconds before the end; of the other the records of the parts that went on end too early to tell. With its edit a check
+of `tests/runtime/io_test.c` fails, and the test went on with a record that was under way: the queue of the ring then
+went round in a circle, 256 requests a call, for the ten seconds that a test waits. The program had 14 MB, and the
+kernel up to 2.0 GB for it, in memory that no limit of a process counts and `peakResidentKB` does not show; the other 29
+mutants of that test had 48 MB at most `[counted]`. That the machines ran out of memory is inferred: a lost machine
+leaves no log of its own. **Mended**: a record that is under way is not begun again, the test ends there. The mutant is
+caught as before, in 0.2 seconds and with 11 MB.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
