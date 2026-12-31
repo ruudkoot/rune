@@ -145,7 +145,14 @@ struct
        makes ({target = "linux-x86_64", header = "typedef struct { int x; int y; } _Rect;\nint nothing(void);\n",
                functions = [function ("nothing", "nothing", [], "'type':'int'", "")], callbacks = [], resources = [],
                layouts = ["_Rect"], fields = []}, "layout.sml",
-              ["val sizeof_c__Rect = 8", "(\"sizeof__Rect\", 8)", "(\"offset__Rect_y\", 4)"]))]
+              ["val sizeof_c__Rect = 8", "(\"sizeof__Rect\", 8)", "(\"offset__Rect_y\", 4)"])),
+     Test.it "an output through a pointer to a const pointer" (fn () =>
+       let fun using ty = linux ("void find(" ^ ty ^ "out);\n", [function ("find", "find",
+             [lent "out" "out" "'type':{'array':'word8'},'length':8"], nothing, "")])
+       in
+         refuses (using "void *const *", "writes through a const pointer");
+         makes (using "void **", "public.sml", ["fun find session"])
+       end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()

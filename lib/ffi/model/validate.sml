@@ -25,6 +25,8 @@ struct
             in if List.exists (fn old => old = key) seen then fail source "cyclic typedef"
                else case ForeignModel.lookup (environment, identity) of SOME d => readonly source (key :: seen) (#ty d)
                  | NONE => false end
+        | readonly _ _ (ForeignModel.Pointer {qualifiers, ...}) = List.exists (fn word => word = "const") qualifiers
+        | readonly source seen (ForeignModel.Array {element, ...}) = readonly source seen element
         | readonly _ _ _ = false
       fun callbackType source ty = case shape source ty of ForeignModel.Pointer {target, ...} =>
             (case shape source target of ForeignModel.Callable f => SOME f | _ => NONE)
