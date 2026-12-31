@@ -1710,7 +1710,7 @@ struct
      their sources. *)
   and emitUnitFiles (dir : string, fingerprint : int, names : string list, units : (Link.unitCode * string) list) : unit =
     let
-      val () = (OS.FileSys.mkDir dir handle OS.SysErr _ => ())
+      val () = UnitStore.mkdirs dir
       fun base n = OS.Path.base (OS.Path.file n)
       val files =
         ListPair.map (fn ((n, (u, pickle)), i) =>

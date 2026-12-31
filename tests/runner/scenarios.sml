@@ -829,6 +829,9 @@ struct
                                                  "unit" :: name :: "l/end.sml" :: rest => SOME (name ^ " " ^ String.concatWith " " rest) | _ => NONE)
                                       (lines (#output r))
         in success r; need (names = ["l:end.sml#2 ascii final", "l:end.sml ascii"], "the plan's names: " ^ #output r) end
+    | "emit-units-nested" =>
+        (success (compiler c which "" ["--units", "--no-cache", "--emit-units", "made/here/units", "a.sml", "-o", "nested.rbc"]);
+         need (exists (#directory c ^ "/made/here/units/units"), "--emit-units wrote nothing"))
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1211,7 +1214,7 @@ struct
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
-                    "kinds-of-one-name", "given-twice", "final-given-twice", "generate-elsewhere",
+                    "kinds-of-one-name", "given-twice", "final-given-twice", "emit-units-nested", "generate-elsewhere",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
