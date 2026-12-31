@@ -17,7 +17,8 @@
    carry it), at the first full collection that takes the tables: the
    globals its code reads (GLOBAL) and, through every function it calls by
    name or makes a closure of (the operands of kind function: CALLK,
-   TAILCALLK, CLOSURE), what theirs reach. One table to each strongly
+   TAILCALLK, CLOSURE) and itself where it hands out the closure it runs in
+   (SELF), what theirs reach. One table to each strongly
    connected group of the call graph, as GHC's recursive closures share one
    (Marlow, "New SRTs", 2018); a group whose table is empty is taken for
    good, so that what its functions make costs one test. A frame's table is
