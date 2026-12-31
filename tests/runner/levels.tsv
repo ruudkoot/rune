@@ -707,6 +707,8 @@ slow	incremental/across-project	7.8
 slow	incremental/blank-functors	39.6
 slow	incremental/blank-marked	22.7
 slow	incremental/blank-project	34.1
+slow	incremental/fact-reexportopen	1.9
+slow	incremental/fact-reexportworker	1.8
 slow	incremental/flag-O0	7.1
 slow	incremental/flag-O2	7.7
 slow	incremental/flag-basis-all	15.8

@@ -374,10 +374,9 @@ same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
 what a call of it does, the global it is, its primitive function, how its
 worker takes its arguments, the constant it is, the body a client copies --
-which must
-move the full fingerprint
-and not the static one, and of a type name the unit declares its equality,
-its constructors and its realisation. `FILE` gets a line for each check, and
+which must move the full fingerprint and not the static one, and the hash that
+a unit naming the value has of it in its identity (`importStamp`); and of a type
+name the unit declares its equality, its constructors and its realisation. `FILE` gets a line for each check, and
 the scenario `fp-oracle` of `make test-incremental` wants every check to hold
 and each kind of change made at least once.
 

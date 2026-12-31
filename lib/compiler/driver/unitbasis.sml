@@ -98,8 +98,10 @@ struct
      and how that takes its arguments (Workers.across), and the constant a
      global is (Simplify.constantsBefore), the functions kept being also those
      of a few nodes and those that take a function and are not polymorphic
-     (M9 again) *)
-  val version = 32
+     (M9 again); 33: a unit's identity and the hash of a kept body with every
+     fact of each global they name (globalFacts), its constant and its worker
+     too *)
+  val version = 33
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -697,6 +699,31 @@ struct
                  [stamp, getOpt (StampTable.find (!Expand.globalAliases, stamp), stamp)];
         P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))
      else ())
+
+  (* The same of a global that a hash of its own names, not a value's
+     fingerprint: an import of a unit, for the unit's identity (importStamp),
+     and a global that a kept body names, for the body's hash (bodyHash,
+     valueHashes). A client takes each of these facts through the unit, or the
+     body, that names the global, with no usage of the global, so every one of
+     them is here: text names the global and the one it is, by an anchor or
+     otherwise *)
+  fun globalFacts (w : P.writer, text : int -> string, g : int) : unit =
+    let
+      fun one g =
+        (P.string (w, text g);
+         P.option P.string (w, IntMap.find (!Translate.primAliases, g));
+         P.option P.string (w, StampTable.find (!Expand.primGlobals, g));
+         P.bool (w, IntMap.member (!Lower.knownBefore, g));
+         P.option P.nat (w, effectsOf g);
+         workerFact (w, g); constantFact (w, g))
+    in
+      one g;
+      P.option (fn (_, h) => one h) (w, StampTable.find (!Expand.globalAliases, g));
+      (* what a copy of it is: itself a function kept to be copied, or one
+         through the globals that are others *)
+      P.option P.string (w, inlineHash g);
+      P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue g))
+    end
 
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
   fun fpTy (w : P.writer, tvs : int list ref, local' : int IntMap.map, t : T.ty) : unit =
@@ -3100,9 +3127,9 @@ struct
                    own : int StampTable.table vector, counts : int vector}
 
   (* What a unit's imports are, for its identity to hold: of each type name its
-     fingerprint, of each value and exception what fingerprints say of one,
-     by the anchors of both, and of each signature it refers to that
-     signature's. Any of these that moves moves the identity, so a unit
+     fingerprint, of each value and exception what fingerprints say of one
+     (globalFacts), by the anchors of both, and of each signature it refers to
+     that signature's. Any of these that moves moves the identity, so a unit
      that keeps its identity is the same to its clients, whatever they
      read of an import through it; the identities of the units named have no
      part in it. A type variable is its place alone. *)
@@ -3113,20 +3140,9 @@ struct
         let
           val f = hashed "import" (fn w =>
             let
-              fun prim h = (P.option P.string (w, IntMap.find (!Translate.primAliases, h));
-                            P.option P.string (w, StampTable.find (!Expand.primGlobals, h)))
               fun ty t = fpTy (w, ref [], IntMap.empty, t)
             in
-              P.string (w, anchor (kStamp, s)); prim s;
-              P.bool (w, IntMap.member (!Lower.knownBefore, s));
-              P.option P.nat (w, effectsOf s);
-              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h));
-                                      P.option P.nat (w, effectsOf h)))
-                       (w, StampTable.find (!Expand.globalAliases, s));
-              (* what a copy of it is: itself a function kept to be copied, or
-                 one through the globals that are others *)
-              P.option P.string (w, inlineHash s);
-              P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue s));
+              globalFacts (w, fn g => anchor (kStamp, g), s);
               P.option (fn (_, t) => ty t) (w, StampTable.find (Ty.binders, s));
               P.option (P.option (fn (_, t) => ty t)) (w, StampTable.find (Ty.exnArgs, s))
             end)
@@ -4040,10 +4056,25 @@ struct
           fun valFp v () = hashed "v" (fn w => fpVal (w, IntMap.empty, v))
           fun tyFp t () = hashed "t" (fn w => fpTyStr (w, IntMap.empty, t))
           fun envFp en () = hashed "env" (fn w => fpEnvInto (w, IntMap.empty, en))
-          (* a fact of the tables, changed (apply) and changed back (undo) *)
-          fun fact (key, label, v, base, apply, undo) =
-            let val () = apply () val x = both (valFp v) handle e => (undo (); raise e)
-            in undo (); judge (key, "facts." ^ label, 1, base, x) end
+          (* what a unit that names a global says of it in its identity
+             (importStamp), the hash it keeps for the compile put aside *)
+          fun importFp stamp =
+            let val kept = !stampFps
+                val () = stampFps := StampTable.table 1
+                val f = importStamp stamp handle e => (stampFps := kept; raise e)
+            in stampFps := kept; f end
+          (* a fact of the tables, changed (apply) and changed back (undo):
+             of a value's fingerprint, and of a unit's identity that has the
+             value from a unit before it *)
+          fun fact (key, label, stamp, v, base, import, apply, undo) =
+            let
+              val () = apply ()
+              val (x, i) = (both (valFp v), importFp stamp) handle e => (undo (); raise e)
+              val () = undo ()
+            in
+              judge (key, "facts." ^ label, 1, base, x);
+              say (key, "import." ^ label, i <> import, "an import's: " ^ moved (i <> import))
+            end
           fun intTable (t : 'a StampTable.table, k : int, other : 'a) =
             let val old = StampTable.find (t, k)
             in (fn () => (case old of SOME _ => StampTable.removeRange (t, k, k + 1) | NONE => StampTable.insert (t, k, other)),
@@ -4057,7 +4088,8 @@ struct
               Env.Val {stamp, ...} =>
                 let
                   val base = both (valFp v)
-                  fun one (label, (apply, undo)) = fact (key, label, v, base, apply, undo)
+                  val import = importFp stamp
+                  fun one (label, (apply, undo)) = fact (key, label, stamp, v, base, import, apply, undo)
                 in
                   one ("primAliases", intMap (Translate.primAliases, stamp, "oracle"));
                   one ("knownBefore", intMap (Lower.knownBefore, stamp, ()));
