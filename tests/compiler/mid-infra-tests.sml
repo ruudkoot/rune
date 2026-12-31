@@ -287,6 +287,21 @@ struct
               handle e => (TextIO.closeOut out handle _ => (); raise e)
             end
           val layer = MS.loadDir supDir
+          (* a name a manifest gives is the layer's own file, and not one of
+             the directory the program runs in *)
+          val () =
+            let
+              val here = OS.FileSys.getDir ()
+              val otherDir = OS.Path.joinDirFile {dir = tmpDir, file = "other_" ^ tgt}
+              val () = OS.FileSys.mkDir otherDir
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = otherDir, file = "sup.rbu"}, "no unit")
+              val namesDir = OS.Path.joinDirFile {dir = tmpDir, file = "names_" ^ tgt}
+              val () = OS.FileSys.mkDir namesDir
+              val () = UnitFile.write (OS.Path.joinDirFile {dir = namesDir, file = "sup.rbu"}, fp, baseU1)
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = namesDir, file = "units"}, "sup.rbu\n")
+              val () = OS.FileSys.chDir otherDir
+              val n = (List.length (MS.units (MS.loadDir namesDir)) handle e => (OS.FileSys.chDir here; raise e)) before OS.FileSys.chDir here
+            in assertEqInt (n, 1, "a layer's units by the names in its directory") end
           val () = assertEqStr (MS.target layer, tgt, "MidSupport.target")
           val () = assertEqInt (MS.fingerprint layer, fp, "MidSupport.fingerprint")
           val () = assert (isSome (MS.find (layer, "TestSup.add_ten")), "MidSupport.find")
