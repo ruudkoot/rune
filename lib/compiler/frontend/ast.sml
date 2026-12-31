@@ -72,10 +72,12 @@ struct
      (functor F = _virtual (X : A) : B) and of no other *)
   datatype dynamicFrom = DynamicFile of string | DynamicVirtual of string | DynamicFunctor of dynamicFrom
   (* a dynamic module's record (D3): its values and exceptions, a slot each
-     by name -- each a global, its type, and whether it is an exception's --
-     then a record of its own for each substructure, by name, as a functor's
-     records are *)
-  datatype dynamicRecord = DynRecord of (int * Types.ty * bool) list * dynamicRecord list
+     by name -- each a global, and what it is: a value of a type, an
+     exception, or the function of a functor, the one slot of a dynamic
+     functor's (D22) -- then a record of its own for each substructure, by
+     name, as a functor's records are *)
+  datatype dynamicSlot = DynValue of Types.ty | DynExn | DynFunctor
+  datatype dynamicRecord = DynRecord of (int * dynamicSlot) list * dynamicRecord list
 
   datatype exp =
       EScon of scon * Types.ty option ref * span * id   (* the type of an int or word constant, filled by elaboration *)

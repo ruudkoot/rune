@@ -148,21 +148,84 @@ struct
         in StampTable.insert (!schemes, stamp, s); s end
 
   (* A use of a variable at the type elaboration found for this use. *)
-  (* a type with its generic variables made unit: an instance of a scheme
-     that changes nothing of a value of it (a dynamic module's slots) *)
-  fun monoOf (t : Types.ty) : Types.ty =
-    case Types.prune t of
-      t' as Types.TVar (ref (Types.Unbound {level, ...})) => if level = Types.genericLevel then Types.unitTy else t'
-    | Types.TCon (c, args) => Types.TCon (c, List.map monoOf args)
-    | Types.TRecord fs => Types.TRecord (List.map (fn (l, a) => (l, monoOf a)) fs)
-    | Types.TArrow (a, b) => Types.TArrow (monoOf a, monoOf b)
-    | t' => t'
-
   fun useOf (e : lexp, stamp : int, t : Types.ty) : lexp =
     case schemeOf stamp of
       Mono => e
     | Poly s => let val i = Ty.fromTypes t in if Ty.equal (s, i) then e else Inst (e, i) end
     | Unknown => Inst (e, Ty.fromTypes t)
+
+  (* ---- the records of structures (docs/ir.md, Functors compiled once) ---- *)
+
+  (* A structure's record is a tuple of its slots, each of the slot's own
+     type (D3; audit1's M8): a value's scheme, a forall where it is
+     polymorphic, an exception's constructor, an int, a constructor's
+     descriptor, and for a substructure its record's type; with units to
+     make two. *)
+  fun padded (unit : 'a, xs : 'a list) : 'a list = xs @ List.tabulate (Int.max (2 - List.length xs, 0), fn _ => unit)
+  (* A scheme as a slot's type: a forall of the variables kept for it
+     (Types.slotTvars; new ones past them), whatever the scheme names its
+     own, so that two records of the same slots are of one type (Ty.id) and
+     none binds a scheme's variable again where that is in scope, as in the
+     declaration that sets a dynamic module's slots *)
+  fun polyTy (scheme : Types.ty) : Ty.ty =
+    let
+      val t = Ty.fromTypes scheme
+      fun name i =
+        if i < Types.slotTvars then i
+        else let val v = !Types.tvarCounter in Types.tvarCounter := v + 1; v end
+    in
+      case Ty.gens t of
+        [] => t
+      | vs =>
+          let val ws = List.tabulate (List.length vs, name)
+          in Ty.forall (ws, Ty.subst (ListPair.foldl (fn (v, w, m) => IntMap.insert (m, v, Ty.gen w)) IntMap.empty (vs, ws)) t) end
+    end
+  (* a variable as a slot of type t: itself, or the instance of it that the
+     slot is of, as a value more general than its specification is *)
+  fun variableAt (e : lexp, stamp : int, t : Ty.ty) : lexp =
+    case (schemeOf stamp, Ty.view t) of
+      (Mono, Ty.Forall _) => Inst (e, t)
+    | (Mono, _) => e
+    | _ => Inst (e, t)
+
+  (* the type of a variable that holds a record, or a functor's function *)
+  fun recordTyOf (x : int) : Ty.ty =
+    case StampTable.find (Ty.records, x) of
+      SOME t => t
+    | NONE => Error.bug ("v" ^ Int.toString x ^ " holds no record")
+  fun field (t : Ty.ty, i : int) : Ty.ty =
+    case Ty.view t of
+      Ty.Tuple ts => List.nth (ts, i)
+    | _ => Error.bug ("a slot of a record of type " ^ Ty.toString t)
+
+  (* a dynamic module's *)
+  fun dynamicSlotTy (s : int, d : dynamicSlot) : Ty.ty =
+    case d of
+      DynValue t => polyTy t
+    | DynExn => Ty.exnCon
+    | DynFunctor => recordTyOf s
+  fun dynamicTy (DynRecord (vals, subs)) : Ty.ty =
+    Ty.tuple (padded (Ty.unit, List.map dynamicSlotTy vals @ List.map dynamicTy subs))
+
+  fun slotTy (v : Env.valstatus) : Ty.ty =
+    case v of
+      Env.Val {scheme, ...} => polyTy scheme
+    | Env.Exn _ => Ty.exnCon
+    | Env.ExnAsVal {ty, ...} => polyTy ty
+    | Env.ConAsVal {scheme, ...} => polyTy scheme
+    | Env.Prim {scheme, ...} => polyTy scheme
+    | Env.Con _ => Error.bug "a constructor as a slot of a record"
+  (* a record's type as its slots are: the one in reach's *)
+  fun recordTy (Elaborate.Record {vals, descs, strs, shared, ...}) : Ty.ty =
+    case shared of
+      SOME {var, path, ...} => List.foldl (fn (i, t) => field (t, i)) (recordTyOf var) path
+    | NONE => Ty.tuple (padded (Ty.unit, List.map (slotTy o #2) vals @ List.map (fn _ => Ty.int) descs
+                                         @ List.map (recordTy o #2) strs))
+
+  (* a record of type t as one of the type wanted: functor_view, which each
+     slot is an instance for (MidLint), and which Lower makes nothing *)
+  fun viewed (e : lexp, t : Ty.ty, want : Ty.ty) : lexp =
+    if Ty.equal (t, want) then e else Prim ("functor_view", SOME (Ty.arrow (t, want)), [e])
 
   (* A primitive an expression names, with its type at this use. *)
   fun primAliasOf (e : exp) : (string * Ty.ty) option =
@@ -596,7 +659,7 @@ struct
         in go binds end
     | DSignature _ => k ()
     | DFunctor (binds, _, _) =>
-        let fun go [] = k () | go (b :: rest) = functorFun (b, go rest)
+        let fun go [] = k () | go (b :: rest) = functorFun (b, fn () => go rest)
         in go binds end
 
   (* Structure expressions have no runtime representation of their own: a
@@ -614,8 +677,8 @@ struct
           | NONE => bug (sp, "functor application not elaborated"))
     | StrLet (decs, e, _, _) => transTopDecs (decs, fn () => transStrexp (e, k))
     (* a dynamic module (D17, D18): what RuneDynamic.load gives -- or
-       RuneDynamic.take, for a virtual module -- a tuple of the slots as the
-       erased type, and each slot's global set from it *)
+       RuneDynamic.take, for a virtual module -- its record, and each slot's
+       global set from it *)
     | StrDynamic (DynamicVirtual name, _, slot, sp, _) => dynamicCode (name, DynamicVirtual name, slot, sp, k)
     | StrDynamic (from, _, slot, sp, _) => dynamicCode ("", from, slot, sp, k)
     | StrExport (name, _, body, slot, sp, _) => transStrexp (body, fn () => exportCode (name, slot, sp, k))
@@ -629,32 +692,25 @@ struct
            NONE => bug (sp, "a dynamic structure not elaborated")
          | SOME {fingerprint, slots, via, temp, reloadable} =>
              let
-               val tupleTy = dynamicTuple slots
-               val str = Ty.fromTypes Types.stringTy
-               fun slotTy (t, isExn) = if isExn then Ty.exnCon else Ty.fromTypes t
+               val t = dynamicTy slots
                (* a record's slots set from it, then its substructures' from
                   theirs, each a record of its own in a slot (D3) *)
                fun set (from, DynRecord (vals, subs), k) =
                  let
                    fun vs ([], i) = ss (subs, i)
-                     | vs ((s, t, isExn) :: rest, i) =
-                         Seq (SetGlobal (s, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, slotTy (t, isExn))),
-                                                  [Select (i, from)])),
-                              vs (rest, i + 1))
+                     | vs ((s, _) :: rest, i) = Seq (SetGlobal (s, Select (i, from)), vs (rest, i + 1))
                    and ss ([], _) = k ()
                      | ss (r :: rest, i) =
                          let val x = MatchComp.freshVar ()
-                         in Let (x, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, Ty.fromTypes (dynamicTuple r))), [Select (i, from)]),
-                                 set (Var x, r, fn () => ss (rest, i + 1)))
-                         end
+                         in Let (x, Select (i, from), set (Var x, r, fn () => ss (rest, i + 1))) end
                  in vs (vals, 0) end
              in
                case from of
                  DynamicVirtual _ =>
                    let
-                     val takeTy = Types.TArrow (Types.tupleTy [Types.stringTy, Types.stringTy], tupleTy)
-                     val call = App (useOf (Global via, via, takeTy),
-                                     Tuple [Const (CString name, str), Const (CString fingerprint, str)])
+                     val call = App (Inst (Global via, Ty.arrow (Ty.tuple [Ty.string, Ty.string], t)),
+                                     Tuple [Const (CString name, Ty.string), Const (CString fingerprint, Ty.string)])
+                     val () = StampTable.insert (Ty.records, temp, t)
                    in Mark (sp, Seq (SetGlobal (temp, call), set (Global temp, slots, k))) end
                | DynamicFile path =>
                    (* the slots set by a function of the tuple, which load
@@ -662,13 +718,11 @@ struct
                       file: what calls through the structure reach is the
                       new module's, what a closure holds stays the old *)
                    let
-                     val setterTy = Types.TArrow (tupleTy, Types.unitTy)
-                     val loadTy = Types.TArrow (Types.tupleTy [Types.stringTy, Types.stringTy, Types.boolTy, setterTy],
-                                                Types.unitTy)
+                     val setterTy = Ty.arrow (t, Ty.unit)
                      val x = MatchComp.freshVar ()
-                     val setter = Fn (x, Ty.fromTypes setterTy, set (Var x, slots, fn () => Unit))
-                     val call = App (useOf (Global via, via, loadTy),
-                                     Tuple [Const (CString path, str), Const (CString fingerprint, str),
+                     val setter = Fn (x, setterTy, set (Var x, slots, fn () => Unit))
+                     val call = App (Inst (Global via, Ty.arrow (Ty.tuple [Ty.string, Ty.string, Ty.bool, setterTy], Ty.unit)),
+                                     Tuple [Const (CString path, Ty.string), Const (CString fingerprint, Ty.string),
                                             if reloadable then trueExp else falseExp,
                                             setter])
                    in Mark (sp, Seq (call, k ())) end
@@ -676,120 +730,95 @@ struct
              end)
 
   (* an implementation's (StrExport), after its body, or an exported
-     functor's, after its function: its slots, each cast to any -- a
-     polymorphic one at unit, which changes nothing of its value -- given to
-     RuneDynamic.export with the fingerprint, under the name *)
+     functor's, after its function: its record given to RuneDynamic.export
+     with the fingerprint, under the name *)
   and exportCode (name : string, slot, sp, k : unit -> lexp) : lexp =
           case !slot of
             NONE => bug (sp, "an exported structure not elaborated")
           | SOME {fingerprint, slots, via, ...} =>
               let
-                val tupleTy = dynamicTuple slots
-                val exportTy = Types.TArrow (Types.tupleTy [Types.stringTy, Types.stringTy, tupleTy], Types.unitTy)
-                fun cast (s, t, isExn) =
-                  if isExn then Prim ("dynamic_cast", SOME (Ty.arrow (Ty.exnCon, Ty.any)), [Global s])
-                  else
-                    let val m = monoOf t
-                    in Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes m, Ty.any)), [useOf (Global s, s, m)]) end
-                (* a record of its slots, then its substructures' records,
-                   each cast to any (D3) *)
-                fun record (r as DynRecord (vals, subs)) =
-                  let
-                    val n = Int.max (length vals + length subs, 2)
-                    val elems = List.map cast vals
-                                @ List.map (fn s => Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes (dynamicTuple s), Ty.any)),
-                                                          [record s])) subs
-                  in Tuple (elems @ List.tabulate (n - length elems, fn _ => Unit)) end
-                val elems = case record slots of Tuple es => es | _ => bug (sp, "a dynamic record not a tuple")
+                fun value (s, d as DynValue _) = variableAt (Global s, s, dynamicSlotTy (s, d))
+                  | value (s, _) = Global s
+                fun record (DynRecord (vals, subs)) = Tuple (padded (Unit, List.map value vals @ List.map record subs))
               in
-                Seq (App (useOf (Global via, via, exportTy),
-                          Tuple [Const (CString name, Ty.fromTypes Types.stringTy),
-                                 Const (CString fingerprint, Ty.fromTypes Types.stringTy), Tuple elems]),
+                Seq (App (Inst (Global via, Ty.arrow (Ty.tuple [Ty.string, Ty.string, dynamicTy slots], Ty.unit)),
+                          Tuple [Const (CString name, Ty.string), Const (CString fingerprint, Ty.string), record slots]),
                      k ())
               end
 
   (* ---- functors compiled once (docs/ir.md, Functors compiled once) ---- *)
 
-  (* the tuple type of a dynamic module's record (D3): a slot of the erased
-     type (any) for each of its values and substructures, padded with units
-     to two, as Elaborate.recordTyOf *)
-  and dynamicTuple (DynRecord (vals, subs)) : Types.ty = Elaborate.recordTyOf (length vals + length subs)
+  (* the value of a slot of the type wanted: its own, or an instance of it *)
+  and slotValue (v : Env.valstatus, want : Ty.ty) : lexp =
+    let
+      val isForall = case Ty.view want of Ty.Forall _ => true | _ => false
+      (* one made here, at its own type where a polymorphic one is wanted *)
+      fun made (make : Ty.ty -> lexp, scheme) =
+        if not isForall then make want
+        else let val x = MatchComp.freshVar () in Let (x, make (Ty.fromTypes scheme), Inst (Var x, want)) end
+    in
+      case v of
+        Env.Val {stamp, global, ...} => (if global then () else noteRead stamp; variableAt (if global then Global stamp else Var stamp, stamp, want))
+      | Env.Exn {info, ...} => exnConExp info
+      | Env.ExnAsVal {ty, info} => made (fn t => exnExp (info, t), ty)
+      | Env.ConAsVal {scheme, info} => made (fn t => conExp (info, t), scheme)
+      | Env.Prim {scheme, name} =>
+          if not isForall andalso List.null (Ty.gens (Ty.fromTypes scheme)) then builtinValue (name, scheme)
+          else let val x = MatchComp.freshVar () in Let (x, builtinValue (name, scheme), Inst (Var x, want)) end
+      | Env.Con _ => Error.bug "a constructor as a slot of a record"
+    end
 
-  (* a record of n slots, as Elaborate.recordTy *)
-  and recordTyN (n : int) : Ty.ty = Ty.tuple (List.tabulate (Int.max (n, 2), fn i => if i < n then Ty.any else Ty.unit))
-  (* a record's slot cast to and from the erased type: functor_cast, an
-     unsafe_cast (Lower) that only these make, which the expansion folds and
-     MidLint checks (D3; D12 of the mid-proposals roadmap) *)
-  and toAny (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (t, Ty.any)), [e])
-  and fromAny (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (Ty.any, t)), [e])
-
-  (* the record a reach reaches *)
-  and reachExp ({var, global, path} : Elaborate.reach, n : int) : lexp =
-    #1 (List.foldl (fn ((i, k), (e, _)) => (fromAny (Select (i, e), recordTyN k), k))
-                   (if global then Global var else Var var, n) path)
-
-  (* what a slot of a record holds, cast to any: a polymorphic value at
-     unit for its type variables, which changes nothing of it *)
-  and slotValue (v : Env.valstatus) : lexp =
-    case v of
-      Env.Val {stamp, global, scheme} =>
-        let val m = monoOf scheme
-        in if global then () else noteRead stamp;
-           toAny (useOf (if global then Global stamp else Var stamp, stamp, m), Ty.fromTypes m)
-        end
-    | Env.Exn {info, ...} => toAny (exnConExp info, Ty.exnCon)
-    | Env.ExnAsVal {ty, info} => let val t = Ty.fromTypes (monoOf ty) in toAny (exnExp (info, t), t) end
-    | Env.ConAsVal {scheme, info} => let val t = Ty.fromTypes (monoOf scheme) in toAny (conExp (info, t), t) end
-    | Env.Prim {scheme, name} => let val m = monoOf scheme in toAny (builtinValue (name, m), Ty.fromTypes m) end
-    | Env.Con _ => Error.bug "a constructor as a slot of a record"
-
-  (* a record made, or the one in reach *)
-  and recordExp (r as Elaborate.Record {vals, descs, strs, shared, ...}) : lexp =
+  (* a record of the type wanted, made, or the one in reach *)
+  and recordExp (r as Elaborate.Record {vals, descs, strs, shared, ...}, want : Ty.ty) : lexp =
     case shared of
-      SOME h => reachExp (h, Elaborate.slotsOf r)
+      SOME {var, global, path} =>
+        viewed (List.foldl (fn (i, e) => Select (i, e)) (if global then Global var else Var var) path, recordTy r, want)
     | NONE =>
         let
           fun desc (Elaborate.DescLayout {stamp, name, arity, tag}) =
                 let val dt = Ty.con (stamp, name, List.tabulate (arity, fn _ => Ty.unit))
-                in toAny (Prim ("open_layout", SOME (Ty.arrow (dt, Ty.int)), [Const (CInt (IntInf.fromInt tag), dt)]), Ty.int) end
-            | desc (Elaborate.DescVar d) = (noteRead d; toAny (Var d, Ty.int))
-          val elems = List.map (fn (_, v) => slotValue v) vals @ List.map desc descs
-                      @ List.map (fn (_, s) => toAny (recordExp s, recordTyN (Elaborate.slotsOf s))) strs
-        in Tuple (elems @ List.tabulate (Int.max (2 - List.length elems, 0), fn _ => Unit)) end
+                in Prim ("open_layout", SOME (Ty.arrow (dt, Ty.int)), [Const (CInt (IntInf.fromInt tag), dt)]) end
+            | desc (Elaborate.DescVar d) = (noteRead d; Var d)
+          val nvals = List.length vals
+          val nslots = nvals + List.length descs
+          fun each (f, xs, from) = #1 (List.foldl (fn (x, (es, i)) => (f (x, field (want, i)) :: es, i + 1)) ([], from) xs)
+        in
+          Tuple (padded (Unit, List.rev (each (fn ((_, v), t) => slotValue (v, t), vals, 0)) @ List.map desc descs
+                               @ List.rev (each (fn ((_, s), t) => recordExp (s, t), strs, nslots))))
+        end
 
-  (* the variables of a record's values and exceptions set from what src
-     holds, then k: globals where they are, a temporary local for each
-     substructure's record where they are not *)
-  and bindRecord (Elaborate.Record {vals, descs, strs, ...}, src : lexp, k : unit -> lexp) : lexp =
+  (* the variables of a record's values and exceptions set from what src, of
+     type t, holds, then k: globals where they are, a temporary local for
+     each substructure's record where they are not *)
+  and bindRecord (Elaborate.Record {vals, descs, strs, ...}, src : lexp, t : Ty.ty, k : unit -> lexp) : lexp =
     let
       fun go ([], i) = ds (descs, i)
         | go ((_, v) :: rest, i) =
             case v of
-              Env.Val {stamp, global, scheme} =>
-                MatchComp.bindVar (stamp, global, fromAny (Select (i, src), Ty.fromTypes scheme), go (rest, i + 1))
+              Env.Val {stamp, global, ...} => MatchComp.bindVar (stamp, global, Select (i, src), go (rest, i + 1))
             | Env.Exn {info, ...} =>
                 if isSome (#builtin info) then go (rest, i + 1)
-                else MatchComp.bindVar (#stamp info, #isGlobal info, fromAny (Select (i, src), Ty.exnCon), go (rest, i + 1))
+                else MatchComp.bindVar (#stamp info, #isGlobal info, Select (i, src), go (rest, i + 1))
             | _ => go (rest, i + 1)
       and ds ([], i) = subs (strs, i)
-        | ds (Elaborate.DescVar d :: rest, i) = Let (d, fromAny (Select (i, src), Ty.int), ds (rest, i + 1))
+        | ds (Elaborate.DescVar d :: rest, i) = Let (d, Select (i, src), ds (rest, i + 1))
         | ds (Elaborate.DescLayout _ :: rest, i) = ds (rest, i + 1)
       and subs ([], _) = k ()
         | subs ((_, s) :: rest, i) =
             let
-              val n = Elaborate.slotsOf s
-              val e = fromAny (Select (i, src), recordTyN n)
               fun global (Elaborate.Record {vals, strs, ...}) =
                 List.exists (fn (_, Env.Val {global, ...}) => global | (_, Env.Exn {info, ...}) => #isGlobal info | _ => false) vals
                 orelse List.exists (fn (_, s) => global s) strs
-              val t = MatchComp.freshVar ()
+              val x = MatchComp.freshVar ()
+              val u = field (t, i)
+              val () = StampTable.insert (Ty.records, x, u)
+              val isGlobal = global s
             in
               (* a global of its own for a substructure's record of globals,
                  which the top level's definitions read and a whole
                  program's shake takes away with them where none is read *)
-              if global s then (Ty.bindVar (t, Elaborate.recordTyOf n);
-                                MatchComp.bindVar (t, true, e, bindRecord (s, Global t, fn () => subs (rest, i + 1))))
-              else Let (t, e, bindRecord (s, Var t, fn () => subs (rest, i + 1)))
+              MatchComp.bindVar (x, isGlobal, Select (i, src),
+                                 bindRecord (s, if isGlobal then Global x else Var x, u, fn () => subs (rest, i + 1)))
             end
     in go (vals, 0) end
 
@@ -811,60 +840,62 @@ struct
                 let
                   val rest =
                     case v of
-                      Env.Val {stamp, scheme, ...} =>
-                        if wasRead stamp then Let (stamp, fromAny (Select (i, src), Ty.fromTypes scheme), rest) else rest
+                      Env.Val {stamp, ...} => if wasRead stamp then Let (stamp, Select (i, src), rest) else rest
                     | Env.Exn {info, ...} =>
                         if isSome (#builtin info) orelse not (wasRead (#stamp info)) then rest
-                        else Let (#stamp info, fromAny (Select (i, src), Ty.exnCon), rest)
+                        else Let (#stamp info, Select (i, src), rest)
                     | _ => rest
                 in slots (more, i + 1, rest) end
           val (i, rest) = slots (vals, 0, rest)
           val (i, rest) =
             List.foldl (fn (d, (i, rest)) =>
                           (i + 1, case d of
-                                    Elaborate.DescVar d => if wasRead d then Let (d, fromAny (Select (i, src), Ty.int), rest) else rest
+                                    Elaborate.DescVar d => if wasRead d then Let (d, Select (i, src), rest) else rest
                                   | Elaborate.DescLayout _ => rest))
                        (i, rest) descs
           val (_, rest) =
             List.foldl (fn ((_, s), (i, rest)) =>
                           (i + 1,
                            if not (used s) then rest
-                           else
-                             let val t = MatchComp.freshVar ()
-                             in Let (t, fromAny (Select (i, src), recordTyN (Elaborate.slotsOf s)), go (s, Var t, rest)) end))
+                           else let val t = MatchComp.freshVar () in Let (t, Select (i, src), go (s, Var t, rest)) end))
                        (i, rest) strs
         in rest end
     in go (r, src, rest) end
 
   (* a functor's declaration: its function, of its argument's record to its
-     result's *)
-  and functorFun (b : funbind, rest : lexp) : lexp =
-    case #body b of
+     result's, whose type is each's as the code makes it (Ty.records) *)
+  and functorFun (b : funbind, rest : unit -> lexp) : lexp =
+    case (#body b, Elaborate.bodyAt (#span b)) of
+      (_, NONE) => bug (#span b, "a functor without its code")
       (* a virtual or dynamic functor (D22): its function's global set from
          the function the program exported under its name, or the unit at
          the path, which every application calls *)
-      StrDynamic (DynamicFunctor from, _, slot, sp, _) => dynamicCode ("functor " ^ #name b, from, slot, sp, fn () => rest)
-    | _ =>
-    case Elaborate.bodyAt (#span b) of
-      NONE => bug (#span b, "a functor without its code")
-    | SOME {func, param, paramRecord, result, opens} =>
+    | (StrDynamic (DynamicFunctor from, _, slot, sp, _), SOME {func, paramRecord, result, ...}) =>
+        (StampTable.insert (Ty.records, func, Ty.arrow (recordTy paramRecord, recordTy result));
+         dynamicCode ("functor " ^ #name b, from, slot, sp, rest))
+    | (_, SOME {func, param, paramRecord, result, opens}) =>
         let
           val saved = (!structPath, !inBody)
           val () = (structPath := [#name b]; inBody := true)
           val () = read := StampTable.table 1024
+          val paramTy = recordTy paramRecord
+          val () = StampTable.insert (Ty.records, param, paramTy)
+          val resultTy = ref Ty.unit
+          fun made () = (resultTy := recordTy result; recordExp (result, !resultTy))
           (* an exported functor's body is its implementation's: what it
              exports is the function, after it *)
           val (bodyExp, export) = case #body b of
                                     StrExport (_, _, inner, slot, sp, _) => (inner, SOME (slot, sp))
                                   | e => (e, NONE)
-          val body = bindUsed (paramRecord, Var param, openFuns (opens, fn () => transStrexp (bodyExp, fn () => recordExp result)))
+          val body = bindUsed (paramRecord, Var param, openFuns (opens, fn () => transStrexp (bodyExp, made)))
                      handle x => (structPath := #1 saved; inBody := #2 saved; raise x)
           val () = (structPath := #1 saved; inBody := #2 saved)
-          val fty = Ty.arrow (recordTyN (Elaborate.slotsOf paramRecord), recordTyN (Elaborate.slotsOf result))
+          val fty = Ty.arrow (paramTy, !resultTy)
+          val () = StampTable.insert (Ty.records, func, fty)
           val f = Mark (#span b, Fn (param, fty, body))
           val rest = case export of
-                       SOME (slot, sp) => exportCode ("functor " ^ #name b, slot, sp, fn () => rest)
-                     | NONE => rest
+                       SOME (slot, sp) => exportCode ("functor " ^ #name b, slot, sp, rest)
+                     | NONE => rest ()
         in nameFun ("functor " ^ #name b, f); Seq (SetGlobal (func, f), rest) end
 
   (* The functions that make and take apart each constructor whose layout
@@ -909,11 +940,13 @@ struct
                   openFuns (rest, k))
         end
 
-  (* What the expansion (Expand, M6) substitutes in a copy of a functor's
-     body for an application, as a type: a pair of tuples, the parameter's
-     type names realised and the body's datatypes made the application's
-     instances, each an arrow from the name applied to variables (Ty.Var)
-     to what it becomes at them *)
+  (* What an application makes of the names of the functor's function, as a
+     type (Ty.namesOf), which the use of the function there is given: a pair
+     of tuples, the parameter's type names realised and the body's made the
+     application's instances, each an arrow from the name applied to
+     variables (Ty.Var) to what it becomes at them. The function's type is
+     read under it (Ty.realise), and the expansion (Expand, M6) substitutes
+     it in a copy of the body *)
   and functorTypes ({bound, made, ...} : Elaborate.callCode) : Ty.ty =
     let
       fun entry (c : Types.tycon, f : Types.tyfcn) =
@@ -925,24 +958,29 @@ struct
       Ty.tuple [Ty.tuple (List.map entry bound), Ty.tuple (List.map (fn (c, c') => entry (c, Types.TName c')) made)]
     end
 
-  (* an application: the call, and the variables of its result set from
-     what it returns *)
+  (* an application: the call, of the function at the application's names,
+     and the variables of its result set from what it returns *)
   and callExp (code as {func, arg, argVar, result, global, record, ...} : Elaborate.callCode, sp, k : unit -> lexp) : lexp =
     let
-      (* the call under the application's place, after its marker -- a cast
-         of () to what the expansion substitutes, which nothing reads; at the
-         top level each variable a definition of its own (ToMid), which a
-         mark around them would make one *)
-      fun call a = MatchComp.bindVar (result, global,
-                                      Mark (sp, Let (MatchComp.freshVar (),
-                                                     Prim ("functor_marker", SOME (Ty.arrow (Ty.unit, functorTypes code)), [Unit]),
-                                                     App (Global func, a))),
-                                      if global then bindRecord (record, Global result, k)
+      val names = functorTypes code
+      val (want, resultTy) = case Ty.view (Ty.realise names (recordTyOf func)) of
+                               Ty.Arrow p => p
+                             | _ => bug (sp, "a functor's function of no arrow's type")
+      val () = StampTable.insert (Ty.records, result, resultTy)
+      (* the call under the application's place; at the top level each
+         variable a definition of its own (ToMid), which a mark around them
+         would make one *)
+      fun call a = MatchComp.bindVar (result, global, Mark (sp, App (Inst (Global func, names), a)),
+                                      if global then bindRecord (record, Global result, resultTy, k)
                                       else bindUsed (record, Var result, k ()))
     in
       case argVar of
-        SOME v => Let (v, recordExp arg, call (Var v))
-      | NONE => call (recordExp arg)
+        SOME v =>
+          let
+            val t = recordTy arg
+            val () = StampTable.insert (Ty.records, v, t)
+          in Let (v, recordExp (arg, t), call (viewed (Var v, t, want))) end
+      | NONE => call (recordExp (arg, want))
     end
 
   (* Recursive bindings: globals are assigned in sequence (closures refer to

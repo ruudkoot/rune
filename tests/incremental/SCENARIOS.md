@@ -12,7 +12,7 @@ build mode differs. A scenario's id is what the runner and a failure name.
 `bin/rune-incremental scenarios` (`make test-incremental`, in `make check`) runs
 every scenario a runner can make, on the project of
 `tests/incremental/project` or on one of its own: S1 to S26 (S23 not on
-a file system without case), S28 to S36, S40, S49 to S101, S121 to S135, and the checks
+a file system without case), S28 to S36, S40, S49 to S101, S121 to S136, and the checks
 of *Facts, flags and roots* below. `tests/repl/usecache.in` is S38 and `tests/repl/usechanged.in`
 S39; the oracle `cross` of `tests/runner/oracles.sml` (`rune-units`) is S43; S41 is `make
 check-units`, and S42 is `make check-units` (`--units --whole`) and
@@ -252,6 +252,14 @@ exactly the units X and nothing else.
   is compiled and prints what `B` holds, also where an edit of the library
   moves its unit's identity with the rename; and with the names back in
   their places the entry of before is taken, across that edit.
+* **S136, functors and records of units before.** `a.sml` declares `Mono`,
+  whose parameter asks for less general values than `b.sml`'s `Both` is
+  given and passes on to it, and `c.sml` applies both, to structures of
+  `b.sml`'s. An edit of `c.sml` compiles it alone, against the types of the
+  records and of the functors' functions that the cache holds
+  (`Ty.records`), and with `--functor-budget=0`, where every application is
+  a call, the program prints the same. Every build is the bytes of one
+  without the cache.
 
 ## Failure and concurrency
 

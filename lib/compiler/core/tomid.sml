@@ -49,9 +49,10 @@ struct
               SOME t => let val t = Ty.fromTypes t in (gens t, t) end
             | NONE =>
                 if isSome (StampTable.find (Ty.exnArgs, g)) then ([], Ty.exnCon)
-                else case StampTable.find (!importedSchemes, g) of
-                       SOME s => s
-                     | NONE => bug ("global g" ^ Int.toString g ^ " has no type")
+                else case (StampTable.find (Ty.records, g), StampTable.find (!importedSchemes, g)) of
+                       (SOME t, _) => ([], t)
+                     | (NONE, SOME s) => s
+                     | (NONE, NONE) => bug ("global g" ^ Int.toString g ^ " has no type")
         in globalSchemes := IntMap.insert (!globalSchemes, g, s); s end
 
   (* What the translation of an expression is in:
@@ -72,8 +73,22 @@ struct
   fun own ({scope, ...} : state, t : Ty.ty) : int list =
     List.filter (fn a => not (IntMap.member (scope, a))) (gens t)
 
-  (* A value: an atom, or one step that makes it. *)
+  (* A value: an atom, or one step that makes it. Its type is a forall where
+     it is polymorphic as it is, not at types of its own: a slot of a
+     structure's record. *)
   datatype value = A of M.atom * Ty.ty | R of M.rhs * Ty.ty
+
+  (* The scheme a variable bound to a polymorphic value has, its forall's,
+     by other names than those in scope, which no binder binds again *)
+  fun schemeOf ({scope, ...} : state, t : Ty.ty) : M.scheme =
+    case Ty.view t of
+      Ty.Forall (vs, b) =>
+        if List.exists (fn v => IntMap.member (scope, v)) vs then
+          let val ws = List.map (fn _ => Ty.freshBound ()) vs
+          in (ws, Ty.subst (ListPair.foldl (fn (v, w, s) => IntMap.insert (s, v, Ty.gen w)) IntMap.empty (vs, ws)) b) end
+        else (vs, b)
+    | _ => ([], t)
+  fun isForall t = case Ty.view t of Ty.Forall _ => true | _ => false
 
   (* Where a value goes:
      * Ret: it is the value of the enclosing expression;
@@ -111,6 +126,8 @@ struct
     case v of
       A (a, t) => k (a, t)
     | R (r, t) =>
+        if isForall t then let val x = fresh () in M.Let (x, schemeOf (st, t), r, k (M.Var (x, []), t)) end
+        else
         let
           val x = fresh ()
           val tvs = if poly andalso isValue r then own (st, t) else []
@@ -160,7 +177,7 @@ struct
         | Bind (x, k) =>
             let
               val r = case v of A (a, _) => M.Atom a | R (r, _) => r
-              val s = scheme (st, x, typeOf v, isValue r)
+              val s = if isForall (typeOf v) then schemeOf (st, typeOf v) else scheme (st, x, typeOf v, isValue r)
             in M.Let (x, s, r, k s) end
         | Then k => k v
 
@@ -183,9 +200,25 @@ struct
         | NONE => bug ("v" ^ Int.toString x ^ " is not in scope")
       and use (make, x, (tyvars, t) : M.scheme, inst) : value =
         case (tyvars, inst) of
-          ([], _) => A (make (x, []), t)
+          ([], SOME i) =>
+            if Ty.isNames i andalso (case Ty.view t of Ty.Arrow _ => true | _ => false)
+            (* a functor's function, at the names of an application *)
+            then A (make (x, [i]), Ty.realise i t)
+            (* a slot of a record's type that abstracts over what the value
+               does not name *)
+            else if isForall i then R (M.Atom (make (x, [])), i)
+            else A (make (x, []), t)
+        | ([], NONE) => A (make (x, []), t)
         | (_, NONE) => A (make (x, List.map Ty.gen tyvars), t)
+        (* a slot of a record's, a forall: the polymorphic value itself, or
+           bound at that one, less general *)
         | (_, SOME i) =>
+            if isForall i then
+              if Ty.equal (Ty.forall (tyvars, t), i) then A (make (x, []), i)
+              else case Ty.instanceAt (Ty.forall (tyvars, t), i) of
+                     SOME ts => R (M.Atom (make (x, ts)), i)
+                   | NONE => bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString t ^ " used at " ^ Ty.toString i)
+            else
             (case Ty.match (t, i) of
                SOME s => A (make (x, List.map (fn a => case IntMap.find (s, a) of SOME u => u | NONE => Ty.gen a) tyvars), i)
              | NONE => bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString t ^ " used at " ^ Ty.toString i))
@@ -237,7 +270,8 @@ struct
                                 case v of
                                   A _ => exp (b, st, ctx)
                                 | R (r, t) => M.Let (fresh (), ([], t), r, exp (b, st, ctx))))
-        | L.SetGlobal (g, a) => atom (a, st, fn (aa, _) => deliver (ctx, st, R (M.SetGlobal (g, aa), Ty.unit)))
+        | L.SetGlobal (g, a) =>
+            atom (a, st, fn (aa, t) => deliver (ctx, st, R (M.SetGlobal (g, instance (aa, t, #2 (globalScheme g))), Ty.unit)))
         | L.Tuple es => atoms (es, st, fn (xs, ts) => deliver (ctx, st, R (M.Tuple xs, Ty.tuple ts)))
         | L.Select (i, a) =>
             atom (a, st, fn (aa, t) =>
@@ -368,6 +402,16 @@ struct
               end
         end
 
+      (* a of type t at the type u: a polymorphic value of a variable's at
+         the types it has there *)
+      and instance (a : M.atom, t : Ty.ty, u : Ty.ty) : M.atom =
+        if not (isForall t) then a
+        else
+          case (a, Ty.instanceAt (t, u)) of
+            (M.Var (x, []), SOME ts) => M.Var (x, ts)
+          | (M.Global (g, []), SOME ts) => M.Global (g, ts)
+          | _ => bug ("a value of type " ^ Ty.toString t ^ " used at " ^ Ty.toString u)
+
       and atom (e, st, k) = exp (e, st, Then (fn v => atomize (st, true, v, k)))
 
       and atoms (es, st, k) =
@@ -472,11 +516,22 @@ struct
             | L.Unit => SOME (List.rev acc)
             | _ => NONE
           fun global (g, v) =
-            let val s as (tyvars, t) = globalScheme g
+            let
+              val s as (tyvars, t) = globalScheme g
+              val st = inFunction (top, tyvars)
+              (* a polymorphic slot of a record: the step where the slot is
+                 of the global's scheme, else bound first *)
+              fun slot v =
+                case v of
+                  R (r, u) =>
+                    if not (isForall u) orelse Ty.equal (u, Ty.forall s) then M.Return r
+                    else atomize (st, false, v, fn (a, u) => M.Return (M.Atom (instance (a, u, t))))
+                | A (a, _) => M.Return (M.Atom a)
             in
-              case fnOf v of
-                SOME (sp, p, _, body) => (true, M.Funs [fundef (sp, inFunction (top, tyvars), g, tyvars, p, t, body)])
-              | NONE => (false, M.Val (g, s, exp (v, inFunction (top, tyvars), Ret)))
+              case (fnOf v, v) of
+                (SOME (sp, p, _, body), _) => (true, M.Funs [fundef (sp, st, g, tyvars, p, t, body)])
+              | (NONE, L.Select _) => (false, M.Val (g, s, exp (v, st, Then slot)))
+              | (NONE, _) => (false, M.Val (g, s, exp (v, st, Ret)))
             end
           fun group ([], acc) = List.rev acc
             | group ((true, M.Funs [f]) :: rest, M.Funs fs :: acc) = group (rest, M.Funs (fs @ [f]) :: acc)

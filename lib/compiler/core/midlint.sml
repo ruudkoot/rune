@@ -44,24 +44,23 @@
      own code of a function, which nothing but thunk_make names. Checked
      where the program has a primitive of suspensions, and so not of
      SML's;
-   * casts (functors-units.md, D3) of a
-     record's slots (functor_cast, which only Translate's records make: a
-     program's own unsafe_cast is not checked): each is to any or from
-     any (the erased type, D12 of the mid-proposals roadmap), and none
-     cast back from any gives another ground type than the variable bound
-     to the cast to any was cast from -- what a slot is where its value is
-     known, after the expansion (Expand). It sees a cast through a
-     variable bound to it, not through an alias or a join point's
-     parameter, and a type variable on either side passes. A value of type
-     any is made and used only by a cast (IrRules.anyUse), and any is
-     given no argument.
+   * functors (docs/ir.md, Functors compiled once): the record of a
+     structure has the type of its slots, a polymorphic value's a forall;
+     an application is given what each type name of its functor becomes
+     there (Ty.isNames), its argument is of the parameter's type and its
+     result of the result's, with those names made that (Ty.realise); and
+     a record is taken for one of less general slots by functor_view
+     alone, slot by slot (Ty.views, IrRules.marker). No slot is cast;
    * the value restriction (D9 B of the mid-proposals roadmap), on what the
      front ends hand over only (checkHandedOver: after the stage that makes
      Mid and after the expansion; a pass may make a sound scheme over what
      is no value): a Let or a Val whose scheme abstracts over a variable
      binds a value -- an atom, a tuple, a field, a constructor's value or
      its argument, a tag, an exception's value, constructor or payload --
-     or one of the forms the rule sanctions (restricted).
+     or one of the forms the rule sanctions (restricted). The step a Val
+     ends with is bound at the Val's scheme as a Let's is, but for an atom,
+     which is given a type for each variable it abstracts over: what a
+     global names is put where the global is used.
    A breach is a bug of the compiler, raised as Error.Bug. *)
 structure MidLint =
 struct
@@ -314,13 +313,13 @@ struct
           SOME _ => bug ("global g" ^ Int.toString g ^ " is defined twice")
         | NONE => StampTable.insert (globals, g, s)
       fun schemeOf (f : fundef) : scheme = (#tyvars f, funTy f)
-      (* the global functions of one parameter: an application of one is a
-         known call, of one argument *)
-      val unary : unit StampTable.table = StampTable.table 256
+      (* the global functions of one parameter, and whether each is a
+         functor's: an application of one is a known call, of one argument *)
+      val unary : bool StampTable.table = StampTable.table 256
       val () =
         List.app (fn Val (g, s, _) => define (g, s)
                    | Funs fs => List.app (fn f => (define (#name f, schemeOf f); naryOf f;
-                                                   case #params f of [_] => StampTable.insert (unary, #name f, ()) | _ => ())) fs
+                                                   case #params f of [_] => StampTable.insert (unary, #name f, functorFun f) | _ => ())) fs
                    | Do (gs, _) => List.app define gs) p
       (* the place of the Do that lists each global of one, and that of the
          definition the walk is in: which may be set there *)
@@ -332,13 +331,20 @@ struct
           SOME i => !inFun > 0 orelse i <= !current
         | NONE => mayOuter andalso not (isSome (StampTable.find (globals, g)))
 
-      fun instance (what : unit -> string, (tyvars, t) : scheme, args, poly : bool) =
+      (* whether a global of the program may be a functor's function: one, or
+         no function of the program's (what a virtual functor's holds) *)
+      fun isFunctor g = StampTable.find (unary, g) <> SOME false andalso not (isNary g)
+      fun instance (what : unit -> string, (tyvars, t) : scheme, args, poly : bool, functor' : bool) =
         let
           val k = List.length args
           val n = List.length tyvars
           fun at (vs, ts) = ListPair.foldl (fn (a, u, s) => IntMap.insert (s, a, u)) IntMap.empty (vs, ts)
           fun wrong m = bug (what () ^ " abstracts over " ^ Int.toString m ^ " variables and is given " ^ Int.toString k ^ " types")
+          val names = functor' andalso (case (tyvars, args, Ty.view t) of ([], [i], Ty.Arrow _) => Ty.isNames i | _ => false)
         in
+          (* a functor's function, which has no worker, at the names of an
+             application *)
+          if names then Ty.realise (hd args) t
           (* at fewer types than its variables, where a polymorphic value
              may be (a field, a tuple's component or a constructor's
              argument, a Let's step at a scheme of its own, or what goes
@@ -346,7 +352,7 @@ struct
              the first variables given: a forall of the rest -- a function
              Lift took out of one around it is given the outer one's first
              (Lift.program) *)
-          if poly andalso k < n then Ty.forall (List.drop (tyvars, k), Ty.subst (at (List.take (tyvars, k), args)) t)
+          else if poly andalso k < n then Ty.forall (List.drop (tyvars, k), Ty.subst (at (List.take (tyvars, k), args)) t)
           else if k = n then (if n = 0 then t else Ty.subst (at (tyvars, args)) t)
           else
             (* a binder whose type is a forall (a parameter's, a Let's, a
@@ -365,41 +371,6 @@ struct
       val scope : scheme StampTable.table = StampTable.table 256
       fun enter (x, s) = StampTable.insert (scope, x, s)
       fun leave x = StampTable.removeRange (scope, x, x + 1)
-
-      (* the variables whose value is a cast to any, of the type cast from *)
-      val toAny : Ty.ty StampTable.table = StampTable.table 64
-      fun ground t =
-        case Ty.view t of
-          Ty.Gen _ => false
-        | Ty.Var _ => false
-        | Ty.Con (_, _, args) => List.all ground args
-        | Ty.Tuple ts => List.all ground ts
-        | Ty.Arrow (a, b) => ground a andalso ground b
-        | Ty.ExnCon => true
-        | Ty.App _ => false
-        | Ty.Forall _ => false
-      fun noteCast (x, r) =
-        case r of
-          Prim ("functor_cast", t, [_]) =>
-            (case Ty.view t of
-               Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
-                                  then StampTable.insert (toAny, x, d) else ()
-             | _ => ())
-        | _ => ()
-      fun castBack (t, a) =
-        case (Ty.view t, a) of
-          (Ty.Arrow (d, c), Var (x, _)) => castFrom (d, c, x)
-        | (Ty.Arrow (d, c), Global (x, _)) => castFrom (d, c, x)
-        | _ => ()
-      and castFrom (d, c, x) =
-        if not (Ty.isAny d) then ()
-        else
-          case StampTable.find (toAny, x) of
-            SOME from =>
-              if ground from andalso ground c andalso not (Ty.equal (from, c)) then
-                bug ("v" ^ Int.toString x ^ ", cast to any from " ^ Ty.toString from ^ ", is cast back to " ^ Ty.toString c)
-              else ()
-          | NONE => ()
 
       fun conArg (what, t, tag) =
         case Ty.view t of
@@ -443,10 +414,11 @@ struct
             (List.app (fn t => (scoped (fn () => "a use of v" ^ Int.toString x, t); argTy (fn () => "a use of v" ^ Int.toString x, t)))
                       args;
              case StampTable.find (scope, x) of
-               SOME s => instance (fn () => "v" ^ Int.toString x, s, args, poly)
+               SOME s => instance (fn () => "v" ^ Int.toString x, s, args, poly, false)
              | NONE => bug ("variable v" ^ Int.toString x ^ " is not in scope"))
         | Global (g, args) =>
             (StampTable.insert (constant, g, ());
+             (* none in a whole program, whose globals MidCanon renames: refuseDynamic (main.sml) keeps one that has any in units *)
              if isSome (StampTable.find (Ty.setAgain, g)) then bug ("global g" ^ Int.toString g ^ ", which is set again, is read as a constant") else ();
              globalAt (poly, g, args))
         | Const (c, t) => (Option.app bug (IrRules.const (c, t)); t)
@@ -460,10 +432,10 @@ struct
             (List.app (fn t => (scoped (fn () => "a use of g" ^ Int.toString g, t); argTy (fn () => "a use of g" ^ Int.toString g, t)))
                       args;
              case StampTable.find (globals, g) of
-               SOME s => instance (fn () => "g" ^ Int.toString g, s, args, poly)
+               SOME s => instance (fn () => "g" ^ Int.toString g, s, args, poly, isFunctor g)
              | NONE =>
                  case outer g of
-                   SOME s => instance (fn () => "g" ^ Int.toString g, s, args, poly)
+                   SOME s => instance (fn () => "g" ^ Int.toString g, s, args, poly, true)
                  | NONE => bug ("global g" ^ Int.toString g ^ " is not defined"))
 
       fun rhs (r : rhs) : Ty.ty =
@@ -509,9 +481,7 @@ struct
         | Prim (p, t, args) =>
             (if String.isPrefix "thunk_" p then suspended := true else ();
              scoped (fn () => "primitive " ^ p, t); valueTy (fn () => "primitive " ^ p, t);
-             (case (p, args) of ("functor_cast", [a]) => castBack (t, a) | _ => ());
-             (* its description's, and a cast's origin's rule (IrRules.use):
-                a record's slot is any, a functor_cast to it or from it *)
+             (* its description's, and a cast's origin's rule (IrRules.use) *)
              Option.app bug (IrRules.use (p, t));
              (* open_layout's descriptor is a CInt given its datatype, and
                 what global_read reads a global *)
@@ -592,6 +562,20 @@ struct
              | (NONE, SOME (_, t)) => (expect (fn () => "the value of global g" ^ Int.toString g, atom a, t); Ty.unit)
              | (NONE, NONE) => bug ("global g" ^ Int.toString g ^ " is not defined"))
 
+      (* A step r bound at a scheme: one whose value is polymorphic (a
+         forall: a field's, or a variable's at no types) at that, or at its
+         own type where that is the forall *)
+      fun binds (what, r, (tvs, t) : scheme) =
+        let val rt = case (r, tvs) of (Atom a, _ :: _) => fieldAtom a | (Atom a, []) => atomFor (a, t) | _ => rhs r
+        in
+          case Ty.view rt of
+            Ty.Forall _ => expect (what, rt, Ty.forall (tvs, t))
+          | _ => expect (what, rt, t)
+        end
+      (* the variables of the scheme of the Val the walk is in, outside the
+         functions it makes, which the step it ends with is bound at *)
+      val valued : int list ref = ref []
+
       (* e, where the join points in labels are in scope, wanted to have
          type want *)
       fun exp (labels : Ty.ty list IntMap.map, e : exp, want : Ty.ty) : unit =
@@ -600,18 +584,9 @@ struct
             (bindTvs (fn () => "v" ^ Int.toString x, tvs);
              scoped (fn () => "the type of v" ^ Int.toString x, t);
              polyTy (fn () => "the type of v" ^ Int.toString x, t);
-             (* a step whose value is polymorphic (a forall: a field's, or a
-                variable's at no types) is bound at its scheme, or at its
-                own type where that is the forall *)
-             let val rt = case (r, tvs) of (Atom a, _ :: _) => fieldAtom a | (Atom a, []) => atomFor (a, t) | _ => rhs r
-             in
-               case Ty.view rt of
-                 Ty.Forall _ => expect (fn () => "the value of v" ^ Int.toString x, rt, Ty.forall (tvs, t))
-               | _ => expect (fn () => "the value of v" ^ Int.toString x, rt, t)
-             end;
+             binds (fn () => "the value of v" ^ Int.toString x, r, s);
              leaveTvs tvs;
              bind x;
-             noteCast (x, r);
              enter (x, s); exp (labels, b, want); leave x)
         | Fun (fs, b) =>
             (List.app (fn f => (bind (#name f); naryOf f; enter (#name f, schemeOf f))) fs;
@@ -653,7 +628,7 @@ struct
             (exp (labels, a, want); bind x; enter (x, ([], Ty.exn)); exp (labels, h, want); leave x)
         | Raise a => expect (the "what is raised", atom a, Ty.exn)
         | Return (Atom a) => expect (the "a result", atomFor (a, want), want)
-        | Return r => expect (the "a result", rhs r, want)
+        | Return r => binds (the "a result", r, (if !inFun = 0 then !valued else [], want))
         | Mark (_, a) => exp (labels, a, want)
         (* a test of the tag of a datatype's value: each arm a constructor of
            it, once, and a default unless the arms are every constructor;
@@ -768,7 +743,6 @@ struct
           | Case (_, arms, d) => List.foldl (fn (e, k) => meet (sets (joins, e), k)) NONE (caseExps (arms, d))
         end
 
-      fun valueOf e = case e of Mark (_, e) => valueOf e | Return r => SOME r | _ => NONE
       (* each Do's globals and what it sets on every way, checked once
          every function is seen *)
       val dos : ((var * scheme) list * unit IntMap.map) list ref = ref []
@@ -779,9 +753,10 @@ struct
              bindTvs (fn () => "g" ^ Int.toString g, tvs);
              scoped (fn () => "the type of g" ^ Int.toString g, t);
              valueTy (fn () => "the type of g" ^ Int.toString g, t);
+             valued := tvs;
              exp (IntMap.empty, e, t);
-             leaveTvs tvs;
-             Option.app (fn r => noteCast (g, r)) (valueOf e))
+             valued := [];
+             leaveTvs tvs)
         | Funs fs => List.app (fn f => (bind (#name f); fundef f)) fs
         | Do (gs, e) =>
             let
@@ -881,7 +856,6 @@ struct
      header's): a Let or a Val whose scheme abstracts over a variable binds
      a value, or a step the rule sanctions, each known by its form, not
      trusted:
-     * functor_cast, a record's slot (Translate);
      * a call of an open datatype's constructor (Translate.openFuns): a
        function, local or global, every way of whose body that returns
        gives an open_cast's value, which only those functions make -- the
@@ -943,8 +917,7 @@ struct
         isValue r
         orelse
         (case r of
-           Prim ("functor_cast", _, _) => true
-         | Prim ("thunk_make", _, _) => true
+           Prim ("thunk_make", _, _) => true
          | Prim ("global_read", _, _) => true
          | Prim ("unsafe_cast", t, _) => (case Ty.view t of Ty.Arrow (_, c) => isSusp c | _ => false)
          | App (Var (f, targs), args) =>

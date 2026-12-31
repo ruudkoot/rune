@@ -997,8 +997,8 @@ struct
   val () = CompilerState.cellRoot ("Elaborate.inBody", inBody)
   fun globalAt (top : bool) : bool = top andalso not (!inBody)
 
-  (* A structure's record at run time (D3): a tuple of its slots, each
-     cast to unit -- its values, exceptions (their constructors), and the
+  (* A structure's record at run time (D3): a tuple of its slots, each of
+     its own type (Translate.recordTy) -- its values, exceptions (their constructors), and the
      constructors, exceptions and primitives a value specification gave as
      values, by name; then each substructure's record, by name, a record of
      its own; at least two. A structure has one where it reaches a
@@ -1006,8 +1006,7 @@ struct
      slots is in reach (shared); the parameter, the function's argument; a
      result, the body's, from which the application's variables are set.
      A reach is where a record is in reach: the variable that holds one,
-     and the substructures to go through, each by its place in the record
-     and the number of slots of its own *)
+     and the substructures to go through, each by its place in the record *)
   datatype record = Record of {vals : (string * valstatus) list, descs : desc list, strs : (string * record) list,
                                id : int option, shared : reach option}
   (* A parameter's record holds, after its values, a descriptor for each
@@ -1024,14 +1023,7 @@ struct
      datatype has then -- the one the expansion may have given it since
      (the review of M6, finding 2) *)
   and desc = DescLayout of {stamp : int, name : string, arity : int, tag : int} | DescVar of int
-  withtype reach = {var : int, global : bool, path : (int * int) list}
-
-  fun slotsOf (Record {vals, descs, strs, ...}) : int = List.length vals + List.length descs + List.length strs
-  (* a record of n slots: each slot of the erased type (anyTy), what the
-     slot's value is cast to, then units to make two, which the record's
-     tuple pads with *)
-  fun recordTyOf (n : int) : ty = tupleTy (List.tabulate (Int.max (n, 2), fn i => if i < n then anyTy else unitTy))
-  fun recordTy (r : record) : ty = recordTyOf (slotsOf r)
+  withtype reach = {var : int, global : bool, path : int list}
 
   (* the values of an environment that are slots: all but the
      constructors, which are the datatype's, the same in every instance *)
@@ -1091,6 +1083,11 @@ struct
 
   fun recordOf (e : env) : record =
     mkRecord (valSlots e, [], List.map (fn (n, s) => (n, recordOf s)) (StringMap.toList (strs e)), NONE)
+  (* the same of a signature's environment, for its slots' types alone,
+     never in reach *)
+  fun specRecord (e : env, descs : desc list) : record =
+    Record {vals = valSlots e, descs = descs, strs = List.map (fn (n, s) => (n, specRecord (s, []))) (StringMap.toList (strs e)),
+            id = NONE, shared = NONE}
 
   (* the record of an environment, each of its substructures' one in reach
      where there is one, and itself: a body's result, which gives back what
@@ -1114,17 +1111,16 @@ struct
         SOME i => if IntMap.member (!inReach, i) then () else inReach := IntMap.insert (!inReach, i, h)
       | NONE => ());
      ignore (List.foldl (fn ((_, sub), i) =>
-                           (register (sub, {var = #var h, global = #global h, path = #path h @ [(i, slotsOf sub)]}); i + 1))
+                           (register (sub, {var = #var h, global = #global h, path = #path h @ [i]}); i + 1))
                         (List.length vals + List.length descs) strs))
 
   (* The record an argument makes, its environment thinned to the
      parameter's signature (specE, as SigMatch.match realised it), with
      the descriptors given: one in reach where there is one. Each slot is
-     the argument's own -- a variable at its own scheme, which is cast to
-     unit -- as SigMatch.mergeInfo would give it but for the
-     specification's type, which is the argument's realised and would only
-     be kept (all but a primitive's, whose type at the specification picks
-     it) *)
+     the argument's own -- a variable at its own scheme, which Translate
+     makes the instance that the functor's function wants -- as
+     SigMatch.mergeInfo would give it but for the specification's type (all
+     but a primitive's, whose type at the specification picks it) *)
   fun argRecordOf (specE : env, actual : env, descs : desc list) : record =
     let
       fun get (m, n) = case StringMap.find (m, n) of SOME x => x | NONE => Error.bug ("argRecordOf: missing " ^ n)
@@ -1463,14 +1459,6 @@ struct
       [functorAbiVersion, functorConvention,
        recordShape (#env param, List.map (fn (c, tag, _, _) => "#" ^ #name c ^ "." ^ Int.toString tag) (openConstructors param)),
        recordShape (#env result, [])]
-  (* the type of a virtual or dynamic functor's function: of a record of the
-     parameter's slots, its descriptors' and its structures', to one of the
-     result's *)
-  fun functorTy (param : SigMatch.sigma, result : env) : ty =
-    TArrow (recordTyOf (List.length (valSlots (#env param)) + List.length (openConstructors param)
-                        + StringMap.size (strs (#env param))),
-            recordTyOf (List.length (valSlots result) + StringMap.size (strs result)))
-
   (* How the constructors of a datatype lie, by tag (Ty.elabLayout): what
      its specification's constructors give, an abstract type's argument
      boxed, or what the datatype that matched it was fixed to *)
@@ -2543,7 +2531,6 @@ struct
                                    (List.app (fn (_, ConAsVal {scheme, info}) => noteOpen (scheme, info) | _ => ()) vals;
                                     List.app (fn (_, r) => note r) strs)
                              in note resultRecord end
-                    val () = Ty.bindVar (func, TArrow (recordTy paramRecord, recordTy resultRecord))
                   in
                     bodies := StringMap.insert (!bodies, spanKey (#span b),
                                                 {func = func, param = param, paramRecord = paramRecord, result = resultRecord,
@@ -2556,7 +2543,7 @@ struct
                 case (#body b, !exported) of
                   (StrExport (_, _, _, slot, sp, _), SOME sigmaB) =>
                     slot := SOME {fingerprint = !functorFingerprint (sigma, sigmaB, functorShape (sigma, sigmaB)),
-                                  slots = DynRecord ([(func, functorTy (sigma, result), false)], []),
+                                  slots = DynRecord ([(func, DynFunctor)], []),
                                   via = dynamicVia (env, "export", sp), temp = 0, reloadable = false}
                 | _ => ()
             in
@@ -2607,16 +2594,21 @@ struct
               val summary = {generated = gen, hidden = hid, result = placeholders result}
               val _ = noteModule (functorRecords, #id b, {sigma = sigma, summary = summary, lo = lo})
               val func = slotStamp from
-              val fty = functorTy (sigma, result)
               val temp = freshStamp ()
-              val () = if code then (Ty.bindVar (func, fty); Ty.bindVar (temp, recordTyOf 1)) else ()
+              (* its records, as the two signatures say them, for its type *)
+              val () =
+                if code then
+                  bodies := StringMap.insert (!bodies, spanKey (#span b),
+                                              {func = func, param = 0, opens = [], result = specRecord (result, []),
+                                               paramRecord = specRecord (pEnv, List.map (fn _ => DescVar 0) (openConstructors sigma))})
+                else ()
               val via = dynamicVia (env, case from of DynamicFile _ => "load" | _ => "take", sp)
             in
               (* loaded again (Dynamic.reload), the function is the new
                  module's: an application after it is of the new code, and
                  one before keeps its own types and slots *)
               slot := SOME {fingerprint = !functorFingerprint (sigma, sigmaB, functorShape (sigma, sigmaB)),
-                            slots = DynRecord ([(func, fty, false)], []), via = via, temp = temp, reloadable = true};
+                            slots = DynRecord ([(func, DynFunctor)], []), via = via, temp = temp, reloadable = true};
               (#name b, FunInfo {param = #param b, paramSig = sigma, binding = Env.originAt ("functor", #name b, #span b),
                                  summary = summary, code = func})
             end
@@ -2695,7 +2687,6 @@ struct
                    val res = freshSlots (g, realizeEnv (phi, result))
                    val r = freshStamp ()
                    val record = recordOf res
-                   val () = Ty.bindVar (r, recordTy record)
                    val arg = argRecordOf (specE, argEnv, descs)
                    (* a record made in a body, in reach for what comes after *)
                    val argVar = case arg of
@@ -2707,7 +2698,7 @@ struct
                  in
                    calls := StringMap.insert (!calls, spanKey sp, {func = func, arg = arg, argVar = argVar, result = r, global = g,
                                                                    record = record, bound = bound,
-                                                                   made = List.filter (fn (c, _) => IntMap.member (!Ty.datatypes, #stamp c))
+                                                                   made = List.filter (fn (c, _) => not (isSome (StampTable.find (Ty.realizations, #stamp c))))
                                                                                       fresh});
                    res
                  end
@@ -2767,12 +2758,12 @@ struct
              by name, then its substructures' records by name *)
           fun restamp (Env {vals, tys, strs,origins}) : env * dynamicRecord =
             let
-              val slots : (int * ty * bool) list ref = ref []
+              val slots : (int * dynamicSlot) list ref = ref []
               fun slotOf v =
                 case v of
                   Val {scheme, ...} =>
                     let val s = slotStamp from
-                    in Ty.bindVar (s, scheme); slots := (s, scheme, false) :: !slots;
+                    in Ty.bindVar (s, scheme); slots := (s, DynValue scheme) :: !slots;
                        Val {scheme = scheme, stamp = s, global = true}
                     end
                 | Exn {ty = t, info} =>
@@ -2780,7 +2771,7 @@ struct
                       val s = slotStamp from
                       val arg = case prune t of TArrow (a, _) => SOME a | _ => NONE
                     in
-                      Ty.bindExn (s, arg); slots := (s, t, true) :: !slots;
+                      Ty.bindExn (s, arg); slots := (s, DynExn) :: !slots;
                       Exn {ty = t, info = {name = #name info, stamp = s, isGlobal = true, hasArg = #hasArg info, builtin = NONE}}
                     end
                 | other => other
@@ -2791,7 +2782,6 @@ struct
             in (Env {vals = vals', tys = tys, strs = strs',origins=origins}, DynRecord (List.rev (!slots), List.map (#2 o #2) subs)) end
           val (e, slots) = restamp inst
           val temp = freshStamp ()
-          val () = Ty.bindVar (temp, case slots of DynRecord (vs, ss) => recordTyOf (length vs + length ss))
           (* a module may be loaded again (Dynamic.reload) where the
              signature has no abstract type: a value the program holds of
              one could be of another representation in the new module *)
@@ -2816,8 +2806,8 @@ struct
           fun collect (Env {vals, strs, ...}) : dynamicRecord =
             DynRecord (List.mapPartial (fn (n, v) =>
                                           case v of
-                                            Val {stamp, scheme, ...} => SOME (stamp, scheme, false)
-                                          | Exn {ty = t, info} => SOME (#stamp info, t, true)
+                                            Val {stamp, scheme, ...} => SOME (stamp, DynValue scheme)
+                                          | Exn {info, ...} => SOME (#stamp info, DynExn)
                                           | ConAsVal _ => err (sp, "_export: a constructor given as the value " ^ n ^ " is not supported")
                                           | ExnAsVal _ => err (sp, "_export: an exception given as the value " ^ n ^ " is not supported")
                                           | _ => NONE)

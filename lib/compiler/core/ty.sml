@@ -294,6 +294,12 @@ struct
   (* the type, or scheme, each variable was bound with, by its stamp *)
   val binders : Types.ty StampTable.table = StampTable.table 8192
   val () = CompilerState.tableRoot ("Ty.binders", binders)
+  (* the type of each variable whose type no type of the elaborator's says,
+     a slot of which may be polymorphic: a structure's record, and a
+     functor's function, of its parameter's record to its result's
+     (Translate) *)
+  val records : ty StampTable.table = StampTable.table 64
+  val () = CompilerState.tableRoot ("Ty.records", records)
   (* the globals that are set again as the program runs: the slots of a
      dynamic module of a file, at its load and at each Dynamic.reload
      (Elaborate; Translate.dynamicCode). Each read of one is a step of its
@@ -968,6 +974,110 @@ struct
           SOME (subst (ListPair.foldl (fn (v, a, s) => IntMap.insert (s, v, a)) IntMap.empty (vs, args)) b)
         else NONE
     | _ => NONE
+
+  (* What a value of type t, a forall or not, is at the type u: the types
+     that the variables of its forall are given there, those of u's own
+     forall around them, where u is one; NONE where t is not so general *)
+  fun instanceAt (t : ty, u : ty) : ty list option =
+    let
+      val (vs, b) = case view t of Forall p => p | _ => ([], t)
+      val (ws, c) = case view u of Forall p => p | _ => ([], u)
+      fun among (xs, x) = List.exists (fn y => y = x) xs
+    in
+      if List.exists (fn g => among (ws, g)) (gens t) then NONE
+      else
+        case match (b, c) of
+          NONE => NONE
+        | SOME s =>
+            if List.all (fn g => among (vs, g) orelse (case IntMap.find (s, g) of SOME a => equal (a, gen g) | NONE => true)) (gens b)
+            then SOME (List.map (fn v => getOpt (IntMap.find (s, v), tuple [])) vs) else NONE
+    end
+
+  (* Whether a structure's record of type t is one of type u as it lies: of
+     as many slots, each of the type wanted, a polymorphic value at an
+     instance of it, and a record of such *)
+  fun views (t : ty, u : ty) : bool =
+    id t = id u
+    orelse
+    (case (view t, view u) of
+       (Tuple ts, Tuple us) => List.length ts = List.length us andalso ListPair.all views (ts, us)
+     | _ => equal (t, u) orelse isSome (instanceAt (t, u)))
+
+  (* ---- what an application of a functor makes of its names ---- *)
+
+  (* The names of an application, as one type, which the use of the
+     functor's function there is given (Translate.functorTypes): a pair of
+     tuples of arrows, the parameter's type names and the body's own, each
+     applied to variables (Var), to what it becomes at them. *)
+  type image = int list * ty
+  fun isNames (t : ty) : bool =
+    let
+      fun entry t = case view t of Arrow (from, _) => (case view from of Con _ => true | _ => false) | _ => false
+      fun entries t = case view t of Tuple ts => List.all entry ts | _ => false
+    in case view t of Tuple [bs, gs] => entries bs andalso entries gs | _ => false end
+  fun namesOf (t : ty) : (int * image) list * (int * image) list =
+    let
+      fun bug () = Error.bug ("the names of an application: " ^ Int.toString (id t))
+      fun entry t =
+        case view t of
+          Arrow (from, to) =>
+            (case view from of
+               Con (s, _, args) => (s, (List.map (fn a => case view a of Var i => i | _ => bug ()) args, to))
+             | _ => bug ())
+        | _ => bug ()
+      fun entries t = case view t of Tuple ts => List.map entry ts | _ => bug ()
+    in case view t of Tuple [bs, gs] => (entries bs, entries gs) | _ => bug () end
+
+  (* t with each variable (Var) of m made what m says: each node once *)
+  fun replaceVars (m : ty IntMap.map) (t : ty) : ty =
+    if IntMap.isEmpty m then t
+    else
+      let
+        val memo : ty StampTable.table = StampTable.table 16
+        fun go t =
+          case StampTable.find (memo, id t) of
+            SOME t' => t'
+          | NONE => let val t' = walk t in StampTable.insert (memo, id t, t'); t' end
+        and walk t =
+          case view t of
+            Var i => (case IntMap.find (m, i) of SOME u => u | NONE => t)
+          | Con (s, n, args) => con (s, n, List.map go args)
+          | Tuple ts => tuple (List.map go ts)
+          | Arrow (a, b) => arrow (go a, go b)
+          | App (h, args) => app (go h, List.map go args)
+          | Forall (vs, b) => forall (vs, go b)
+          | Gen _ => t
+          | ExnCon => t
+      in go t end
+  (* what a name of the image given is at args *)
+  fun imageAt ((vs, body) : image, args : ty list) : ty =
+    replaceVars (ListPair.foldl (fn (v, a, m) => IntMap.insert (m, v, a)) IntMap.empty (vs, args)) body
+
+  (* a type of a functor's function, with the names of an application
+     (names) made what they are there: each node once, for all the types it
+     is given *)
+  fun realise (names : ty) : ty -> ty =
+    let
+      val (bs, gs) = namesOf names
+      val sigma = List.foldl (fn ((s, i), m) => IntMap.insert (m, s, i)) IntMap.empty (bs @ gs)
+      val memo : ty StampTable.table = StampTable.table 64
+      fun go t =
+        case StampTable.find (memo, id t) of
+          SOME t' => t'
+        | NONE => let val t' = walk t in StampTable.insert (memo, id t, t'); t' end
+      and walk t =
+        case view t of
+          Con (s, n, args) =>
+            let val args = List.map go args
+            in case IntMap.find (sigma, s) of SOME i => imageAt (i, args) | NONE => con (s, n, args) end
+        | Tuple ts => tuple (List.map go ts)
+        | Arrow (a, b) => arrow (go a, go b)
+        | App (h, args) => app (go h, List.map go args)
+        | Forall (vs, b) => forall (vs, go b)
+        | Gen _ => t
+        | Var _ => t
+        | ExnCon => t
+    in if IntMap.isEmpty sigma then (fn t => t) else go end
 
   (* The argument of the constructor with a tag, of a datatype at the
      arguments given, where the datatype is one and it has that constructor:

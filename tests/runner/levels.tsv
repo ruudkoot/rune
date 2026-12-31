@@ -366,7 +366,6 @@ slow	exe/@bootstrap	100.5
 slow	exe/aot.fastpaths	4.4
 slow	exe/aot.interrupt	4.9
 slow	exe/aot.newarray	5.2
-slow	faults/translate:dynamic-cast	4.1
 slow	ffi/generator/native	7.4
 slow	ffi/generator/safe	35.9
 slow	ffi/headers/sdl-linux	10.9

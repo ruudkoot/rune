@@ -167,8 +167,7 @@ struct
                 record ("", [field ("file", Leaf "file"), field ("start", Leaf "offset"), field ("stop", Leaf "offset")]) |> noted "position")
     |> noFp |> noSame
 
-  (* the types of the IRs, each type of Mid written once and then by its
-     number (MidCodec), a basis's whole *)
+  (* the types of the IRs, each written once and then by its number *)
   val irty =
     sum ("irty", "Ty.ty",
          [args ("Ty.Gen", [field ("i", Leaf "tvar")]) |> built "Ty.gen",
@@ -384,7 +383,9 @@ struct
      inst ("basis", "impl", [(Write, "impl"), (Read, "rimpl")], "not an operator"),
      inst ("basis", "literal", [(Write, "literal"), (Read, "rliteral")], "not a literal"),
      inst ("basis", "overload", [(Write, "overloadEntry"), (Read, "roverloadEntry")], ""),
-     inst ("basis", "irty", [(Write, "irTy"), (Read, "rirTy")], "not a type of the IRs"),
+     {family = "basis", ty = "irty", names = [(Write, "irTy"), (Read, "rirTy")],
+      share = SOME {tag = 8, id = "Ty.id", table = "#irTypes {e}", count = "#nirTypes {e}", rtable = "#irTypes {d}", rcount = "#nirTypes {d}"},
+      bad = "not a type of the IRs"},
      inst ("plain", "origin", [(Write, "writeOrigin'"), (Read, "readOrigin'")], "invalid binding origin"),
      inst ("plain", "span", [(Write, "writeSpan"), (Read, "readSpan")], ""),
      inst ("mid", "const", [(Write, "const"), (Read, "rconst")], "not a constant"),

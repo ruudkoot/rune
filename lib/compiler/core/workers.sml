@@ -256,7 +256,9 @@ struct
      (runtime/register/jit/compile.c; ir-and-optimization M8) *)
   val againBudget = 16
 
-  (* The workers of a program; loops for the second run (again): a tuple
+  (* The workers of a program, none for a functor's function, which runs
+     once an application and whose record may hold hundreds of slots with
+     those of the records in it; loops for the second run (again): a tuple
      may also go whole to the place it came in by (a loop that carries it)
      or to a place a worker of the first run's rule takes the fields of,
      or be returned whole *)
@@ -285,7 +287,7 @@ struct
                            List.foldl (fn (f as {name, params, body, ...} : fundef, m) =>
                                          case levels f of
                                            (_ :: _ :: _, _) => m
-                                         | _ =>
+                                         | _ => if functorFun f then m else
                                              let val specs = specsOf (fn _ => NONE, params, body)
                                              in if List.exists isSome specs andalso fits (arityOf specs) then IntMap.insert (m, name, specs) else m end)
                                       m fs
@@ -298,7 +300,8 @@ struct
          passes a tuple to whole *)
       val deps : var list StampTable.table = StampTable.table 64
       fun candidate (f as {name, tyvars, params, body, ...} : fundef, m) =
-        case levels f of
+        if functorFun f then m
+        else case levels f of
           (ls as _ :: _ :: _, inner) =>
             if fits (List.foldl (fn ((ps, _, _), n) => n + List.length ps) 0 ls) andalso Pass.spend () then
               IntMap.insert (m, name, {worker = freshStamp (), tyvars = tyvars, shape = Curried (ls, inner)})

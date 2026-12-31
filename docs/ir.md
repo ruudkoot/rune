@@ -924,10 +924,9 @@ records for it only at 2.
     (`Ty.retypeExn`), each from level 1, where a lint will look:
     `exception E of 'a` in a function is checked at `'a` in the function
     and at the types of each copy made of it;
-  - a cast the compiler makes is of its origin's kind (below): a
-    `functor_cast` or a `dynamic_cast` is to `any` or from it (*The erased
-    type*, below), an `open_cast` to or from a flat type (`unit`, a tuple
-    of units, `Ty.flat n`); the program's own `unsafe_cast` is anything;
+  - the cast the compiler makes, an `open_cast` (*Functors compiled once*,
+    below), is to or from a flat type (`unit`, a tuple of units, `Ty.flat
+    n`); the program's own `unsafe_cast` is anything;
   - a value of type `any` is made only by a cast and used only by one: a
     primitive that is no cast gives one only as what it takes out of what
     holds it (a `ref`, an array, a vector, a suspension: its description's
@@ -941,8 +940,9 @@ records for it only at 2.
     is given a global and gives a value of its type;
   - the other primitives of the functors' code (*Functors compiled once*,
     below): `open_fits` compares two ints, `open_layout` is given an int's
-    constant at a datatype and gives an int, and `functor_marker`, of no
-    argument, gives a pair of tuples.
+    constant at a datatype and gives an int, and `functor_view` gives a
+    structure's record as one each of whose slots is of the same type or an
+    instance of it (`Ty.views`).
 
 A breach is a bug of the compiler, never of the program.
 
@@ -969,19 +969,19 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
 * **The erased type, `any`** (`Ty.any`, `Types.anyTycon`; D12 of
   [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)): a type name of no
   constructors and no arguments, which a value is cast to where its type is
-  not known and cast back from at its use -- a slot of a structure's record
-  (`functor_cast`, below), a dynamic module's (`dynamic_cast`), the field
-  of a hidden type of one of rhc's existential constructors
-  (`unsafe_cast`), the placeholder a cell of rhc's `letrec` holds until it
-  is set (`()` cast to `any`, then to the cell's type). It is equal to itself alone, never a wildcard; Lower
+  not known and cast back from at its use (`unsafe_cast`) -- the field of a
+  hidden type of one of rhc's existential constructors, the placeholder a
+  cell of rhc's `letrec` holds until it is set (`()` cast to `any`, then to
+  the cell's type). It is equal to itself alone, never a wildcard; Lower
   gives it no representation of its own (`RAny`), as a type name with no
   datatype, and makes an `unsafe_cast` to it no instruction, as one into a
   suspension (*Suspensions*, below): the value under another name, of its
   own representation, which every representation is held as where `any`
   is (Low's order, `x <= any`), so that the erased type costs nothing;
-  Mid's text writes it `any`; and no program of SML names it.
-  Before it, these casts were to `unit`, which a representation that gives
-  `unit` no storage would lose.
+  Mid's text writes it `any`; and no program of SML names it. A cast to
+  `unit` in its place would be lost by a representation that gives `unit`
+  no storage. A structure's record needs no such type: its slots are of
+  their own (*Functors compiled once*, below).
 * **Shared:** a type is hash-consed ([plans/performance.md](plans/performance.md),
   M4): each node is made once, through a table, and has a number of its
   own (`Ty.id`), so that two types are equal where their numbers are
@@ -1012,7 +1012,7 @@ only where its parts do not give it:
 | Node | Carries | Checked |
 |---|---|---|
 | `Fn (x, t, b)` | `t`, an arrow; `x` has its domain | `b` has its codomain |
-| `Inst (e, t)` | the instance a polymorphic variable is used at | `t` is an instance of `e`'s scheme (`Ty.match`) that gives each type variable fixed where the variable is bound -- one of a variable a `Fn` or a `Join` around it binds, or of a `LetRec`'s own function in its right-hand side -- as itself (plans/correctness/linting.md, M5) |
+| `Inst (e, t)` | the instance a polymorphic variable is used at | `t` is an instance of `e`'s scheme (`Ty.match`) that gives each type variable fixed where the variable is bound -- one of a variable a `Fn` or a `Join` around it binds, or of a `LetRec`'s own function in its right-hand side -- as itself (plans/correctness/linting.md, M5). A forall, where it is a slot of a structure's record: the polymorphic value itself, or a less general one. For a functor's function, the names of an application (`Ty.isNames`; *Functors compiled once*, below) |
 | `LetRec` | each function's type | its right-hand side has it |
 | `Const`, `Con0`, `Con` | the type made | a constructor is one of the datatype's, and its argument fits |
 | `Decon (tag, e)` | the constructor's tag | `e`'s datatype has it; the result is its argument |
@@ -1050,16 +1050,28 @@ gone rather than kept as no-ops, since no release had them: a compile that
 gives one is refused as for any option it does not know.
 
 * **A structure's record.** A structure that reaches a functor is a value
-  at run time: a tuple of its slots, each cast to `any` by `functor_cast`
-  (a polymorphic value at `unit` for its type variables, which changes
-  nothing of it; an `unsafe_cast` that only a record's slots are given,
-  which Lower makes one, the expansion folds and MidLint checks: a value
-  cast to `any` is cast back at its own type) -- its values, its exceptions (their constructors), and the
-  constructors, exceptions and primitives a value specification gave as
-  values, by name; then each substructure's record, a record of its own, by
-  name; at least two slots, a record of fewer padded with units. A constructor has no slot: tags are the
-  datatype's, the same in every instance. A parameter's record holds a
-  descriptor after its values for each open constructor (below).
+  at run time: a tuple of its slots -- its values, its exceptions (their
+  constructors), and the constructors, exceptions and primitives a value
+  specification gave as values, by name; then each substructure's record, a
+  record of its own, by name; at least two slots, a record of fewer padded
+  with units. A constructor has no slot: tags are the datatype's, the same
+  in every instance. A parameter's record holds a descriptor after its
+  values for each open constructor (below).
+* **Its type** (`Translate.recordTy`) is the tuple of its slots' own types:
+  a polymorphic value's is a forall of its scheme, an exception's
+  `Ty.exnCon`, a descriptor's `int`, a substructure's its record's. The
+  foralls bind the same few variables in every record (`Types.slotTvars`,
+  `Translate.polyTy`), so that records of the same slots are of one type,
+  by its number (*Shared*, above). `Ty` keeps the type of each variable
+  that holds a record and of each functor's function (`Ty.records`), which
+  has no scheme of the elaborator's (`Ty.binders`), and a unit's basis
+  writes it with them. A record made for a call has each slot made at the
+  type the functor's function wants, an instance of the value's own where
+  the signature asks for a less general one. One that is in reach (below)
+  and whose slots are more general is taken for one of the type wanted by a
+  step, `functor_view`, which `IrRules` checks slot by slot (`Ty.views`)
+  and Lower makes no instruction for, since a value lies the same at every
+  instance of its type. No slot of a record is cast.
 * **The function** (`Elaborate.functorCode`, named `functor F`) takes the
   parameter's record and returns the body's. Its body sets a local variable
   from each slot of the parameter that the body reads (`Translate.bindUsed`,
@@ -1073,7 +1085,17 @@ gives one is refused as for any option it does not know.
   summary alone (rule 54), the type names it made given fresh names, and its
   values and exceptions given fresh variables -- globals at the top level,
   each a definition of its own; in a body, locals, those the rest of the
-  body reads -- which the call's result sets. The argument's record
+  body reads -- which the call's result sets. The function is used at one
+  type, its *names* (`Ty.isNames`, `Translate.functorTypes`): what each
+  type name that it leaves abstract is in this application, a pair of
+  tuples of arrows, the parameter's type names applied to variables
+  (`Ty.Var`), each to what the argument realises it as, and the body's
+  datatypes to the application's instances. The function's own type names
+  the parameter's types, and no variable of a scheme: `MidLint` holds the
+  argument to the function's parameter and the result to its result with
+  those names made what the application says (`Ty.realise`), so that a
+  record of another application's types is refused there, and a passing
+  type needs no function on types in Mid. The argument's record
   is made from the argument's environment thinned to the parameter's
   signature, unless a record of the same slots is in reach: a parameter's,
   an application's result or an argument made before, in the same
@@ -1139,17 +1161,13 @@ gives one is refused as for any option it does not know.
   that the two give the same bytes, S42), and in a build in units on each
   unit, before it is kept for `--units --whole`, where only an application
   of a functor the unit declares is expanded (D2 A).
-  - An application carries what a copy substitutes: before the call, a
-    `functor_marker` of `()` at a pair of tuples of arrows, which nothing
-    reads and Lower makes an `unsafe_cast` -- the
-    parameter's type names applied to variables (`Ty.Var`), each to what
-    the argument realises it as, and the body's datatypes to the
-    application's instances (`Translate.functorTypes`). Being a type of the
-    program, it is renamed with it by `MidCanon` and kept by `UnitMid`, and
-    substituted in a copy like any other, for the applications inside it.
+  - An application carries what a copy substitutes, its names (above).
+    Being a type of the program, they are renamed with it by `MidCanon` and
+    kept by `UnitMid`, and substituted in a copy like any other, for the
+    applications inside it.
   - At an application of the top level whose function the program
     defines, the function's body is copied, its names fresh and its types
-    substituted as the marker says; a datatype the body declares over
+    substituted as the application says; a datatype the body declares over
     what is substituted gets a name of its own (after `MidCanon`'s,
     `MidCanon.nextTycon`), and an instance the application named is
     entered again with the constructors the copy gives it, and an
@@ -1167,9 +1185,9 @@ gives one is refused as for any option it does not know.
     record (`--pass-stats=expand` counts them). A definition with an application
     among its steps (a `local` block's `Do`, whose globals it sets) is
     first made definitions the same way, so that the application is one.
-  - A slot read from a record whose value is known is that value, and a
-    cast through `unit` of it is what was cast, at an instance of its
-    scheme for a polymorphic one (`Ty.match`): what substituting made
+  - A slot read from a record whose value is known is that value, a
+    polymorphic one at the types it is used at, and so is one read from a
+    view of the record (`functor_view`): what substituting made
     trivial goes, in the copy and wherever the application's result is
     read. A value of the top level that is a copy's global at the same
     types gives that global its name, so that a later unit calls the
@@ -1439,10 +1457,16 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   -- the function's result, the global's type, `unit` for a `Do` -- and each
   step's type is found from its atoms, so nothing is inferred. A use of a
   variable gives as many types as its binder abstracts over, and has the
-  type of its scheme at them.
+  type of its scheme at them. The step a `Val` ends with is bound at the
+  `Val`'s scheme as a `Let`'s is at its own, so that it may be a field of a
+  forall's type; an atom there is given a type for each variable that it
+  abstracts over, since it is put where the global is named.
 * **Type variables in scope** (Mid is System F, above): a type names only
   the type variables of the binders around it, and no binder binds one
-  again where it is in scope.
+  again where it is in scope. The foralls of a record bind variables of
+  their own (*Functors compiled once*), never a scheme's: the `Do` that
+  sets a dynamic module's slots from its record has those of their schemes
+  in scope.
 * **The forms of another front end** (above): a forall is the type of a
   binder -- a `Let`'s, a parameter's, a join point's -- of a function's
   result, of a field and of either side of an arrow, never of a global (a
@@ -1484,8 +1508,9 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   handler's alone. No definition before it sets them. A function may, or a
   `Do` after it, which that function was put in: a dynamic module's slots
   are set by the function the runtime is given, at the load and at each
-  reload (`Translate`, `RuneDynamic.load`; a `dynamic_cast` of each slot
-  from `any`), which `Lift` may take out of the `Do`.
+  reload (`Translate`, `RuneDynamic.load`, whose argument it is a function
+  of the module's record, a slot of its own type each), which `Lift` may
+  take out of the `Do`.
 * **A global is a constant**, which every pass may name in the place of a
   variable, read earlier or later, or share: it has one value from its
   definition on. One that is set again -- a slot of a dynamic module of a
@@ -1516,11 +1541,11 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   is a fatal at `-O0` that a pass from `-O1` may hide, so that the levels
   disagree. Nor may a pass read one there that a call of a function read
   later (`Simplify.etaOf`).
-* **Casts** (D3): no value cast to `any` is
-  cast back to another ground type. A record's slot is cast to `any` and
-  back; where the expansion knows the slot's value, a cast left between two
-  ground types that differ is a bug of the expansion. `any` is given no
-  argument.
+* **Functors** (D3): a functor's function is used at one type, its names
+  (*Functors compiled once*, above), and no other function is; its argument and
+  its result are of its type with those names made what they say
+  (`Ty.realise`), and a record is one of another type by `functor_view`
+  alone. `any` is given no argument.
 * **The value restriction** (D9 B of
   [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)), on what the
   front ends hand over alone -- after `mid` and after `expand`
@@ -1531,7 +1556,7 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   an exception's value, constructor or payload; a `Val`'s expression of
   such steps and functions, returning one, with no test, join point or
   raise), or one of the forms the rule sanctions, each known by its form:
-  a `functor_cast` (a record's slot); a call of an open datatype's
+  a call of an open datatype's
   constructor (`Translate.openFuns`), a function, local or global, every
   result of which is an `open_cast`'s, which only those functions make and
   the expansion's copies keep; rhc's `thunk_make`, and its `unsafe_cast` to
@@ -1964,10 +1989,10 @@ checker, and what they do not see is said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_fits`, `open_layout`); `global_read`, of a global that is set again, which Lower makes a read kept in a register; `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not those of Rune's functors (`functor_view`, `open_cast`, `open_fits`, `open_layout`); `global_read`, of a global that is set again, which Lower makes a read kept in a register; `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
 | The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
-| Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
+| Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function (`Mid.functorFun`), whose body `Expand` copies and no other pass does, and which gets no worker | none |
 | Marks | a `Mark`'s place and frames, for traces; optional | none |
 | Places | `fundef`'s `place`, where the function is declared (*Positions*, above); optional. Rune's `ToMid` gives every function one. Scheme's, Common Lisp's and Prolog's lowering give the place of a procedure, a function or a predicate by its line and column (`MidBuilder.placeAt`) where its source is registered (`Source.register`), which their drivers do not do: their units' stores know a source by its text, not by its path. Haskell's Core has no positions | none |
 
@@ -2143,10 +2168,11 @@ says that it returns and changes nothing (*Effects*, above).
 * **`workers`** (workers and wrappers, decision D9): a function of the top
   level with a parameter that is a tuple it only takes apart, or whose
   body only makes a function and returns it, n deep (curried), becomes a
-  worker,
-  which takes all its arguments as parameters and does what the function
-  did, and a wrapper -- the function as it was, which calls the worker --
-  for its uses as a value. A call of a flattened function calls the worker
+  worker, which takes all its arguments as parameters and does what the
+  function did, and a wrapper -- the function as it was, which calls the
+  worker -- for its uses as a value. A functor's function stays as it is:
+  it runs once an application, and its parameter may hold hundreds of
+  slots with those of the records in it. A call of a flattened function calls the worker
   with the fields of that argument, which `simplify` then finds where the
   tuple was made; a call of a curried one given all its arguments, each
   partial application used once, by the next, down the same straight line,
@@ -3153,12 +3179,12 @@ holds the stage's dump (`--dump-after=native`).
   the tests alone: the identity where it is unset) corrupts what the stage
   made, at the `N`-th place of the kind, before the stage's checks see it,
   and says on standard error what it did; the jobs `faults/STAGE:KIND` of
-  `tests/runner/tools.sml` (tier `test-ir`) compile `tests/compiler/faults.sml`
-  (or, built in units, `faults-dynamic.sml`) at level 2 and want the
-  stage's lint to refuse it with the rule's message: a variable out of
+  `tests/runner/tools.sml` (tier `test-ir`) compile
+  `tests/compiler/faults.sml` at level 2 and want the stage's lint to
+  refuse it with the rule's message: a variable out of
   scope, a stamp bound twice, a jump given one argument more, a constant
-  of another kind, a payload of another type, a cast of another kind, a
-  `Do` that no longer sets a global, ... The rules no fault reaches, and
+  of another kind, a payload of another type, a functor applied without
+  its names, a `Do` that no longer sets a global, ... The rules no fault reaches, and
   the invariant of results, are refused on IR made by hand
   (`compiler/lint-rules`, `tests/compiler/lint-rules.sml`); `RegVerify`'s
   by its own switch (`register/@regverify-*`).

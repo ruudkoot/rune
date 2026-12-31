@@ -280,7 +280,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value, a structure's record (`Ty.records`) or a functor's function has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static

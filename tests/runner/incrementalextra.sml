@@ -747,6 +747,32 @@ struct
           val () = renamed false
           val () = checkBuild s [] ""
         in prints s "a\n" end
+    (* The type of a structure's record, a polymorphic slot's a forall, and
+       of a functor's function in the unit's basis (Ty.records): Both and
+       Mono, of units before, are applied where a.sml and b.sml come from
+       the cache, with the record of b.sml's own argument in reach (Both),
+       to a structure of b.sml's, and to one that Both gave back *)
+    | "S136" =>
+        let
+          val () = own s "a.sml b.sml c.sml"
+          val () = put s "a.sml" "signature POLY = sig type 'a t val id : 'a -> 'a val mk : 'a -> 'a t structure D : sig val k : 'a -> 'b -> 'a end end\n\
+                                  \signature MONO = sig type 'a t val id : int -> int val mk : int -> int t structure D : sig val k : 'a -> int -> 'a end end\n\
+                                  \functor Mono (X : MONO) = struct\n\
+                                  \  datatype u = U of int X.t | W\n\
+                                  \  val a = X.id 3 fun same x = X.D.k x 0 val u = [U (X.mk 1), W]\nend"
+          val () = put s "b.sml" "functor Both (X : POLY) = struct structure R = Mono (X) val both = (X.id 1, X.id \"one\") structure Y = X end\n\
+                                  \structure Arg = struct type 'a t = 'a * int fun id x = x fun mk x = (x, 1) structure D = struct fun k x _ = x end end\n\
+                                  \structure A = Both (Arg)"
+          val () = put s "c.sml" "structure B = Both (A.Y)\nstructure C = Mono (B.Y)\nstructure D = Mono (Arg)\n\
+                                  \val () = print (Int.toString (A.R.a + B.R.a + D.a) ^ #2 B.both ^ B.R.same \"s\"\n\
+                                  \                ^ (case C.u of C.U (a, b) :: _ => Int.toString (a + b) | _ => \"?\") ^ \"\\n\")"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+          val () = prints s "9ones2"
+          val () = edit s "c.sml" "A.R.a + " ""
+          val () = checkBuild s [] "c.sml"
+          val () = prints s "6ones2"
+          val () = checkBuild s ["--functor-budget=0"] "a.sml b.sml c.sml"
+        in prints s "6ones2" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -757,7 +783,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134", "S135"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134", "S135", "S136"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler

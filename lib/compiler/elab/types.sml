@@ -108,8 +108,7 @@ struct
 
   (* Mid's erased type (docs/ir.md, The erased type; D12 of the
      mid-proposals roadmap): what a value is cast to where its type is not
-     known, a record's slot of a functor compiled once or of a dynamic
-     module, and an existential's hidden field of rhc's. No datatype and no
+     known, as an existential's hidden field of rhc's. No datatype and no
      value of its own, so that Lower gives it no representation (RAny); made
      and taken apart only by a cast, and equal to itself alone, never a
      wildcard. No program of SML names it. Stamps 18 and 19 are Mid's arrows
@@ -142,7 +141,6 @@ struct
   val boolTy = TCon (boolTycon, [])
   val exnTy = TCon (exnTycon, [])
   val unitTy = TRecord []
-  val anyTy = TCon (anyTycon, [])
   fun listTy t = TCon (listTycon, [t])
   fun refTy t = TCon (refTycon, [t])
   fun arrayTy t = TCon (arrayTycon, [t])
@@ -217,7 +215,10 @@ struct
   (* The same name with another equality attribute. *)
   fun withEq (c : tycon, eq) : tycon = mk (#name c, #stamp c, #arity c, eq)
 
-  val tvarCounter = ref 0
+  (* The first type variables are kept for the foralls of the slots of
+     structures' records (Translate.polyTy) *)
+  val slotTvars = 32
+  val tvarCounter = ref slotTvars
   val () = CompilerState.cellRoot ("Types.tvarCounter", tvarCounter)
   val () = Pass.counter tvarCounter
   fun freshTvar (level, kind, eq) =

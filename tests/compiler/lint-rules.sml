@@ -461,7 +461,7 @@ struct
       lam ("a primitive of no description", L.Prim ("no_such_primitive", SOME (Ty.arrow (Ty.int, Ty.int)), [i1]), "has no description");
       lam ("int_add at its description", L.Prim ("int_add", SOME pairToInt, [i1, i1]), "");
       lam ("a primitive given three arguments for two", L.Prim ("int_add", SOME pairToInt, [i1, i1, i1]), "given 3 arguments");
-      lam ("a primitive of a type that is no arrow", L.Prim ("functor_marker", SOME Ty.int, []), "primitive functor_marker of type int");
+      lam ("a primitive of a type that is no arrow", L.Prim ("functor_view", SOME Ty.int, []), "primitive functor_view of type int");
       lam ("ref_get of what is no ref", L.Prim ("ref_get", NONE, [i1]), "ref_get of what has type int");
       lam ("a primitive without a type", L.Prim ("int_add", NONE, [i1]), "without a type");
       (* constants: each kind's range *)
@@ -474,14 +474,12 @@ struct
       lam ("a Word64.word past 64 bits", L.Const (L.CWord64 (big 64), Ty.word64), "out of the range of");
       lam ("a char past 255", L.Const (L.CChar 256, charTy), "out of the range of");
       lam ("a real of type int", L.Const (L.CReal "1.0", Ty.int), "a constant 1.0 of type int");
-      (* the casts, by their origin *)
+      (* the compiler's own cast, and the program's *)
       lam ("an open_cast to a flat datatype", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flat 2)), [i1]), "");
       lam ("an open_cast to a tuple of units", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flatArg 2)), [i1]), "");
-      lam ("a dynamic_cast from any",
-           L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, Ty.int)), [L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.int, Ty.any)), [i1])]), "");
-      lam ("a dynamic_cast from unit, which is not any", L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.int)), [L.Unit]),
-           "a dynamic_cast from unit to int, neither any");
-      lam ("a functor_cast of a type that is no arrow", L.Prim ("functor_cast", SOME Ty.int, [i1]), "a functor_cast of type int");
+      lam ("an open_cast of neither side flat", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.string)), [i1]),
+           "an open_cast from int to string, neither unit nor flat");
+      lam ("an open_cast of a type that is no arrow", L.Prim ("open_cast", SOME Ty.int, [i1]), "an open_cast of type int");
       lam ("the program's unsafe_cast from string to int", L.Prim ("unsafe_cast", SOME (Ty.arrow (Ty.string, Ty.int)), [s1]), "");
       (* an exception's payload, and a copy's (Ty.copyExn) *)
       lam ("an exception's payload of its argument's type", L.Let (70, L.NewExn "E", L.MkExn (L.Var 70, i1)), "");
@@ -539,9 +537,6 @@ struct
       fun marked (what, p, t, args, wanted) =
         midP (what, [M.Val (46, ([], Ty.int), M.Let (47, ([], case Ty.view t of Ty.Arrow (_, c) => c | _ => t), M.Prim (p, t, args),
                                                      M.Return (M.Atom one)))], wanted)
-      fun castBack t =
-        [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
-                                    M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
     in
       midP ("a global defined twice", [valR (41, Ty.int, M.Atom one), valR (41, Ty.int, M.Atom one)], "is defined twice");
       midP ("a function of no parameter", [M.Funs [{name = 42, label = NONE, place = NONE, tyvars = [], params = [], result = Ty.int, body = M.Return (M.Atom one)}]],
@@ -554,8 +549,8 @@ struct
       midP ("an application of what is no function", [valR (46, Ty.int, M.App (one, [one]))], "an application of what has type int");
       midP ("a primitive given three arguments for two", [valR (46, Ty.int, M.Prim ("int_add", pairToInt, [one, one, one]))],
             "given 3 arguments");
-      midP ("a primitive of a type that is no arrow", [valR (46, Ty.int, M.Prim ("functor_marker", Ty.int, []))],
-            "primitive functor_marker of type int");
+      midP ("a primitive of a type that is no arrow", [valR (46, Ty.int, M.Prim ("functor_view", Ty.int, []))],
+            "primitive functor_view of type int");
       midP ("a primitive of no description", [valR (46, Ty.int, M.Prim ("no_such_primitive", Ty.arrow (Ty.int, Ty.int), [one]))],
             "has no description");
       midP ("a field of what is no tuple", [valR (46, Ty.int, M.Select (0, one))], "a field of what has type int");
@@ -577,9 +572,6 @@ struct
               "a constant \"B\" of type t");
       marked ("open_layout of what is no datatype", "open_layout", Ty.arrow (Ty.int, Ty.int), [one],
               "the primitive open_layout of type int -> int");
-      marked ("functor_marker of two tuples of types", "functor_marker", Ty.arrow (Ty.unit, Ty.tuple [Ty.tuple [Ty.int], Ty.unit]), [M.Unit], "");
-      marked ("functor_marker of one", "functor_marker", Ty.arrow (Ty.unit, Ty.unit), [M.Unit],
-              "the primitive functor_marker of type unit -> unit");
       (* a global that a function sets, 48, or a Do that lists it, 49 *)
       (let
          val get = M.Prim ("global_read", Ty.arrow (Ty.int, Ty.int), [M.Global (48, [])])
@@ -611,8 +603,6 @@ struct
       midP ("an argument taken from a nullary constructor", [valR (46, Ty.int, M.Decon (0, dty, M.Con0 (0, dty)))], "has no argument");
       midP ("a constructor of what is no datatype", [valR (46, Ty.int, M.Con (0, Ty.unit, one))], "is no datatype");
       midP ("the tag of what is no datatype", [valR (46, Ty.int, M.ConTag M.Unit)], "the tag of what has type unit");
-      midP ("a slot cast back to its type", castBack Ty.int, "");
-      midP ("a slot cast back to another type", castBack Ty.string, "is cast back to string");
       (* a Do sets each global it lists on every way that returns *)
       midP ("a Do that sets its global", [M.Do (g48, setting 53)], "");
       midP ("a Do that always raises", [M.Do (g48, raising)], "");
@@ -697,6 +687,55 @@ struct
             "which is no instance of its description")
     end
 
+  (* ---- functors compiled once: the function used at the names of an
+     application, its argument and result of its types with those names
+     made what they are there; a record as one of less general slots
+     (functor_view), slot by slot; and a polymorphic slot that a global is.
+     The function's types name t (tn), the parameter's, and it gives back
+     {x : t, id : 'a -> 'a} as it is given it *)
+  fun functors () =
+    let
+      val tn = Ty.con (900009, "t", [])
+      val ident = Ty.forall ([77], Ty.arrow (ga, ga))
+      fun record x = Ty.tuple [x, ident]
+      fun names ts = Ty.tuple [Ty.tuple ts, Ty.unit]
+      val atInt = names [Ty.arrow (tn, Ty.int)]
+      val atString = names [Ty.arrow (tn, Ty.string)]
+      val idf : M.fundef =
+        {name = 60, label = NONE, place = NONE, tyvars = [77], params = [(61, ga)], result = ga, body = M.Return (M.Atom (M.Var (61, [])))}
+      fun f label : M.fundef =
+        {name = 62, label = SOME label, place = NONE, tyvars = [], params = [(63, record tn)], result = record tn,
+         body = M.Return (M.Atom (M.Var (63, [])))}
+      val arg = valR (64, record Ty.int, M.Tuple [one, M.Global (60, [])])
+      fun call (g, at, result) = valR (65, result, M.App (M.Global (g, at), [M.Global (64, [])]))
+      fun applied (at, result) = [M.Funs [idf], M.Funs [f "functor F"], arg, call (62, at, result)]
+      fun view (from, to, r) = [M.Funs [idf], valR (64, from, r), valR (65, to, M.Prim ("functor_view", Ty.arrow (from, to), [M.Global (64, [])]))]
+      val intToInt = Ty.arrow (Ty.int, Ty.int)
+      val made = M.Tuple [one, M.Global (60, [])]
+      fun slot s = [M.Funs [idf], arg, M.Val (65, s, M.Return (M.Select (1, M.Global (64, []))))]
+    in
+      midP ("a functor applied", applied ([atInt], record Ty.int), "");
+      midP ("a functor applied to a record of another application's types", applied ([atString], record Ty.string), "where string *");
+      midP ("a functor's result taken at another type", applied ([atInt], record Ty.string), "where string *");
+      midP ("a functor applied without names", applied ([], record Ty.int), "is wanted");
+      midP ("a functor applied at what are no names", applied ([Ty.int], record Ty.int), "abstracts over");
+      midP ("a functor's function that a global holds, applied",
+            [M.Funs [idf], M.Funs [f "functor F"], valR (66, Ty.arrow (record tn, record tn), M.Atom (M.Global (62, []))), arg,
+             call (66, [atInt], record Ty.int)], "");
+      midP ("a function that is no functor's applied at names", [M.Funs [idf], M.Funs [f "F"], arg, call (62, [atInt], record Ty.int)],
+            "abstracts over 0 variables and is given 1 types");
+      midP ("a record as one of a less general slot", view (record Ty.int, Ty.tuple [Ty.int, intToInt], made), "");
+      midP ("a record as one of a more general slot",
+            view (Ty.tuple [Ty.int, intToInt], record Ty.int, M.Tuple [one, M.Global (60, [Ty.int])]), "the primitive functor_view of type");
+      midP ("a record as one of a slot of another type", view (record Ty.int, record Ty.string, made), "the primitive functor_view of type");
+      midP ("a record as one of more slots", view (record Ty.int, Ty.tuple [Ty.int, ident, Ty.int], made), "the primitive functor_view of type");
+      midP ("a polymorphic slot, a global of its scheme", slot ([77], Ty.arrow (ga, ga)), "");
+      midP ("a polymorphic slot, a global of one type", slot ([], intToInt), "where int -> int is wanted");
+      midP ("a slot of one type, a global of a scheme",
+            [valR (64, Ty.tuple [Ty.int, Ty.int], M.Tuple [one, one]), M.Val (65, ([77], ga), M.Return (M.Select (1, M.Global (64, []))))],
+            "has type int where")
+    end
+
   (* ---- the mid-proposals roadmap's M2: any, the erased type, made and
      used only by a cast and given no argument (D12 B); unreachable, of no
      argument, at two result types; and the value restriction on what the
@@ -706,13 +745,13 @@ struct
   fun handed (what, q, wanted) = checked ("value restriction: " ^ what, fn () => MidLint.checkHandedOver q, wanted)
   fun erased () =
     let
-      val toAny = M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one])
+      val toAny = M.Prim ("unsafe_cast", Ty.arrow (Ty.int, Ty.any), [one])
       fun anyThen (x, k) = M.Let (x, ([], Ty.any), toAny, k)
       val anySusp = Ty.con (#stamp Types.suspTycon, "susp", [Ty.any])
       fun unreachable t = M.Prim ("unreachable", Ty.arrow (Ty.unit, t), [])
     in
       midP ("any made by a cast and cast back",
-            [M.Val (46, ([], Ty.int), anyThen (47, M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, Ty.int), [M.Var (47, [])]))))], "");
+            [M.Val (46, ([], Ty.int), anyThen (47, M.Return (M.Prim ("unsafe_cast", Ty.arrow (Ty.any, Ty.int), [M.Var (47, [])]))))], "");
       midP ("any made by a primitive that is no cast",
             [valR (46, Ty.any, M.Prim ("int_from_string", Ty.arrow (Ty.string, Ty.any), [M.Const (Literal.CString "1", Ty.string)]))],
             "makes a value of type any, which only a cast does");
@@ -730,8 +769,6 @@ struct
       midP ("unit where any is wanted", [valR (46, Ty.any, M.Atom M.Unit)], "has type unit where any is wanted");
       midP ("any given an argument", [valR (46, Ty.con (#stamp Types.anyTycon, "any", [Ty.int]), toAny)],
             "gives type name any 1 arguments, of its 0");
-      midP ("a functor_cast from int to string, neither any",
-            [valR (46, Ty.string, M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.string), [one]))], "neither any");
       midP ("unreachable at int", [valR (46, Ty.int, unreachable Ty.int)], "");
       midP ("unreachable at string", [valR (46, Ty.string, unreachable Ty.string)], "");
       midP ("unreachable given an argument", [valR (46, Ty.int, M.Prim ("unreachable", Ty.arrow (Ty.int, Ty.int), [one]))],
@@ -762,9 +799,12 @@ struct
       val callB = M.App (M.Var (64, [gb]), [nilB])
       val refNew = M.Prim ("ref_new", Ty.arrow (listB, Ty.refTy listB), [nilB])
     in
-      handed ("a functor_cast at a scheme",
-              [M.Val (46, ([], Ty.any), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.list Ty.int, Ty.any), [M.Con0 (Types.nilTag (), Ty.list Ty.int)]))),
-               M.Val (47, ([79], listB), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, listB), [M.Global (46, [])])))], "");
+      (* a cast that gives a scheme of what holds one type (audit1's M8: no
+         slot of a functor's record is made so) *)
+      handed ("a cast from any at a scheme",
+              [M.Val (46, ([], Ty.any), M.Return (M.Prim ("unsafe_cast", Ty.arrow (Ty.list Ty.int, Ty.any), [M.Con0 (Types.nilTag (), Ty.list Ty.int)]))),
+               M.Val (47, ([79], listB), M.Return (M.Prim ("unsafe_cast", Ty.arrow (Ty.any, listB), [M.Global (46, [])])))],
+              "is bound to primitive unsafe_cast, which is no value");
       handed ("a call of an open constructor's function at a scheme",
               inVal (M.Fun ([conFun (64, true)], schemed (Ty.unit, callB))), "");
       handed ("a call of an open constructor's global function at a scheme",
@@ -1539,15 +1579,13 @@ struct
     let
       val p = MidText.parse (String.concat
         ["(funs (fn g1 ((v1 : int)) : int (return v1)))\n",
-         "(funs (fn g2 ((v2 : {any})) : {any} \"functor Inner\"\n",
-         "  (let (v3 : any) (select 0 v2) (let (v4 : int) (prim functor_cast v3 : any -> int) (let (v5 : int) (app g1 v4)\n",
-         "  (let (v6 : any) (prim functor_cast v5 : int -> any) (return (tuple v6))))))))\n",
-         "(funs (fn g3 ((v7 : {any})) : {any} \"functor Outer\"\n",
-         "  (at \"f.sml\" 10 20 (let (v8 : unit * unit) (prim functor_marker () : unit -> unit * unit) (return (app g2 v7))))))\n",
-         "(val g4 : {any} (let (v9 : any) (prim functor_cast 5 : int -> any) (return (tuple v9))))\n",
-         "(val g5 : {any} (at \"f.sml\" 30 40 (let (v10 : unit * unit) (prim functor_marker () : unit -> unit * unit)\n",
-         "  (return (app g3 g4)))))\n",
-         "(val g6 : int (let (v11 : any) (select 0 g5) (return (prim functor_cast v11 : any -> int))))"])
+         "(funs (fn g2 ((v2 : {int})) : {int} \"functor Inner\"\n",
+         "  (let (v3 : int) (select 0 v2) (let (v4 : int) (app g1 v3) (return (tuple v4))))))\n",
+         "(funs (fn g3 ((v5 : {int})) : {int} \"functor Outer\"\n",
+         "  (at \"f.sml\" 10 20 (return (app g2[unit * unit] v5)))))\n",
+         "(val g4 : {int} (return (tuple 5)))\n",
+         "(val g5 : {int} (at \"f.sml\" 30 40 (return (app g3[unit * unit] g4))))\n",
+         "(val g6 : int (return (select 0 g5)))"])
       val made = MidText.showAll (Expand.program {bodySize = 64, calleeSize = 16} p)
       val outer = "(in \"functor Outer\""
       fun count s = let val (_, rest) = Substring.position outer s
@@ -1563,6 +1601,7 @@ struct
      renamings2 ();
      lambdaRules ();
      midRules ();
+     functors ();
      midForms ();
      erased ();
      textRules ();

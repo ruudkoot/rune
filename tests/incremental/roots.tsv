@@ -16,6 +16,7 @@ UnitBasis.paths	session	which units the session has: the usages hold of them by 
 UnitBasis.unitSigs	session	which units the session has: the usages hold of them by identity or path
 Ty.binders	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Ty.exnArgs	basis	filled by each unit loaded from its basis, whose identity a usage holds
+Ty.records	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Ty.datatypes	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Ty.realizations	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Elaborate.dataCons	basis	filled by each unit loaded from its basis, whose identity a usage holds; what an identity hashes of an import that is a type name

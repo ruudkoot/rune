@@ -1,5 +1,5 @@
 (* The program that loads the dynamic module, built in units: its slots
-   cast from the record the runtime gives (dynamic_cast), its datatype
+   set from the record the runtime gives, its datatype
    matched and its exception handled. *)
 structure S = _dynamic "impl.rbu" : SHAPE
 fun kind k = case k of S.Round => "round" | S.Square n => "square " ^ Int.toString n

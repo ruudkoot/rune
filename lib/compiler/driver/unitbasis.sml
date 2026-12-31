@@ -100,8 +100,10 @@ struct
      of a few nodes and those that take a function and are not polymorphic
      (M9 again); 33: a unit's identity and the hash of a kept body with every
      fact of each global they name (globalFacts), its constant and its worker
-     too; 34: whether a global is set again (Ty.setAgain) *)
-  val version = 34
+     too; 34: whether a global is set again (Ty.setAgain); 35: the type of a
+     structure's record and of a functor's function (Ty.records), and each
+     type of the IRs written once *)
+  val version = 35
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -1979,6 +1981,7 @@ struct
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
       StampTable.removeRange (Ty.setAgain, s0, s1);
+      StampTable.removeRange (Ty.records, s0, s1);
       StampTable.removeRange (!Expand.globalAliases, s0, s1);
       StampTable.removeRange (!Expand.primGlobals, s0, s1);
       StampTable.removeRange (!Expand.importedValues, s0, s1);
@@ -2011,6 +2014,7 @@ struct
       StampTable.removeRange (Ty.binders, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (Ty.exnArgs, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (Ty.setAgain, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Ty.records, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
@@ -2071,6 +2075,7 @@ struct
               keys : (int list * string list * int) list StampTable.table,   (* each type's key, by what it is made of (intern) *)
               nkeys : int ref,
               types : int IntMap.map ref, ntypes : int ref,    (* the types written, by their key *)
+              irTypes : int StampTable.table, nirTypes : int ref,  (* and those of the IRs, by Ty.id *)
               cons : int StringMap.map ref, ncons : int ref,   (* the constructors written, by their key *)
               sibs : (int * (string * bool) list) StringMap.map ref,  (* their lists of siblings, by their datatype's
                                                                          stamp (onceBy): the place, the list first met *)
@@ -2260,7 +2265,10 @@ struct
          ty (e, t'))
 
   and irTy (e : enc, v : Ty.ty) : unit =
-    case Ty.view v of
+    case StampTable.find (#irTypes e, Ty.id v) of
+      SOME k => (P.byte (#w e, 8); P.nat (#w e, k))
+    | NONE =>
+      ((case Ty.view v of
       Ty.Gen i' => (P.byte (#w e, 0); nameTo (#w e, e, kTvar, i'))
     | Ty.Var i' => (P.byte (#w e, 1); nameTo (#w e, e, kTvar, i'))
     | Ty.Con (s', n', args') =>
@@ -2278,7 +2286,8 @@ struct
     | Ty.Forall (vs', b') =>
         (P.byte (#w e, 7);
          P.list (fn (_, x_4) => nameTo (#w e, e, kTvar, x_4)) (#w e, vs');
-         irTy (e, b'))
+         irTy (e, b')));
+       StampTable.insert (#irTypes e, Ty.id v, !(#nirTypes e)); #nirTypes e := !(#nirTypes e) + 1)
 
   and coninfo (e : enc, v : Ast.coninfo) : unit =
     case v of
@@ -3088,6 +3097,7 @@ struct
           (P.byte (w, 1); P.nat (w, ownNumber (e, k, v));
            P.option (fn (_, t) => ty (e, t)) (w, StampTable.find (Ty.binders, v));
            P.option (P.option (fn (_, t) => ty (e, t))) (w, StampTable.find (Ty.exnArgs, v));
+           P.option (fn (_, t) => irTy (e, t)) (w, StampTable.find (Ty.records, v));
            P.option P.string (w, IntMap.find (!Translate.primAliases, v));
            P.bool (w, IntMap.member (!Lower.knownBefore, v));
            (* whether it is set again (ToMid's global_read) *)
@@ -3136,10 +3146,36 @@ struct
           val f = hashed "import" (fn w =>
             let
               fun ty t = fpTy (w, ref [], IntMap.empty, t)
+              (* a record's type or a functor's function's: each part of it
+                 and each type name once, by what it is, then by its place,
+                 and its variables by theirs *)
+              val parts : int StampTable.table = StampTable.table 16
+              val names : int StampTable.table = StampTable.table 16
+              val tvars : int StampTable.table = StampTable.table 16
+              val met = ref 0
+              fun place (t, v, first) =
+                case StampTable.find (t, v) of
+                  SOME i => P.nat (w, i)
+                | NONE => (met := !met + 1; P.nat (w, 0); StampTable.insert (t, v, !met); first ())
+              fun tvar v = place (tvars, v, fn () => ())
+              fun record t = place (parts, Ty.id t, fn () => part t)
+              and part t =
+                case Ty.view t of
+                  Ty.Gen v => (P.byte (w, 0); tvar v)
+                | Ty.Var v => (P.byte (w, 1); tvar v)
+                | Ty.Con (c, _, args) =>
+                    (P.byte (w, 2); place (names, c, fn () => P.string (w, fpStampOnly c)); records args)
+                | Ty.Tuple ts => (P.byte (w, 3); records ts)
+                | Ty.Arrow (a, b) => (P.byte (w, 4); record a; record b)
+                | Ty.ExnCon => P.byte (w, 5)
+                | Ty.App (h, args) => (P.byte (w, 6); record h; records args)
+                | Ty.Forall (vs, b) => (P.byte (w, 7); P.nat (w, List.length vs); List.app tvar vs; record b)
+              and records ts = (P.nat (w, List.length ts); List.app record ts)
             in
               globalFacts (w, fn g => anchor (kStamp, g), s);
               P.option (fn (_, t) => ty t) (w, StampTable.find (Ty.binders, s));
-              P.option (P.option (fn (_, t) => ty t)) (w, StampTable.find (Ty.exnArgs, s))
+              P.option (P.option (fn (_, t) => ty t)) (w, StampTable.find (Ty.exnArgs, s));
+              P.option (fn (_, t) => record t) (w, StampTable.find (Ty.records, s))
             end)
         in StampTable.insert (!stampFps, s, f); f end
 
@@ -3198,7 +3234,8 @@ struct
                      records = StampTable.table 64, targets = ref [], sigUnits = ref StringMap.empty, sigUnitList = ref [],
                      tycons = StampTable.table 256, ntycons = ref 0,
                      keys = StampTable.table 1024, nkeys = ref 0,
-                     types = ref IntMap.empty, ntypes = ref 0, cons = ref StringMap.empty, ncons = ref 0,
+                     types = ref IntMap.empty, ntypes = ref 0, irTypes = StampTable.table 64, nirTypes = ref 0,
+                     cons = ref StringMap.empty, ncons = ref 0,
                      sibs = ref StringMap.empty, nsibs = ref 0, funsDone = StampTable.table 16,
                      bodies = ref [], sTycons = ref [], stampLists = StampTable.table 64, nstampLists = ref 0, file = file}
       (* the static layer: fixity, the directives the unit added, newest first *)
@@ -3233,7 +3270,8 @@ struct
                       imports = #imports e, nimports = #nimports e, importList = #importList e, records = #records e,
                       targets = #targets e, sigUnits = #sigUnits e, sigUnitList = #sigUnitList e,
                       tycons = #tycons e, ntycons = #ntycons e, keys = #keys e, nkeys = #nkeys e,
-                      types = #types e, ntypes = #ntypes e, cons = #cons e, ncons = #ncons e, sibs = #sibs e, nsibs = #nsibs e,
+                      types = #types e, ntypes = #ntypes e, irTypes = #irTypes e, nirTypes = #nirTypes e,
+                      cons = #cons e, ncons = #ncons e, sibs = #sibs e, nsibs = #nsibs e,
                       funsDone = #funsDone e, bodies = #bodies e, sTycons = #sTycons e, stampLists = #stampLists e,
                       nstampLists = #nstampLists e, file = #file e}
       val () = List.app (functorBody (ea, k)) (List.rev (!(#bodies e)))
@@ -3397,6 +3435,7 @@ struct
               side : P.reader option,                  (* the sidecar, where it has anything *)
               base : int vector, units : loaded vector, ntycons : int ref, tycons : T.tycon array ref,
               ntypes : int ref, types : T.ty array ref,    (* the types read, in the order written *)
+              nirTypes : int ref, irTypes : Ty.ty StampTable.table,   (* and those of the IRs *)
               ncons : int ref, cons : Ast.coninfo array ref,
               nsibs : int ref, sibs : (string * bool) list array ref,
               imports : int vector vector,            (* per kind, the session's names of its imports *)
@@ -3552,24 +3591,21 @@ struct
 
   and rirTy (d : dec) : Ty.ty =
     case P.rbyte (#r d) of
-      0 => let val i' = rnameAt (#r d, d, kTvar) in Ty.gen i' end
-    | 1 => let val i' = rnameAt (#r d, d, kTvar) in Ty.var i' end
-    | 2 =>
+      8 => (case StampTable.find (#irTypes d, P.rnat (#r d)) of SOME t => t | NONE => raise P.Bad "a value before it is written")
+    | b =>
         let
-          val s' = rnameAt (#r d, d, kTycon)
-          val n' = P.rstring (#r d)
-          val args' = P.rlist (fn _ => rirTy d) (#r d)
-        in Ty.con (s', n', args') end
-    | 3 => let val ts' = P.rlist (fn _ => rirTy d) (#r d) in Ty.tuple ts' end
-    | 4 => let val a' = rirTy d val b' = rirTy d in Ty.arrow (a', b') end
-    | 5 => Ty.exnCon
-    | 6 => let val h' = rirTy d val args' = P.rlist (fn _ => rirTy d) (#r d) in Ty.app (h', args') end
-    | 7 =>
-        let
-          val vs' = P.rlist (fn _ => rnameAt (#r d, d, kTvar)) (#r d)
-          val b' = rirTy d
-        in Ty.forall (vs', b') end
-    | _ => raise P.Bad "not a type of the IRs"
+          val t =
+            case b of
+              0 => let val i' = rnameAt (#r d, d, kTvar) in Ty.gen i' end
+            | 1 => let val i' = rnameAt (#r d, d, kTvar) in Ty.var i' end
+            | 2 => let val s' = rnameAt (#r d, d, kTycon) val n' = P.rstring (#r d) val args' = P.rlist (fn _ => rirTy d) (#r d) in Ty.con (s', n', args') end
+            | 3 => let val ts' = P.rlist (fn _ => rirTy d) (#r d) in Ty.tuple ts' end
+            | 4 => let val a' = rirTy d val b' = rirTy d in Ty.arrow (a', b') end
+            | 5 => Ty.exnCon
+            | 6 => let val h' = rirTy d val args' = P.rlist (fn _ => rirTy d) (#r d) in Ty.app (h', args') end
+            | 7 => let val vs' = P.rlist (fn _ => rnameAt (#r d, d, kTvar)) (#r d) val b' = rirTy d in Ty.forall (vs', b') end
+            | _ => raise P.Bad "not a type of the IRs"
+        in StampTable.insert (#irTypes d, !(#nirTypes d), t); #nirTypes d := !(#nirTypes d) + 1; t end
 
   and rconinfo (d : dec) : Ast.coninfo =
     let
@@ -4543,13 +4579,15 @@ struct
       val () = if staticEnd > String.size pickle then raise P.Bad "cut short" else ()
       val a : P.reader = {s = pickle, pos = ref staticEnd}
       val shared = {side = side, base = base, units = us, ntycons = ref 0, tycons = ref (Array.fromList []),
-                    ntypes = ref 0, types = ref (Array.fromList []), ncons = ref 0, cons = ref (Array.fromList []),
+                    ntypes = ref 0, types = ref (Array.fromList []), nirTypes = ref 0, irTypes = StampTable.table 64,
+                    ncons = ref 0, cons = ref (Array.fromList []),
                     nsibs = ref 0, sibs = ref (Array.fromList []),
                     imports = imports, sigUnits = sigUnits, stampLists = ref (Array.fromList []), nstampLists = ref 0,
                     sigsRead = ref StringMap.empty, hereTemplates = ref StringMap.empty}
       fun over (r : P.reader) : dec =
         {r = r, a = a, side = #side shared, base = #base shared, units = #units shared, ntycons = #ntycons shared,
-         tycons = #tycons shared, ntypes = #ntypes shared, types = #types shared, ncons = #ncons shared, cons = #cons shared,
+         tycons = #tycons shared, ntypes = #ntypes shared, types = #types shared,
+         nirTypes = #nirTypes shared, irTypes = #irTypes shared, ncons = #ncons shared, cons = #cons shared,
          nsibs = #nsibs shared, sibs = #sibs shared, imports = #imports shared, sigUnits = #sigUnits shared,
          stampLists = #stampLists shared, nstampLists = #nstampLists shared,
          sigsRead = #sigsRead shared,
@@ -4738,6 +4776,7 @@ struct
               val v = Vector.sub (base, kStamp) + P.rnat a
               val binder = P.roption (fn _ => rty da) a
               val exnArg = P.roption (P.roption (fn _ => rty da)) a
+              val record = P.roption (fn _ => rirTy da) a
               val alias = P.roption P.rstring a
               val known = P.rbool a
               val again = P.rbool a
@@ -4758,6 +4797,7 @@ struct
                  Option.app (fn c => StampTable.insert (!Simplify.constantsBefore, v, c)) constant;
                  Option.app (fn t => Ty.bindVar (v, t)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
+                 Option.app (fn t => StampTable.insert (Ty.records, v, t)) record;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
                  if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ();
                  if again then StampTable.insert (Ty.setAgain, v, ()) else ();
