@@ -265,7 +265,13 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
         return;
     }
     struct rusage ru;
-    if (getrusage(RUSAGE_SELF, &ru) == 0) *peak_resident = (uint64_t)ru.ru_maxrss * 1024;
+    if (getrusage(RUSAGE_SELF, &ru) == 0) {
+#if defined(__APPLE__)
+        *peak_resident = (uint64_t)ru.ru_maxrss;          /* bytes there, kilobytes elsewhere */
+#else
+        *peak_resident = (uint64_t)ru.ru_maxrss * 1024;
+#endif
+    }
 }
 
 void sys_time_sleep(int64_t microseconds) {
