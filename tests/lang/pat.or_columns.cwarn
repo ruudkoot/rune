@@ -1,0 +1,2 @@
+tests/lang/pat.or_columns.sml:5:9: warning: redundant match rule
+tests/lang/pat.or_columns.sml:8:5: warning: match is not exhaustive (missing case: (Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, O))
