@@ -144,7 +144,7 @@ struct
   and walkDec found (d : Ast.dec) : unit =
     case d of
       Ast.DVal (_, binds, _, _) => List.app (fn (_, e) => walkExp found e) binds
-    | Ast.DValRec (_, binds, _, _) => List.app (fn (_, e) => walkExp found e) binds
+    | Ast.DValRec (_, plain, recs, _, _) => List.app (fn (_, e) => walkExp found e) (plain @ recs)
     | Ast.DFun (_, defs, _, _) => List.app (fn {clauses, ...} => List.app (fn {body, ...} => walkExp found body) clauses) defs
     | Ast.DAbstype (_, _, decs, _, _) => List.app (walkDec found) decs
     | Ast.DLocal (a, b, _, _) => (List.app (walkDec found) a; List.app (walkDec found) b)

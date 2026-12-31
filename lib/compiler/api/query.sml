@@ -45,7 +45,7 @@ struct
         | _ => ()
       and dec d =
         case d of
-          DVal (_,bs,_, _) => List.app rule bs | DValRec (_,bs,_, _) => List.app rule bs
+          DVal (_,bs,_, _) => List.app rule bs | DValRec (_,ps,rs,_, _) => List.app rule (ps@rs)
         | DFun (_,fs,_, _) => List.app (fn f =>
             ((case !(#info f) of SOME (PIVar (stamp,_)) => add (#span f,StampTable.find (Ty.binders,stamp)) | _ => ());
              List.app (fn {pats,body,...} => (List.app pat pats;exp body)) (#clauses f))) fs

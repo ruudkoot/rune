@@ -413,7 +413,7 @@ struct
   fun declared (dec : Ast.dec) : string list =
     case dec of
       Ast.DVal (_, binds, _, _) => List.concat (List.map (fn (p, _) => patternNames p) binds)
-    | Ast.DValRec (_, binds, _, _) => List.concat (List.map (fn (p, _) => patternNames p) binds)
+    | Ast.DValRec (_, plain, recs, _, _) => List.concat (List.map (fn (p, _) => patternNames p) (plain @ recs))
     | Ast.DFun (_, defs, _, _) => List.map #name defs
     | Ast.DType (binds, _, _) => List.map #name binds
     | Ast.DDatatype (datbinds, typbinds, _, _) =>

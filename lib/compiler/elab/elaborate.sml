@@ -500,9 +500,10 @@ struct
   (* The type variables of a binding's type that Clos may generalise, before
      it does (those above the declaration's level, not generic), each once;
      and those of them it did, after: Witness.generalised. Taken so for a
-     binding of a group of several (val rec, fun ... and), where the
-     group's first generalisation marks the variables it shares with the
-     others generic; one alone notes them as it generalises (generalised) *)
+     binding of a declaration of several (... and ...), where the
+     declaration's first generalisation marks the variables it shares with
+     the others generic; one alone notes them as it generalises
+     (generalised) *)
   fun candidates (level : int, t : ty) : tvar ref list =
     let
       val found : tvar ref list ref = ref []
@@ -529,9 +530,23 @@ struct
       generalizeNoting (fn r => acc := r :: !acc) (level, t, sp);
       case !acc of [] => () | rs => Witness.generalisation (node, nodeSpan, List.rev rs)
     end
+  (* the bindings of one declaration generalised, all of it elaborated and
+     its expansive bindings' types lowered: of each its type, the span an
+     error is reported at, its node and the node's span; its candidates
+     taken before the declaration's first generalisation *)
+  fun generaliseAll (level : int, bindings : (ty * span * int * span) list) : unit =
+    case bindings of
+      [(t, sp, node, nodeSpan)] => generalised (level, t, sp, node, nodeSpan)
+    | _ =>
+        let val vss = List.map (fn (t, _, _, _) => candidates (level, t)) bindings
+        in
+          List.app (fn (t, sp, _, _) => generalizeBinding (level, t, sp)) bindings;
+          ListPair.app (fn ((_, _, node, nodeSpan), vs) => noteGeneralised (node, nodeSpan, vs)) (bindings, vss)
+        end
 
-  (* Section 2.9 and 3.5: identifiers that no binding or description may (re)bind. *)
-  val reservedVids = ["true", "false", "nil", "::", "ref"]
+  (* Section 2.9 and 3.5: identifiers that no binding or description may
+     (re)bind, and =, which Section 2.4 lets no program bind again. *)
+  val reservedVids = ["true", "false", "nil", "::", "ref", "="]
   fun checkBindable (name, sp, allowIt : bool) =
     if List.exists (fn r => r = name) reservedVids orelse (not allowIt andalso name = "it") then
       err (sp, "'" ^ name ^ "' cannot be rebound")
@@ -647,7 +662,8 @@ struct
   fun unguardedValDec (d : dec) : string list =
     case d of
       DVal (_, binds, _, _) => List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] binds
-    | DValRec (_, binds, _, _) => List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] binds
+    | DValRec (_, plain, recs, _, _) =>
+        List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] (plain @ recs)
     | DFun (_, fs, _, _) =>
         List.foldl (fn (f : fundef, acc) =>
                        List.foldl (fn ({pats, resty, body, ...}, acc) =>
@@ -1707,6 +1723,11 @@ struct
         | PLayered (name, tyopt, p, slot, sp, _) =>
             let
               val (stamp, tv, b) = bindVar (name, sp)
+              (* rule 43: an identifier of value status, or of none *)
+              val () = case findVal (env, ([], name)) of
+                         SOME (Con _) => err (sp, "constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | SOME (Exn _) => err (sp, "exception constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | _ => ()
               val () = slot := SOME (PIVar (stamp, isGlobal))
               val (tp, bs) = elab p
               val () = unifyAt (sp, tv, tp, "layered pattern")
@@ -1935,24 +1956,33 @@ struct
       | _ => elabDecIn args
     end
 
+  (* Rule 25: the bindings pat = exp of a value declaration in scope, what
+     they bind and those of them to generalise (generaliseAll). The type of
+     an expansive one is lowered here, before any binding of the declaration
+     is generalised: they may share an explicit type variable *)
+  and plainBindings (env, level, top, scope, binds) =
+    let
+      val each =
+        List.map (fn (p, e) =>
+                     let
+                       val te = elabExp (env, level + 1, scope, e)
+                       val bound = ref []
+                       val (tp, bindings) = elabPat (env, level + 1, scope, globalAt top, p, bound)
+                       val () = unifyAt (spanOfPat p, tp, te, "val binding")
+                       val closes = nonexpansive e
+                       val () = if closes then () else Unify.lowerLevels (level, tp)
+                       (* 4.11: reported except for components of a top-level declaration *)
+                       val () = if top then () else deferCheck (fn () => Exhaust.checkBinding (p, spanOfPat p))
+                     in (bindings, if closes then [(tp, spanOfPat p, idOfPat p, spanOfPat p)] else []) end) binds
+    in (List.concat (List.map #1 each), List.concat (List.map #2 each)) end
+
   and elabDecIn (env, level, top, outerScope : scope, d : dec) : env =
     case d of
       DVal (tvs, binds, sp, _) =>
         let
           val (scope, scoped) = valScope (outerScope, tvs, d, level + 1, sp)
-          val allBindings =
-            List.map (fn (p, e) =>
-                         let
-                           val te = elabExp (env, level + 1, scope, e)
-                           val bound = ref []
-                           val (tp, bindings) = elabPat (env, level + 1, scope, globalAt top, p, bound)
-                           val () = unifyAt (spanOfPat p, tp, te, "val binding")
-                           val () = if nonexpansive e then generalised (level, tp, spanOfPat p, idOfPat p, spanOfPat p)
-                                    else Unify.lowerLevels (level, tp)
-                           (* 4.11: reported except for components of a top-level declaration *)
-                           val () = if top then () else deferCheck (fn () => Exhaust.checkBinding (p, spanOfPat p))
-                         in bindings end) binds
-          val flat = List.concat allBindings
+          val (flat, closing) = plainBindings (env, level, top, scope, binds)
+          val () = generaliseAll (level, closing)
           fun checkDups [] = ()
             | checkDups ((n, _) :: rest) =
               if List.exists (fn (m, _) => m = n) rest then err (sp, "duplicate variable '" ^ n ^ "' in val declaration")
@@ -1962,9 +1992,12 @@ struct
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv flat
         end
-    | DValRec (tvs, binds, sp, _) =>
+    | DValRec (tvs, plain, recs, sp, _) =>
         let
           val (scope, scoped) = valScope (outerScope, tvs, d, level + 1, sp)
+          (* rules 25 and 26: the plain bindings see nothing of the
+             declaration, the recursive ones each other alone *)
+          val (plainVars, closing) = plainBindings (env, level, top, scope, plain)
           fun isFn (EFn _) = true
             | isFn (ETyped (e, _, _, _)) = isFn e
             | isFn _ = false
@@ -1988,29 +2021,22 @@ struct
                                             slot := SOME (PIVar (stamp, globalAt top));
                                             (name, Val {scheme = tv, stamp = stamp, global = globalAt top})
                                           end) vars
-                         in (bindings, tv, tys, e, spanOfPat p, idOfPat p) end) binds
-          val allBindings = List.concat (List.map #1 prepared)
+                         in (bindings, tv, tys, e, spanOfPat p, idOfPat p) end) recs
+          val recVars = List.concat (List.map #1 prepared)
+          val allBindings = plainVars @ recVars
           fun checkDups [] = ()
             | checkDups ((n, _) :: rest) =
               if List.exists (fn (m, _) => m = n) rest then err (sp, "duplicate variable '" ^ n ^ "' in val rec declaration")
               else checkDups rest
           val () = checkDups allBindings
-          val env' = plus (env, bindingsToEnv allBindings)
+          val env' = plus (env, bindingsToEnv recVars)
         in
           List.app (fn (_, tv, tys, e, psp, _) =>
                        let
                          val () = List.app (fn t => unifyAt (psp, elabTy (env, scope, level + 1, t), tv, "val rec type annotation")) tys
                          val te = elabExp (env', level + 1, scope, e)
                        in unifyAt (spanOfExp e, tv, te, "val rec binding") end) prepared;
-          (case prepared of
-             [(_, tv, _, _, psp, node)] => generalised (level, tv, psp, node, psp)
-           | _ =>
-               (* each binding's candidates before the group's first generalisation *)
-               let val vss = List.map (fn (_, tv, _, _, _, _) => candidates (level, tv)) prepared
-               in
-                 List.app (fn (_, tv, _, _, psp, _) => generalizeBinding (level, tv, psp)) prepared;
-                 ListPair.app (fn ((_, _, _, _, psp, node), vs) => noteGeneralised (node, psp, vs)) (prepared, vss)
-               end);
+          generaliseAll (level, closing @ List.map (fn (_, tv, _, _, psp, node) => (tv, psp, node, psp)) prepared);
           checkGeneralised (scope, scoped, level, sp);
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv allBindings
@@ -2055,14 +2081,7 @@ struct
                          Exhaust.checkClauses (List.map #pats (#clauses f),
                                                List.map (fn (c : clause) => spanOfPat (List.hd (#pats c))) (#clauses f),
                                                #span f)))) prepared;
-          (case prepared of
-             [(_, _, tv, f : fundef)] => generalised (level, tv, sp, #id f, #span f)
-           | _ =>
-               let val vss = List.map (fn (_, _, tv, _) => candidates (level, tv)) prepared
-               in
-                 List.app (fn (_, _, tv, _) => generalizeBinding (level, tv, sp)) prepared;
-                 ListPair.app (fn ((_, _, _, f : fundef), vs) => noteGeneralised (#id f, #span f, vs)) (prepared, vss)
-               end);
+          generaliseAll (level, List.map (fn (_, _, tv, f : fundef) => (tv, sp, #id f, #span f)) prepared);
           checkGeneralised (scope, scoped, level, sp);
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv (List.map (fn (n, v, _, _) => (n, v)) prepared)
@@ -2138,7 +2157,9 @@ struct
                 List.foldl (fn ((cname, argOpt, csp), (acc, seen, args)) =>
                                let
                                  val () = checkBindable (cname, csp, false)
-                                 val () = if StringMap.member (seen, cname) then
+                                 (* one name for one constructor of the whole
+                                    declaration: Section 2.9 *)
+                                 val () = if StringMap.member (seen, cname) orelse StringMap.member (vals delta, cname) then
                                             err (csp, "duplicate constructor '" ^ cname ^ "'") else ()
                                  val tag = tagOf cname
                                  val (scheme, args) =
@@ -2163,10 +2184,13 @@ struct
                                delta (cons, #cons db), (tc, args) :: groups) end
           val (delta, groups) = List.foldl elabDatbind (Env.empty, []) tycons
           (* Maximise equality: a datatype of the group admits equality iff
-             every constructor argument does under the current assumption. *)
+             every constructor argument does under the current assumption.
+             Its parameters are taken to (Section 4.9); a type variable in
+             scope of an enclosing declaration does only as ''a. *)
           fun admitsUnder (assume : bool IntMap.map) (t : ty) : bool =
             case prune t of
-              TVar _ => true
+              TVar (ref (Unbound {kind = KRigid _, eq, ...})) => eq
+            | TVar _ => true
             | TCon (c, args) =>
                 (case IntMap.find (assume, #stamp c) of
                    SOME b => b andalso List.all (admitsUnder assume) args

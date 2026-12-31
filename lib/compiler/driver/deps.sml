@@ -151,7 +151,7 @@ struct
       and dec (sc : scope, d : dec) : scope =
         case d of
           DVal (_, bs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) bs; sc)
-        | DValRec (_, bs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) bs; sc)
+        | DValRec (_, plain, recs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) (plain @ recs); sc)
         | DFun (_, fs, _, _) =>
             (List.app (fn (f : fundef) =>
                          List.app (fn {pats, resty, body, ...} =>
@@ -262,7 +262,7 @@ struct
         | DOverload _ => dec (sc, d)
         | DLocal (a, b, _, _) => afterLocal (sc, List.foldl (fn (d, sc) => top (sc, d, exported)) (decs (sc, a)) b, b)
         | DVal (_, bs, _, _) => (binding (d, "a value", patsOf bs); dec (sc, d))
-        | DValRec (_, bs, _, _) => (binding (d, "a value", patsOf bs); dec (sc, d))
+        | DValRec (_, plain, recs, _, _) => (binding (d, "a value", patsOf (plain @ recs)); dec (sc, d))
         | DFun (_, fs, _, _) => (binding (d, "a function", List.map (fn (f : fundef) => #name f) fs); dec (sc, d))
         | DDatatype (dbs, _, _, _) => (binding (d, "a datatype, whose constructors are values", datatypeNames dbs); dec (sc, d))
         | DDatatypeRepl _ => (hiding (d, "a datatype, whose constructors are values"); dec (sc, d))
