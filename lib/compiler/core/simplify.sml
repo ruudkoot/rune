@@ -893,40 +893,56 @@ struct
   (* A copy in which the variables free in e that s0 names are renamed too:
      the parameters of a function whose body is copied, renamed on the same
      walk. *)
-  and copyWith (s0 : var IntMap.map, e : exp) : exp = copyAt (s0, fn t => t, e)
+  and copyWith (s0 : var IntMap.map, e : exp) : exp = copyAt (s0, IntMap.empty, e)
 
-  (* A copy at the types sub makes of e's, which substTypes made them:
-     what sub makes of each exception's argument is its copy's (Ty.copyExn),
-     so that MidLint checks the copy's payloads as the original's *)
-  and copyAt (s0 : var IntMap.map, sub : Ty.ty -> Ty.ty, e : exp) : exp =
+  (* A copy at the types inst gives for e's type variables. Those that a
+     binder in e abstracts over are bound afresh too: the copy may be put
+     where they are in scope, in a copy of the same code, and inst's types
+     may name them. An exception's argument is made its copy's
+     (Ty.copyExn), so that MidLint checks the copy's payloads as the
+     original's. *)
+  and copyAt (s0 : var IntMap.map, inst : Ty.ty IntMap.map, e : exp) : exp =
     let
+      val types = ref inst
+      fun ty t = Ty.subst (!types) t
+      fun freshTy a = let val b = Ty.freshBound () in types := IntMap.insert (!types, a, Ty.gen b); b end
       (* the new name of each binder: one table for the whole copy, since
          stamps are unique and so no name is bound twice in it *)
       val t : var StampTable.table = StampTable.table 64
       val () = IntMap.appi (fn (x, y) => StampTable.insert (t, x, y)) s0
       fun fresh x = let val y = freshStamp () in StampTable.insert (t, x, y); y end
       fun name x = case StampTable.find (t, x) of SOME y => y | NONE => x
-      fun atom a = case a of Var (x, ts) => Var (name x, ts) | _ => a
-      val rhs = mapRhs atom
-      fun params ps = List.map (fn (x, ty) => (fresh x, ty)) ps
+      fun atom a =
+        case a of
+          Var (x, ts) => Var (name x, List.map ty ts)
+        | Global (_, []) => a
+        | Global (g, ts) => Global (g, List.map ty ts)
+        | Const (c, t) => Const (c, ty t)
+        | Con0 (tag, t) => Con0 (tag, ty t)
+        | Unit => Unit
+      val rhs = mapRhsWith {ty = ty, atom = atom, global = fn g => g}
+      fun params ps = List.map (fn (x, t) => (fresh x, ty t)) ps
       fun exp e =
         case e of
-          Let (x, sc, r, b) =>
+          Let (x, (tvs, t), r, b) =>
             let
+              val tvs = List.map freshTy tvs
+              val t = ty t
               val r = rhs r
               val y = fresh x
               (* an exception declared in the copy: its argument at the
                  copy's types *)
-              val () = case r of NewExn _ => Ty.copyExn (x, y, sub) | _ => ()
-            in Let (y, sc, r, exp b) end
+              val () = case r of NewExn _ => Ty.copyExn (x, y, ty) | _ => ()
+            in Let (y, (tvs, t), r, exp b) end
         | Fun (fs, b) =>
             let
               val () = List.app (fn f => ignore (fresh (#name f))) fs
               fun fundef ({name = f, label, place, tyvars, params = ps, result, body} : fundef) =
                 let
+                  val tyvars = List.map freshTy tyvars
                   val ps' = params ps
                 in
-                  {name = name f, label = label, place = place, tyvars = tyvars, params = ps', result = result, body = exp body}
+                  {name = name f, label = label, place = place, tyvars = tyvars, params = ps', result = ty result, body = exp body}
                 end
             in Fun (List.map fundef fs, exp b) end
         | Join (j, ps, body, sc) =>
@@ -1195,14 +1211,14 @@ struct
                 let
                   val l = freshStamp ()
                   val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k))
-                                    (selfJumps (g, l) (copyAt (renamed, Ty.subst inst, substTypes inst body)))
+                                    (selfJumps (g, l) (copyAt (renamed, inst, body)))
                 in
                   loopCount (if isSome k then "A-nontail" else "A-tail");
                   SOME (JoinRec (l, List.map (fn (_, y, t) => (y, t)) ps, retarget (k, body), Jump (l, args)))
                 end
               else
                 let
-                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, Ty.subst inst, substTypes inst body))
+                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, inst, body))
                 in SOME (ListPair.foldr (fn ((_, y, t), a, e) => Let (y, ([], t), Atom a, e)) (retarget (k, body)) (ps, args)) end
             end
         end
@@ -1608,7 +1624,7 @@ struct
       val extraParams = List.concat (List.map #3 extra)
       val extraArgs = List.map (fn (y, _) => Var (y, [])) extraParams
       val renamed = List.foldl (fn ((x, y, _), m) => IntMap.insert (m, x, y)) IntMap.empty kept
-      val body = copyAt (renamed, Ty.subst inst, substTypes inst body)
+      val body = copyAt (renamed, inst, body)
       val body = List.foldl (fn ((i, FixAtom a), e) => substVar (#1 (List.nth (params, i)), a) e | (_, e) => e) body fixed
       (* a call of a local function given: of the function of the top level
          made of it, given what it captured *)

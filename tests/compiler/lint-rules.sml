@@ -751,6 +751,16 @@ struct
       report ("forms: a forall is the same type as one that binds other names",
               Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, Ty.gen 81)))
               andalso not (Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, gb)))), Ty.toString idTy);
+      (let
+         fun under (v, t) = Ty.forall ([v], Ty.arrow (Ty.gen v, t))
+       in
+         (* a type found right where a forall's variable is not in scope is
+            looked at again where it is *)
+         midP ("a forall that binds a variable in scope, in a type met before where it was not",
+               [M.Funs [ident 51, fn1 (90, [], [(91, under (81, Ty.int))], under (81, Ty.int))],
+                M.Funs [fn1 (92, [81], [(93, Ty.gen 81), (94, under (81, Ty.int))], Ty.gen 81)]],
+               "has a forall that binds 'a81 again")
+       end);
       report ("forms: a type variable applied, given a type name, is the type name given more",
               Ty.equal (Ty.subst (IntMap.insert (IntMap.empty, 78, listOf)) (Ty.app (gm, [Ty.int])), Ty.list Ty.int), "");
       midP ("a forall where a value's type is wanted", [M.Funs [ident 51], valR (67, idTy, M.Atom (M.Global (51, [])))],

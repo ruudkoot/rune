@@ -214,7 +214,8 @@ struct
          what a type name, a type variable applied or a use is given may be a
          forall, checked as one (argTy: Mid is impredicative, D1 of the
          mid-proposals roadmap). Each node once as a value's type and once as
-         an argument, so that a type of 2^n nodes as a tree is n here. *)
+         an argument, so that a type of 2^n nodes as a tree is n here: but
+         what a forall in it binds is looked at in each scope (again). *)
       val formed : unit StampTable.table = StampTable.table 256
       val formedArg : unit StampTable.table = StampTable.table 64
       val arities : int StampTable.table = StampTable.table 16
@@ -236,12 +237,15 @@ struct
                     else bug (what () ^ " applies 'a" ^ Int.toString a ^ " to " ^ Int.toString n ^ " types, and elsewhere to "
                               ^ Int.toString m ^ ": " ^ Ty.toString t)
         | NONE => StampTable.insert (arities, a, n)
+      fun bindsAgain (what, t, v) = bug (what () ^ " has a forall that binds 'a" ^ Int.toString v ^ " again: " ^ Ty.toString t)
+      fun inScope v = isSome (StampTable.find (tyScope, v))
+      fun again (what, t) = Ty.binds (fn v => inScope v andalso bindsAgain (what, t, v)) t
       (* a value's type, no forall at its head: a global's, which is
          polymorphic at a scheme, a constructor's, a primitive's, an
          exception's payload's; a forall may be either side of an arrow and
          a tuple's component *)
       fun valueTy (what, t) =
-        if isSome (StampTable.find (formed, Ty.id t)) then ()
+        if isSome (StampTable.find (formed, Ty.id t)) then ignore (again (what, t))
         else
           (StampTable.insert (formed, Ty.id t, ());
            case Ty.view t of
@@ -270,8 +274,7 @@ struct
       and forallTy (what, t) =
         case Ty.view t of
           Ty.Forall (vs, b) =>
-            (List.app (fn v => if isSome (StampTable.find (tyScope, v)) orelse List.length (List.filter (fn w => w = v) vs) > 1
-                               then bug (what () ^ " has a forall that binds 'a" ^ Int.toString v ^ " again: " ^ Ty.toString t)
+            (List.app (fn v => if inScope v orelse List.length (List.filter (fn w => w = v) vs) > 1 then bindsAgain (what, t, v)
                                else ()) vs;
              bindTvs (what, vs); polyTy (what, b); leaveTvs vs)
         | _ => valueTy (what, t)
@@ -281,7 +284,7 @@ struct
          polymorphic type (Mid is impredicative, as System F and GHC's Core
          are: D1 of the mid-proposals roadmap) *)
       and argTy (what, t) =
-        if isSome (StampTable.find (formedArg, Ty.id t)) then ()
+        if isSome (StampTable.find (formedArg, Ty.id t)) then ignore (again (what, t))
         else
           (StampTable.insert (formedArg, Ty.id t, ());
            case Ty.view t of

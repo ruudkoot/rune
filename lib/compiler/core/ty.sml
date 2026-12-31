@@ -764,7 +764,7 @@ struct
 
   (* Whether a forall in t binds one of vs: each node once, and none
      without a forall in it *)
-  fun bindsOneOf (vs : int list, t : ty) : bool =
+  fun binds (p : int -> bool) (t : ty) : bool =
     hasForall t andalso
     let
       val seen : unit StampTable.table = StampTable.table 16
@@ -772,7 +772,7 @@ struct
         hasForall t andalso not (isSome (StampTable.find (seen, id t)))
         andalso (StampTable.insert (seen, id t, ());
                  case view t of
-                   Forall (ws, b) => List.exists (fn w => List.exists (fn v => v = w) vs) ws orelse go b
+                   Forall (ws, b) => List.exists p ws orelse go b
                  | Con (_, _, xs) => List.exists go xs
                  | Tuple xs => List.exists go xs
                  | Arrow (a, b) => go a orelse go b
@@ -905,7 +905,7 @@ struct
     let
       val s = List.foldl (fn (v, s) => if IntMap.member (s, v) then IntMap.remove (s, v) else s) s vs
       val given = List.mapPartial (fn g => IntMap.find (s, g)) (gens b)
-      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse bindsOneOf (vs, t)
+      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse binds (fn w => List.exists (fn v => v = w) vs) t
     in
       if List.exists meets given then
         let
