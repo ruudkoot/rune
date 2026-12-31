@@ -889,6 +889,7 @@ int vm_raise(VM *vm, Value exn) {
     Handler h = vm->handlers[--vm->hp];
     vm_frame_unwind(vm, h.fp, h.func);
     CENSUS_UNWIND(vm);
+    if (vm->view.dbg && vm->view.dbg->in_hook) dbg_unwound(vm);
     vm->sp = h.sp;
     vm_push(vm, exn);
     vm->pc = h.pc;

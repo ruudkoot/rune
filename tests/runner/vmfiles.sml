@@ -111,6 +111,14 @@ struct
                         [fromRoot vm, "--stack-size", "65536", compiledOf ("tests/runtime/stacklimit.sml", dir, options)]))
     in one ("bin/runevm-stack", ["--target=stack"]); one ("bin/runevm", []); say "PASS the end of the stack\n" end
 
+  (* ---- the debugger's hook that raises, and is called again *)
+  fun hook () =
+    let
+      val dir = fresh "hook"
+      val {prints, ...} = runs dir
+      val prog = compiledOf ("tests/runtime/debughook.sml", dir, ["--allow-prim"])
+    in ignore (prints ("a hook that raises", "escaped, 1 call\nmine, 2 calls\nmine, 3 calls", [fromRoot "bin/runevm", prog])); say "PASS the debugger's hook\n" end
+
   (* ---- the census VM, which has no nursery whatever it is told *)
   fun census () =
     let
@@ -136,6 +144,7 @@ struct
     ("native", native, ["bin/runevm"], 200) ::
     ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("hook", hook, ["bin/runevm"], 200) ::
     ("census", census, ["bin/runevm-census"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =

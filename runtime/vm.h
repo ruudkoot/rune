@@ -1991,7 +1991,10 @@ int vm_destroy(VM *vm);                      /* frees VM only after successful r
    its next poll (bit 2 of VM.interrupt). */
 enum { DBG_BREAK = 1, DBG_STEP = 2, DBG_PAUSE = 3, DBG_RAISE = 4, DBG_UNCAUGHT = 5 };
 enum { DBG_GO = 0, DBG_STEP_IN = 1, DBG_STEP_OVER = 2, DBG_STEP_OUT = 3, DBG_ABORT = 4 };
-#define DBG_NOKEY UINT32_MAX
+/* a line of a file, as one number: (file + 1) << 32 | line, 0 for none */
+typedef uint64_t LineKey;
+#define LINE_KEY(file, line) (((LineKey)(file) + 1) << 32 | (line))
+#define DBG_NOKEY UINT64_MAX
 typedef struct Debugger {
     int on;                  /* debug mode */
     int running;             /* the debug loop runs: a raise stops only there */
@@ -2012,18 +2015,19 @@ typedef struct Debugger {
     uint32_t user_files;     /* files from this one on are the user's; before it the library's */
     int event;               /* the stop: what, of which frame, at which pc, and the REPL's frame below the user's */
     size_t stop_fp;
+    const Fiber *stop_of;    /* and of whose */
     uint32_t stop_pc;
     size_t stop_floor;
-    /* lines: per function, a key per byte of its code, (file + 1) << 20 |
-       line, made the first time the debug loop runs it; per frame, the key
+    /* lines: per function, a key per byte of its code, made the first time
+       the debug loop runs it; per frame, the key
        last seen there (DBG_NOKEY in a frame just made); the breakpoints,
        sorted keys */
     uint32_t nfuncs;
-    uint32_t **keys;
+    LineKey **keys;
     size_t nframe_keys;
-    uint32_t *frame_key;
+    LineKey *frame_key;
     uint32_t nbreaks, breaks_cap;
-    uint32_t *breaks;
+    LineKey *breaks;
     /* the collector's liveness, put aside in debug mode: every register a
        root, so that a variable dead where its frame waits keeps its value
        for the debugger to show */
@@ -2034,14 +2038,15 @@ void dbg_free(VM *vm);
 void dbg_update(Debugger *d);                /* check, from the rest */
 void dbg_set_on(VM *vm, int on);
 int dbg_pause(VM *vm);                       /* a poll's: the user's interrupt as a pause, debug mode on; 1 when it is one */
-uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc);
-static inline uint32_t dbg_key(VM *vm, Debugger *d, uint32_t func, uint32_t pc) {
+LineKey dbg_key_slow(VM *vm, uint32_t func, uint32_t pc);
+static inline LineKey dbg_key(VM *vm, Debugger *d, uint32_t func, uint32_t pc) {
     if (func < d->nfuncs && d->keys[func]) return d->keys[func][pc - vm->prog.funcs[func].code_offset];
     return dbg_key_slow(vm, func, pc);
 }
 void dbg_new_frame(VM *vm);                  /* the debug loop's call: the frame on top is new */
-int dbg_event(VM *vm, uint32_t pc, uint32_t key);   /* the debug loop at an instruction it looks at: 1 when it stopped */
+int dbg_event(VM *vm, uint32_t pc, LineKey key);   /* the debug loop at an instruction it looks at: 1 when it stopped */
 int dbg_raise(VM *vm, Value exn);            /* vm_raise's: 1 when it stopped */
+void dbg_unwound(VM *vm);                    /* and once it has unwound, where the hook ran: whether that went with it */
 int dbg_in_user(const VM *vm);               /* the user's code runs: a frame above the REPL's handler */
 /* whether a poll leaves for the debug loop (bit 2), or makes the user's
    interrupt a pause */

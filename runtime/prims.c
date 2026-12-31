@@ -3740,7 +3740,7 @@ static int p_rt_debug_user(VM *vm) {
     return ret(vm, 1, mk_unit());
 }
 
-static int break_set(Debugger *d, uint32_t key, int set) {
+static int break_set(Debugger *d, LineKey key, int set) {
     uint32_t lo = 0, hi = d->nbreaks;
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2;
@@ -3750,7 +3750,7 @@ static int break_set(Debugger *d, uint32_t key, int set) {
     if (set && !there) {
         if (d->nbreaks == d->breaks_cap) {
             uint32_t cap = d->breaks_cap ? 2 * d->breaks_cap : 16;
-            uint32_t *b = realloc(d->breaks, cap * sizeof *b);
+            LineKey *b = realloc(d->breaks, cap * sizeof *b);
             if (!b) return 0;
             d->breaks = b;
             d->breaks_cap = cap;
@@ -3778,10 +3778,10 @@ static int p_rt_debug_break(VM *vm) {
     const Program *p = &vm->prog;
     if (obj_len(f) == 0 && !set) { d->nbreaks = 0; dbg_update(d); return ret(vm, 3, mk_int(0)); }
     int64_t n = 0;
-    if (line > 0 && line < 0x100000)
+    if (line > 0 && line <= UINT32_MAX)
         for (uint32_t i = 0; i < p->nfiles; i++) {
             if (strlen(p->files[i]) != obj_length(f) || memcmp(p->files[i], obj_bytes(f), obj_length(f)) != 0) continue;
-            if (!break_set(d, ((i + 1) << 20) | (uint32_t)line, set)) vm_limit(vm, "out of memory");
+            if (!break_set(d, LINE_KEY(i, (uint32_t)line), set)) vm_limit(vm, "out of memory");
             for (uint32_t k = 0; k < p->nlines; k++)
                 if (p->lines[k].file == i && p->lines[k].line == (uint32_t)line
                     && (k == 0 || p->lines[k - 1].file != i || p->lines[k - 1].line != (uint32_t)line)) n++;
