@@ -68,6 +68,12 @@ What each means is on [`UNIX`](../sig/UNIX.md); the types are this structure's o
 > failing. A child that is merely stopped does not end the wait, since
 > [`Posix.Process.W.untraced`](../sig/POSIX_PROCESS.md#val-w.untraced) is not asked for.
 
+### textInstreamOf
+
+> **Reading** `Unix.textInstreamOf/what-reap-closed`. Of a process that was
+> reaped it is the stream that [`reap`](../sig/UNIX.md#val-reap) closed, which is at its end; the
+> specification does not say. So it is for the other three.
+
 <details><summary>Other implementations (18)</summary>
 
 - **MLton** &mdash; Unix.fromStatus misreads the statuses that reap returns (exit 3 is W\_SIGNALED; a process that term ended is W\_SIGNALED of signal 1) (docs/bugreport/mlton/OS.Process.status/two-representations)
@@ -87,7 +93,7 @@ What each means is on [`UNIX`](../sig/UNIX.md); the types are this structure's o
 - **MLton** &mdash; Unix.fromStatus misreads the statuses that reap returns (a process that term or kill ended is W\_SIGNALED of signal 1) (docs/bugreport/mlton/OS.Process.status/two-representations)
 - **MLKit** &mdash; the status of a process that a signal ended is W\_EXITSTATUS 0w255, not W\_SIGNALED: reap reduces every failure to OS.Process.failure (an int, \~1), which fromStatus maps to W\_EXITSTATUS 0wxFF
 - **Poly/ML** &mdash; the stream to a process that was reaped takes more output
-- **MLton, Poly/ML** &mdash; another reading of the specification: textInstreamOf of a process that was reaped raises an exception; the test takes the stream that reap closed, which is at its end
+- **MLton, Poly/ML** &mdash; another reading of the specification: textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
 
 </details>
 

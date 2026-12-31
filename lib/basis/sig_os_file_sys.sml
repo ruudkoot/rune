@@ -135,7 +135,12 @@ sig
 
      Implementation: `OS.FileSys.modTime/whole-seconds`. The VM passes on
      the whole seconds of the time that the file system keeps, so the time
-     has no fraction. *)
+     has no fraction.
+
+     Reading: `OS.FileSys.modTime/below-zero`. The time of a file from before
+     1970 is less than `Time.zeroTime`.
+
+     Pinned by: `OS.FileSys.modTime/*before-1970` *)
   val modTime : string -> Time.time
 
   (* `fileSize p` is the size in bytes of what `p` names.

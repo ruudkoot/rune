@@ -668,16 +668,17 @@ val scan : (char, 'a) StringCvt.reader -> (date, 'a) StringCvt.reader
 
 **Example** `Option.map (toString o #1) (scan Substring.getc (Substring.full " Wed Mar 08 19:06:45 1995")) = SOME "Wed Mar 08 19:06:45 1995"`
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **SML/NJ** &mdash; scan and fromString do not skip initial whitespace ("after ignoring possible initial whitespace")
 - **SML/NJ, MLKit** &mdash; scan reads a year of five digits (19956), not the 24-character date ("scan a 24-character date")
+- **MLton** &mdash; another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 
 </details>
 
-<details><summary>Tests (6)</summary>
+<details><summary>Tests (7)</summary>
 
-For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `rest` &middot; `time-zone-not-parsed` &middot; `24-characters` &middot; `initial-whitespace` &middot; `NONE` &middot; `list-reader`
+For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `not-as-toString-writes-it` &middot; `rest` &middot; `time-zone-not-parsed` &middot; `24-characters` &middot; `initial-whitespace` &middot; `NONE` &middot; `list-reader`
 
 </details>
 
@@ -693,16 +694,15 @@ val fromString : string -> date option
 
 **Example** `Option.map toString (fromString "  Wed Mar 08 19:06:45 1995 and more") = SOME "Wed Mar 08 19:06:45 1995"`
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (1)</summary>
 
 - **SML/NJ** &mdash; scan and fromString do not skip initial whitespace ("after ignoring possible initial whitespace")
-- **MLton** &mdash; another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 
 </details>
 
-<details><summary>Tests (21)</summary>
+<details><summary>Tests (20)</summary>
 
-For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `spec-example` &middot; `weekDay` &middot; `yearDay` &middot; `initial-whitespace` &middot; `rest-ignored` &middot; `morning` &middot; `no-consistency-check-of-the-weekday` &middot; `empty` &middot; `blank` &middot; `letters` &middot; `weekday-only` &middot; `no-year` &middot; `no-seconds` &middot; `unknown-weekday` &middot; `unknown-month` &middot; `dashes` &middot; `numeric-date` &middot; `not-as-toString-writes-it` &middot; `every-month` &middot; `every-weekday` &middot; `inverts-toString`
+For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `spec-example` &middot; `weekDay` &middot; `yearDay` &middot; `initial-whitespace` &middot; `rest-ignored` &middot; `morning` &middot; `no-consistency-check-of-the-weekday` &middot; `empty` &middot; `blank` &middot; `letters` &middot; `weekday-only` &middot; `no-year` &middot; `no-seconds` &middot; `unknown-weekday` &middot; `unknown-month` &middot; `dashes` &middot; `numeric-date` &middot; `every-month` &middot; `every-weekday` &middot; `inverts-toString`
 
 </details>
 
