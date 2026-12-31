@@ -135,7 +135,7 @@ struct
 
     (* Correctly rounded: the 55 leading bits (53, a guard bit and one more),
        the lowest of them set when a lower bit is (a sticky bit), are converted
-       and scaled. *)
+       and scaled, with the sign, which says which way is up. *)
     fun fromLargeInt (i : IntInf.int) =
       let
         val a = IntInf.abs i
@@ -149,8 +149,8 @@ struct
             val top = IntInf.~>> (a, shift)
             val top = if IntInf.compare (IntInf.<< (top, shift), a) = EQUAL then top
                       else IntInf.orb (top, IntInf.fromInt 1)
-            val r = ldexp (fromInt (IntInf.toInt top), Int.- (k, 54))
-          in if Int.< (IntInf.sign i, 0) then ~ r else r end
+            val top = if Int.< (IntInf.sign i, 0) then IntInf.~ top else top
+          in ldexp (fromInt (IntInf.toInt top), Int.- (k, 54)) end
       end
   end
 

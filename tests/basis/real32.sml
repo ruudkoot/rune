@@ -275,6 +275,12 @@ struct
     in IEEEReal.setRoundingMode mode; (f () before IEEEReal.setRoundingMode saved)
        handle e => (IEEEReal.setRoundingMode saved; raise e)
     end
+  (* 2^60 + 1 and 2^1030, negative: the number with its sign is rounded *)
+  val () = eq32 ("Real32.fromLargeInt/TO_POSINF-negative", ~1152921504606846976.0,
+                 fn () => inMode IEEEReal.TO_POSINF (fn () =>
+                   Real32.fromLargeInt (IntInf.~ (IntInf.+ (IntInf.pow (IntInf.fromInt 2, 60), IntInf.fromInt 1)))))
+  val () = eq32 ("Real32.fromLargeInt/TO_POSINF-negative-beyond", ~ (Real32.toLarge Real32.maxFinite),
+                 fn () => inMode IEEEReal.TO_POSINF (fn () => Real32.fromLargeInt (IntInf.~ (IntInf.pow (IntInf.fromInt 2, 1030)))))
   val () = eq32 ("Real32.//TO_ZERO", 0.333333313465118408203125,
                  fn () => inMode IEEEReal.TO_ZERO (fn () => Real32./ (s 1.0, s 3.0)))
   val () = eq32 ("Real32.+/TO_POSINF", 1.00000011920928955078125,

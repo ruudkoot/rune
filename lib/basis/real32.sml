@@ -73,7 +73,7 @@ struct
 
     (* Correctly rounded: the 26 leading bits (24, a guard bit and one more),
        the lowest of them set when a lower bit is (a sticky bit), are exact in
-       binary64 and rounded once. *)
+       binary64 and rounded once, with the sign. *)
     fun fromLargeInt (i : IntInf.int) =
       let
         val a = IntInf.abs i
@@ -86,8 +86,8 @@ struct
             val top = IntInf.~>> (a, shift)
             val top = if IntInf.compare (IntInf.<< (top, shift), a) = EQUAL then top
                       else IntInf.orb (top, IntInf.fromInt 1)
-            val r = Real.fromManExp {man = Real.fromInt (IntInf.toInt top), exp = Int.- (k, 25)}
-          in single (if Int.< (IntInf.sign i, 0) then Real.~ r else r) end
+            val top = if Int.< (IntInf.sign i, 0) then IntInf.~ top else top
+          in single (Real.fromManExp {man = Real.fromInt (IntInf.toInt top), exp = Int.- (k, 25)}) end
       end
     (* exact in binary64 below 2^53 (compared as a real: a host's int may
        have 31 bits) *)
