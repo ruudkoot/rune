@@ -5436,8 +5436,10 @@ FILE *sys_fork_start(SysFork *f) {
     HANDLE child = started_vm->process;
     int image = _open_osfhandle((intptr_t)wr, _O_BINARY | _O_WRONLY);
     FILE *out = image >= 0 ? _fdopen(image, "wb") : NULL;
-    if (!out) {
-        if (image >= 0) _close(image); else CloseHandle(wr);
+    ForkFd *given = out ? malloc(FD_TABLE * sizeof *given) : NULL;
+    if (!given) {       /* the child finds no image, and ends */
+        if (out) fclose(out); else if (image >= 0) _close(image); else CloseHandle(wr);
+        child_take(started_vm);
         child_drop(started_vm);
         errno = ENOMEM;
         return NULL;
@@ -5446,9 +5448,8 @@ FILE *sys_fork_start(SysFork *f) {
     f->pipe_held = 0;
     setvbuf(out, NULL, _IOFBF, 1 << 20);   /* the image is the whole heap */
 
-    ForkFd *given = malloc(FD_TABLE * sizeof *given);
     uint32_t n = 0;
-    for (int fd = 0; given && fd < FD_TABLE; fd++) {
+    for (int fd = 0; fd < FD_TABLE; fd++) {
         HANDLE h = (HANDLE)_get_osfhandle(fd);
         HANDLE copy;
         if (fd == image || h == INVALID_HANDLE_VALUE || h == NULL || h == (HANDLE)(intptr_t)-2) continue;
