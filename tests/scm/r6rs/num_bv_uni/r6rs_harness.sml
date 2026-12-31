@@ -51,6 +51,7 @@ struct
         let val dir = OS.Path.concat (base, prefix ^ "_" ^ ms ^ "_" ^ Int.toString n) in
           if OS.FileSys.access (dir, []) then tryMk (n + 1)
           else (OS.FileSys.mkDir dir; dir)
+               handle e as OS.SysErr _ => if OS.FileSys.access (dir, []) then tryMk (n + 1) else raise e   (* made meanwhile *)
         end
       val dir = tryMk 0
     in
