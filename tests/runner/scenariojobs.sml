@@ -45,7 +45,8 @@ struct
       SOME failure => SOME failure
     | NONE => if String.isPrefix "SKIP " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
   (* the targets of make a scenario runs (Test.needs): the distribution's
-     programs for dist and vscode; for install the build tool's bytecode,
+     programs for dist and vscode, and the frozen Basis for the one that
+     ships it; for install the build tool's bytecode,
      which scripts/install.sh runs and packs where it lies in bin/, the REPL,
      its debug adapter and its kernel, which it installs where they are built
      and the installed tree runs, and a host's build of the compiler, which a
@@ -59,6 +60,7 @@ struct
            then ["bin/runevm.exe", "build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"]
            else if String.isPrefix "scenario-dist" c
            then ["bin/rhc", "bin/rscheme", "bin/rlisp", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc"]
+                @ (if c = "scenario-dist-frozen" then ["lib/cache/indexes"] else [])
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
            else if c = "scenario-install"
            then "bin/rune-build.rbc"
