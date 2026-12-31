@@ -1,0 +1,40 @@
+(* run: alone *)
+(* Local functions given more arguments than they have parameters, or given
+   as values though they have two, where Lift takes others out of the
+   function around them: v6 of g1 is taken out and given v2, which is a value
+   too and so stays, as a closure, of the curried type; v14 of g3 has one
+   parameter, and its call gives an argument to the function that it returns
+   as well, so that it stays where it is. *)
+(funs
+  (fn g9 ((v90 : int)) : unit "show"
+    (let (v91 : string) (prim int_to_string v90 : int -> string)
+    (let (v92 : unit) (prim print v91 : string -> unit)
+    (return (prim print "\n" : string -> unit))))))
+(funs
+  (fn g1 ((v1 : int)) : int -> int -> int "make"
+    (fun
+      (fn v2 ((v3 : int) (v4 : int)) : int "sum"
+        (let (v5 : int) (prim int_add v1 v3 : (int * int) -> int)
+        (return (prim int_sub v5 v4 : (int * int) -> int))))
+      (fun
+        (fn v6 ((v7 : int)) : int "twice"
+          (return (app v2 v7 v1)))
+        (let (v8 : int) (app v6 10)
+        (let (v9 : unit) (app g9 v8)
+        (return v2)))))))
+(funs
+  (fn g2 ((v11 : int) (v12 : int)) : int "less"
+    (return (prim int_sub v11 v12 : (int * int) -> int)))
+  (fn g3 ((v13 : int)) : int "over"
+    (fun
+      (fn v14 ((v15 : int)) : int -> int "both"
+        (let (v16 : int) (prim int_add v13 v15 : (int * int) -> int)
+        (let (v17 : int -> int -> int) g2
+        (return (app v17 v16)))))
+      (return (app v14 10 20)))))
+(do ()
+  (let (v20 : int -> int -> int) (app g1 7)
+  (let (v21 : int) (app v20 5 1)
+  (let (v22 : unit) (app g9 v21)
+  (let (v24 : int) (app g3 7)
+  (return (app g9 v24)))))))

@@ -2065,7 +2065,10 @@ says that it returns and changes nothing (*Effects*, above).
   calls.
 * **`lift`** (lambda lifting): a group of local functions none of which
   escapes -- each is only ever called, by name -- becomes a group of the
-  top level. What the group captured it is given instead, as parameters
+  top level. A call of more arguments than the function has parameters is
+  a call of its result too, which none of a function of the top level is
+  (*What a `Mid` keeps*), so a function called so stays. What the group
+  captured it is given instead, as parameters
   before its own, and every call passes it on; what a function of another
   lifted group is given counts as captured. What it is given must abstract
   over no type variables, though its type may be a forall, which the
