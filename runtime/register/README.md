@@ -1111,7 +1111,9 @@ which of them live in a machine register:
   computed backwards over the function (`liveness`; `live.c`), the
   innermost handler of the function's installed at an instruction that
   may raise or call being a successor of it -- at its entry, since a raise
-  happens before it defines anything. The others are not: until the
+  happens before it defines anything. `FORCE`, the one branch that writes a
+  register, does so on the way to its label alone, and what the instruction
+  after it needs is live before it. The others are not: until the
   ir-and-optimization roadmap's M8 every handler of the function was, and
   a function with many, which inlining makes, wrote back at each call the
   homes that handlers long popped had needed (MLton's `boyer` and `wc`

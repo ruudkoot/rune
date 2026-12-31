@@ -148,13 +148,14 @@ uint64_t *reg_liveness(const Program *p, uint32_t from, uint32_t to, const uint8
             uint32_t at = starts[k], pc = from + at;
             uint8_t op = code[pc];
             uint32_t l = rop_length(code + pc);
-            uint64_t out = 0;
+            uint64_t out = 0, on = 0;
             int flow = rop_flow[op];
-            /* the successors */
+            /* the successors; a branch that writes a register (FORCE) does
+               so on the way to its label alone, so what the next
+               instruction needs is live before it as it is */
             if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL) {
                 uint32_t nx = pc + l;
-                if (rop_flow[op] == FLOW_SWITCH) nx += 5 * (uint32_t)read_i32(code + pc + 5);
-                if (nx < to) out |= live[nx - from];
+                if (nx < to) *(flow == FLOW_BRANCH ? &on : &out) |= live[nx - from];
             }
             for (int q = 0; q < rop_nfixed[op]; q++)
                 if (rop_kinds[op][q] == RK_LABEL || rop_kinds[op][q] == RK_HANDLER_LABEL) {
@@ -172,7 +173,7 @@ uint64_t *reg_liveness(const Program *p, uint32_t from, uint32_t to, const uint8
             }
             uint64_t uses, def;
             reg_uses_defs(p, pc, &uses, &def);
-            uint64_t in = uses | (out & ~def);
+            uint64_t in = uses | on | (out & ~def);
             /* a raise, in the instruction or in what it calls, happens
                before the instruction defines anything: what its handler
                needs is live at its entry -- at a jump back too, where the
@@ -259,16 +260,23 @@ static uint32_t far_number(FarSets *s, const uint64_t *set) {
 static inline void far_add(uint64_t *set, uint32_t r, uint32_t words) {
     if (r - 64 < 64 * words) set[(r - 64) >> 6] |= (uint64_t)1 << (r & 63);
 }
-/* SET, what is live after the instruction at pc, made what is before it but for a raise */
+/* and out of them the one the instruction at pc writes */
+static void far_written(const uint8_t *code, uint32_t pc, uint64_t *set, uint64_t *defs, uint32_t words) {
+    uint8_t op = code[pc];
+    int dest = rop_dest[op];
+    if (dest < 0 || dest >= rop_nfixed[op] || rop_kinds[op][dest] != RK_REGISTER) return;
+    uint32_t r = (uint32_t)read_i32(code + pc + 1 + 4 * dest);
+    if (r - 64 < 64 * words) set[(r - 64) >> 6] &= ~((uint64_t)1 << (r & 63));
+    if (defs) far_add(defs, r, words);
+}
+/* SET, what is live after the instruction at pc, made what is before it but
+   for a raise. What a branch writes it writes on the way to its label
+   alone, and SET has that way's without it already (AROUND). */
 static void far_before(const Program *p, uint32_t pc, uint64_t *set, uint64_t *defs, uint32_t words) {
     const uint8_t *code = p->code;
     uint8_t op = code[pc];
     int dest = rop_dest[op];
-    if (dest >= 0 && dest < rop_nfixed[op] && rop_kinds[op][dest] == RK_REGISTER) {
-        uint32_t r = (uint32_t)read_i32(code + pc + 1 + 4 * dest);
-        if (r - 64 < 64 * words) set[(r - 64) >> 6] &= ~((uint64_t)1 << (r & 63));
-        if (defs) far_add(defs, r, words);
-    }
+    if (rop_flow[op] != FLOW_BRANCH) far_written(code, pc, set, defs, words);
     for (int k = 0; k < rop_nfixed[op]; k++)
         if (k != dest && rop_kinds[op][k] == RK_REGISTER) far_add(set, (uint32_t)read_i32(code + pc + 1 + 4 * k), words);
     if (rop_list_at[op] >= 0) {
@@ -354,13 +362,14 @@ static uint64_t *far_liveness(const Program *p, const Function *fn, const uint32
         uint32_t pc = from + starts[blocks[b_].end - 1], at_ = blocks[b_].inner; \
         uint8_t op = code[pc]; int flow = rop_flow[op]; \
         memset(now, 0, 2 * (size_t)words * sizeof *now); \
-        if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL || flow == FLOW_SWITCH) LIVE_AT((int32_t)(pc + length_at(code, pc))); \
         for (int q = 0; q < rop_nfixed[op]; q++) \
             if (rop_kinds[op][q] == RK_LABEL || rop_kinds[op][q] == RK_HANDLER_LABEL) LIVE_AT(read_i32(code + pc + 1 + 4 * q)); \
         if (flow == FLOW_SWITCH) { \
             uint32_t l = rop_length(code + pc), n = (uint32_t)read_i32(code + pc + 5); \
             for (uint32_t e = 0; e < n; e++) LIVE_AT(read_i32(code + pc + l + 5 * e + 1)); \
         } \
+        if (flow == FLOW_BRANCH) far_written(code, pc, now, NULL, words); \
+        if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL || flow == FLOW_SWITCH) LIVE_AT((int32_t)(pc + length_at(code, pc))); \
         if (at_ == IN_ANY) memset(now + words, 0xFF, words * sizeof *now); \
         else if (at_ >= IN_AT) { \
             int32_t h = read_i32(code + from + (at_ - IN_AT) + 1); \
