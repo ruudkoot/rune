@@ -1461,6 +1461,10 @@ static int32_t table_entry(Jit *j, int r, uint32_t f) {
     as_mov_ri(A, R_S6, 2 * (int64_t)f + 1);
     return (int32_t)((size_t)f * sizeof(CallInfo) + offsetof(CallInfo, entry));
 }
+/* this function's code jumps straight into f's, and goes when that is invalidated */
+static void depends(Jit *j, uint32_t f) {
+    if (!jit_depend(j->jit, f, j->f)) j->m.a.failed = 1;
+}
 /* into the callee whose frame is on top and whose registers r14 now
    names: its code where it has some, else the interpreter, the VM made
    exact for it */
@@ -1468,11 +1472,11 @@ static void to_callee(Jit *j, uint32_t f) {
     /* straight into the callee's code where it has some (M7): a call to
        this very function to its entry's label, another's by a jump to
        its address, which makes this function go when that one is
-       invalidated (jit_depend) */
+       invalidated (depends) */
     if (f == j->f) { as_jmp(A, &j->entry); return; }   /* the entry: the fill, then the homes (M10) */
     const void *entry = j->jit->codes[f].entry;
     if (entry) {
-        jit_depend(j->jit, f, j->f);
+        depends(j, f);
         as_jmp_to(A, entry);
         return;
     }
@@ -1492,7 +1496,7 @@ static void call_callee(Jit *j, uint32_t f, int reg) {
     if (f == j->f) { as_call_ret(A, reg ? &j->reg_call_entry : &j->call_entry); return; }
     const CodeObject *co = &j->jit->codes[f];
     if (co->entry) {
-        jit_depend(j->jit, f, j->f);
+        depends(j, f);
         as_call_ret_to(A, co->code + (reg ? co->reg_call : 0));
         return;
     }
@@ -1660,7 +1664,7 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     else if (!ph) to_callee(j, (uint32_t)a);
     else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
     else {
-        jit_depend(j->jit, (uint32_t)a, j->f);
+        depends(j, (uint32_t)a);
         as_jmp_to(A, reg_entry);
     }
     call_landing(j, &after);
@@ -1700,7 +1704,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
             ms_role(M, MR_JUMP);
             if (!reg_entry) as_jmp(A, &j->labels[0]);
             else {
-                jit_depend(j->jit, (uint32_t)a, j->f);
+                depends(j, (uint32_t)a);
                 as_jmp_to(A, reg_entry);
             }
             ms_role(M, MR_BODY);

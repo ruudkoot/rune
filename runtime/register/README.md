@@ -728,7 +728,8 @@ code jumped to: a call to the function itself to its entry's label,
 another's that has code by `jmp rel32` to its address, the code's
 placement being known before it is emitted (a function whose code jumps
 into another's goes with it when that one is invalidated: `jit_depend`,
-the callers recorded at the jump, `jit_invalidate` walking them), and
+the callers recorded at the jump, or the code not used where there is no
+memory to, `jit_invalidate` walking them), and
 another's, which has no code as the caller is compiled, by a jump where
 the *table of calls* says (`JitProgram.calls`, `VMShared.jit_calls`;
 `CallInfo`): per
