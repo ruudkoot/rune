@@ -117,6 +117,11 @@ struct
                     fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [104, 7, 105])) of
                                SOME (s, rest) => s = ws [104] andalso WideCharVectorSlice.length rest = 2
                              | NONE => false)
+  (* every character that is no control, also those between ASCII and Latin-1's end *)
+  val () = T.check ("WideString.scan/the-characters-of-Latin-1",
+                    fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [160, 233, 255, 256, 159])) of
+                               SOME (s, rest) => s = ws [160, 233, 255, 256] andalso WideCharVectorSlice.length rest = 1
+                             | NONE => false)
   (* A double quote that is not escaped prints, and is no improper escape: it
      converts to itself, the reading that string.sml takes for String.scan
      (String.fromString/unescaped-double-quote) and that WideString.fromString

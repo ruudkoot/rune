@@ -148,7 +148,7 @@ struct
                | NONE => NONE)
             (* a double quote that no backslash precedes prints, and converts
                to itself as it does for String.scan *)
-            else if RuneWideCharImpl.isPrint c orelse Int.> (RuneWideCharImpl.ord c, 255) then
+            else if RuneWideCharImpl.isPrint c orelse Int.>= (RuneWideCharImpl.ord c, 160) then
               SOME (c, #2 (wideSkip (getc, rest)))
             else NONE
       end
