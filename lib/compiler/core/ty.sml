@@ -803,6 +803,10 @@ struct
          as a tree *)
       val seen : int list StampTable.table option =
         if size scheme <= smallType then NONE else SOME (StampTable.table 64)
+      (* the variables of the foralls around, which match only themselves:
+         no type that a variable from outside them is made may name one *)
+      val around : int list ref = ref []
+      fun isAround g = List.exists (fn f => f = g) (!around)
       fun go (x, y, s) =
         case seen of
           NONE => step (x, y, s)
@@ -817,7 +821,8 @@ struct
           (Gen g, _) =>
             (case IntMap.find (s, g) of
                SOME t' => if equal (y, t') then s else raise No
-             | NONE => IntMap.insert (s, g, y))
+             | NONE => if null (!around) orelse isAround g orelse not (List.exists isAround (gens y)) then IntMap.insert (s, g, y)
+                       else raise No)
         | (Con (a, _, xs), Con (b, _, ys)) =>
             if a = b andalso List.length xs = List.length ys then ListPair.foldl (fn (x, y, s) => go (x, y, s)) s (xs, ys)
             else raise No
@@ -848,7 +853,10 @@ struct
               let
                 val fresh = List.map (fn _ => freshBound ()) vs
                 fun rename us = ListPair.foldl (fn (u, f, m) => IntMap.insert (m, u, gen f)) IntMap.empty (us, fresh)
+                val outside = !around
+                val () = around := fresh @ outside
                 val s' = go (subst (rename vs) b, subst (rename ws) c, s)
+                val () = around := outside
                 fun itself f = case IntMap.find (s', f) of SOME t => equal (t, gen f) | NONE => true
               in
                 if List.all itself fresh then List.foldl (fn (f, m) => if IntMap.member (m, f) then IntMap.remove (m, f) else m) s' fresh

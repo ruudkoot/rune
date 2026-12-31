@@ -833,7 +833,14 @@ struct
        end);
       (let
          fun under (v, t) = Ty.forall ([v], Ty.arrow (Ty.gen v, t))
+         val open' = under (81, Ty.gen 78)
        in
+         report ("forms: a variable beside a forall's own, made a type",
+                 case Ty.match (open', under (82, Ty.int)) of
+                   SOME s => (case IntMap.find (s, 78) of SOME t => Ty.equal (t, Ty.int) | NONE => false)
+                 | NONE => false, "not matched");
+         report ("forms: a variable beside a forall's own, made no variable that the forall binds",
+                 not (isSome (Ty.match (open', under (82, Ty.gen 82)))), "matched");
          (* a type found right where a forall's variable is not in scope is
             looked at again where it is *)
          midP ("a forall that binds a variable in scope, in a type met before where it was not",
