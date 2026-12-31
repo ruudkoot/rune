@@ -1975,6 +1975,7 @@ void vm_start(VM *vm);                       /* the builtin exceptions, and func
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */
 int values_equal(VM *vm, Value a, Value b);  /* 1 or 0; -1 where it gave up for the user's interrupt (vm_interrupted), which the caller raises */
 void vm_print_trace(VM *vm, FILE *out);
+void vm_print_string(FILE *out, Obj *s);   /* the bytes of a string, whatever they are */
 int vm_release(VM *vm);                      /* -1 preserves VM roots on active/failed FFI teardown */
 int vm_destroy(VM *vm);                      /* frees VM only after successful release */
 

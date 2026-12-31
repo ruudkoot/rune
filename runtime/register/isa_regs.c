@@ -369,7 +369,7 @@ void disassemble(const Program *p, FILE *out) {
         case CONST_WORD64: fprintf(out, "0wx%llX\n", (unsigned long long)val_word64(c)); break;
         case CONST_REAL: fprintf(out, "%g\n", val_real(c)); break;
         case CONST_CHAR: fprintf(out, "#%lld\n", (long long)val_char(c)); break;
-        case CONST_STRING: fprintf(out, "\"%.*s\"\n", (int)obj_len(val_ptr(c)), obj_bytes(val_ptr(c))); break;
+        case CONST_STRING: fputc('"', out); vm_print_string(out, val_ptr(c)); fputs("\"\n", out); break;
         default: fprintf(out, "?\n");
         }
     }

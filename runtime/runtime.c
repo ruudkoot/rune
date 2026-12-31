@@ -826,6 +826,9 @@ done:
 }
 
 /* --- exceptions --- */
+/* every byte of a string, a 0 among them, and of any length */
+void vm_print_string(FILE *out, Obj *s) { fwrite(obj_bytes(s), 1, obj_length(s), out); }
+
 static void print_exn_payload(FILE *out, Value v) {
     if (val_same_imm(v, mk_unit())) return;   /* under the word, unit and 0 are one immediate */
     switch (val_tag(v)) {
@@ -835,7 +838,7 @@ static void print_exn_payload(FILE *out, Value v) {
     case T_REAL: fprintf(out, " %g", val_real(v)); break;
     case T_CHAR: fprintf(out, " #\"%c\"", (int)val_imm(v)); break;
     case T_PTR:
-        if (obj_kind(val_ptr(v)) == K_STRING) fprintf(out, " \"%.*s\"", (int)obj_len(val_ptr(v)), obj_bytes(val_ptr(v)));
+        if (obj_kind(val_ptr(v)) == K_STRING) { fputs(" \"", out); vm_print_string(out, val_ptr(v)); fputc('"', out); }
         else fprintf(out, " <value>");
         break;
     default: fprintf(out, " <value>");
@@ -860,8 +863,7 @@ int vm_raise(VM *vm, Value exn) {
             Value con = obj_field(val_ptr(exn), 0);
             if (val_is(con, T_PTR) && obj_kind(val_ptr(con)) == K_EXNCON) {
                 Value name = obj_field(val_ptr(con), 0);
-                if (val_is(name, T_PTR) && obj_kind(val_ptr(name)) == K_STRING)
-                    fprintf(stderr, "%.*s", (int)obj_len(val_ptr(name)), obj_bytes(val_ptr(name)));
+                if (val_is(name, T_PTR) && obj_kind(val_ptr(name)) == K_STRING) vm_print_string(stderr, val_ptr(name));
             }
             print_exn_payload(stderr, obj_field(val_ptr(exn), 1));
         } else {
