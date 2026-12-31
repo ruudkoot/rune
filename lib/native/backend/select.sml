@@ -1571,8 +1571,10 @@ struct
                    in emitI (plain (p, [a, i], [d], false, fn env as Env e =>
                         let
                           val back = #lab e ()
-                          (* an index out of range: the primitive raises *)
-                          val sl = #slow e (fn () => (primCall (env, p, [FV a, FV i], NONE, [a, i]); #jmp e back))
+                          (* an index out of range, for which the primitive raises, or one of an array whose
+                             header does not say its length: the element's word in s1 *)
+                          val sl = #slow e (fn () => (primCall (env, p, [FV a, FV i], NONE, [a, i]);
+                                                      NS.decodeReal (#seq e (), #d e d, s1, s0); #jmp e back))
                         in indexCheck (env, #r e a, #r e i, sl);
                            movRR (env, #r e a, s1); NS.element (#seq e (), s1, s0);
                            N.fld (#seq e (), #d e d, s1, NL.OBJ_FIELDS);
