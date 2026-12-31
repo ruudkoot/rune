@@ -1,0 +1,63 @@
+(* What the VM is given besides a program: its options, where a world is
+   carried on as where a program starts, and the files that it reads. The
+   program is tests/runtime/vmfiles.sml, whose first argument says what it
+   does, where a scenario names no other. *)
+structure VMFiles =
+struct
+  open Sh
+  exception Failed of string
+  fun need (ok, why) = if ok then () else raise Failed why
+  fun protect f () = f () handle Failed why => say ("FAIL " ^ why ^ "\n")
+  fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* a run in the directory of a test: its status, its output and its errors *)
+  fun runs dir =
+    let
+      val n = ref 0
+      fun at cmd =
+        let
+          val () = n := !n + 1
+          val name = dir ^ "/run" ^ Int.toString (!n)
+          val status = exec {cmd = cmd, dir = SOME dir, stdin = "", stdout = name ^ ".out", stderr = name ^ ".err", timeout = 120}
+        in {status = status, out = read (name ^ ".out"), err = read (name ^ ".err"), name = name} end
+      (* one that ends well and prints this *)
+      fun prints (what, want, cmd) =
+        let val r as {status, out, err, ...} = at cmd
+        in
+          need (status = 0 andalso out = want ^ "\n",
+                what ^ ": status " ^ Int.toString status ^ ", " ^ String.toString out ^ ", " ^ String.toString (String.substring (err, 0, Int.min (200, size err))));
+          r
+        end
+    in {at = at, prints = prints} end
+  fun fresh name =
+    let val dir = run ^ "/vm-files/" ^ name in rmTree dir; mkdirs dir; dir end
+  fun compiledOf (source, dir, options) =
+    let
+      val out = dir ^ "/prog.rbc"
+      val status = exec {cmd = [fromRoot "bin/rune"] @ options @ ["-o", out, source], dir = SOME root, stdin = "",
+                         stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
+    in need (status = 0, source ^ " does not compile: " ^ firstNonEmpty (dir ^ "/compile.log")); out end
+  fun compiled (dir, options) = compiledOf ("tests/runtime/vmfiles.sml", dir, options)
+  (* the number before a word in the lines that --stats and --count print *)
+  fun before' word text =
+    let
+      fun go (n :: w :: rest) = if String.isPrefix word w then IntInf.fromString n else go (w :: rest)
+        | go _ = NONE
+    in go (String.tokens Char.isSpace text) end
+  fun number (word, text) =
+    case before' word text of SOME n => n | NONE => raise Failed ("no number of " ^ word ^ " in " ^ String.toString text)
+
+  (* ---- the inventory: each scenario, what it needs and its memory in MB *)
+  val scenarios =
+    ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    []
+  fun ourselves (name, _, needs, memory) =
+    Test.needs (["bin/rune-test", "bin/rune"] @ needs)
+      (Test.it name {program = fromRoot "bin/rune-test", args = ["rune-test", "vm-files", name], env = NONE, dir = NONE, stdin = NONE,
+                     timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
+                     judge = failLines} : Run.command Test.tree)
+  val tree = tagged ["check", "component:runtime"] (Test.describe "vm-files" (List.map ourselves scenarios))
+  fun command ["vm-files", name] =
+        Option.map (fn (_, scenario, _, _) => protect scenario) (List.find (fn (n, _, _, _) => n = name) scenarios)
+    | command _ = NONE
+end

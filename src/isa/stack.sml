@@ -29,6 +29,10 @@ struct
        at a call before it does anything, and a limit the program catches
        that waits (vm_limit_due); POLL_BACK() the user's interrupt alone, at
        a jump back;
+     * ROOM(at, fn, more) claims the room of a callee's frame at `at`, of
+       function fn (more: 1 where a frame is pushed, 0 for a tail call's),
+       and raises a limit the program catches that the claim itself has
+       passed, before the frame is made;
      * FATAL(...) and EXPECT(v, kind, what) stop the program where it is.
      A shared body (sharedBody) is a function of runtime/stack/ops.h, and is
      written against the VM itself (vm_push, vm_pop,
@@ -52,12 +56,10 @@ struct
      "if (fidx < 0) { PUSH(cv); PUSH(arg); APPLY(1, " ^ tail ^ "); }",
      "if ((uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
      "Function *fn = &p->funcs[fidx];"]
-  (* and the callee's frame at `at`: room for its locals and its deepest
-     stack, local 0 the argument, the others unit, and its code entered *)
+  (* and the callee's frame at `at`, which ROOM has claimed: local 0 the
+     argument, the others unit, and its code entered *)
   val enter =
-    ["size_t need = at + fn->nlocals + fn->maxstack;",
-     "if (need > vm->stack_cap) vm_grow_stack(vm, need);",
-     "Value *slot = vm->stack + at;",
+    ["Value *slot = vm->stack + at;",
      "slot[0] = arg;",
      "for (uint32_t i = 1; i < fn->nlocals; i++) slot[i] = mk_unit();",
      "ENTER(slot, fn);"]
@@ -146,11 +148,13 @@ struct
            "Pop argument, pop closure, and call it; a closure of more parameters, or a partial application, is the general path's (D15 C).")
        (callee "0"
         @ ["size_t at = (size_t)(sp - vm->stack);",
+           "ROOM(at, fn, 1);",
            "vm_push_frame(vm, (uint32_t)fidx, c, PC, at);"]
         @ enter),
      inst ("TAILCALL", [], (Fixed 2, 0), TailCall, "Like CALL but the current frame is replaced.")
        (callee "1"
         @ ["size_t at = FRAME->base;",
+           "ROOM(at, fn, 0);",
            "FRAME->func = (uint32_t)fidx;",
            "FRAME->closure = c;"]
         @ enter),
@@ -248,9 +252,8 @@ struct
        ["POLL();",
         "Function *fn = &p->funcs[a];",
         "size_t at = (size_t)(sp - vm->stack) - (size_t)b;",
+        "ROOM(at, fn, 1);",
         "vm_push_frame(vm, (uint32_t)a, NULL, PC, at);",
-        "size_t need = at + fn->nlocals + fn->maxstack;",
-        "if (need > vm->stack_cap) vm_grow_stack(vm, need);",
         "Value *slot = vm->stack + at;",
         "for (uint32_t i = (uint32_t)b; i < fn->nlocals; i++) slot[i] = mk_unit();",
         "ENTER(slot, fn);"],
@@ -271,10 +274,9 @@ struct
         "Function *fn = &p->funcs[a];",
         "size_t at = FRAME->base;",
         "size_t from = (size_t)(sp - vm->stack) - (size_t)b;",
+        "ROOM(at, fn, 0);",
         "FRAME->func = (uint32_t)a;",
         "FRAME->closure = NULL;",
-        "size_t need = at + fn->nlocals + fn->maxstack;",
-        "if (need > vm->stack_cap) vm_grow_stack(vm, need);",
         "Value *slot = vm->stack + at;",
         "memmove(slot, vm->stack + from, (size_t)b * sizeof(Value));",
         "for (uint32_t i = (uint32_t)b; i < fn->nlocals; i++) slot[i] = mk_unit();",
@@ -334,6 +336,7 @@ struct
          "if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
          "Function *fn = &p->funcs[fidx];",
          "size_t at = (size_t)(sp - vm->stack);",
+         "ROOM(at, fn, 1);",
          "vm_push_frame(vm, (uint32_t)fidx, c, PC, at);"]
         @ enter),
      sharedBody
@@ -376,9 +379,8 @@ struct
         "if ((uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
         "Function *fn = &p->funcs[fidx];",
         "size_t at = (size_t)(sp - vm->stack) - (size_t)n - 1;",
+        "ROOM(at, fn, 1);",
         "vm_push_frame(vm, (uint32_t)fidx, c, PC, at);",
-        "size_t need = at + fn->nlocals + fn->maxstack;",
-        "if (need > vm->stack_cap) vm_grow_stack(vm, need);",
         "Value *slot = vm->stack + at;",
         "memmove(slot, slot + 1, (size_t)n * sizeof(Value));",
         "for (uint32_t i = (uint32_t)n; i < fn->nlocals; i++) slot[i] = mk_unit();",
@@ -395,13 +397,11 @@ struct
         "if ((uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
         "Function *fn = &p->funcs[fidx];",
         "size_t at = FRAME->base;",
+        "ROOM(at, fn, 0);",
         "FRAME->func = (uint32_t)fidx;",
         "FRAME->closure = c;",
-        "size_t need = at + fn->nlocals + fn->maxstack;",
-        "Value *from = sp - n;",
-        "if (need > vm->stack_cap) { size_t k = (size_t)(from - vm->stack); vm_grow_stack(vm, need); from = vm->stack + k; }",
         "Value *slot = vm->stack + at;",
-        "memmove(slot, from, (size_t)n * sizeof(Value));",
+        "memmove(slot, sp - n, (size_t)n * sizeof(Value));",
         "for (uint32_t i = (uint32_t)n; i < fn->nlocals; i++) slot[i] = mk_unit();",
         "ENTER(slot, fn);"],
      (* A switch on an int or a char (big-adts M9): a dense run of a match's
