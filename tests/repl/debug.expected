@@ -24,7 +24,7 @@ debug> stopped at a step: in area at tests/repl/lib/debug.sml:3:3
     3 |   case s of
 debug> val s = Circle 1.0 : shape
 debug> > 0 in area at tests/repl/lib/debug.sml:3:3
-  1 in map at bin/../lib/basis/pervasive.sml:70:23
+  1 in map at bin/../lib/basis/pervasive.sml:109:23
   2 in total at tests/repl/lib/debug.sml:9:17
   3 in <toplevel> at stdIn#2:1:20
 debug> stopped at a step: in total at tests/repl/lib/debug.sml:10:15

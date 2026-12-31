@@ -63,13 +63,21 @@ struct
       val d = Int.- (size s, size p)
       fun go i = Int.>= (i, size p) orelse (sub (p, i) = sub (s, Int.+ (i, d)) andalso go (Int.+ (i, 1)))
     in go 0 end
-  (* whether p is what s has from i on, which is as long at least; and the
-     first such place from i to last, or ~1 *)
-  fun matches (p, s, i) =
-    let fun go k = Int.>= (k, size p) orelse (sub (s, Int.+ (i, k)) = sub (p, k) andalso go (Int.+ (k, 1)))
-    in go 0 end
+  (* matches (p, s) i: whether p is what s has from i on, which is as long at
+     least (as in string.sml); and the first such place from i to last, or
+     ~1 *)
+  fun matches (p, s) =
+    let val n = size p
+    in
+      fn i =>
+        let fun go k = Int.>= (k, n) orelse (sub (s, Int.+ (i, k)) = sub (p, k) andalso go (Int.+ (k, 1)))
+        in go 0 end
+    end
   fun search (p, s, i, last) =
-    if Int.> (i, last) then ~1 else if matches (p, s, i) then i else search (p, s, Int.+ (i, 1), last)
+    let
+      val here = matches (p, s)
+      fun go i = if Int.> (i, last) then ~1 else if here i then i else go (Int.+ (i, 1))
+    in go i end
   fun isSubstring p s = Int.>= (search (p, s, 0, Int.- (size s, size p)), 0)
 
   val collate = V.collate
@@ -197,13 +205,13 @@ struct
     in if Int.< (k, 0) then ~1 else Int.- (k, i) end
   fun isPrefix p ss =
     let val (s, i, n) = base ss
-    in Int.<= (RuneWideString.size p, n) andalso RuneWideString.matches (p, s, i) end
+    in Int.<= (RuneWideString.size p, n) andalso RuneWideString.matches (p, s) i end
   fun isSubstring p ss = Int.>= (search (p, ss), 0)
   fun isSuffix p ss =
     let
       val (s, i, n) = base ss
       val np = RuneWideString.size p
-    in Int.<= (np, n) andalso RuneWideString.matches (p, s, Int.- (Int.+ (i, n), np)) end
+    in Int.<= (np, n) andalso RuneWideString.matches (p, s) (Int.- (Int.+ (i, n), np)) end
   val collate = VS.collate
   val compare = collate RuneWideCharImpl.compare
 

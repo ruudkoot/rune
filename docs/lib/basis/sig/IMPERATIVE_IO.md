@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 25 of 25 entries documented |
-| Tests | 278 checks of 24 entries |
+| Tests | 293 checks of 24 entries |
 | Source | [lib/basis/sig\_imperative\_io.sml](../../../../lib/basis/sig_imperative_io.sml) |
 
 ## Synopsis
@@ -226,17 +226,22 @@ val input1 : instream -> elem option
 
 **Example** `let val f = mkInstream (StreamIO.mkInstream (BinPrimIO.openVector (Byte.stringToBytes "ab"), Byte.stringToBytes "")) in (input1 f, input1 f, input1 f) end = (SOME 0w97, SOME 0w98, NONE)`
 
-<details><summary>Other implementations (3)</summary>
+<details><summary>Other implementations (6)</summary>
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **MLton, MLKit** &mdash; the input1 that returns NONE leaves the stream before the end-of-stream; a second one consumes it
 - **SML/NJ** &mdash; input1 never moves past an end-of-stream
+- **MLton, Poly/ML** &mdash; another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+- **Poly/ML** &mdash; the exception of the reader comes through, not as the cause of an Io
+- **Poly/ML** &mdash; another reading of the specification: inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM\_IO model (TextIO.inputLine/\*end-of-stream)
 
 </details>
 
-<details><summary>Tests (24)</summary>
+<details><summary>Tests (39)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `characters-then-NONE` &middot; `empty-file` &middot; `NONE-again-at-end-of-stream` &middot; `newline-NUL-and-high-characters` &middot; `removes-one-character` &middot; `NONE-after-input1-and-inputAll` &middot; `then-inputLine` &middot; `every-character` &middot; `large` &middot; `closed-stream` &middot; `file-grows-after-end-of-stream`
+
+For `TextIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `then-inputLine` &middot; `then-scanStream`
 
 For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `bytes-then-NONE` &middot; `empty-file` &middot; `NONE-again-at-end-of-stream` &middot; `NUL-line-ends-and-control-Z` &middot; `every-byte` &middot; `removes-one-byte` &middot; `large` &middot; `closed-stream` &middot; `file-grows-after-end-of-stream`
 
@@ -244,7 +249,7 @@ For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widete
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `gives-what-comes-before-a-bad-byte` &middot; `gives-what-comes-before-a-sequence-cut-short`
 
-In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `BinIO`, `WideTextIO`: `passes-an-end-of-stream`
+In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `BinIO`, `WideTextIO`: `passes-an-end-of-stream` &middot; `then-getInstream` &middot; `then-getInstream-twice` &middot; `then-setInstream-back` &middot; `then-endOfStream` &middot; `then-canInput` &middot; `then-lookahead` &middot; `then-input` &middot; `then-inputN` &middot; `then-inputN-of-0` &middot; `then-inputAll` &middot; `then-closeIn` &middot; `passes-two-ends-of-stream` &middot; `reader-that-raises`
 
 </details>
 

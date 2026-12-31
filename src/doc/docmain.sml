@@ -2,7 +2,8 @@
    docs/plans/docgen.md is the plan. *)
 structure DocMain =
 struct
-  fun println s = print (s ^ "\n")
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun println s = TextIO.output (TextIO.stdOut, s ^ "\n")
   fun eprintln s = TextIO.output (TextIO.stdErr, s ^ "\n")
 
   exception Usage of string

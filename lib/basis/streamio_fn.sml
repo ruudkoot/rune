@@ -160,6 +160,16 @@ struct
         else SOME (V.sub (v, offset), In {segment = segment, offset = offset + 1, state = state})
     | _ => NONE
 
+  (* For the imperative streams (RuneImperativeIOFn), not in STREAM_IO: the
+     chunk that has the next element, where that is in it, and the stream
+     there; and that stream offset elements into its chunk. *)
+  fun chunk (strm as In {segment, offset, state}) =
+    case force (segment, state, "input1") of
+      Chunk (v, _, next) =>
+        if offset >= V.length v then chunk (In {segment = next, offset = 0, state = state}) else SOME (v, offset, strm)
+    | _ => NONE
+  fun past (In {segment, state, ...}, offset) = In {segment = segment, offset = offset, state = state}
+
   (* "If fewer than n elements are available before the next end-of-stream,
      it returns all of the elements up to that end-of-stream", and then the
      stream after it, as inputAll does (allAndN); n elements that end at an
@@ -290,11 +300,12 @@ struct
      program has spawned a fiber, when every output takes the lock. The VM
      knows of room too, and makes it ~1 at the first spawn. Its write is
      past the buffer, and its flush writes the buffer.
-     Writer, a program's own writer: the stream keeps vectors in buffer. *)
+     Writer, a program's own writer: the stream keeps vectors in buffer, and
+     after them the first count elements of few, which output1 gave. *)
   datatype device =
     Vm of {write : vector -> exn option, put : elem -> exn option, flush : unit -> unit}
   | File of {array : A.array, waiting : int ref, room : int ref, write : vector -> exn option, flush : unit -> exn option}
-  | Writer
+  | Writer of {few : A.array option ref, count : int ref}
   datatype outstream =
     Out of {writer : writer, augmented : writer, mode : IO.buffer_mode ref,
             buffer : vector list ref, buffered : int ref, status : status ref,
@@ -321,29 +332,34 @@ struct
               | k => go (i + k)
         in go 0 end
 
+  (* the elements of few among the vectors *)
+  fun gather (Out {device = Writer {few = ref (SOME a), count}, buffer, ...}) =
+        if !count = 0 then ()
+        else (buffer := (if !count = A.length a then A.vector a else V.tabulate (!count, fn i => A.sub (a, i))) :: !buffer; count := 0)
+    | gather _ = ()
+
   (* What the buffer holds goes to the writer; it is emptied first, so that
      nothing is written twice if the writer fails. A stream with an empty
      buffer has nothing for RuneExit to flush. *)
-  fun flushBuffer (Out {augmented, buffer, buffered, held, ...}, function) =
-    case !buffer of
-      [] => ()
-    | chunks =>
-        (buffer := []; buffered := 0;
-         case !held of SOME id => (RuneExit.release id; held := NONE) | NONE => ();
-         writeAll (augmented, V.concat (List.rev chunks), function))
+  fun flushBuffer (strm as Out {augmented, buffer, buffered, held, ...}, function) =
+    (gather strm;
+     case !buffer of
+       [] => ()
+     | chunks =>
+         (buffer := []; buffered := 0;
+          case !held of SOME id => (RuneExit.release id; held := NONE) | NONE => ();
+          writeAll (augmented, V.concat (List.rev chunks), function)))
 
-  fun flushDevice (Out {device, writer, ...}, function) =
+  fun flushAll (strm as Out {device, writer, ...}, function) =
     case device of
       Vm {flush, ...} => guarded (writerName writer, function) flush ()
     | File {flush, ...} => (case flush () of NONE => () | SOME cause => ioError (writerName writer, function, cause))
-    | Writer => ()
-
-  fun flushAll (strm, function) = (flushBuffer (strm, function); flushDevice (strm, function))
+    | Writer _ => flushBuffer (strm, function)
 
   fun mkOutstreamWith (writer, mode, device) =
     Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
          buffered = ref 0, status = ref Active, device = device, held = ref NONE, lock = RuneLock.lock ()}
-  fun mkOutstream (writer, mode) = mkOutstreamWith (writer, mode, Writer)
+  fun mkOutstream (writer, mode) = mkOutstreamWith (writer, mode, Writer {few = ref NONE, count = ref 0})
   (* A stream over a file of the VM: write hands a vector to the VM, put an
      element, flush makes the VM write what it holds. Not in STREAM_IO. *)
   fun mkOutstreamOver (writer, mode, device) = mkOutstreamWith (writer, mode, Vm device)
@@ -371,8 +387,14 @@ struct
        | IO.LINE_BUF => if hasNewline v then guarded (writerName writer, function) flush () else ()
        | IO.BLOCK_BUF => ())
 
+  (* the stream has something for RuneExit to flush *)
+  fun hold (strm as Out {held, ...}) =
+    case !held of
+      NONE => held := SOME (RuneExit.hold (fn () => flushBuffer (strm, "flushOut")))
+    | SOME _ => ()
+
   (* an output to another, by the one fiber that has the stream's lock *)
-  fun outputInto (strm as Out {writer, augmented, mode, buffer, buffered, status, device, held, ...}, v, function) =
+  fun outputInto (strm as Out {writer, augmented, mode, buffer, buffered, status, device, ...}, v, function) =
     if !status <> Active then ioError (writerName writer, function, IO.ClosedStream)
     else
       case device of
@@ -382,22 +404,18 @@ struct
             val n = V.length v
             fun done NONE = () | done (SOME cause) = ioError (writerName writer, function, cause)
           in
-            if !waiting + n > A.length array then flushDevice (strm, function) else ();
+            if !waiting + n > A.length array then flushAll (strm, function) else ();
             if n >= A.length array then done (write v)
             else (A.copyVec {src = v, dst = array, di = !waiting}; waiting := !waiting + n);
             case !mode of
-              IO.NO_BUF => flushDevice (strm, function)
-            | IO.LINE_BUF => if hasNewline v then flushDevice (strm, function) else ()
+              IO.NO_BUF => flushAll (strm, function)
+            | IO.LINE_BUF => if hasNewline v then flushAll (strm, function) else ()
             | IO.BLOCK_BUF => ()
           end
-      | Writer =>
+      | Writer _ =>
           let
             val PIO.WR {chunkSize, ...} = augmented
-            fun keep () =
-              (buffer := v :: !buffer; buffered := !buffered + V.length v;
-               case !held of
-                 NONE => held := SOME (RuneExit.hold (fn () => flushBuffer (strm, "flushOut")))
-               | SOME _ => ())
+            fun keep () = (gather strm; buffer := v :: !buffer; buffered := !buffered + V.length v; hold strm)
           in
             case !mode of
               IO.NO_BUF => (flushBuffer (strm, function); writeAll (augmented, v, function))
@@ -410,13 +428,32 @@ struct
   fun output1Into (strm as Out {writer, mode, status, ...}, array, waiting, e) =
     if !status <> Active then ioError (writerName writer, "output1", IO.ClosedStream)
     else
-      (if !waiting >= A.length array then flushDevice (strm, "output1") else ();
+      (if !waiting >= A.length array then flushAll (strm, "output1") else ();
        A.update (array, !waiting, e);
        waiting := !waiting + 1;
        case !mode of
-         IO.NO_BUF => flushDevice (strm, "output1")
-       | IO.LINE_BUF => if isNewline e then flushDevice (strm, "output1") else ()
+         IO.NO_BUF => flushAll (strm, "output1")
+       | IO.LINE_BUF => if isNewline e then flushAll (strm, "output1") else ()
        | IO.BLOCK_BUF => ())
+
+  (* one into few, by the same, where nothing is to be written for it *)
+  fun output1Few (strm as Out {augmented = PIO.WR {chunkSize, ...}, mode, status, buffered, ...}, few, count, e) =
+    if !status <> Active orelse !mode = IO.NO_BUF orelse (!mode = IO.LINE_BUF andalso isNewline e) then
+      outputInto (strm, V.fromList [e], "output1")
+    else
+      let
+        val a =
+          case !few of
+            SOME a => a
+          | NONE => let val a = A.array (Int.max (1, Int.min (chunkSize, 4096)), e) in few := SOME a; a end
+      in
+        if !count >= A.length a then gather strm else ();
+        A.update (a, !count, e);
+        count := !count + 1;
+        buffered := !buffered + 1;
+        hold strm;
+        if !buffered >= chunkSize then flushBuffer (strm, "output1") else ()
+      end
 
   fun output (strm as Out {device, ...}, v) =
     case device of
@@ -427,7 +464,7 @@ struct
           else outputWith (strm, v, "output")
         end
     | Vm over => outputOver (strm, over, v, "output")
-    | Writer => outputWith (strm, v, "output")
+    | Writer _ => outputWith (strm, v, "output")
   (* a stream over a file of the VM hands the element to the VM as it is *)
   fun output1 (strm as Out {writer, mode, status, device, ...}, e) =
     case device of
@@ -446,7 +483,8 @@ struct
              IO.NO_BUF => guarded (writerName writer, "output1") flush ()
            | IO.LINE_BUF => if isNewline e then guarded (writerName writer, "output1") flush () else ()
            | IO.BLOCK_BUF => ())
-    | Writer => outputWith (strm, V.fromList [e], "output1")
+    | Writer {few, count} =>
+        if !RuneLock.fibers then alone (strm, fn () => output1Few (strm, few, count, e)) else output1Few (strm, few, count, e)
 
   (* "flushes any output in f's buffer to the underlying writer; it is a
      no-op on terminated streams" *)

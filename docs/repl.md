@@ -211,7 +211,7 @@ and any unique prefix of a command's name names it (`:t` for `:type`).
 | `:edit [name or file]` | `$VISUAL` or `$EDITOR` at a name's definition or at a file, and the file used again |
 | `:cd dir`, `:pwd` | the directory |
 | `:sh command` | a command of the shell, on the terminal as it was |
-| `:set setting value`, `:show` | the settings: `depth`, `length`, `string`, `width`, `feedback`, `prompt`, `prompt2`, `time`, `watch`, `debug`, `pause` |
+| `:set setting value`, `:show` | the settings: `depth`, `length`, `string`, `parts`, `width`, `feedback`, `prompt`, `prompt2`, `time`, `watch`, `debug`, `pause` |
 | `:time [on or off]` | after each entry, its time in all, compiling and running apart, the CPU it took, what it allocated and the collections |
 | `:history` | the entries of the session, `!` beside those that failed |
 | `:save file` | the entries that went well, as a script to `use` |
@@ -574,12 +574,12 @@ later declaration hid or a `local` declared. Four limits cut a value short
 with `...`: `Compiler.printDepth` (20) levels from the outside in,
 `Compiler.printLength` (100) items of a list, an array or a vector,
 `Compiler.stringLength` (1,000) characters of a string, and 10,000 parts of
-a value in all (`RuneCompiler.printNodes`), each value's its own, though two
+a value in all (`:set parts`), each value's its own, though two
 fibers show one each at the same time.
 
-How much the REPL says of a declaration is `RuneCompiler.feedback`:
-`"normal"`; `"concise"`, its values and not the types it declared;
-`"verbose"`, a structure with its signature too; and `"silent"`, nothing.
+How much the REPL says of a declaration is `:set feedback`: `normal`;
+`concise`, its values and not the types it declared; `verbose`, a structure
+with its signature too; and `silent`, nothing.
 
 ### Printers of one's own
 

@@ -1138,3 +1138,7 @@ native:mlton@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | text
 native:polyml@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
 native:polyml@* | Unix.binInstreamOf/asked-twice | HOST-BUG | the second stream of a process does not have what the first read ahead
 native:polyml@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector
+native:mlton@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:polyml@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:polyml@* | *IO.input1/reader-that-raises | HOST-BUG | the exception of the reader comes through, not as the cause of an Io
+native:polyml@* | TextIO.input1/then-inputLine | SPEC-AMBIGUOUS | inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM_IO model (TextIO.inputLine/*end-of-stream)

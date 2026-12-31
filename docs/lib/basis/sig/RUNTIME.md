@@ -6,8 +6,8 @@
 | --- | --- |
 | Status | extension |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
-| Tests | 56 checks of 20 entries |
+| Documentation | 24 of 24 entries documented |
+| Tests | 57 checks of 21 entries |
 | Source | [lib/basis/runtime\_sig.sml](../../../../lib/basis/runtime_sig.sml) |
 
 ## Synopsis
@@ -68,6 +68,7 @@ sig
   val <a href="#val-link">link</a> : Word8Vector.vector -&gt; unit -&gt; unit
   val <a href="#val-load">load</a> : string -&gt; unit -&gt; unit
   val <a href="#val-linkedunits">linkedUnits</a> : unit -&gt; string list
+  val <a href="#val-linkedunitsources">linkedUnitSources</a> : unit -&gt; (string * string) list
   val <a href="#val-catchinterrupt">catchInterrupt</a> : unit -&gt; bool
   val <a href="#val-maskinterrupt">maskInterrupt</a> : bool -&gt; bool
   val <a href="#val-catchstacklimit">catchStackLimit</a> : exn -&gt; bool
@@ -499,6 +500,23 @@ top-level export.
 <details><summary>Tests (1)</summary>
 
 For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `unique-identities`
+
+</details>
+
+### <a name="val-linkedunitsources"></a>`linkedUnitSources`
+
+```sml
+val linkedUnitSources : unit -> (string * string) list
+```
+
+`linkedUnitSources ()` is the units of `linkedUnits ()` that say what
+source they are of, each with the hash of it, in hexadecimal digits.
+
+A unit made by an older compiler does not say.
+
+<details><summary>Tests (1)</summary>
+
+For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `of-linked-units`
 
 </details>
 

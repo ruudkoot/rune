@@ -7,6 +7,9 @@
    and bytecode compilation via `ClToMid` and `ClSupportAbi`. *)
 structure ClDriver =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   structure O = ClOptions
   structure U = ClUnits
   structure S = ClSource

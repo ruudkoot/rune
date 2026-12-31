@@ -1,0 +1,5 @@
+fun say s = print s;
+say "one "; print "two ";
+val () = (print "three "; TextIO.output (TextIO.stdOut, "four "); say "five ");
+TextIO.output (TextIO.stdOut, "six "); print "seven\n";
+say "eight\n";

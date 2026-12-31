@@ -308,6 +308,11 @@ struct
                      fn () =>
                        let val units=Runtime.linkedUnits ()
                        in List.all (fn u => u<>"" andalso length (List.filter (fn v => v=u) units)=1) units end)
+  val () = T.check ("Runtime.linkedUnitSources/of-linked-units",
+                     fn () =>
+                       let val units=Runtime.linkedUnits ()
+                       in List.all (fn (u,hash) => List.exists (fn v => v=u) units andalso hash<>"" andalso List.all Char.isHexDigit (explode hash))
+                            (Runtime.linkedUnitSources ()) end)
 
   (* ---- the interrupt
 

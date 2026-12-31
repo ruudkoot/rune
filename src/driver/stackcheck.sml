@@ -59,9 +59,14 @@ struct
                   "underflow" => if hit () then (note "POP where it begins"; C.Op (Opcodes.POP, []) :: code) else code
                 | "handler" => if hit () then (note "POPHANDLER where it begins"; C.Op (Opcodes.POPHANDLER, []) :: code) else code
                 | _ => code
+              val named = List.mapPartial (fn C.OpLab (_, l) => SOME l | C.OpLabImm (_, l, _) => SOME l | _ => NONE) (#code f)
               fun go items =
                 case items of
                   [] => []
+                  (* a jump at a label that nothing names may never be reached, and
+                     the check looks only at what is: not one to corrupt *)
+                | (lab as C.Lab l) :: (it as C.OpLab _) :: rest =>
+                    if List.exists (fn l' => l' = l) named then lab :: go (it :: rest) else lab :: it :: go rest
                 | (it as C.OpLab (opc, l)) :: rest =>
                     if opc = Opcodes.JUMP andalso kind = "height" andalso hit ()
                     then (note "UNIT before a JUMP"; C.Op (Opcodes.UNIT, []) :: it :: go rest)
