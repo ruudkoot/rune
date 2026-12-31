@@ -892,8 +892,7 @@ raised as noted.
   objects allocated at exit (also after the `exit` primitive and an uncaught
   exception). The numbers depend on the program and its input only, not on
   the machine or the heap size, so they serve as performance budgets. With
-  `--restore` the command line says whether to print them, as without it,
-  and they go on from those the image was saved with;
+  `--restore` they go on from those the image was saved with;
 * `runevm-stack --gc-stress N file.rbc` collects before every Nth allocation. With
   N = 1 every allocation moves every live object, which exposes a primitive
   that keeps a heap pointer in a C variable across an allocation
@@ -956,7 +955,8 @@ raised as noted.
   so in any case ([runtime.md](runtime.md), *Watching it*);
 * `runevm-stack --emulate-fork file.rbc` makes `posix_fork` what it is on Windows,
   which has no fork: a second `runevm-stack` is started as `runevm-stack --resume` and
-  handed the whole state of this one (`runtime/image.c`), and it carries on with
+  handed the whole state of this one (`runtime/image.c`), its options too but
+  `--processors` and those that name a file, and it carries on with
   `fork` returning 0. `tests/lang/rt.fork_image` runs so, under ASan and
   `make test-stress` too;
 * `Runtime.restore` does the same from inside a program that is already
@@ -975,7 +975,13 @@ raised as noted.
   line gives others after `FILE` -- or `--`, after which even none are
   others: `runevm --restore FILE -- A B` restores a world whose arguments
   are `A` and `B`, which is how `bin/rune-repl` starts the REPL from its
-  boot image ([repl.md](repl.md)); `--` ends `runevm`'s options anywhere;
+  boot image ([repl.md](repl.md)); `--` ends `runevm`'s options anywhere.
+  The options of the run are those of this command line, as for a `.rbc`,
+  and none is the image's; but the heap is no smaller than the image's, and
+  of each limit (`--heap-limit`, `--stack-size`, `--equality-work`,
+  `--intinf-max-bits`, `--intinf-gmp-memory`) the lower one holds.
+  `Runtime.restore` keeps the options of the process, and its limits
+  likewise; it runs the image without the native code that `--native` read;
 * `runevm --name NAME file.rbc` runs the program as `NAME`, which
   `CommandLine.name` gives rather than the file's: a script that runs a
   `.rbc` as a command of its own gives its own path, as `exec -a` would to

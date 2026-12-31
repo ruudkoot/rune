@@ -1,0 +1,16 @@
+isDir: inval
+access: inval
+fileSize: inval
+rename: inval
+remove: inval
+mkDir: inval
+openDir: inval
+openIn: Io inval
+openOut: Io inval
+openAppend: Io inval
+system: inval
+getEnv: NONE
+save: inval
+restore: inval
+text
+rmDir: done

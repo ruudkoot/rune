@@ -44,6 +44,12 @@ A directory is read as a stream: [`openDir`](#val-opendir), then [`readDir`](#va
 > [`OS.SysErr`](../sig/OS.md#exn-syserr) carrying the reason the system gave; no operation here has an
 > exception of its own.
 
+> **Implementation** `OS.FileSys/no-name-has-a-NUL`. The system's names end at
+> a NUL, so that no file has one in its name. A path that has one raises
+> [`OS.SysErr`](../sig/OS.md#exn-syserr) with `inval`, and nothing is done; so does every other name
+> that a program gives the system: a file to open, a command and its
+> arguments, an environment, the address of a socket.
+
 ## Interface
 
 <pre>

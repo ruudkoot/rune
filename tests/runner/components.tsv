@@ -123,6 +123,7 @@ tests/runner/concurrency.sml	runtime
 tests/runner/fibers.sml	runtime
 tests/runner/concurrent.sml	runtime
 tests/runner/vmstate.sml	runtime
+tests/runner/vmfiles.sml	runtime
 tests/runner/iotests.sml	runtime
 tests/runner/schedulertests.sml	runtime
 tests/runner/models.sml	runtime

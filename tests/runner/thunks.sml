@@ -59,7 +59,10 @@
    that only a suspension's code reads, the suspension forced while the
    low-pause collector's cycle marks and before it is marked: BLACKHOLE
    takes the globals its code reads (gc_barrier_code, runtime/vm.h), so
-   that the cycle's end keeps the CAF the code goes on to read. *)
+   that the cycle's end keeps the CAF the code goes on to read. And cafself,
+   a CAF that a function reads before the call its frame waits in, and reads
+   again when it is called through its own closure, handed out after that
+   call: SELF counts as a naming of the function (isa_caf_walk). *)
 structure Thunks =
 struct
   open Sh
@@ -77,6 +80,9 @@ struct
                  (* a CAF the function of a closure of two parameters alone reaches,
                     which the collector takes back from its field 0 (item 24) *)
                  "cafnary",
+                 (* a CAF that a frame's own closure alone reaches, taken as a value
+                    after the call the frame waits in (SELF) *)
+                 "cafself",
                  (* a CAF that a suspension forced while a cycle marks reads after
                     the cycle's end (the low-pause collector's code barrier) *)
                  "cafcycle",

@@ -184,6 +184,8 @@ static void check_stack(Check *c, int quiet) {
         for (size_t k = 0; k < nf && fr[k].id < low && !c->failed; k++)
             if (fr[k].closure_root && *fr[k].closure_root && heap_is_young(vm, *fr[k].closure_root))
                 check_fail(c, "a frame below the stack's watermark whose closure is young", fr[k].closure_root);
+    }
+    if (vm->frames_active && !c->failed) {
         const char *why = c->failed ? NULL : vm_frames_check(vm);   /* runtime/register's barrier at it (native-frames.md, M5) */
         if (why) check_fail(c, why, NULL);
         why = c->failed ? NULL : gc_stack_check(vm);   /* the stack's summary (copy.c) */
@@ -334,7 +336,8 @@ const char *heap_check(VM *vm, const void **at) {
 
 /* What of the VM's own memory [at, at + length) overlaps, or NULL: a chunk
    of the heap (the old space's, the nursery's, the large objects', the
-   pool's), the value stack or the frames. The raw-address family asks it
+   pool's), the value stack, the frames, the handlers, the globals or the
+   handles. The raw-address family asks it
    of each access under --gc-verify and in the sanitiser builds
    (runtime/address_prim.h; docs/ffi/addresses.md, What can go wrong, 2);
    at + length - 1 does not wrap (address_at checks it first). */
@@ -355,6 +358,9 @@ const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length) {
     for (const Fiber *f = vm->shared->fibers; f; f = f->next)
         if (f != vm->fiber && overlaps(at, length, f->stack, (uint64_t)f->stack_cap * sizeof(Value))) return "a waiting fiber's value stack";
     if (overlaps(at, length, vm->frames, (uint64_t)vm->frames_cap * sizeof(Frame))) return "the frames";
+    if (overlaps(at, length, vm->handlers, (uint64_t)vm->handlers_cap * sizeof(Handler))) return "the handlers";
+    if (overlaps(at, length, vm->shared->globals, (uint64_t)vm->prog.nglobals * sizeof(Value))) return "the globals";
+    if (overlaps(at, length, vm->shared->handles, (uint64_t)vm->shared->handles_cap * sizeof(Value))) return "the handles";
     return NULL;
 }
 

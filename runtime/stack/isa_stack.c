@@ -318,7 +318,7 @@ void disassemble(const Program *p, FILE *out) {
         case CONST_WORD64: fprintf(out, "0wx%llX\n", (unsigned long long)val_word64(c)); break;
         case CONST_REAL: fprintf(out, "%g\n", val_real(c)); break;
         case CONST_CHAR: fprintf(out, "#%lld\n", (long long)val_char(c)); break;
-        case CONST_STRING: fprintf(out, "\"%.*s\"\n", (int)obj_len(val_ptr(c)), obj_bytes(val_ptr(c))); break;
+        case CONST_STRING: fputc('"', out); vm_print_string(out, val_ptr(c)); fputs("\"\n", out); break;
         default: fprintf(out, "?\n");
         }
     }
@@ -527,7 +527,8 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
    Each global the code of function fi reads, along every way on from pc
    and from each handler the function installs (a call the frame waits on
    may raise into it), given to global; each function an operand names --
-   one it calls by name or makes a closure of -- given to callee. The room
+   one it calls by name or makes a closure of -- given to callee, and fi
+   itself where it takes its own closure for a value (SELF). The room
    of the walk is the caller's, kept from one walk to the next. */
 int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx) {
@@ -561,6 +562,7 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
         uint32_t pc = work[--nw];
         uint8_t op = p->code[pc];
         if (op >= OP__COUNT) return -1;
+        if (op == OP_SELF) callee(ctx, fi);   /* the closure as a value, which may be called from its start */
         uint32_t len = (uint32_t)instr_length(p->code[pc]);
         for (uint32_t k = 0; k < op_nargs[op]; k++) {
             int kind = op_kinds[op][k];

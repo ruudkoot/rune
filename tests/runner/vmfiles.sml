@@ -1,0 +1,186 @@
+(* What the VM is given besides a program: its options, where a world is
+   carried on as where a program starts, and the files that it reads. The
+   program is tests/runtime/vmfiles.sml, whose first argument says what it
+   does, where a scenario names no other. *)
+structure VMFiles =
+struct
+  open Sh
+  exception Failed of string
+  fun need (ok, why) = if ok then () else raise Failed why
+  fun protect f () = f () handle Failed why => say ("FAIL " ^ why ^ "\n")
+  fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* a run in the directory of a test: its status, its output and its errors *)
+  fun runs dir =
+    let
+      val n = ref 0
+      fun at cmd =
+        let
+          val () = n := !n + 1
+          val name = dir ^ "/run" ^ Int.toString (!n)
+          val status = exec {cmd = cmd, dir = SOME dir, stdin = "", stdout = name ^ ".out", stderr = name ^ ".err", timeout = 120}
+        in {status = status, out = read (name ^ ".out"), err = read (name ^ ".err"), name = name} end
+      (* one that ends well and prints this *)
+      fun prints (what, want, cmd) =
+        let val r as {status, out, err, ...} = at cmd
+        in
+          need (status = 0 andalso out = want ^ "\n",
+                what ^ ": status " ^ Int.toString status ^ ", " ^ String.toString out ^ ", " ^ String.toString (String.substring (err, 0, Int.min (200, size err))));
+          r
+        end
+    in {at = at, prints = prints} end
+  fun fresh name =
+    let val dir = run ^ "/vm-files/" ^ name in rmTree dir; mkdirs dir; dir end
+  fun compiledOf (source, dir, options) =
+    let
+      val out = dir ^ "/prog.rbc"
+      val status = exec {cmd = [fromRoot "bin/rune"] @ options @ ["-o", out, source], dir = SOME root, stdin = "",
+                         stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
+    in need (status = 0, source ^ " does not compile: " ^ firstNonEmpty (dir ^ "/compile.log")); out end
+  fun compiled (dir, options) = compiledOf ("tests/runtime/vmfiles.sml", dir, options)
+  (* the number before a word in the lines that --stats and --count print *)
+  fun before' word text =
+    let
+      fun go (n :: w :: rest) = if String.isPrefix word w then IntInf.fromString n else go (w :: rest)
+        | go _ = NONE
+    in go (String.tokens Char.isSpace text) end
+  fun number (word, text) =
+    case before' word text of SOME n => n | NONE => raise Failed ("no number of " ^ word ^ " in " ^ String.toString text)
+
+  (* ---- the options that a world is carried on with *)
+  fun options () =
+    let
+      val dir = fresh "options"
+      val {at, prints} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, [])
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "world", "w.img"]))
+      fun restored (what, options) = #err (prints (what, "restored 100000", vm :: options @ ["--restore", "w.img"]))
+      val () = need (restored ("restored", []) = "", "a world carried on says something of its own")
+      val plain = number ("collections", restored ("--stats --restore", ["--stats"]))
+      val stressed = restored ("--gc-stress --restore", ["--stats", "--gc-stress", "1000"])
+      val () = need (number ("collections", stressed) > plain + 50, "--gc-stress does nothing to a world carried on: " ^ String.toString stressed)
+      val sized = restored ("--heap-size --restore", ["--stats", "--heap-size", "50331648"])
+      val () = need (String.isSubstring "semispace 50331648 bytes" sized, "--heap-size does nothing to a world carried on: " ^ String.toString sized)
+      val counted = number ("instructions", restored ("--count --restore", ["--count"]))
+      val () = need (counted > 100000, "a world carried on counts " ^ IntInf.toString counted ^ " instructions")
+
+      (* the instructions of a world that the process that saved it carries
+         on are that world's: none of the 100,000 turns between, in every engine *)
+      fun again (vm, options, prog) =
+        number ("instructions", #err (prints (String.concatWith " " (OS.Path.file vm :: options), "restored", vm :: "--count" :: options @ [prog, "count", "c.img"])))
+      val loop = again (vm, ["--jit=off"], prog)
+      val () = need (loop < 100000, "Runtime.restore keeps the count of what it leaves: " ^ IntInf.toString loop)
+      val () = need (again (vm, ["--jit=all"], prog) = loop andalso again (vm, [], prog) = loop, "the engines count a restored world differently")
+      val () = need (again (fromRoot "bin/runevm-stack", [], compiled (dir, ["--target=stack"])) < 100000, "Runtime.restore keeps the count of what it leaves, in the stack VM")
+    in say "PASS the options of a world carried on\n" end
+
+  (* ---- a world carried on by a program that native code runs *)
+  fun native () =
+    let
+      val dir = fresh "native"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, ["--native"])
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "again", "w.img"]))
+      (* it is bytecode, and may be saved as any *)
+      val () = ignore (prints ("carried on", "saved again", [vm, "--native", prog, "restore", "w.img"]))
+      val () = ignore (prints ("and again", "restored again", [vm, "--restore", "w.img.2"]))
+    in say "PASS a world that a native program carries on\n" end
+
+  (* ---- what the VM is refused, or finds in its surroundings *)
+  fun surroundings () =
+    let
+      val dir = fresh "surroundings"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, [])
+      (* memory that the system does not give is an exception where the heap
+         has no nursery too, whose collections are left out: one that finds
+         no room for what it copies ends the program *)
+      fun small options = ["/bin/sh", "-c", "ulimit -v 300000; exec \"$@\"", "sh", vm] @ options @ [prog, "arrays"]
+      val () = ignore (prints ("300 MB of address space", "Size", small []))
+      val () = ignore (prints ("300 MB of address space, --nursery 0", "Size", small ["--heap-size", "1000000000", "--nursery", "0"]))
+      (* a time zone of 72 characters, forty times *)
+      val zone = String.concat (List.tabulate (9, fn _ => "ABCDEFGH"))
+      val () = ignore (prints ("a long time zone", "72 true", ["/usr/bin/env", "TZ=<" ^ zone ^ ">0", vm, prog, "zone"]))
+      (* the collections' log has the slots of the stack once, whatever collects the old space *)
+      fun slots options =
+        let val r = prints ("--gc-log", "10000", vm :: options @ ["--gc-log", "log", prog, "live"])
+            val l = lines (read (dir ^ "/log"))
+            val names = case List.find (String.isPrefix "# seq ") l of SOME s => tl (String.tokens Char.isSpace s) | NONE => raise Failed "a log without a head"
+            val row = case List.find (fn s => s <> "" andalso not (String.isPrefix "#" s)) l of SOME s => String.tokens Char.isSpace s | NONE => raise Failed "a log without a collection"
+            fun of' name = case List.find (fn (n, _) => n = name) (ListPair.zip (names, row)) of SOME (_, v) => v | NONE => raise Failed ("no " ^ name ^ " in the log")
+        in ignore r; of' "slots" ^ " " ^ of' "live_slots" ^ " " ^ of' "frames" end
+      val () = need (slots ["--old-space", "compact"] = slots [], "the log counts the stack's slots twice where the old space is compacted")
+    in say "PASS what the VM finds around it\n" end
+
+  (* ---- a stack of so many bytes, whose end the program catches: it comes at
+     the call that passes it, in either VM *)
+  fun limit () =
+    let
+      val dir = fresh "limit"
+      val {prints, ...} = runs dir
+      fun one (vm, options) =
+        ignore (prints (vm ^ " --stack-size", "within within within within within within",
+                        [fromRoot vm, "--stack-size", "65536", compiledOf ("tests/runtime/stacklimit.sml", dir, options)]))
+    in one ("bin/runevm-stack", ["--target=stack"]); one ("bin/runevm", []); say "PASS the end of the stack\n" end
+
+  (* ---- the debugger's hook that raises, and is called again *)
+  fun hook () =
+    let
+      val dir = fresh "hook"
+      val {prints, ...} = runs dir
+      val prog = compiledOf ("tests/runtime/debughook.sml", dir, ["--allow-prim"])
+    in ignore (prints ("a hook that raises", "escaped, 1 call\nmine, 2 calls\nmine, 3 calls", [fromRoot "bin/runevm", prog])); say "PASS the debugger's hook\n" end
+
+  (* ---- foreign memory of more bytes than the heap has room for *)
+  fun foreign () =
+    let
+      val dir = fresh "foreign"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiledOf ("tests/runtime/foreignread.sml", dir, ["--library", "ffi/runtime"])
+      val () = ignore (prints ("foreign memory read", "40000000", [vm, prog]))
+      val () = ignore (prints ("and with --heap-limit", "RuneForeign.Error", [vm, "--heap-limit", "20000000", prog]))
+    in say "PASS foreign memory and the heap's limit\n" end
+
+  (* ---- the census VM, which has no nursery whatever it is told *)
+  fun census () =
+    let
+      val dir = fresh "census"
+      val {prints, at} = runs dir
+      val vm = fromRoot "bin/runevm-census"
+      val prog = compiled (dir, [])
+      (* its table of the calls has the representations of the last kinds too *)
+      val () = mkdirs (dir ^ "/trace")
+      val () = ignore (prints ("--census-dir", "CAFEBABE00000065", [vm, "--census-dir", "trace", prog, "wide"]))
+      val () = need (List.exists (String.isPrefix "CALLK\tWORD\tWORD64\t") (lines (read (dir ^ "/trace/census.txt"))),
+                     "the census does not count a call that is given a word of 64 bits as one")
+      (* it has no nursery in a world carried on either *)
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "world", "w.img"]))
+      val () = ignore (prints ("a world carried on", "restored 100000", [vm, "--restore", "w.img"]))
+      val r = at [vm, "--census-dir", "trace", "--restore", "w.img"]
+      val () = need (#status r = 2 andalso String.isSubstring "--census-dir" (#err r), "--census-dir with --restore: " ^ String.toString (#err r))
+    in say "PASS the census VM's worlds\n" end
+
+  (* ---- the inventory: each scenario, what it needs and its memory in MB *)
+  val scenarios =
+    ("options", options, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("native", native, ["bin/runevm"], 200) ::
+    ("surroundings", surroundings, ["bin/runevm"], 300) ::
+    ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("hook", hook, ["bin/runevm"], 200) ::
+    ("foreign", foreign, ["bin/runevm"], 300) ::
+    ("census", census, ["bin/runevm-census"], 200) ::
+    []
+  fun ourselves (name, _, needs, memory) =
+    Test.needs (["bin/rune-test", "bin/rune"] @ needs)
+      (Test.it name {program = fromRoot "bin/rune-test", args = ["rune-test", "vm-files", name], env = NONE, dir = NONE, stdin = NONE,
+                     timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
+                     judge = failLines} : Run.command Test.tree)
+  val tree = tagged ["check", "component:runtime"] (Test.describe "vm-files" (List.map ourselves scenarios))
+  fun command ["vm-files", name] =
+        Option.map (fn (_, scenario, _, _) => protect scenario) (List.find (fn (n, _, _, _) => n = name) scenarios)
+    | command _ = NONE
+end
