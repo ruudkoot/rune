@@ -77,7 +77,7 @@ SML rejects, or reject some that SML accepts.
 | dec.fun.clauses | Multiple clauses `fun f 0 = ... \| f n = ...`, mutual recursion with `and` | Supported | All clauses must have the same name and arity. |
 | dec.fun.infix | Infix function definitions `fun x ++ y = ...` and `fun (x ++ y) z = ...` | Supported | Requires a prior `infix` directive. |
 | dec.type | `type` abbreviations with parameters | Supported | |
-| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` and `=` cannot be rebound, nor `it` as a constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
+| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` and `=` cannot be rebound, nor `it` as a constructor. No bar stands before the first constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
 | dec.datatype.poly | Parameterized datatypes `datatype ('a, 'b) t = ...` | Supported | |
 | dec.datatype.mutual | Mutually recursive datatypes with `and` | Supported | |
 | dec.datatype.withtype | `datatype ... withtype ...` | Supported | |
@@ -97,7 +97,7 @@ SML rejects, or reject some that SML accepts.
 |---|---|---|---|
 | exp.literal | Integer, word, real, character and string constants | Supported | |
 | exp.tuple | Tuples `(a, b)`, unit `()` | Supported | |
-| exp.record | Records `{a = 1, b = "x"}`, structural equality, label order irrelevant | Supported | Fields are evaluated in source order. |
+| exp.record | Records `{a = 1, b = "x"}`, structural equality, label order irrelevant | Supported | Fields are evaluated in source order. A numeric label is a decimal numeral that does not start with 0 (Section 2.4), and no comma ends a row, here and in patterns and types. |
 | exp.record.select | Selectors `#lab` (including numeric labels `#2`) | Supported | The record type must be determined by the end of the top-level declaration, or of the context `--flex-records` names (*Flexible records* above). |
 | exp.list | List syntax `[a, b, c]` | Supported | |
 | exp.seq | Sequencing `(e1; e2; e3)` | Supported | |
@@ -123,10 +123,10 @@ SML rejects, or reject some that SML accepts.
 | pat.const | Constant patterns: int, word, string, char | Supported | Real constants are rejected. |
 | pat.con | Constructor patterns, nullary and with arguments, nested | Supported | An application head is an unparenthesized constructor identifier; `(C) p` is rejected, while `(C p)` is a grouped application. |
 | pat.tuple | Tuple patterns and `()` | Supported | |
-| pat.record | Record patterns `{a, b = p, c : ty}` | Supported | |
+| pat.record | Record patterns `{a, b = p, c : ty}` | Supported | A field by its name alone (`a`, `c : ty`, `d as p`) is an identifier, not a numeric label. |
 | pat.record.flex | Flexible record patterns `{a, ...}` | Supported | The full set of labels must be determined by the end of the top-level declaration, or of the context `--flex-records` names (*Flexible records* above). |
 | pat.list | List patterns `[]`, `[p1, p2]`, `p :: ps` | Supported | |
-| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43). |
+| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43), and stands without parentheses. |
 | pat.annot | Typed patterns `p : ty` | Supported | |
 | pat.ref | `ref p` patterns | Supported | |
 | pat.or | Or-patterns `(p1 \| ... \| pn)`, an extension (Successor ML, SML/NJ): only with `--or-patterns` | Supported | A parenthesized pattern of alternatives, nested anywhere a pattern is, matches what one of them matches, trying them in order. Every alternative binds the same variables, at the same types. A match with one is compiled as a decision tree at every level, each alternative a way to the rule's body, which is not copied. |
