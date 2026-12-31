@@ -311,15 +311,17 @@ struct
           val result=call "PeekMessageW" [address(M.raw buffer),filterWindow "PeekMessageW" token,w32 minimum,w32 maximum,
             unsigned(if remove then 1 else 0)] handle exn=>(M.release buffer;raise exn)
       in if word result=0w0 then (M.release buffer;NONE) else SOME(copied buffer) end
-    fun discardMessage token=
-      let val entry=queuedMessage "discardMessage" token
-      in M.release(#buffer entry);queued:=List.filter(fn entry:queuedEntry=>Win32Common.queuedKey(#token entry)<>Win32Common.queuedKey token)(!queued) end
+    (* a copy is consumed before the system has it, whose window procedure may name it again *)
+    fun consumed function token=
+      let val entry=queuedMessage function token
+      in queued:=List.filter(fn entry:queuedEntry=>Win32Common.queuedKey(#token entry)<>Win32Common.queuedKey token)(!queued);#buffer entry end
+    fun discardMessage token=M.release(consumed "discardMessage" token)
     fun translateMessage token=word(call "TranslateMessage" [address(M.raw(#buffer(queuedMessage "TranslateMessage" token)))])<>0w0
     fun dispatchMessage token=
-      let val entry=queuedMessage "DispatchMessageW" token
-          val result=call "DispatchMessageW" [address(M.raw(#buffer entry))]
-            handle exn=>(discardMessage token;raise exn)
-      in discardMessage token;Int64.fromLarge(integer result) end
+      let val buffer=consumed "DispatchMessageW" token
+          val result=call "DispatchMessageW" [address(M.raw buffer)]
+            handle exn=>(M.release buffer;raise exn)
+      in M.release buffer;Int64.fromLarge(integer result) end
     fun postQuitMessage code=ignore(call "PostQuitMessage" [R.Signed(Int64.fromLarge(Int32.toLarge code))])
     fun postMessage(token,message)=ignore(checked "PostMessageW" (messageArguments(#raw(window "PostMessageW" token))(encode message)))
     fun sendMessage(token,message)=Int64.fromLarge(integer(call "SendMessageW" (messageArguments(#raw(window "SendMessageW" token))(encode message))))
@@ -394,9 +396,11 @@ struct
           let val answer=R.dispose{resource=raw,call=Config.prepare "DeleteObject",arguments=[address raw],failure=R.Zero}
           in if #disposed answer then () else nativeError "DeleteObject" (#result answer) end
         val handleValue=if owned then adoptOwned raw cleanup else adopt raw
+        fun register()=(objects:={token=token,raw=handleValue,kind=kind,owned=owned,live=ref true,selected=ref 0,active=ref 0}:: !objects;token)
     in case List.find(fn entry:objectEntry=> #raw entry=handleValue andalso !(#live entry))(!objects) of
-        SOME entry=> #token entry
-      | NONE=>(objects:={token=token,raw=handleValue,kind=kind,owned=owned,live=ref true,selected=ref 0,active=ref 0}:: !objects;token) end
+        NONE=>register()
+      | SOME entry=>if not owned then #token entry
+          else (* a new object has the handle: the old one is gone *) (#live entry:=false;register()) end
   structure Gdi =
   struct
     fun rgb colour=if Word32.andb(colour,0wxFF000000)=0w0 then ()
@@ -404,6 +408,7 @@ struct
     fun createPen{style,width,colour}=
       if style<>0 orelse width<0 then unsupported "only solid nonnegative-width pens are supported" else
       let val ()=rgb colour
+          val ()=guard "CreatePen"
           val _=Config.prepare "DeleteObject"
           val pen=Win32Common.freshPen()
           val raw=pointer "CreatePen" (call "CreatePen" [signed style,signed width,w32 colour])
@@ -411,6 +416,7 @@ struct
       in pen end
     fun createSolidBrush colour=
       let val ()=rgb colour
+          val ()=guard "CreateSolidBrush"
           val _=Config.prepare "DeleteObject"
           val brush=Win32Common.freshBrush()
           val _=registerObject(pointer "CreateSolidBrush" (call "CreateSolidBrush" [w32 colour]))Brush true(Win32Common.brushObject brush)

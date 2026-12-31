@@ -13,12 +13,16 @@ struct
   val ()=check("monotonic counter",W.Kernel.queryPerformanceCounter()>=firstCounter)
   val events=ref([]:string list)
   val windowValue=ref(NONE:T.window option)
+  val dispatched=ref(NONE:T.queued option)
   val atom=W.User.registerClassEx{name="RuneffiNativeGuiContract",instance=instance,style=0w3,
     procedure=fn(window,message)=>case message of
       T.NcCreate=>(windowValue:=SOME window;events:="nc-create":: !events;T.Default)
     | T.Create=>(events:="create":: !events;T.Default)
     | T.Application{code=0wx8001,...}=>(check("nested send",W.User.sendMessage(window,T.Application{code=0wx8002,w=0w0,l=0})=22);T.Result 11)
-    | T.Application{code=0wx8002,...}=>T.Result 22
+    | T.Application{code=0wx8002,...}=>
+        (case !dispatched of NONE=>()
+         | SOME copy=>(dispatched:=NONE;
+             check("message consumed by its dispatch",rejected(fn()=>ignore(W.User.dispatchMessage copy))));T.Result 22)
     | T.Paint=>(W.User.withPaint window(fn(paint,rect)=>
         let val brush=W.Gdi.objectBrush(W.Gdi.getStockObject 0)
             val ()=W.User.fillRect(paint,rect,brush)
@@ -58,6 +62,7 @@ struct
   val ()=check("discarded message stale",rejected(fn()=>ignore(W.User.dispatchMessage snapshot)))
   val message=case W.User.getMessage{window=SOME window,minimum=0wx8002,maximum=0wx8002} of T.Message q=>q | _=>raise Fail "message result"
   val _=W.User.translateMessage message
+  val ()=dispatched:=SOME message
   val ()=check("dispatch status",W.User.dispatchMessage message=22)
   val ()=check("dispatched message stale",rejected(fn()=>ignore(W.User.translateMessage message)))
   val _=W.User.sendMessage(window,T.Close)
