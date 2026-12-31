@@ -63,7 +63,7 @@ CASE(ENV) {
     pc += 5;
     count++;
     Obj *c = FRAME->closure;
-    if (!c || (uint32_t)a + 1 >= obj_len(c)) FATAL("environment slot %d out of range", a);
+    if (!c || !obj_has_env(c) || (uint32_t)a + 1 >= obj_len(c)) FATAL("environment slot %d out of range", a);
     PUSH(obj_field(c, a + 1));
     NEXT;
 }
@@ -71,8 +71,9 @@ CASE(SELF) {
     TRACE(OP_SELF, 0, 0);
     pc += 1;
     count++;
-    if (!FRAME->closure) FATAL("SELF outside a closure");
-    PUSH(mk_ptr(FRAME->closure));
+    Obj *c = FRAME->closure;
+    if (!c || (obj_kind(c) != K_CLOSURE && obj_kind(c) != K_THUNK)) FATAL("SELF outside a closure");
+    PUSH(mk_ptr(c));
     NEXT;
 }
 CASE(GLOBAL) {
@@ -188,9 +189,8 @@ CASE(CALL) {
     if ((uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t at = (size_t)(sp - vm->stack);
+    ROOM(at, fn, 1);
     vm_push_frame(vm, (uint32_t)fidx, c, PC, at);
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     slot[0] = arg;
     for (uint32_t i = 1; i < fn->nlocals; i++) slot[i] = mk_unit();
@@ -210,10 +210,9 @@ CASE(TAILCALL) {
     if ((uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t at = FRAME->base;
+    ROOM(at, fn, 0);
     FRAME->func = (uint32_t)fidx;
     FRAME->closure = c;
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     slot[0] = arg;
     for (uint32_t i = 1; i < fn->nlocals; i++) slot[i] = mk_unit();
@@ -344,10 +343,12 @@ CASE(PRIM) {
     count++;
     SYNC();
     /* A primitive that says PRIM_NEW_WORLD has put another program
-       here (Runtime.restore); RELOAD takes its code again, and the
-       pc with it. */
-    (void)prim_table[a](vm);
-    if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
+       here (Runtime.restore), whose frames have no room yet for what
+       the loop pushes: it is made, the count is that world's, and
+       RELOAD takes its code again, and the pc with it. */
+    int r = prim_table[a](vm);
+    if (r == PRIM_NEW_WORLD) make_room(vm);
+    if (r == PRIM_NEW_WORLD || a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* (bounded callbacks executed instructions) */
     RELOAD();
     NEXT;
 }
@@ -384,9 +385,8 @@ CASE(CALLK) {
     POLL();
     Function *fn = &p->funcs[a];
     size_t at = (size_t)(sp - vm->stack) - (size_t)b;
+    ROOM(at, fn, 1);
     vm_push_frame(vm, (uint32_t)a, NULL, PC, at);
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     for (uint32_t i = (uint32_t)b; i < fn->nlocals; i++) slot[i] = mk_unit();
     ENTER(slot, fn);
@@ -418,10 +418,9 @@ CASE(TAILCALLK) {
     Function *fn = &p->funcs[a];
     size_t at = FRAME->base;
     size_t from = (size_t)(sp - vm->stack) - (size_t)b;
+    ROOM(at, fn, 0);
     FRAME->func = (uint32_t)a;
     FRAME->closure = NULL;
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     memmove(slot, vm->stack + from, (size_t)b * sizeof(Value));
     for (uint32_t i = (uint32_t)b; i < fn->nlocals; i++) slot[i] = mk_unit();
@@ -490,9 +489,8 @@ CASE(ENTER) {
     if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t at = (size_t)(sp - vm->stack);
+    ROOM(at, fn, 1);
     vm_push_frame(vm, (uint32_t)fidx, c, PC, at);
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     slot[0] = arg;
     for (uint32_t i = 1; i < fn->nlocals; i++) slot[i] = mk_unit();
@@ -542,9 +540,8 @@ CASE(CALLN) {
     if ((uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t at = (size_t)(sp - vm->stack) - (size_t)n - 1;
+    ROOM(at, fn, 1);
     vm_push_frame(vm, (uint32_t)fidx, c, PC, at);
-    size_t need = at + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     Value *slot = vm->stack + at;
     memmove(slot, slot + 1, (size_t)n * sizeof(Value));
     for (uint32_t i = (uint32_t)n; i < fn->nlocals; i++) slot[i] = mk_unit();
@@ -566,13 +563,11 @@ CASE(TAILCALLN) {
     if ((uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t at = FRAME->base;
+    ROOM(at, fn, 0);
     FRAME->func = (uint32_t)fidx;
     FRAME->closure = c;
-    size_t need = at + fn->nlocals + fn->maxstack;
-    Value *from = sp - n;
-    if (need > vm->stack_cap) { size_t k = (size_t)(from - vm->stack); vm_grow_stack(vm, need); from = vm->stack + k; }
     Value *slot = vm->stack + at;
-    memmove(slot, from, (size_t)n * sizeof(Value));
+    memmove(slot, sp - n, (size_t)n * sizeof(Value));
     for (uint32_t i = (uint32_t)n; i < fn->nlocals; i++) slot[i] = mk_unit();
     ENTER(slot, fn);
     NEXT;

@@ -12,8 +12,11 @@ struct
              byte(i+2)>=128 andalso byte(i+2)<=191 then
             ((byte i-224)*4096+(byte(i+1)-128)*64+byte(i+2)-128,3)
           else fail i "malformed foreign text"
-        fun go(i,acc)=if i=n then rev acc else let val(cp,width)=next i in go(i+width,(i,cp)::acc) end
-    in go(0,[]) end
+        (* a high surrogate and a low one after it are one scalar's UTF-16, which WTF-8 writes as that scalar alone *)
+        fun go(i,high,acc)=if i=n then rev acc else let val(cp,width)=next i
+          in if high andalso cp>=56320 andalso cp<=57343 then fail i "surrogate pair in foreign text"
+             else go(i+width,cp>=55296 andalso cp<=56319,(i,cp)::acc) end
+    in go(0,false,[]) end
   fun utf8 cp=if cp>=55296 andalso cp<=57343 then String.implode
       [Char.chr(224+cp div 4096),Char.chr(128+cp div 64 mod 64),Char.chr(128+cp mod 64)] else Utf8.encode cp
   fun prefix width terminated bytes=

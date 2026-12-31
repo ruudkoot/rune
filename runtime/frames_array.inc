@@ -72,6 +72,8 @@ const char *vm_frames_check(VM *vm) { (void)vm; return NULL; }
 size_t vm_frames_low(const VM *vm) { return vm->fp_low; }
 
 size_t vm_frame_push(VM *vm, uint32_t func, Obj *closure, uint32_t ret_pc, size_t top) {
+    size_t need = top + vm->prog.funcs[func].nlocals;   /* who pushes the frame writes its locals (callback.c) */
+    if (need > vm->stack_cap) vm_grow_stack(vm, need);
     vm_push_frame(vm, func, closure, ret_pc, top);
     return top;
 }

@@ -143,8 +143,11 @@ val toLowerString : string -> string
 val toTitleString : string -> string
 ```
 
-`toTitleString s` is the word-boundary titlecasing of the UTF-8 string
-`s`.
+`toTitleString s` is the titlecase mapping of the UTF-8 string `s`, word
+by word.
+
+In each word of [`WordBreak`](../str/WordBreak.md) the first cased character becomes titlecase
+and those after it lowercase, so that `"A1B"`, one word, gives `"A1b"`.
 
 **Example** `toTitleString "hello world" = "Hello World" andalso toTitleString "don't" = "Don't"`
 
@@ -191,7 +194,8 @@ including `Final_Sigma`.
 val toTitleCodes : int vector -> int vector
 ```
 
-`toTitleCodes cs` is the word-boundary titlecasing of the scalar vector `cs`.
+`toTitleCodes cs` is the titlecase mapping of the scalar vector `cs`, word
+by word as [`toTitleString`](#val-totitlestring) makes it.
 
 **Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if an element of `cs` is not a scalar value ([`Utf8.isScalar`](../sig/UTF8.md#val-isscalar)).
 

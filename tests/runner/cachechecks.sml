@@ -261,7 +261,8 @@ struct
      fingerprint in the layers the description of the codecs marks it in
      (tools/codecs/compiler.sml) and no other, and the sameness of two
      bindings as it marks; and so does each fact a fingerprint reads of the
-     compiler's tables by hand. Every check holds, and the program has a
+     compiler's tables by hand, and each a unit's identity says of a value it
+     has from a unit before it (UnitBasis.importStamp). Every check holds, and the program has a
      binding of each kind, so that each field and each fact is changed at
      least once. *)
   val oracleProgram =
@@ -281,6 +282,8 @@ struct
      "Env.TyStr.fcn.T.TAbbrev.t", "Env.TyStr.cons", "Env.Env.vals", "Env.Env.tys", "Env.Env.strs",
      "facts.primAliases", "facts.knownBefore", "facts.effects", "facts.globalAliases", "facts.primGlobals",
      "facts.inlineHashes", "facts.across", "facts.constantsBefore",
+     "import.primAliases", "import.knownBefore", "import.effects", "import.globalAliases", "import.primGlobals",
+     "import.inlineHashes", "import.across", "import.constantsBefore",
      "definition.eq", "definition.realisation", "definition.constructors"]
 
   fun fpOracle (s : state) =

@@ -1050,6 +1050,56 @@ struct
                length found=4 andalso List.all (fn file => file="other.sml") found);
              A.close context end
     in run (NONE,false);run (NONE,true);run (SOME ["second.sml"],false);run (SOME ["second.sml"],true);C.close parent end
+  (* An edit that moves a definition and leaves its unit's identity: what a
+     unit closed since has of it through another unit (structure S=A) is at
+     the place it had when that unit was elaborated, and is found by it still *)
+  fun movedUnderAnAlias () =
+    let val parent=compiler ()
+        val front=input ("front.sml","val p=1\n","1")
+        val defines=input ("defines.sml","structure A=struct val x=1 end\n","1")
+        val alias=input ("alias.sml","structure S=A\n","1")
+        val user=input ("user.sml","val y=S.x\n","1")
+        val moved=edited (defines,"\n\n\n" ^ #text defines)
+        fun run focus=
+          let val context=A.create (parent,{context="moved-alias"})
+              val ()=A.focus (context,focus)
+              val how=case focus of NONE => "open" | SOME files => "closed but for " ^ String.concatWith " " files
+              val before'=analyze (context,[front,defines,alias,user])
+              val inputs=[edited (front,"val p=1 val q=2\n"),moved,alias,edited (user,"val y=S.x+A.x\n")]
+              val after=analyze (context,inputs)
+          in check ("S.x is found where it is now (" ^ how ^ ")",null (A.diagnostics after) andalso sameUnits (after,freshly (parent,inputs)));
+             check ("and where it was (" ^ how ^ ")",sameUnits (before',freshly (parent,[front,defines,alias,user])));
+             A.close context end
+    in List.app run [NONE,SOME [],SOME ["front.sml"],SOME ["user.sml"]];C.close parent end
+  (* A comment is found from a closed unit's text as from an open one's,
+     where the text is read by a fixity that another unit gives *)
+  fun closedDocumentation () =
+    let val parent=compiler ()
+        val front="datatype t = +++ of int * int\nfun first (a +++ b) = a\n(* the answer *)\nfun "
+        val inputs=[input ("ops.sml","infix 6 +++\n","1"),input ("uses.sml",front ^ "answer (a +++ b) = first (b +++ a)\n","1"),
+                    input ("last.sml","val z = answer (1 +++ 2)\n","1")]
+        fun run focus=
+          let val context=A.create (parent,{context="closed-documentation"})
+              val ()=A.focus (context,focus)
+              val snapshot=analyze (context,inputs)
+              val at=size front
+          in check ("no diagnostics",null (A.diagnostics snapshot));
+             check ("the comment of a declaration",A.documentationAt (snapshot,{file="uses.sml",start=at,stop=at+6})=SOME "the answer");
+             A.close context end
+    in List.app run [NONE,SOME ["last.sml"]];C.close parent end
+  (* Two units edited together, of which one keeps its identity: each is
+     checked or reused, and counted once *)
+  fun countedOnce () =
+    let val parent=compiler ()
+        val context=A.create (parent,{context="counted-once"})
+        val a=input ("a.sml","structure A=struct val x=1 end\n","1")
+        val b=input ("b.sml","structure B=struct val y=A.x end\n","1")
+        val c=input ("c.sml","val z=B.y\n","1")
+        val _=analyze (context,[a,b,c])
+        val after=analyze (context,[edited (a,"(* said *)\nstructure A=struct val x=1 end\n"),edited (b,"structure B=struct val y=A.x val w=2 end\n"),c])
+        val {checked,reused,...}=A.work after
+    in check ("a walk was needed",#walked (A.route after));
+       check ("each unit is checked or reused",checked=2 andalso reused=1);A.close context;C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
@@ -1108,6 +1158,9 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "virtual-library" CompilerAnalysisTests.virtualLibrary,
      Test.it "rebinding-removed" CompilerAnalysisTests.rebindingRemoved,
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
-     Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor]
+     Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
+     Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
+     Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
+     Test.it "counted-once" CompilerAnalysisTests.countedOnce]
 end)
 val ()=CompilerAnalysisTestMain.main ()

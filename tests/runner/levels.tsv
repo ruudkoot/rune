@@ -684,6 +684,7 @@ slow	incremental/S127	11.3
 slow	incremental/S128	7.4
 slow	incremental/S129	6.9
 slow	incremental/S130	6.6
+slow	incremental/S135	3.3
 slow	incremental/S24	4.1
 slow	incremental/S25	5.6
 slow	incremental/S26	4.1
@@ -707,8 +708,12 @@ slow	incremental/across-project	7.8
 slow	incremental/blank-functors	39.6
 slow	incremental/blank-marked	22.7
 slow	incremental/blank-project	34.1
+slow	incremental/fact-inlfunctorconstant	2.6
+slow	incremental/fact-reexportopen	1.9
+slow	incremental/fact-reexportworker	1.8
 slow	incremental/flag-O0	7.1
 slow	incremental/flag-O2	7.7
+slow	incremental/flag-alike	4.0
 slow	incremental/flag-basis-all	15.8
 slow	incremental/flag-check-casts	10.6
 slow	incremental/flag-default-word64	5.8
@@ -720,6 +725,7 @@ slow	incremental/flag-functor-budget-1	7.0
 slow	incremental/flag-int-bits-64	6.9
 slow	incremental/flag-lib-default-int64	5.1
 slow	incremental/flag-lib-flex-records	4.7
+slow	incremental/flag-lib-or-patterns-unneeded	2.9
 slow	incremental/flag-match-work-more	6.6
 slow	incremental/flag-no-inline-functors	8.2
 slow	incremental/flag-no-unicode-lints	5.0
@@ -1245,6 +1251,7 @@ slow	lib/exif/props	6.5
 slow	lib/exif/write	5.7
 slow	lib/fd/fd	4.8
 slow	lib/fd/props	5.5
+slow	lib/ffi/model/cases	7.4
 slow	lib/ffi/model/generate	6.3
 slow	lib/ffi/model/policy	4.0
 slow	lib/ffi/model/target	4.2
@@ -2408,6 +2415,9 @@ slow	scale/wildfirst/lint2	4.1
 slow	scale/wildfirst/lsp	7.8
 slow	scale/wildfirst/repl	4.5
 slow	scale/wildfirst/smoke	5.3
+slow	scenarios/buildfile/dynamic-whole	4.1
+slow	scenarios/buildfile/marks-left-out	2.7
+slow	scenarios/buildfile/no-children	2.1
 slow	scenarios/buildfile/preprocess-up-to-date	7.0
 slow	scenarios/buildfile/selection-by-uses	9.1
 slow	scenarios/buildfile/stale-index	22.2

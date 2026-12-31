@@ -1,0 +1,7 @@
+- val it = "2.99999999999999988898E~1" : string
+- val it = () : unit
+- val x = 0.3 : real
+- val it = () : unit
+- val it = "2.99999999999999988898E~1" : string
+- val it = true : bool
+- 

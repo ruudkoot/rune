@@ -239,7 +239,8 @@ struct
     in take (ranks,chosen);chosen end
 
   (* Where a unit's source was, from its name, for what has no record of it:
-     no rank, and under lib for a library's file. *)
+     no rank, and under lib for a library's file. One that is a path from a
+     root has a colon where its path has, or its drive. *)
   fun sourceOf (lib : string option, name : string) : string =
     let
       val stem = case List.rev (String.fields (fn c => c = #"#") name) of
@@ -250,7 +251,7 @@ struct
     in
       case (lib,String.fields (fn c => c = #":") stem) of
         (SOME lib,library :: path) =>
-          if null path then stem else lib ^ "/" ^ library ^ "/" ^ String.concatWith ":" path
+          if null path orelse OS.Path.isAbsolute stem then stem else lib ^ "/" ^ library ^ "/" ^ String.concatWith ":" path
       | _ => stem
     end
 end

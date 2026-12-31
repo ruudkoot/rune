@@ -250,61 +250,14 @@ struct
     end
 
   (* Whether a function is a suspension's code (docs/ir.md, Suspensions):
-     one that says thunk_blackhole in its entry block, where it goes under
-     evaluation. *)
-  (* a suspension's code: Haskell's says thunk_blackhole at its entry; lazy
-     ML's never goes under evaluation, and says thunk_self_update, after
-     which its closure may be an indirection already, which a force from
-     inside it made (D57, M26) *)
+     Haskell's says thunk_blackhole, where it goes under evaluation; lazy
+     ML's never does, and says thunk_self_update, after which its closure
+     may be an indirection already, which a force from inside it made (D57,
+     M26). Lower makes it read what it captured at its entry. *)
   fun suspensionCode (f : func) : bool =
-    case #blocks f of
-      {instrs, ...} :: _ =>
-        List.exists (fn Def (_, Prim ("thunk_blackhole", _)) => true | _ => false) instrs
-        orelse List.exists (fn ({instrs, ...} : block) =>
-                              List.exists (fn Def (_, Prim ("thunk_self_update", _)) => true | _ => false) instrs) (#blocks f)
-    | [] => false
-
-  (* A suspension's code with what it captured read at its entry, before it
-     goes under evaluation, after which the collector follows none of its
-     closure's fields (BLACKHOLE), or before a lazy ML one's closure may have
-     become an indirection, of which it follows the first alone: each slot
-     read once, by the first read of it, moved to the entry block's start,
-     and every other read of the slot that variable. Any other function as
-     it is. *)
-  fun hoistEnv (f : func) : func =
-    if not (suspensionCode f) then f
-    else
-      let
-        (* the variable read of each slot, and what each other read is *)
-        val reads : (int * var) list ref = ref []
-        val renamed : var IntMap.map ref = ref IntMap.empty
-        val () =
-          List.app (fn ({instrs, ...} : block) =>
-                      List.app (fn Def (x, Env i) =>
-                                     (case List.find (fn (j, _) => j = i) (!reads) of
-                                        SOME (_, y) => renamed := IntMap.insert (!renamed, x, y)
-                                      | NONE => reads := (i, x) :: !reads)
-                                 | _ => ()) instrs)
-                   (#blocks f)
-        fun name x = case IntMap.find (!renamed, x) of SOME y => y | NONE => x
-        fun instr (Def (_, Env _)) = NONE
-          | instr (Def (x, oper)) = SOME (Def (x, mapOperation name oper))
-          | instr i = SOME i
-        val blocks =
-          List.map (fn {label, params, instrs, transfer} =>
-                      {label = label, params = params, instrs = List.mapPartial instr instrs,
-                       transfer = mapTransfer name transfer})
-                   (#blocks f)
-        val hoisted = List.map (fn (i, x) => Def (x, Env i)) (List.rev (!reads))
-        val blocks =
-          case blocks of
-            {label, params, instrs, transfer} :: rest =>
-              {label = label, params = params, instrs = hoisted @ instrs, transfer = transfer} :: rest
-          | [] => []
-      in
-        {id = #id f, name = #name f, params = #params f, ncaptured = #ncaptured f, nvars = #nvars f, blocks = blocks,
-         pos = #pos f, reps = #reps f, result = #result f, captures = #captures f}
-      end
+    List.exists (fn ({instrs, ...} : block) =>
+                   List.exists (fn Def (_, Prim (p, _)) => p = "thunk_blackhole" orelse p = "thunk_self_update" | _ => false) instrs)
+                (#blocks f)
 
   (* An operation of no effect that makes nothing in the heap, whose value
      the stack target gives where it is used and never keeps (Stack.remat);
@@ -439,7 +392,7 @@ struct
           val head = "function f" ^ Int.toString id ^ " " ^ name ^ " (" ^ vs params ^ ", " ^ Int.toString ncaptured ^ " captured)"
           val body = List.concat (List.map block blocks)
           (* each variable's representation, where it is not any and the
-             variable is there (one hoistEnv or Lower left out is not):
+             variable is there (one Lower left out is not):
              after the blocks, which number the variables as they did *)
           val typed =
             Vector.foldri (fn (x, r, acc) => if r = RAny orelse not (numbered x) then acc else (v x ^ ":" ^ repName r) :: acc) [] reps

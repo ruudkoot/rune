@@ -18,9 +18,9 @@
 
 #ifdef RUNE_CENSUS
 /* the value stored is always the last argument, register L[n-1] */
-#define CENSUS_FAST_STORE(obj, i, v) census_store_fast((obj), (uint32_t)(i), (v), read_i32(L + 4 * (size_t)(n - 1)))
+#define CENSUS_FAST_STORE(obj, i, v) census_store_fast((obj), (uint64_t)(i), (v), read_i32(L + 4 * (size_t)(n - 1)))
 #define HEAP_STORE(obj, i, v) (CENSUS_FAST_STORE(obj, i, v), obj_set_field(vm, (obj), (uint32_t)(i), (v)))
-void census_store_fast(Obj *o, uint32_t i, Value v, int32_t reg);
+void census_store_fast(Obj *o, uint64_t i, Value v, int32_t reg);
 #else
 #define CENSUS_FAST_STORE(obj, i, v) ((void)0)
 #define HEAP_STORE(obj, i, v) obj_set_field(vm, (obj), (uint32_t)(i), (v))

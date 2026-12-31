@@ -3728,6 +3728,18 @@ prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `concurrency/tsan/vms/*` under the thread sanitizer. By hand it is
 `bin/rune-test vm-state-copies short zebra-jit-all`.
 
+### What the VM is given
+
+`vm-files/*` (`check`; `tests/runner/vmfiles.sml`, with the program
+`tests/runtime/vmfiles.sml`) hold what the VM is given besides a program:
+the options that `--restore` takes as a start does, and the count
+of a world that `Runtime.restore` carries on, the same in every engine
+(`options`); a world that a program with native code carries on, which may be
+saved again (`native`); memory that the system refuses, a long time zone
+and the log of the collections (`surroundings`); a stack of so many bytes, whose
+end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
+room for (`foreign`); and the census VM (`census`).
+
 ### Operations that wait
 
 `io/*` (`tests/runner/iotests.sml`) runs the C tests of
@@ -4896,7 +4908,12 @@ of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
 F15 to F18 take out of a value's fingerprint what a call of it does, the
 body a client copies, how its worker takes its arguments and the constant it is
 (ir-and-optimization M4 and M9: `fact-effects`, `fact-body`, `fact-worker`,
-`fact-constant`, `fp-oracle`). The 13 that survived E18:
+`fact-constant`, `fp-oracle`), and F19 and F20 the last two out of the hashes
+that say them of a global by the unit or the body that names it, a unit's
+identity and a kept body's hash: a client that has the value through another
+unit's structure (`fact-reexport`, `fact-reexportworker`), or through the body
+of a marked functor (`fact-inlfunctorconstant`), would be taken from the cache with
+the old constant. The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|

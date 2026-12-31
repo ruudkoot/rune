@@ -682,20 +682,10 @@ struct
                 val plainBinds = List.rev (!plain)
                 val recBinds = List.rev (!recs)
                 val sp = spanFrom start
-                (* val pat = exp and rec valbind: the recursive bindings are
-                   elaborated before the others (they see the outer environment),
-                   then both are exported *)
-                fun recVars p =
-                  case recBindVars p of
-                    SOME (vs, _) => List.map (fn (v, _, vsp) => (v, vsp)) vs
-                  | NONE => errAt (spanOfPat p, "val rec requires a variable on the left-hand side")
-                val reexport =
-                  List.map (fn (v, vsp) => (PVar (([], v), ref NONE, vsp, freshId ()), EVar (([], v), ref NONE, vsp, freshId ())))
-                           (List.concat (List.map (fn (p, _) => recVars p) recBinds))
               in
-                if isRec then DValRec (tvs, plainBinds @ recBinds, sp, freshId ())
+                if isRec then DValRec (tvs, [], plainBinds @ recBinds, sp, freshId ())
                 else if List.null recBinds then DVal (tvs, plainBinds, sp, freshId ())
-                else DLocal ([DValRec (tvs, recBinds, sp, freshId ())], [DVal (tvs, plainBinds @ reexport, sp, freshId ())], sp, freshId ())
+                else DValRec (tvs, plainBinds, recBinds, sp, freshId ())
               end
           | FUN =>
               let
@@ -794,7 +784,10 @@ struct
                             | _ => err "expected a structure name in _overload"
                 val literal =
                   case peek () of
-                    INT i => (advance (); OvBits (IntInf.toInt i))
+                    INT i =>
+                      if IntInf.< (i, IntInf.fromInt 1) orelse IntInf.> (i, IntInf.fromInt 64)
+                      then err "the width of an _overload must be between 1 and 64 bits"
+                      else (advance (); OvBits (IntInf.toInt i))
                   | ID "via" =>
                       (advance ();
                        case next () of
@@ -970,10 +963,10 @@ struct
                 val dbs = loop [parseDatbind ()]
                 val tbs = if peek () = WITHTYPE then (advance (); parseTypbinds ()) else []
                 val () = expect WITH
-                val saved = !fixenv
+                (* its fixity directives hold after it too: Section 2.6 ends
+                   the scope of those of let and local alone *)
                 val decs = parseDecs Let
                 val () = expect END
-                val () = fixenv := saved
               in DAbstype (dbs, tbs, decs, spanFrom start, freshId ()) end
           | t =>
               if ctx = Top andalso (startsAtExp t orelse isPrefixStart t) then

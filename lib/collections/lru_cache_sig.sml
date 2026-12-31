@@ -40,7 +40,8 @@ sig
      If `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached
      without evicting other entries.
 
-     Raises: `Domain` if `weight < 0`. *)
+     Raises: `Domain` if `weight < 0`, and `Overflow` if the total weight would pass `Int.maxInt`:
+     `c` then has no entry for `k`. *)
   val insertWeighted : 'a cache * key * 'a * int -> unit
 
   (* `remove (c, k)` removes `k` from `c` and returns its prior value, or `NONE`. *)

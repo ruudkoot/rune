@@ -375,9 +375,13 @@ struct
           | #"U" =>
             if mode = Source.Ascii then err (i - 1, i + 1, "the escape \\U needs --unicode")
             else if List.all (fn k => isHex (ch (i + k))) [1, 2, 3, 4, 5, 6, 7, 8] then
-              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 8), 16))
-              in if v > 1114111 then err (i - 1, i + 9, "\\U escape out of range (the largest code point is 0x10FFFF)")
-                 else if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 9, surrogate v)
+              (* eight digits are more than a host's int may hold *)
+              let
+                val big = parseInt (String.substring (text, i + 1, 8), 16)
+                val v = if IntInf.> (big, IntInf.fromInt 1114111)
+                        then err (i - 1, i + 9, "\\U escape out of range (the largest code point is 0x10FFFF)")
+                        else IntInf.toInt big
+              in if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 9, surrogate v)
                  else lexStringBody (start, i + 9, v :: acc)
               end
             else err (i - 1, i + 1, "invalid \\U escape")

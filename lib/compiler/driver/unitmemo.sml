@@ -190,12 +190,14 @@ struct
   fun key {args : string list, directory : string, lib : string, inputs : string list,
            builds : (string * string) list, workspace : string list, roots : string list} : string =
     let
-      val env = List.filter (fn v => String.isPrefix "RUNE_" v) (Posix.ProcEnv.environ () handle OS.SysErr _ => [])
-      val sorted = ListSort.sort String.compare
+      (* its name in any case, as Windows reads one *)
+      val env = List.filter (fn v => String.isPrefix "RUNE_" (String.map Char.toUpper v)) (Posix.ProcEnv.environ () handle OS.SysErr _ => [])
+      val w = P.writer ()
     in
-      P.hash (String.concatWith "\000"
-                (["up to date 1", Config.identity, P.probe (), directory, lib] @ ["|"] @ args @ ["|"] @ sorted env
-                 @ ["|"] @ inputs @ ["|"] @ List.map (fn (p, r) => p ^ " " ^ r) builds @ ["|"] @ workspace @ ["|"] @ roots))
+      List.app (fn part => P.list P.string (w, part))
+        [["up to date 2", Config.identity, P.probe (), directory, lib], args, ListSort.sort String.compare env, inputs,
+         List.map (fn (p, r) => p ^ " " ^ r) builds, workspace, roots];
+      P.hash (P.contents w)
     end
 
   (* the warnings to give again where nothing a compile of key rests on has

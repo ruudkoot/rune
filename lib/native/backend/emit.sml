@@ -34,7 +34,8 @@ struct
   val slotSize = NativeLayout.VALUE_SIZE
   val syncTop = IntInf.pow (2, M.syncTopBits)
   val syncTopInt = IntInf.toInt syncTop
-  fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
+  (* most: the most arguments a call of the function passes *)
+  fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
       val b = N.new ()
@@ -44,13 +45,14 @@ struct
       val frame = frameSlots (nslots, nraw)
       val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       (* the room it asks for: above the frame, the header of a callee's and
-         the most arguments that a call passes (Target.maxArgs, 64), written
-         there before the callee asks, or those of a primitive; in code made
-         for fibers no less than a call that may leave the fiber keeps there
-         (leaves), two words of each real *)
+         the arguments of a call, written there before the callee asks, or
+         those of a primitive; in code made for fibers no less than a call
+         that may leave the fiber keeps there (leaves), two words of each
+         real. For 69 arguments whatever the function does, so that the
+         frames are few that want more than the slack the VM keeps. *)
       val fibers = #fibers info
       val kept = if fibers then List.length M.gPool + 2 * List.length (M.fPool ()) + 8 else 0
-      val need = frame + Int.max (72, kept)
+      val need = frame + Int.max (Int.max (72, NativeLayout.REG_HEADER + most), kept)
       val regEntry = ref NONE
       val lands = ref []
       val told = ref []

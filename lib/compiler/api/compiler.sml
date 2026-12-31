@@ -32,6 +32,7 @@ struct
       (* --overloading=MODE and --free-tyvars=MODE, as rune takes them
          (docs/language.md) *)
       val overloading=ref Elaborate.OverDeclaration val freeTyvars=ref Elaborate.FreeRefuse
+      val orPatterns=ref false
       fun choice (prefix,named,cell) flag =
         String.isPrefix prefix flag andalso
         (case named (String.extract (flag,size prefix,NONE)) of
@@ -39,6 +40,7 @@ struct
          | NONE => invalid ("unsupported compiler-library flag: " ^ flag))
       fun prototype flag =
         if flag="--no-inline-functors" then (noInline:=true;true)
+        else if flag="--or-patterns" then (orPatterns:=true;true)
         else choice ("--overloading=",Elaborate.overloadModeOf,overloading) flag
              orelse choice ("--free-tyvars=",Elaborate.freeModeOf,freeTyvars) flag
       fun options ([],target,allow,mode,libraries) = (target,allow,mode,List.rev libraries)
@@ -56,7 +58,7 @@ struct
       val (target,allow,mode,libraries)=options (flags,"registers",false,Source.Ascii,[])
     in Session {compiler=C.session ({target=target,allowPrim=allow,lib=lib,libraries=libraries,
                                      functors={noInline= !noInline},
-                                     language={overloading= !overloading,freeTyvars= !freeTyvars}},
+                                     language={overloading= !overloading,freeTyvars= !freeTyvars,orPatterns= !orPatterns}},
       {link=CompilerApiPlatform.link,inherited=CompilerApiPlatform.inherited,
        prepare=CompilerApiPlatform.prepare,current=CompilerApiPlatform.current}),mode=mode} end
   fun close (Session {compiler,...}) = C.close compiler
@@ -196,7 +198,9 @@ struct
           val writer=Pickle.writer ()
           fun text value=Pickle.string (writer,value)
           val ()=List.app text [Config.identity,#target config,Source.modeName mode,
-            getOpt (#lib config,""),Bool.toString windows,Bool.toString (#allowPrim config)]
+            getOpt (#lib config,""),Bool.toString windows,Bool.toString (#allowPrim config),
+            Bool.toString (#noInline (#functors config)),Elaborate.overloadModeName (#overloading (#language config)),
+            Elaborate.freeModeName (#freeTyvars (#language config)),Bool.toString (#orPatterns (#language config))]
           val ()=Pickle.list Pickle.string (writer,#libraries config)
           val ()=List.app (fn ({file,annotations,mode,...}:source) =>
             (text file;text mode;Pickle.list Pickle.string (writer,annotations))) sources

@@ -308,7 +308,8 @@ sig
   (* `toHaskell (x, want)` is `x`, a value of a type of Core's own making,
      as a value of `want`, the Core type of a Haskell type.
 
-     A primitive's `!` parameters are forced, and an action
+     A primitive's `!` parameters are forced, once every argument is
+     given, so that given fewer it is a value; and an action
      `World -> (utuple World a)` is made `IO a`.
 
      Raises: `Fail` where the two differ otherwise. *)
