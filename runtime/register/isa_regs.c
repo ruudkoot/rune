@@ -1416,7 +1416,17 @@ void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
 void vm_isa_worker_release(VM *vm) { jit_worker_release(vm); }
 void vm_isa_forked(VM *vm) {
     JitProgram *jit = vm->shared->jit_program;
-    if (jit) jit->code_forked = jit->region == JIT_REGION_TWICE;
+    if (!jit) return;
+    jit->code_forked = jit->region == JIT_REGION_TWICE;
+    /* perf's map is of one process, by its number: the child has its own,
+       with what was compiled before it; what --jit-dump writes is the
+       parent's alone */
+    if (jit->perf_map) {
+        fclose(jit->perf_map);
+        jit->perf_map = NULL;
+        for (uint32_t f = 0; f < jit->nfuncs; f++) if (jit->codes[f].entry) jit_perf_map(vm, jit, f);
+    }
+    vm->shared->jit.dump = NULL;
 }
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {

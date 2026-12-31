@@ -92,7 +92,7 @@ struct
   fun surroundings () =
     let
       val dir = fresh "surroundings"
-      val {prints, ...} = runs dir
+      val {at, prints} = runs dir
       val vm = fromRoot "bin/runevm"
       val prog = compiled (dir, [])
       (* memory that the system does not give is an exception where the heap
@@ -113,6 +113,14 @@ struct
             fun of' name = case List.find (fn (n, _) => n = name) (ListPair.zip (names, row)) of SOME (_, v) => v | NONE => raise Failed ("no " ^ name ^ " in the log")
         in ignore r; of' "slots" ^ " " ^ of' "live_slots" ^ " " ^ of' "frames" end
       val () = need (slots ["--old-space", "compact"] = slots [], "the log counts the stack's slots twice where the old space is compacted")
+      (* perf's map of a process, by its number: a child's is its own *)
+      val {status, out, err, ...} = at [vm, "--jit-perf-map", prog, "fork"]
+      val maps = List.map (fn n => "/tmp/perf-" ^ n ^ ".map") (String.tokens Char.isSpace out)
+      val () = need (status = 0 andalso length maps = 2, "a program that forks: status " ^ Int.toString status ^ ", " ^ String.toString err)
+      fun has (map, name) = List.exists (String.isSuffix (":" ^ name)) (lines (read map))
+      val said = List.map (fn m => (has (m, "both"), has (m, "childOnly"))) maps handle IO.Io _ => []
+      val () = List.app (fn m => OS.FileSys.remove m handle OS.SysErr _ => ()) maps
+      val () = need (said = [(true, false), (true, true)], "the map of a forked child is not its own")
     in say "PASS what the VM finds around it\n" end
 
   (* ---- a stack of so many bytes, whose end the program catches: it comes at

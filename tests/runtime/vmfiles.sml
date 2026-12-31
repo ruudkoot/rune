@@ -32,6 +32,20 @@ val () =
   | ["wide"] =>
       let fun deep (w, 0) = w | deep (w, n) = Word64.+ (deep (Word64.xorb (w, 0wx123456789ABCDEF0), n - 1), 0w1)
       in say (Word64.toString (deep (0wxCAFEBABE00000001, 100))) end
+    (* a child of its own, which compiles a function that its parent never runs *)
+  | ["fork"] =>
+      let
+        fun both n = if n = 0 then 1 else (both (n - 1) * 3) mod 1009
+        fun childOnly n = if n = 0 then 0 else (childOnly (n - 1) + n) mod 1000
+        fun number p = SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord p)
+        fun hot (f, n) = if n = 0 then 0 else (f 50 + hot (f, n - 1)) mod 1000
+        val () = ignore (hot (both, 2000))
+      in
+        case Posix.Process.fork () of
+          NONE => (ignore (hot (childOnly, 2000)); Posix.Process.exit 0w0)
+        | SOME c => (ignore (Posix.Process.waitpid (Posix.Process.W_CHILD c, []));
+                     say (number (Posix.ProcEnv.getpid ()) ^ " " ^ number c))
+      end
     (* a world with an array of strings, a ref, a closure and an exception that it goes on with *)
   | ["kept", img] =>
       let
