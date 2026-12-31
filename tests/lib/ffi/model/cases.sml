@@ -159,6 +159,23 @@ struct
        in
          refuses (using ("out", "string"), "string outputs are unsupported");
          refuses (using ("in", "bytes"), "bytes arguments are unsupported")
+       end),
+     Test.it "names that would hide or be no names" (fn () =>
+       let
+         fun using (header, functions, callbacks, resources, layouts) : subject =
+           {target = "linux-x86_64", header = header, functions = functions, callbacks = callbacks, resources = resources,
+            layouts = layouts, fields = []}
+         val negate = function ("negate", "not", [value "n" "int"], "'type':'int'", "")
+       in
+         makes (using ("typedef struct { int a$b; } Odd;\nint negate(int n);\n",
+                      [function ("negate", "negate", [value "n" "int"], "'type':'int'", "")], [], [], ["Odd"]),
+                "layout.sml", ["val c_offset_Odd_ax24_b = 0", "(\"offset_Odd_a$b\", 0)"]);
+         refuses (using ("int negate(int n);\n", [negate], [], [], []), "duplicate generated public member: not");
+         refuses (using ("typedef void (*action)(int n);\nvoid enter(action a);\n",
+                        [function ("enter", "enter", [lent "a" "in" "'callback':'action'"], nothing, "")],
+                        ["{'foreign':'action','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
+                        ["callback_action"], []),
+                  "reserved generated resource type: callback_action")
        end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)

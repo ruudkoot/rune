@@ -114,10 +114,13 @@ struct
       val ()=unique "raw member" (["openSession","closeSession","prepare","call","callDeferred"] @ List.map #raw functions)
       val publicReserved=["openSession","closeSession","ForeignFailure","Session","nativeSession","rawHandle","closeHandle","retired",
         "retainHandle","borrowHandle","makeHandle","scopedBuffer","inputText","readText","enterCall"] @
+        (* what a wrapper names of the Basis: one that is called `not` would hide it from the wrappers after it *)
+        ["not","isSome","SOME","NONE","Fail"] @
         List.concat(List.map(fn resource=>["release_" ^ resource,"raw_" ^ resource,"unpack_" ^ resource,"Handle_" ^ resource])(#resources p))
       val ()=unique "public member" (publicReserved @ List.map (fn f=> #name (#policy f))functions)
       val ()=List.app(fn resource=>if List.exists(fn reserved=>resource=reserved)
-        ["session","handleState","native_pointer","unit","int","word","real","char","string","bool","list","option","vector","array","exn","order"]
+        (["session","handleState","native_pointer","unit","int","word","real","char","string","bool","list","option","vector","array","exn","order"] @
+          List.map(fn cb:ForeignPolicy.callbackPolicy=>"callback_" ^ ForeignPolicy.rawName(#foreign cb))(#callbacks p))
         then fail source("reserved generated resource type: " ^ resource) else ())(#resources p)
       fun descriptor (foreign, symbol, abi, result, arguments) =
         "{name=" ^ quote foreign ^ ", symbol=" ^ quote symbol ^ ", abi=" ^ Int.toString abi ^
@@ -210,9 +213,11 @@ struct
                         val own=case name of NONE=>[] | SOME _=>[(String.concatWith "_" parts,base+offset)]
                     in own @ fields parts (base+offset) layout end) members)
               | fields _ _ _ = []
+            (* a member's name may hold what no SML name does: gcc's `a$b` *)
+            fun member path=ForeignPolicy.rawName("offset_" ^ layoutName original ^ "_" ^ path)
             val constants=("sizeof_" ^ layoutName original,"sizeof_" ^ original,CLayout.size value) ::
               ("alignment_" ^ layoutName original,"alignment_" ^ original,IntInf.fromInt (CLayout.alignment value)) ::
-              List.map (fn (path,offset)=>("offset_" ^ layoutName original ^ "_" ^ path,
+              List.map (fn (path,offset)=>(member path,
                 "offset_" ^ original ^ "_" ^ path,offset)) (fields [] 0 value)
         in constants end
       val layoutValues=List.concat (List.map layoutArtifact layouts)
