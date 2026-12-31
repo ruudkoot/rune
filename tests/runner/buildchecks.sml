@@ -1152,6 +1152,59 @@ struct
         else ()
       end
 
+    (* No constant of a type that the library makes, in the library: Rune reads
+       one there by the library's own _overload, and another compiler, which
+       has none of those, refuses it, and with the file all that uses it (as
+       BinIO, Unix, Windows and WideTextIO were lost on Poly/ML on 2026-12-31).
+       So a copy of the library without those lines has to be accepted, with
+       every structure named that the hosts are given. Word64 and SysWord keep theirs: they are the
+       host's own there (tests/basis/host/rune-prim.sml). *)
+    fun hygieneBasisConstants () =
+      let
+        val dir = run ^ "/basis-constants"
+        val copy = dir ^ "/lib/basis"
+        val () = (rmTree dir; mkdirs copy)
+        fun overloads line =
+          case String.tokens Char.isSpace line of
+            "_overload" :: _ :: name :: _ => name <> "Word64" andalso name <> "SysWord"
+          | _ => false
+        fun copied edit f =
+          write (copy ^ "/" ^ f, String.concat (List.map (fn l => edit l ^ "\n")
+            (List.filter (not o overloads) (lines (read (fromRoot ("lib/basis/" ^ f)))))))
+        val () = List.app (copied (fn l => l))
+                   (List.filter (fn f => String.isSuffix ".sml" f orelse String.isSuffix ".build" f) (entries (fromRoot "lib/basis")))
+        fun rune (label, args) =
+          let val file = dir ^ "/" ^ label
+              val status = exec {cmd = fromRoot "bin/runevm" :: fromRoot "bin/rune.rbc" :: args, dir = SOME root, stdin = "",
+                                 stdout = file ^ ".out", stderr = file ^ ".err", timeout = 120}
+          in (status, read (file ^ ".out"), read (file ^ ".err")) end
+        val (_, index, _) = rune ("index", ["--lib", dir ^ "/lib", "--no-cache", "--basis-index", copy])
+        (* what is no structure: a signature, which has no small letter, a type,
+           which begins with one, and a functor *)
+        fun structure' n =
+          (n = "IO" orelse n = "OS" orelse Char.isUpper (String.sub (n, 0)) andalso CharVector.exists Char.isLower n)
+          andalso not (String.isSuffix "Fn" n)
+          andalso not (List.exists (fn f => f = n) ["PrimIO", "StreamIO", "ImperativeIO"])
+        val named = List.concat (List.mapPartial (fn l =>
+                      case String.fields (fn c => c = #"|") l of
+                        [_, _, host, provides, _] =>   (* `no': the hosts are not given the file *)
+                          if String.tokens Char.isSpace host = ["no"] then NONE
+                          else SOME (List.filter structure' (String.tokens Char.isSpace provides))
+                      | _ => NONE) (lines index))
+        val () = write (dir ^ "/all.sml", String.concat (List.map (fn n => "structure X = " ^ n ^ "\n") named))
+        fun judged label = rune (label, ["--lib", dir ^ "/lib", "--no-cache", "--no-warnings", "--typecheck-only", dir ^ "/all.sml"])
+        val (status, _, _) = judged "library"
+        val () = if length named < 100 then say ("FAIL hygiene-basis-constants: only " ^ Int.toString (length named) ^ " structures are known\n")
+                 else if status <> 0 then say ("FAIL hygiene-basis-constants: another compiler refuses a constant: " ^ firstNonEmpty (dir ^ "/library.err") ^ "\n")
+                 else ()
+        (* and one that is put there is seen *)
+        val () = copied (fn l => if String.isPrefix "  fun input1 strm" l then "  fun input1 strm = Imperative.input1With (0w0, strm)" else l) "binio.sml"
+        val (status', _, why') = judged "planted"
+      in
+        if status' = 0 orelse not (String.isSubstring "binio.sml" why') then say "FAIL hygiene-basis-constants: a constant of Word8 in BinIO is not seen\n"
+        else if status = 0 then say ("hygiene-basis-constants: OK (" ^ Int.toString (length named) ^ " structures)\n") else ()
+      end
+
     (* Guard 3: 0 untyped default-Word.word literals >= 0x80000000. *)
     fun hygieneWord31 () =
       let
@@ -1947,6 +2000,7 @@ struct
     | command ["build-environ-child"]=SOME environChild
     | command ["build-hygiene-dead-requires"]=SOME hygieneDeadRequires
     | command ["build-hygiene-ascii"]=SOME hygieneAscii
+    | command ["build-hygiene-basis-constants"]=SOME hygieneBasisConstants
     | command ["build-hygiene-word31"]=SOME hygieneWord31
     | command ["build-hygiene-builder-parity"]=SOME hygieneBuilderParity
     | command ["build-hygiene-library-hygiene"]=SOME hygieneLibraryHygiene
@@ -1978,6 +2032,8 @@ struct
        (job "hygiene-dead-requires" ["build-hygiene-dead-requires"] []),
      tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
        (job "hygiene-ascii" ["build-hygiene-ascii"] []),
+     tagged ["check","quick","test-build","component:build","component:basis"]
+       (job "hygiene-basis-constants" ["build-hygiene-basis-constants"] []),
      tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
        (job "hygiene-word31" ["build-hygiene-word31"] []),
      tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]

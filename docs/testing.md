@@ -5090,6 +5090,9 @@ The final recipe audit exposes C fixture execution under `low-level/*`.
 child given 20 KiB and a marker after them sees both in
 `Posix.ProcEnv.environ`, and so does the child it starts with
 `Children.exec`, as the runner starts its tests;
+`low-level/hygiene-basis-constants` checks a copy of the Basis Library
+without its `_overload` lines, as a host reads it (`docs/building.md`,
+*Portability rules*), and that a constant put into `BinIO` there is seen;
 `low-level/heap-hooks` preserves the default, GC-bit and card variants.
 `low-level/jit` checks encoder independence, executable memory, the C
 encoder and macro-assembler subjects (and `divconst`, the steps of a division
