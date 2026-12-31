@@ -65,6 +65,14 @@ struct
       val counted = number ("instructions", restored ("--count --restore", ["--count"]))
       val () = need (counted > 100000, "a world carried on counts " ^ IntInf.toString counted ^ " instructions")
 
+      (* the instructions of a world that the process that saved it carries
+         on are that world's: none of the 100,000 turns between, in every engine *)
+      fun again (vm, options, prog) =
+        number ("instructions", #err (prints (String.concatWith " " (OS.Path.file vm :: options), "restored", vm :: "--count" :: options @ [prog, "count", "c.img"])))
+      val loop = again (vm, ["--jit=off"], prog)
+      val () = need (loop < 100000, "Runtime.restore keeps the count of what it leaves: " ^ IntInf.toString loop)
+      val () = need (again (vm, ["--jit=all"], prog) = loop andalso again (vm, [], prog) = loop, "the engines count a restored world differently")
+      val () = need (again (fromRoot "bin/runevm-stack", [], compiled (dir, ["--target=stack"])) < 100000, "Runtime.restore keeps the count of what it leaves, in the stack VM")
     in say "PASS the options of a world carried on\n" end
 
   (* ---- what the VM is refused, or finds in its surroundings *)
