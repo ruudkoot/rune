@@ -125,6 +125,17 @@ struct
       val prog = compiledOf ("tests/runtime/debughook.sml", dir, ["--allow-prim"])
     in ignore (prints ("a hook that raises", "escaped, 1 call\nmine, 2 calls\nmine, 3 calls", [fromRoot "bin/runevm", prog])); say "PASS the debugger's hook\n" end
 
+  (* ---- foreign memory of more bytes than the heap has room for *)
+  fun foreign () =
+    let
+      val dir = fresh "foreign"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiledOf ("tests/runtime/foreignread.sml", dir, ["--library", "ffi/runtime"])
+      val () = ignore (prints ("foreign memory read", "40000000", [vm, prog]))
+      val () = ignore (prints ("and with --heap-limit", "RuneForeign.Error", [vm, "--heap-limit", "20000000", prog]))
+    in say "PASS foreign memory and the heap's limit\n" end
+
   (* ---- the census VM, which has no nursery whatever it is told *)
   fun census () =
     let
@@ -151,6 +162,7 @@ struct
     ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("hook", hook, ["bin/runevm"], 200) ::
+    ("foreign", foreign, ["bin/runevm"], 300) ::
     ("census", census, ["bin/runevm-census"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =

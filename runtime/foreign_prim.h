@@ -127,22 +127,36 @@ static void foreign_result(const ForeignValue *result, uint64_t *result_id, unsi
 /* The reply: success, the result's word, the bytes, the error's text, errno
    and the native error. C never retains a heap address: once native work is
    over, every partial result is rooted on the VM stack through each
-   following allocation. */
+   following allocation. The bytes of a buffer of their own (own_output) may
+   be as many as a string holds: where the heap has no room for them the
+   reply says so, ENOMEM. */
 static int foreign_reply(VM *vm, int arity, int ok, uint64_t result_id, unsigned char *output, size_t noutput,
                          int own_output, ForeignError *error) {
     if (!ok && !error->message[0]) {
         sys_error_msg(error->error_number, error->message, sizeof error->message);
     }
     if (!ok) noutput = 0;
-    vm_push(vm, mk_bool(ok));
-    vm_push(vm, mk_word64(result_id));
-    vm_push(vm, mk_ptr(vm_string_from(vm, (const char *)output, (uint32_t)noutput)));
-    if (own_output) free(output);
+    Obj *bytes = own_output ? vm_try_alloc(vm, K_STRING, 0, noutput) : vm_string_from(vm, (const char *)output, (uint32_t)noutput);
+    if (own_output) {
+        if (bytes) memcpy(obj_bytes(bytes), output, noutput);
+        free(output);
+    }
+    if (!bytes) {
+        ok = 0;
+        result_id = 0;
+        error->error_number = ENOMEM;
+        strcpy(error->message, "no room for the bytes read");
+        bytes = vm_string_from(vm, "", 0);
+    }
+    vm_push(vm, mk_ptr(bytes));
     vm_push(vm, mk_ptr(vm_string_from(vm, error->message, (uint32_t)strlen(error->message))));
     vm_push(vm, mk_int(error->error_number));
     vm_push(vm, mk_word(error->native_error));
+    vm_push(vm, mk_word64(result_id));
     Obj *result = vm_alloc_fields(vm, K_TUPLE, 0, 6);
-    for (int i = 5; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
+    obj_fill_field(result, 0, mk_bool(ok));
+    obj_fill_field(result, 1, vm_pop(vm));
+    for (uint32_t i = 5; i >= 2; i--) obj_fill_field(result, i, vm_pop(vm));
     return ret(vm, arity, mk_ptr(result));
 }
 static void foreign_shares(VM *vm) {
