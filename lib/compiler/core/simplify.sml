@@ -1264,7 +1264,8 @@ struct
      grew the compiler by 4% and made it slower. *)
   val specialisable : (fundef * int list * bool) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.specialisable", specialisable, StampTable.copy)
-  val globalFuns : unit StampTable.table ref = ref (StampTable.table 16)
+  (* the functions of the top level, with how many parameters each has *)
+  val globalFuns : int StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.globalFuns", globalFuns, StampTable.copy)
   val copies : var StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Simplify.copies", copies)
@@ -1604,7 +1605,7 @@ struct
           liftedFuns := StringMap.insert (!liftedFuns, givenKey (name, caps), l);
           StampTable.insert (!closureDepth, g, !currentDepth + 1);
           (* given to a copy as it is, where it captured nothing *)
-          StampTable.insert (!globalFuns, g, ());
+          StampTable.insert (!globalFuns, g, List.length params');
           pendingCopies := f' :: !pendingCopies;
           l
         end
@@ -1738,7 +1739,7 @@ struct
                val fixed =
                  List.mapPartial (fn i => case List.nth (args, i) of
                                             a as Global (g, ts') =>
-                                              if isSome (StampTable.find (!globalFuns, g)) andalso List.all closedTy ts'
+                                              if StampTable.find (!globalFuns, g) = SOME 1 andalso List.all closedTy ts'
                                               then SOME (i, a, NONE) else NONE
                                           | a as Var (g, []) =>
                                               (case closure (i, g) of
@@ -2432,12 +2433,20 @@ struct
           val a = simp (c, env, a)
         in here := saved; Mark (sp, a) end
 
+  (* whether a is a function of several parameters as a value, whose calls
+     may give it fewer, as no call of it by its name may *)
+  and ofSeveral (a : atom) : bool =
+    case a of
+      Global (g, _) => (case StampTable.find (!globalFuns, g) of SOME n => n > 1 | NONE => false)
+    | _ => false
+
   (* A step, now what is known of it is used: a variable bound to an atom is
      the atom, one nothing uses goes, and what made it is known. *)
   and letStep (c, env, x, s as (tvs, _), r, body) =
     case r of
       Atom a =>
-        if null tvs andalso spend () then (StampTable.insert (#subst env, x, a); simp (c, env, body))
+        if null tvs andalso not (ofSeveral a andalso uses (c, x) > 0) andalso spend ()
+        then (StampTable.insert (#subst env, x, a); simp (c, env, body))
         else Let (x, s, r, simp (c, env, body))
     | _ =>
         (* a tuple or a constructor whose value is returned at once: made
@@ -3380,7 +3389,7 @@ struct
           end
       val () = equalities := equality
       val () = exnGlobals := exnGlobalsOf p
-      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
+      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, List.length (#params f))) fs | _ => ()) p
       (* each definition may grow by inlining by the level's part of its
          size (growth): at -O1 about its size, since twice that ran the
          compiler no faster, in more code *)
