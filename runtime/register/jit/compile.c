@@ -980,9 +980,10 @@ static void emit_slow(Masm *m, Slow *sp) {
            and the code's view of the stack taken again; then the poll of
            the call, which the clean part is too (vm.h): the interrupt's
            flag looked at */
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, R_S6, R_S0);   /* kept across the sync, which uses rax and writes the homes back (an argument's register may be one) */
+        int32_t at = (int32_t)offsetof(VM, jit_gspill) + 8 * (R_S6 & 31);   /* no home's: kept there across the sync, which writes the homes back, by C where one is a number to box */
+        if (s.kind == SLOW_GROW_RAX) as_st64(&m->a, VMR, at, R_S0);
         ms_sync(m, s.pc, 0);
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, ms_arg(m, 1), R_S6);
+        if (s.kind == SLOW_GROW_RAX) as_ld64(&m->a, ms_arg(m, 1), VMR, at);
         else ms_room_compared(m, ms_arg(m, 1), s.n);
         ms_call(m, (MsHelper)jit_h_grow);
         ms_reload(m);
