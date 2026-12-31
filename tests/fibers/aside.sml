@@ -71,7 +71,9 @@ val () = print (Int.toString fine ^ " ends right of " ^ Int.toString times ^ "\n
 (* A function that C has called back waits in place. Here (and last, since a
    program with a library open does not fork) it writes to a named
    pipe more than that holds, which another fiber reads, in place too, and a
-   third prints: with one worker nobody would read. *)
+   third prints: with one worker nobody would read. The reader begins once the
+   pipe is full and the writer waits in C, and sleeps until then: so it needs
+   the scheduler's lock while the other is there. *)
 structure R = RuneForeign
 val close = _prim "file_close" : int -> bool
 val gone = _prim "file_wait" : int -> bool
@@ -89,6 +91,10 @@ fun called library f =
                            function = fn _ => (f (); R.Signed 0)}
   in ignore (R.invoke (sort, [R.Address (SOME space), R.Unsigned 0w2, R.Unsigned 0w4, R.Address (SOME back)])) end
 val wrong = Atomic.new 0 and read = Atomic.new 0 and over = Atomic.new false
+val given = Atomic.new 0
+fun full last =
+  let val now = Atomic.get given
+  in if now > 0 andalso now = last then () else (OS.Process.sleep (Time.fromMilliseconds 10); full now) end
 val () =
   if Fiber.workers () = 1 orelse not (R.available ()) then Atomic.set (read, lines)
   else
@@ -103,10 +109,10 @@ val () =
             case TextIO.inputLine f of
               NONE => (TextIO.closeIn f; Atomic.set (over, true))
             | SOME l => (if right (l, n) then () else ignore (Atomic.fetchAdd (wrong, 1)); ignore (Atomic.fetchAdd (read, 1)); print ""; go (n + 1))
-        in go 0 end)
+        in full 0; go 0 end)
       val h = valOf (opened (path, 1))
     in
-      called (R.openLibrary "libc.so.6") (fn () => List.app (fn n => ignore (write (h, line n))) (upto lines));
+      called (R.openLibrary "libc.so.6") (fn () => List.app (fn n => (ignore (write (h, line n)); Atomic.set (given, n + 1))) (upto lines));
       closed h;
       until (fn () => Atomic.get over);
       OS.FileSys.remove path

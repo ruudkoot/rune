@@ -138,7 +138,9 @@ of the runtime that got away, three of which their tests could no longer catch. 
 `snapshot-kept`, `forked-counts`, `lost-subjects`), and what the mends touch was run again. No failure was a wrong
 result of a program. The model checks were skipped there for want of their tools, and passed by themselves after it: 55,
 and one that needs herd7 was not run. The builds with MLton and Poly/ML and their suites were not run at the close: the
-owner left them to CI, whose nightly has them (2026-12-31).
+owner left them to CI, whose nightly has them (2026-12-31). Master's numerical libraries (17ab0f5f50), merged after the
+campaign, change nothing of the runtime nor of the compiler; the 1,398 tests of the libraries that they change and of
+those that use them, of the REPL's libraries, the runner and the documentation passed, all of them, on deab6151ea.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20748,6 +20750,12 @@ fault, the runtime's rules stand). Each was caught when it was written, and in 0
 `circle-stops`, the fourth that got away, is a read that goes wrong only where a frame changes in that instant: 33 of 40
 runs failed beside other work, and none of 10 on a still machine. ThreadSanitizer reports the read itself, in 44 of 44
 runs, still and beside others, and it is of that tier now.
+
+After these the other 35 mutants that a program on several workers has to catch in one run were run 10 times each, the
+VM without the edit beside them, which was right every time `[counted]`. 30 were caught 10 times. `shade-name` was 7
+times, `left-root` 8, `kept-bytes` and `kept-bytes-called` 9: they have 6 tries now. `file-gives` was not caught at all,
+and in the campaign by luck: it takes a pipe that is full while its reader needs the scheduler's lock, and the reader of
+`tests/fibers/aside.sml` mostly was in time. It waits until the pipe is full now, and the mutant hung in 8 of 8 runs.
 
 ## Appendix: prototypes
 
