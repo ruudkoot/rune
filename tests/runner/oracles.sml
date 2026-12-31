@@ -1528,6 +1528,39 @@ struct
                   modes)
     end
 
+  (* a program of tests/register in every mode, with a collection at every
+     allocation too: what it does interpreted and, where that is written
+     down, what is expected. A register program that no compiler makes, but
+     that the VM takes (made-*.rasm), or one of SML *)
+  fun jitWays name =
+    let
+      val dir = jitDir () ^ "/@" ^ name
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      val program = "tests/register/" ^ name
+      fun fail why = say ("FAIL jit.@" ^ name ^ ": " ^ why ^ "\n")
+      val modes = List.concat (List.map (fn (mode, jit) => [(mode, jit), (mode ^ "-gc", jit @ ["--gc-stress", "1"])])
+                    [("off", ["--jit=off"]), ("all", ["--jit=all"]), ("opt", ["--jit=all", "--jit-tier=2"]),
+                     ("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]),
+                     ("deopt4", ["--jit=all", "--jit-tier=2", "--deopt-stress=4"])])
+      fun one (mode, jit) =
+        append (f ("stdout." ^ mode),
+                "exit " ^ Int.toString (exec {cmd = [jitVm ()] @ jit @ [f "prog.rbc"], dir = NONE, stdin = "", stdout = f ("stdout." ^ mode),
+                                              stderr = f ("stderr." ^ mode), timeout = 60}) ^ "\n")
+      fun held (what, wanted) (mode, _) =
+        if same (wanted, f ("stdout." ^ mode)) then ()
+        else fail (mode ^ " differs from " ^ what ^ ": " ^ difference (wanted, f ("stdout." ^ mode)) ^ " " ^ firstLine (f ("stderr." ^ mode)))
+      val made = if exists (program ^ ".rasm") then assemble (program ^ ".rasm", f "prog.rbc")
+                 else exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+                            timeout = 0} = 0
+    in
+      if not made then fail "there is no program of it"
+      else
+        (List.app one modes;
+         if exists (program ^ ".expected") then List.app (held ("what is expected", program ^ ".expected")) modes
+         else List.app (held ("the interpreter", f "stdout.off")) modes)
+    end
+
   (* every instruction of the register set occurs in some program, so that
      every emitter runs: the disassemblies of this run's jit-one jobs and of
      every-opcode's *)
@@ -2409,6 +2442,7 @@ struct
     | ["jit-every-opcode"] => SOME jitEveryOpcode
     | ["native-escape"] => SOME nativeEscape
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
+    | ["jit-ways", name] => SOME (fn () => jitWays name)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
     | ["jit-boot-compile"] => SOME jitBootCompile
     | ["jit-boot", mode] => SOME (fn () => jitBootMode mode)
@@ -2501,6 +2535,7 @@ struct
             (* (other machines' VMs have one worker) *)
             @ (if prefix = "" then [j ("@suspensions", ["jit-suspensions"], [], 200, 600)] else [])
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
+            @ List.map (fn p => j ("@" ^ p, ["jit-ways", p], [], 200, 600)) ["left-boxing"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
                j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)])

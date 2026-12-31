@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void store_top_live(Masm *m);
+static void store_top_live(Masm *m, uint32_t pc);
 #define SLOT(k) slot(m, k)
 
 /* The layout as the code here writes it (runtime/value.h has it in C; this
@@ -1121,7 +1121,7 @@ void ms_emit_box(Masm *m, Slow *sp) {
     as_st32i(&m->a, VMR, OFF(pc), (int32_t)s.pc);
     ms_store_fp(m, m->nlocals + (uint32_t)s.c);
     store_count(m);
-    store_top_live(m);
+    store_top_live(m, live);   /* (after the instruction, where --deopt-stress leaves) */
     store_alloc(m);
     as_mov_ri(&m->a, ms_arg(m, 1), s.a);
     as_ld64(&m->a, ms_arg(m, 2), VMR, at);
@@ -1660,11 +1660,11 @@ void ms_jump_unless_tag(Masm *m, int32_t s, int32_t c, AsmLabel *target, AsmLabe
    the way into the interpreter and in the stubs: C's VM.fp, the frame's
    base as an index into the stack, and VM.func are the truth only there,
    and after a call into C r14 is made from VM.fp again (ms_reload). */
-/* the registers live at the instruction's entry and the frame, for a
+/* the registers live at pc, the instruction's entry, and the frame, for a
    collection the call into C may make: VM.top_live (M6); R_S0 clobbered */
-static void store_top_live(Masm *m) {
+static void store_top_live(Masm *m, uint32_t pc) {
     if (!m->sync_live) return;
-    as_mov_ri(&m->a, R_S0, (int64_t)m->sync_live[m->cur_pc - m->from]);
+    as_mov_ri(&m->a, R_S0, (int64_t)m->sync_live[pc - m->from]);
     as_st64(&m->a, VMR, OFF(top_live), R_S0);
     as_st64(&m->a, VMR, OFF(top_frame), BASER);
 }
@@ -1684,7 +1684,7 @@ void ms_sync(Masm *m, uint32_t pc, int pushed) {
     as_st32i(&m->a, VMR, OFF(pc), (int32_t)pc);
     ms_store_fp(m, m->nlocals + (uint32_t)pushed);
     store_count(m);
-    store_top_live(m);
+    store_top_live(m, m->cur_pc);
     store_alloc(m);
     if (m->verify) {   /* for the check after the call (ms_reload, M7) */
         as_ld64(&m->a, R_S0, VMR, OFF(shared));
