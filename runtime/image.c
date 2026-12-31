@@ -1205,7 +1205,10 @@ int vm_become(VM *vm, const char *path) {
         return 0;
     }
     /* the JIT's options are this process's, not the image's (runtime/register),
-       and so are the collector's log and its check (runtime/gc/) */
+       and so are the collector's log and its check (runtime/gc/); but the
+       native code that it was given for its program is not this one's: with
+       none, this world may be saved, and debugged, as any */
+    next->shared->jit.native = next->shared->jit.native_rbc = NULL;
     next->callback_loop = vm->callback_loop; /* process-local engine entry */
     /* and what tells the collector which registers of a frame that waits are
        live, which a loop gives as it is entered, and this one goes on

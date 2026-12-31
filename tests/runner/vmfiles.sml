@@ -75,6 +75,19 @@ struct
       val () = need (again (fromRoot "bin/runevm-stack", [], compiled (dir, ["--target=stack"])) < 100000, "Runtime.restore keeps the count of what it leaves, in the stack VM")
     in say "PASS the options of a world carried on\n" end
 
+  (* ---- a world carried on by a program that native code runs *)
+  fun native () =
+    let
+      val dir = fresh "native"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, ["--native"])
+      val () = ignore (prints ("a world saved", "saved", [vm, prog, "again", "w.img"]))
+      (* it is bytecode, and may be saved as any *)
+      val () = ignore (prints ("carried on", "saved again", [vm, "--native", prog, "restore", "w.img"]))
+      val () = ignore (prints ("and again", "restored again", [vm, "--restore", "w.img.2"]))
+    in say "PASS a world that a native program carries on\n" end
+
   (* ---- what the VM is refused, or finds in its surroundings *)
   fun surroundings () =
     let
@@ -120,6 +133,7 @@ struct
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
     ("options", options, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("native", native, ["bin/runevm"], 200) ::
     ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("census", census, ["bin/runevm-census"], 200) ::

@@ -981,7 +981,7 @@ raised as noted.
   of each limit (`--heap-limit`, `--stack-size`, `--equality-work`,
   `--intinf-max-bits`, `--intinf-gmp-memory`) the lower one holds.
   `Runtime.restore` keeps the options of the process, and its limits
-  likewise;
+  likewise; it runs the image without the native code that `--native` read;
 * `runevm --name NAME file.rbc` runs the program as `NAME`, which
   `CommandLine.name` gives rather than the file's: a script that runs a
   `.rbc` as a command of its own gives its own path, as `exec -a` would to
