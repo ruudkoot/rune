@@ -303,10 +303,11 @@ struct
           fun alloc (side, _, vm) =
             (ignore (exec {cmd = [vm, "--count"] @ sib (b, ".vmargs") @ [file (side, ".rbc")] @ sib (b, ".args"),
                            dir = SOME dir, stdin = stdinOf b, stdout = "", stderr = file (side, ".err"), timeout = 0});
-             (* the allocation: what the count says after its instructions *)
-             case String.fields (fn c => c = #",") (countOf (file (side, ".err"))) of
-               _ :: rest => String.concatWith "," rest
-             | [] => "")
+             (* the allocation: what the count says after its instructions, on
+                a line for each process of a program that forks *)
+             String.concatWith ";"
+               (List.map (fn l => Substring.string (Substring.dropl (fn c => c <> #",") (Substring.full l)))
+                  (lines (countOf (file (side, ".err"))))))
           val a = alloc (List.nth (sides, 0)) and b' = alloc (List.nth (sides, 1))
         in
           if a = b' then ()
