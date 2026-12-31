@@ -1071,6 +1071,22 @@ struct
              check ("and where it was (" ^ how ^ ")",sameUnits (before',freshly (parent,[front,defines,alias,user])));
              A.close context end
     in List.app run [NONE,SOME [],SOME ["front.sml"],SOME ["user.sml"]];C.close parent end
+  (* A comment is found from a closed unit's text as from an open one's,
+     where the text is read by a fixity that another unit gives *)
+  fun closedDocumentation () =
+    let val parent=compiler ()
+        val front="datatype t = +++ of int * int\nfun first (a +++ b) = a\n(* the answer *)\nfun "
+        val inputs=[input ("ops.sml","infix 6 +++\n","1"),input ("uses.sml",front ^ "answer (a +++ b) = first (b +++ a)\n","1"),
+                    input ("last.sml","val z = answer (1 +++ 2)\n","1")]
+        fun run focus=
+          let val context=A.create (parent,{context="closed-documentation"})
+              val ()=A.focus (context,focus)
+              val snapshot=analyze (context,inputs)
+              val at=size front
+          in check ("no diagnostics",null (A.diagnostics snapshot));
+             check ("the comment of a declaration",A.documentationAt (snapshot,{file="uses.sml",start=at,stop=at+6})=SOME "the answer");
+             A.close context end
+    in List.app run [NONE,SOME ["last.sml"]];C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
@@ -1130,6 +1146,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "rebinding-removed" CompilerAnalysisTests.rebindingRemoved,
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
-     Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor]
+     Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
+     Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation]
 end)
 val ()=CompilerAnalysisTestMain.main ()
