@@ -30,24 +30,27 @@ struct
     let val ()=if !active>0 orelse List.exists(fn value=>not(retired value))(!owned) then raise ForeignOwner.Busy else ()
         fun close []=borrowed:=[] | close(value::rest)=(if retired value then () else closeHandle value;borrowed:=rest;close rest)
     in close(!borrowed);SDLGeneratedRaw.closeSession native;owned:=[];borrowed:=[] end
+  fun releaseRetained []=() | releaseRetained((_,release)::rest)=((release():unit)handle error=>((releaseRetained rest handle _=>());raise error);releaseRetained rest)
+  (* the length that a caller or a call gives *)
+  fun checkedExtent count=if IntInf.<(count,0) then raise ForeignMemory.Bounds else IntInf.toInt count handle Overflow=>raise ForeignMemory.Bounds
   fun scopedBuffer scope length=let val buffer=ForeignMemory.allocate length val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer) in buffer end
   fun inputText scope encoding terminated extent NONE=NONE
     | inputText scope encoding terminated extent(SOME text)=
       let val bytes=ForeignText.encode{encoding=encoding,littleEndian=true,terminated=terminated,text=text}
           val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1
-          val capacity=case extent of NONE=>size bytes | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))
+          val capacity=case extent of NONE=>size bytes | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))
           val ()=if capacity<size bytes then raise ForeignMemory.Bounds else ()
           val padded=bytes ^ CharVector.tabulate(capacity-size bytes,fn _=>Char.chr 0)
           val buffer=ForeignMemory.fromBytes padded val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer)
       in SOME(ForeignMemory.raw buffer) end
   fun readText encoding terminated pointer extent=
     let val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1
-        val limit=case extent of NONE=>16777216 | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))
-        fun loop(offset,parts)=if offset>limit-unitBytes then raise ForeignMemory.Bounds else
-          let val bytes=RuneForeign.read(pointer,Word64.fromInt offset,unitBytes)
-          in if CharVector.all(fn c=>c=Char.chr 0)bytes then String.concat(List.rev(bytes::parts)) else loop(offset+unitBytes,bytes::parts) end
-        val bytes=if terminated then loop(0,[]) else case extent of SOME _=>RuneForeign.read(pointer,0w0,limit) | NONE=>raise ForeignMemory.Bounds
+        val limit=case extent of NONE=>16777216 | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))
+        val found=if terminated then RuneForeign.terminated(pointer,0w0,limit,unitBytes) else Option.map(fn _=>RuneForeign.read(pointer,0w0,limit))extent
+        val bytes=case found of SOME bytes=>bytes | NONE=>raise ForeignMemory.Bounds
     in ForeignText.decode{encoding=encoding,littleEndian=true,terminated=terminated,bytes=bytes} end
+  (* a failure is told with the bytes of its text where they are no UTF-8 *)
+  fun failureText pointer=readText ForeignText.Utf8 true pointer NONE handle ForeignText.Error _=>readText ForeignText.Bytes true pointer NONE
   datatype window = Handle_window of handleState
   fun unpack_window (Handle_window value)=value
   fun release_window value=closeHandle(unpack_window value)

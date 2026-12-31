@@ -1129,6 +1129,10 @@ zero and empty. Reads, writes and views take a symbol as storage of no known
 extent, and preparation (operations 8 and 18) takes a symbol, a native
 pointer result or a callback as the function, a callback with its own
 signature alone ([the runtime](ffi/runtime.md)).
+Operation 21 reads a text through its terminator, the first code unit of
+zeros: its auxiliary word is the offset, its metadata the most bytes to look
+at and the unit's width, one byte or two. It reads one unit after another and
+nothing past the terminator; result identity 0 says that there was none.
 Metadata/result words use explicit
 little-endian 64-bit encoding; native calling conventions and scalar
 representations belong to libffi. Disabled builds preserve the primitive

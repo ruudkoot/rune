@@ -41,6 +41,9 @@ struct
         val ()=RuneForeign.write(format,0w0,"%d:%.2f\000")
         val formattedResult=RuneForeign.invoke(variadicCall,[RuneForeign.Address(SOME formatted),
           RuneForeign.Address(SOME format),RuneForeign.Signed ~42,RuneForeign.Real 0.25])
+        val ()=T.check("RuneForeign.terminated/through-the-terminator",fn()=>
+          RuneForeign.terminated(formatted,0w0,64,1)=SOME "-42:0.25\000" andalso RuneForeign.terminated(formatted,0w4,5,1)=SOME "0.25\000")
+        val ()=T.check("RuneForeign.terminated/none-within-the-limit",fn()=>RuneForeign.terminated(formatted,0w0,8,1)=NONE)
         val ()=T.check("RuneForeign.prepareVariadic/promoted-mixed-native-call",fn()=>
           PackWord64Little.subVec(Byte.stringToBytes(#bytes formattedResult),0)=0w8 andalso
           RuneForeign.read(formatted,0w0,9)="-42:0.25\000")

@@ -24,8 +24,10 @@ void safe_numbers(int *integer, unsigned int *bits, float *fraction) { *integer=
 void safe_accumulate(int *value) { *value+=9; }
 int safe_alias(unsigned char *first, unsigned char *second) { first[0]=17; second[0]=(unsigned char)(first[0]+1); return first[1]; }
 void safe_fill(unsigned char *buffer, unsigned long length) { for (unsigned long i=0;i<length;i++) buffer[i]=(unsigned char)(i+1); }
-int safe_fail(int code) { errno=code; return -1; }
-const char *safe_error_text(void) { return "fixture error"; }
+static int failure;
+int safe_fail(int code) { errno=failure=code; return -1; }
+/* (the second in Latin-1, as strerror gives it in such a locale) */
+const char *safe_error_text(void) { return failure==14 ? "d\xe9" "faut" : "fixture error"; }
 char *safe_callback_owned(safe_callback callback) { (void)callback(7); return safe_copy("callback"); }
 void safe_callback_buffer(safe_callback callback, unsigned char *buffer) { buffer[0]=91; (void)callback(1); buffer[1]=92; }
 static int preflight_calls;
