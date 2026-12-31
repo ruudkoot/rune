@@ -63,7 +63,7 @@ CASE(ENV) {
     pc += 5;
     count++;
     Obj *c = FRAME->closure;
-    if (!c || (uint32_t)a + 1 >= obj_len(c)) FATAL("environment slot %d out of range", a);
+    if (!c || !obj_has_env(c) || (uint32_t)a + 1 >= obj_len(c)) FATAL("environment slot %d out of range", a);
     PUSH(obj_field(c, a + 1));
     NEXT;
 }
@@ -71,8 +71,9 @@ CASE(SELF) {
     TRACE(OP_SELF, 0, 0);
     pc += 1;
     count++;
-    if (!FRAME->closure) FATAL("SELF outside a closure");
-    PUSH(mk_ptr(FRAME->closure));
+    Obj *c = FRAME->closure;
+    if (!c || (obj_kind(c) != K_CLOSURE && obj_kind(c) != K_THUNK)) FATAL("SELF outside a closure");
+    PUSH(mk_ptr(c));
     NEXT;
 }
 CASE(GLOBAL) {

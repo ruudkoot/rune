@@ -82,11 +82,12 @@ struct
        ["LOCALV(a) = POP();"],
      inst ("ENV", [("e", EnvSlot)], (Fixed 0, 1), Next, "Push slot e of the current closure's environment.")
        ["Obj *c = FRAME->closure;",
-        "if (!c || (uint32_t)a + 1 >= obj_len(c)) FATAL(\"environment slot %d out of range\", a);",
+        "if (!c || !obj_has_env(c) || (uint32_t)a + 1 >= obj_len(c)) FATAL(\"environment slot %d out of range\", a);",
         "PUSH(obj_field(c, a + 1));"],
      inst ("SELF", [], (Fixed 0, 1), Next, "Push the currently executing closure.")
-       ["if (!FRAME->closure) FATAL(\"SELF outside a closure\");",
-        "PUSH(mk_ptr(FRAME->closure));"],
+       ["Obj *c = FRAME->closure;",
+        "if (!c || (obj_kind(c) != K_CLOSURE && obj_kind(c) != K_THUNK)) FATAL(\"SELF outside a closure\");",
+        "PUSH(mk_ptr(c));"],
      inst ("GLOBAL", [("g", Global)], (Fixed 0, 1), Next, "Push global g.")
        ["if (!p->global_set[a]) FATAL(\"global %d read before initialization\", a);",
         "PUSH(p->globals[a]);"],
