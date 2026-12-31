@@ -117,6 +117,15 @@ struct
                | _ => Error.bug "resolve: leftover items")
         end
 
+      (* the name a structure, a signature or a functor is declared or
+         specified by: alphanumeric (Sections 2.4 and 3.2) *)
+      fun moduleName what =
+        case next () of
+          ID s =>
+            if Ident.isSymbolic s then errAt (prevSpan (), "'" ^ s ^ "' cannot be the name of a " ^ what ^ ", which is alphanumeric")
+            else s
+        | t => errAt (prevSpan (), "expected " ^ what ^ " name but found '" ^ toString t ^ "'")
+
       (* ---------------------------------------------------------------- *)
       (* Types                                                             *)
 
@@ -831,7 +840,7 @@ struct
                     STRUCTURE =>
                       let
                         val () = advance ()
-                        val name = case next () of ID s => s | _ => err "expected structure name"
+                        val name = moduleName "structure"
                         val () = expect COLON
                         val sg = parseSigexp ()
                         val () = expect EQUALS
@@ -850,7 +859,7 @@ struct
                       let
                         val () = advance ()
                         val bstart = peekSpan ()
-                        val name = case next () of ID s => s | _ => err "expected functor name"
+                        val name = moduleName "functor"
                         val (param, paramSig) = parseFunctorParam ()
                         val () = expect COLON
                         val sg = parseSigexp ()
@@ -872,7 +881,7 @@ struct
                   fun bind () : strbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected structure name"
+                      val name = moduleName "structure"
                       val ascription =
                         case peek () of
                           COLON => (advance (); SOME (parseSigexp (), false))
@@ -908,7 +917,7 @@ struct
                   fun bind () : sigbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected signature name"
+                      val name = moduleName "signature"
                       val () = expect EQUALS
                       val sg = parseSigexp ()
                     in {name = name, sigexp = sg, span = spanFrom bstart, id = freshId ()} end
@@ -926,7 +935,7 @@ struct
                   fun bind () : funbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected functor name"
+                      val name = moduleName "functor"
                     in
                       if peek () = EQUALS then
                         (* functor F = _virtual (X : A) : B, a virtual functor,
@@ -1060,7 +1069,7 @@ struct
           val () = expect LPAREN
           val p =
             case (peek (), peekAt 1) of
-              (ID s, COLON) => (advance (); advance (); (SOME s, parseSigexp ()))
+              (ID _, COLON) => let val s = moduleName "structure" in advance (); (SOME s, parseSigexp ()) end
             | _ =>
               let
                 val sstart = peekSpan ()
@@ -1245,7 +1254,7 @@ struct
                [SpecStructure (andList (fn () =>
                                            let
                                              val s = peekSpan ()
-                                             val n = case next () of ID s => s | _ => err "expected structure name"
+                                             val n = moduleName "structure"
                                              val () = expect COLON
                                              val sg = parseSigexp ()
                                            in (n, sg, spanFrom s) end), spanFrom start, freshId ())])

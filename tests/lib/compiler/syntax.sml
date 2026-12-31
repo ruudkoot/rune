@@ -92,7 +92,9 @@ struct
           ["val {1, 2} = (3, 4)","val {1 as x, ...} = (3, 4)","val r = {01 = 1}","val r = {0x1 = 1}","val x = #01 (1, 2)",
            "val r = {a = 1,}","type t = {a : int,}","val {a,} = {a = 1}","val {a, ..., } = {a = 1}",
            "datatype t = | A","datatype t = A | B and u = | C","signature S = sig datatype t = | A end",
-           "infix ++ fun (x ++ y) a + b = 1","fun (f) x = x","val (a) as b = 1","val (a : int) as b = 1","infix ++ val ++ = 1"]
+           "infix ++ fun (x ++ y) a + b = 1","fun (f) x = x","val (a) as b = 1","val (a : int) as b = 1","infix ++ val ++ = 1",
+           "structure ++ = struct end","signature ++ = sig end","functor ++ () = struct end","functor F (++ : sig end) = struct end",
+           "signature S = sig structure ++ : sig end end"]
     in List.app taken
          ["val {1 = x, 2 = y} = (3, 4)","val r = {10 = 1, a' = 2, ++ = 3}","val x = #2 (1, 2)","val {a, b as c, d : int, e : int as f} = r",
           "val {...} = r","datatype t = A | B of int","infix ++ fun (x ++ y) a = 1","infix ++ fun x ++ y = 1","infix ++ fun op ++ (x, y) = 1",
