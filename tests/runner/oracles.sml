@@ -386,10 +386,11 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     fourteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     nineteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
-     the first of (docs/plans/correctness/vm-verifier.md). The last is of a
-     suspension's code, and made in a program that has one *)
+     the first of (docs/plans/correctness/vm-verifier.md). Two are of
+     suspensions, and made in a program that has them. And a program with a
+     tag past 16 bits, clean (tag) *)
   val regverifyKinds =
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
@@ -404,20 +405,27 @@ struct
      ("image", "the image primitive posix_fork in PRIM"),
      ("image@1", "the image primitive time_sleep in PRIM"),
      ("closure", ", of arity 2"),
-     ("claim", "BLACKHOLE after ")]
+     ("claim", "BLACKHOLE after "),
+     ("retn", "RETN register 0: register"),
+     ("retn-one", "values, not from 2 to 16"),
+     ("resultx", "RESULTX of place 16"),
+     ("resultx-late", "where no CALLK's RESULT comes just before"),
+     ("force", "which is not set on every way here")]
   fun regverifyOne kind =
     let
       val out = run ^ "/regverify"
       val () = mkdirs out
       val err = out ^ "/" ^ kind ^ ".err"
-      val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
+      val clean = kind = "clean" orelse kind = "tag"
+      val inject = if clean then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
-                           {cmd = (if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
+                           {cmd = (if kind = "tag" then ["bin/rune", "-O0", "--lint=0", "--read-mid", "tests/register/regverify-tag.mid"]
+                                   else if kind = "claim" orelse kind = "force" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
                                    else ["bin/rune", "--allow-prim", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in
-      if kind = "clean" then (if status = 0 then () else say ("FAIL regverify.clean: does not compile: " ^ firstLine err ^ "\n"))
+      if clean then (if status = 0 then () else say ("FAIL regverify." ^ kind ^ ": does not compile: " ^ firstLine err ^ "\n"))
       else
         case List.find (fn (k, _) => k = kind) regverifyKinds of
           NONE => say ("FAIL regverify." ^ kind ^ ": no such corruption\n")
@@ -525,6 +533,22 @@ struct
               ^ bytes [5] ^ one ^ nodebug),
        loader ("linepc", "line table out of range", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ one ^ bytes [0]
               ^ one ^ BytecodeFixture.text "a" ^ one ^ BytecodeFixture.u32 5 ^ bytes [9, 0, 2, 2, 0]),
+       loader ("callk", "bad operand for CALLK at 1", single (bytes [3, 36] ^ zero ^ two ^ bytes [21])),
+       loader ("arity-one", "bad operand for ARITY at 1", single (bytes [3, 45] ^ one ^ bytes [21])),
+       loader ("calln", "bad operand for CALLN at 2", single (bytes [3, 3, 46] ^ two ^ bytes [21])),
+       loader ("switch", "bad SWITCH table at 1", single (bytes [3, 37] ^ one ^ bytes [3, 3, 3, 3, 3, 3, 21])),
+       (* its table ends where the next function begins *)
+       loader ("switch-out", "bad SWITCH table at 1", header () ^ zero ^ zero ^ two ^ zero ^ one ^ BytecodeFixture.text "f"
+              ^ BytecodeFixture.u32 11 ^ one ^ BytecodeFixture.text "g" ^ BytecodeFixture.u32 13
+              ^ bytes [3, 37] ^ one ^ bytes [22] ^ zero ^ bytes [3, 21] ^ nodebug),
+       loader ("meta", "bad representations section", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ two ^ bytes [3, 21]
+              ^ String.concat (List.tabulate (6, fn _ => zero)) ^ two),
+       loader ("meta-stack", "a representations section in stack bytecode", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero
+              ^ two ^ bytes [3, 21] ^ String.concat (List.tabulate (6, fn _ => zero))
+              ^ one ^ one ^ one ^ bytes [0] ^ zero ^ zero),
+       loader ("units-cut", "bad table of units", single (bytes [3, 21]) ^ one),
+       loader ("units-export", "bad table of units", single (bytes [3, 21]) ^ one ^ BytecodeFixture.text "u" ^ one ^ zero ^ zero ^ one),
+       loader ("units-more", "bad table of units", single (bytes [3, 21]) ^ zero ^ zero),
        check ("runs-off", "the code runs off the end of f", single (bytes [8])),
        check ("underflow", "the stack underflows at 0 in f", single (bytes [11, 21])),
        check ("join", "the stack or the handlers differ on the paths into 11", single (bytes [4] ^ one ^ bytes [23]
@@ -605,6 +629,12 @@ struct
     end
 
   (* ---- jit *)
+  (* What stress invalidates is not taken back: the region of the code, 64 MB,
+     only fills, and once it is full nothing more is compiled. The programs of
+     tests/lang and tests/perf end before that -- of those that run longest
+     rt.tailcall_loop fills the most, 46 MB (--jit-stats) --, but the compiler
+     compiling a program does not, and would be tested for its beginning
+     alone: jit/@boot-* has no such mode. *)
   val jitModes =
     [("off", ["--jit=off"], ""), ("all", ["--jit=all"], "--jit=all"),
      ("odd", ["--jit=all", "--jit-only=odd"], "every other function compiled"),
@@ -809,6 +839,35 @@ struct
                   orelse not (String.isSubstring "made for Windows" (read (f (n ^ ".said"))))
           then fail (n ^ ": an image for Windows is not refused: " ^ firstNonEmpty (f (n ^ ".said"))) else ())
         [("hello", "bin/rune", ["examples/hello.sml"]), ("hello-pl", "bin/rprolog", ["examples/hello.pl", "-g", "main"])]
+    end
+
+  (* The escape of a length (runtime/value.h, LEN_ESCAPE) in native code: a
+     compiler whose back end is of the VM where an object of 2^21 elements
+     has it (bin/runevm-escape) -- this one with the files that `make
+     templates` writes made for that VM -- compiles the test of the escape,
+     which does on that VM what it does on every other. No other test has
+     native code meet an escape, which is of 4 GB. *)
+  fun nativeEscape () =
+    let
+      val dir = run ^ "/native-escape"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL native-escape: " ^ why ^ "\n")
+      val made = List.map (fn (options, file) => (options, "lib/native/" ^ file, f file))
+                   [([], "native_sequences.sml"), (["--aarch64"], "native_sequences_a64.sml"), (["--signature"], "native_sequences_sig.sml"),
+                    (["--layout"], "native_layout.sml")]
+      fun step (what, cmd, out) =
+        exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = f "err", timeout = 900} = 0
+        orelse (fail (what ^ ": " ^ firstNonEmpty (f "err")); false)
+      fun source file = case List.find (fn (_, was, _) => was = file) made of SOME (_, _, is) => is | NONE => file
+      val test = "tests/lang/rt.size_escape"
+    in
+      if List.all (fn (options, _, is) => step ("the templates", ["bin/runenative-templates-escape"] @ options, is)) made
+         andalso step ("the compiler", ["bin/rune", "-o", f "rune.rbc"] @ List.map source (bootSrcs ()), f "out")
+         andalso step ("its compile", ["bin/runevm", f "rune.rbc", "--lib", "lib", "--no-cache", "-O2", "--native", test ^ ".sml", "-o", f "prog.rbc"], f "out")
+         andalso step ("its program", ["bin/runevm-escape", "--native", f "prog.rbc"], f "stdout")
+         andalso not (same (test ^ ".expected", f "stdout"))
+      then fail (difference (test ^ ".expected", f "stdout")) else ()
     end
 
   (* ---- exe: a native executable (`rune --native -o PROG`: lib/native's
@@ -1319,7 +1378,14 @@ struct
                      if same (f ("stdout." ^ mode), probe ^ ".expected") then ()
                      else say ("FAIL jit.@probe: " ^ probe ^ ".sml does not print " ^ probe ^ ".expected with "
                                ^ String.concatWith " " jit ^ " under " ^ jitVm () ^ ": " ^ firstLine (f ("stderr." ^ mode)) ^ "\n")))
-                 [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])]
+                 [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])];
+      (* what is no range of functions to its last character is refused *)
+      List.app (fn only =>
+                  if exec {cmd = [jitVm (), "--jit-only=" ^ only, "prog.rbc"], dir = SOME dir, stdin = "", stdout = f "stdout.only",
+                           stderr = f "stderr.only", timeout = 60} = 2
+                     andalso String.isSubstring "LO-HI, odd or even" (read (f "stderr.only")) then ()
+                  else say ("FAIL jit.@probe: --jit-only=" ^ only ^ " is not refused\n"))
+               ["1-2foo", "2-1", "1"]
     end
 
   (* the stress of invalidation invalidates: invalidated.sml, whose functions
@@ -1497,6 +1563,39 @@ struct
                      then ()
                      else say ("FAIL jit.fatal-" ^ which ^ ": differs with " ^ mode ^ ": " ^ difference (f "stderr.off", f ("stderr." ^ mode)) ^ "\n"))
                   modes)
+    end
+
+  (* a program of tests/register in every mode, with a collection at every
+     allocation too: what it does interpreted and, where that is written
+     down, what is expected. A register program that no compiler makes, but
+     that the VM takes (made-*.rasm), or one of SML *)
+  fun jitWays name =
+    let
+      val dir = jitDir () ^ "/@" ^ name
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      val program = "tests/register/" ^ name
+      fun fail why = say ("FAIL jit.@" ^ name ^ ": " ^ why ^ "\n")
+      val modes = List.concat (List.map (fn (mode, jit) => [(mode, jit), (mode ^ "-gc", jit @ ["--gc-stress", "1"])])
+                    [("off", ["--jit=off"]), ("all", ["--jit=all"]), ("opt", ["--jit=all", "--jit-tier=2"]),
+                     ("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]),
+                     ("deopt4", ["--jit=all", "--jit-tier=2", "--deopt-stress=4"])])
+      fun one (mode, jit) =
+        append (f ("stdout." ^ mode),
+                "exit " ^ Int.toString (exec {cmd = [jitVm ()] @ jit @ [f "prog.rbc"], dir = NONE, stdin = "", stdout = f ("stdout." ^ mode),
+                                              stderr = f ("stderr." ^ mode), timeout = 60}) ^ "\n")
+      fun held (what, wanted) (mode, _) =
+        if same (wanted, f ("stdout." ^ mode)) then ()
+        else fail (mode ^ " differs from " ^ what ^ ": " ^ difference (wanted, f ("stdout." ^ mode)) ^ " " ^ firstLine (f ("stderr." ^ mode)))
+      val made = if exists (program ^ ".rasm") then assemble (program ^ ".rasm", f "prog.rbc")
+                 else exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+                            timeout = 0} = 0
+    in
+      if not made then fail "there is no program of it"
+      else
+        (List.app one modes;
+         if exists (program ^ ".expected") then List.app (held ("what is expected", program ^ ".expected")) modes
+         else List.app (held ("the interpreter", f "stdout.off")) modes)
     end
 
   (* every instruction of the register set occurs in some program, so that
@@ -2232,10 +2331,11 @@ struct
      word past 63 bits in a home, the division by a constant
      (functors-units M1) of tests/lang, on 64-bit dividends, and an int and
      a word past 63 bits, boxes, at a SWITCHINT and a SWITCHWORD (big-adts
-     F3) *)
+     F3), and an IntInf.int past 63 bits and division by the least int *)
   val int64Programs = [("box-home", "tests/register/int64-box-home.sml", "tests/register/int64-box-home.expected"),
                        ("div-constant", "tests/lang/rt.div_constant.sml", "tests/register/int64-div-constant.expected"),
-                       ("switch", "tests/register/int64-switch.sml", "tests/register/int64-switch.expected")]
+                       ("switch", "tests/register/int64-switch.sml", "tests/register/int64-switch.expected"),
+                       ("edges", "tests/register/int64-edges.sml", "tests/register/int64-edges.expected")]
   fun int64Compile () =
     let val out=run ^ "/int64" val ()=mkdirs out
     in List.app (fn (name, src, _) =>
@@ -2250,6 +2350,39 @@ struct
                               stdout=file,stderr=file,timeout=120}
          in if status=0 andalso same (file,expected) then ()
             else say ("FAIL int64 " ^ name ^ ": " ^ vm ^ "/" ^ mode ^ " differs or exits unsuccessfully\n") end) int64Programs end
+
+  (* the VMs whose loop is a switch, as a C compiler without computed goto
+     makes it (bin/runevm-switch and bin/runevm-stack-switch, in no other
+     test): programs that handle what a primitive raises, that a poll
+     interrupts and, on the register VM, whose fibers end their turns at
+     polls, after each of which the loop goes on by a `continue`, in every
+     loop of the register VM but the debugger's *)
+  fun loopSwitch vm =
+    let
+      val dir = run ^ "/loop-switch-" ^ vm
+      val () = mkdirs dir
+      val lang = [("tests/lang/exp.handle_rules", 0), ("tests/lang/rt.overflow_checked", 0), ("tests/lang/rt.interrupt_self", 1)]
+      val (compiler, program, programs, ways) =
+        if vm = "stack" then ("bin/rune-stack", "bin/runevm-stack-switch", lang, [[]])
+        else ("bin/rune", "bin/runevm-switch", ("tests/fibers/spins", 0) :: lang,
+              [["--jit=off"], ["--jit=opt"], ["--jit=off", "--slice=7"], ["--jit=off", "--workers=2"]])
+      fun one (source, wanted) =
+        let
+          val rbc = dir ^ "/" ^ OS.Path.file source ^ ".rbc"
+          val out = dir ^ "/out"
+          fun ran (way, status) =
+            if status = wanted andalso same (source ^ ".expected", out) then ()
+            else say ("FAIL loop-switch " ^ vm ^ ": " ^ source ^ " " ^ String.concatWith " " way ^ " exits " ^ Int.toString status ^ ": "
+                      ^ difference (source ^ ".expected", out) ^ " " ^ firstLine (dir ^ "/err") ^ "\n")
+        in
+          if exec {cmd = [compiler, "--allow-prim", source ^ ".sml", "-o", rbc], dir = NONE, stdin = "", stdout = out, stderr = dir ^ "/err", timeout = 600} <> 0
+          then say ("FAIL loop-switch " ^ vm ^ ": " ^ source ^ " does not compile: " ^ firstLine (dir ^ "/err") ^ "\n")
+          else List.app (fn way => ran (way, exec {cmd = [program] @ way @ [rbc], dir = NONE, stdin = "", stdout = out,
+                                                   stderr = dir ^ "/err", timeout = 60})) ways
+        end
+    in
+      List.app one programs
+    end
 
   (* the deviations' rules on planted lines (the runner's own check,
      runner/cross-deviations): a build's failure that no line names fails;
@@ -2310,6 +2443,7 @@ struct
     | ["units-bootstrap"] => SOME unitsBootstrap
     | ["int64-compile"] => SOME int64Compile
     | ["int64-home",vm,mode] => SOME (fn () => int64Home vm mode)
+    | ["loop-switch", vm] => SOME (fn () => loopSwitch vm)
     | ["register-one", src] => SOME (fn () => registerOne src)
     | ["register-bootstrap"] => SOME registerBootstrap
     | ["register-prims"] => SOME registerPrims
@@ -2344,7 +2478,9 @@ struct
     | ["exe-bootstrap"] => SOME (fn () => exeBootstrap forHere)
     | ["exe-bootstrap", "--aarch64"] => SOME (fn () => exeBootstrap forA64)
     | ["jit-every-opcode"] => SOME jitEveryOpcode
+    | ["native-escape"] => SOME nativeEscape
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
+    | ["jit-ways", name] => SOME (fn () => jitWays name)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
     | ["jit-boot-compile"] => SOME jitBootCompile
     | ["jit-boot", mode] => SOME (fn () => jitBootMode mode)
@@ -2384,6 +2520,7 @@ struct
         | ["aot-windows"] => ["bin/rprolog"]
         | ["rbc-refusals"] => ["bin/runevm-stack"]
         | ["stack-every-opcode"] => ["bin/runevm-stack"]
+        | ["register-bootstrap"] => "bin/rune.stack.rbc" :: stack
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["fibers-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
@@ -2437,6 +2574,7 @@ struct
             (* (other machines' VMs have one worker) *)
             @ (if prefix = "" then [j ("@suspensions", ["jit-suspensions"], [], 200, 600)] else [])
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
+            @ List.map (fn p => j ("@" ^ p, ["jit-ways", p], [], 200, 600)) ["made-force", "made-exp", "made-table", "left-boxing"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
                j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)])
@@ -2502,7 +2640,7 @@ struct
                 job ("@dead-roots", ["register-dead-roots"], [], 1, 500, 600),
                 job ("@call-index", ["call-index"], [], 1, 500, 600)]
              @ List.map (fn k => job ("@regverify-" ^ k, ["regverify-one", k], [], 1, 500, 600))
-                        ("clean" :: List.map #1 regverifyKinds))),
+                        ("clean" :: "tag" :: List.map #1 regverifyKinds))),
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
        (* native code made ahead of time: tests/aot at every level, tests/perf at the default one (the oracle levels
@@ -2519,7 +2657,9 @@ struct
                                             @ aot (glob ("tests/perf", ".sml"), name, [])
                                             @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)])
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
-                          (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
+                          (Test.needs ["bin/rune", "bin/runevm", "bin/runevm-escape", "bin/runenative-templates-escape"]
+                             (job ("@escape", ["native-escape"], [], 1, 1500, 3600))
+                           :: aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
        (* native executables (M15): for Linux on x86-64, tests/aot (mixed with tier 2 too), tests/perf, the
           examples and the primitives' program; the executable alone, made with no toolchain
@@ -2644,6 +2784,10 @@ struct
              Test.tag "check"
                (functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
                             1800))]),
+       tagged ["nightly", "component:runtime/register"]
+         (Test.describe "loop-switch"
+           [Test.needs ["bin/rune", "bin/runevm-switch"] (job ("register", ["loop-switch", "register"], [], 1, 300, 900)),
+            Test.needs ["bin/rune-stack", "bin/runevm-stack-switch"] (job ("stack", ["loop-switch", "stack"], [], 1, 300, 900))]),
        (* (runevm-rawhomes is a VM for measurements, in no level) *)
        tagged ["test-int64", "component:runtime/register"]
          (Test.describe "int64"

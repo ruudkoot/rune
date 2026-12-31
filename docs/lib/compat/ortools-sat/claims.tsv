@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_BOP	signature			required	declared	lib/compat/ortools/sat/ortools_bop_sig.sml
+ORTOOLS_CP_MODEL	signature			required	declared	lib/compat/ortools/sat/ortools_cp_model_sig.sml
+ORTOOLS_CP_PROTO	signature			required	declared	lib/compat/ortools/sat/ortools_cp_proto_sig.sml
+ORTOOLS_CP_SOLVER	signature			required	declared	lib/compat/ortools/sat/ortools_cp_solver_sig.sml
+OrToolsBop	structure	ORTOOLS_BOP		required	claimed	lib/compat/ortools/sat/ortools_bop.sml
+OrToolsCpModel	structure	ORTOOLS_CP_MODEL		required	claimed	lib/compat/ortools/sat/ortools_cp_model.sml
+OrToolsCpProto	structure	ORTOOLS_CP_PROTO		required	claimed	lib/compat/ortools/sat/ortools_cp_proto.sml
+OrToolsCpSolver	structure	ORTOOLS_CP_SOLVER		required	claimed	lib/compat/ortools/sat/ortools_cp_solver.sml

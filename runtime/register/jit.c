@@ -176,17 +176,18 @@ static void print_profile(JitProgram *jit) {
 #undef NAME
 }
 
-void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller) {
+int jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller) {
     CodeObject *co = &jit->codes[callee];
-    for (uint32_t i = 0; i < co->ncallers; i++) if (co->callers[i] == caller) return;
+    for (uint32_t i = 0; i < co->ncallers; i++) if (co->callers[i] == caller) return 1;
     if (co->ncallers == co->callers_cap) {
         uint32_t cap = co->callers_cap ? co->callers_cap * 2 : 4;
         uint32_t *c = realloc(co->callers, cap * sizeof *c);
-        if (!c) return;   /* not recorded: the caller keeps jumping into dead code, which is the same code */
+        if (!c) return 0;
         co->callers = c;
         co->callers_cap = cap;
     }
     co->callers[co->ncallers++] = caller;
+    return 1;
 }
 
 /* every slot of every worker's cache forgotten (JitOwn.seen): those

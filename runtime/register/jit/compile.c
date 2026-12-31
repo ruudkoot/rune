@@ -202,11 +202,21 @@ static int limit_raised(VM *vm, const void **native) {
     return due;
 }
 static int jit_h_apply(VM *vm) {
-    /* a limit the program catches that waits, raised at the call, as the
-       interpreter's call raises it before its general path */
-    const void *native;
-    if (vm_limit_due(vm) && limit_raised(vm, &native)) return after_raise(vm, native);
-    const uint8_t *at = vm->prog.code + vm->pc;
+    /* the call's poll, which the interpreter's call makes before its general
+       path and which compiled code makes at the room it claims (jit_h_grow):
+       a partial application whose room is short, as an interrupt makes it,
+       comes here. The pc past the call, as there, for the trace of what is
+       raised; back at its start, and the call uncounted, where the
+       interpreter's poll is to take it (JIT_LEAVE) */
+    uint32_t pc = vm->pc, ret_pc = pc + rop_length(vm->prog.code + pc);
+    vm->pc = ret_pc;
+    if (vm_asked(vm) || vm_limit_due(vm)) {
+        const void *on = jit_h_call_interrupt(vm);
+        if (on == JIT_LEAVE) { vm->pc = pc; vm->instructions--; return RUN_STAY; }
+        if (on != JIT_BACK) return after_raise(vm, on);
+    }
+    if (!vm_room_left(vm)) vm_room_again(vm);   /* what was asked made it 0, which would send every such call here */
+    const uint8_t *at = vm->prog.code + pc;
     uint8_t op = at[0];
     int tail = op == ROP_TAILCALL || op == ROP_TAILCALLN;
     size_t fp = vm->fp;
@@ -214,7 +224,6 @@ static int jit_h_apply(VM *vm) {
     vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 1)]);
     if (n == 1 && (op == ROP_CALL || op == ROP_TAILCALL)) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 5)]);
     else for (uint32_t i = 0; i < n; i++) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 9 + 4 * i)]);
-    uint32_t ret_pc = vm->pc + rop_length(at);
     JitProgram *jit = jit_program(vm);
     int r = reg_apply(vm, n, tail, ret_pc);
     /* a frame made, or one replaced at its base by a tail call, or the slot of
@@ -595,10 +604,15 @@ static void param_homes(Jit *j) {
 /* the scan of a function (below): what the analysis of tier 2 walks */
 typedef struct Scan {
     uint8_t *start;     /* 1 where an instruction begins */
-    uint8_t *target;    /* 1 where a jump lands, or a call returns */
+    uint8_t *target;    /* where a jump lands, or a call returns: how control comes there */
     uint8_t *ends;      /* 1 where the instruction ends a run */
     uint8_t *phantom;   /* 1 at a RESULT after a call: the callee's RET does it, and it is passed over (M5) */
+    uint32_t *owed;     /* tier 2: the instructions before one that are counted with its run (leaves_count); NULL: every run counts its own */
 } Scan;
+/* from one branch before it and from nowhere else, from the landing of the
+   call before it alone, or in any other way: the first is entered by no code
+   but this function's, and has no landing */
+enum { BY_BRANCH = 1, BY_RETURN, BY_ANY };
 
 AsmLabel *jit_label(Jit *j, uint32_t pc) { return &j->labels[pc - j->from]; }
 AsmLabel *jit_landing(Jit *j, uint32_t pc) { return j->landings ? &j->landings[pc - j->from] : &j->labels[pc - j->from]; }
@@ -971,9 +985,10 @@ static void emit_slow(Masm *m, Slow *sp) {
            and the code's view of the stack taken again; then the poll of
            the call, which the clean part is too (vm.h): the interrupt's
            flag looked at */
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, R_S6, R_S0);   /* kept across the sync, which uses rax and writes the homes back (an argument's register may be one) */
+        int32_t at = (int32_t)offsetof(VM, jit_gspill) + 8 * (R_S6 & 31);   /* no home's: kept there across the sync, which writes the homes back, by C where one is a number to box */
+        if (s.kind == SLOW_GROW_RAX) as_st64(&m->a, VMR, at, R_S0);
         ms_sync(m, s.pc, 0);
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, ms_arg(m, 1), R_S6);
+        if (s.kind == SLOW_GROW_RAX) as_ld64(&m->a, ms_arg(m, 1), VMR, at);
         else ms_room_compared(m, ms_arg(m, 1), s.n);
         ms_call(m, (MsHelper)jit_h_grow);
         ms_reload(m);
@@ -1113,9 +1128,14 @@ static void emit_slow(Masm *m, Slow *sp) {
 /* the instructions tier 1 compiles: every one, since M5 */
 static int supported(uint8_t op) { (void)op; return 1; }
 
+static void reached(Jit *j, Scan *sc, uint32_t pc, uint8_t how) {
+    uint8_t *t = &sc->target[pc - j->from];
+    *t = *t ? BY_ANY : how;
+}
 /* the code of a function: each instruction's start, whether it begins a
    run (is a target, or follows an instruction that ends one) and how long
-   its run is; 0 where an instruction is not supported. A SWITCH's table
+   its run is; 0 where an instruction is not supported, or no compiler's
+   code goes where this does. A SWITCH's table
    of JUMPs is data, never run, and not instructions here. */
 static int scan(Jit *j, Scan *sc) {
     const uint8_t *code = j->vm->prog.code;
@@ -1123,11 +1143,14 @@ static int scan(Jit *j, Scan *sc) {
     sc->start = calloc(len + 1, 1); sc->target = calloc(len + 1, 1); sc->ends = calloc(len + 1, 1);
     sc->phantom = calloc(len + 1, 1);
     if (!sc->start || !sc->target || !sc->ends || !sc->phantom) return 0;
-    sc->target[0] = 1;
+    sc->target[0] = BY_ANY;
     uint32_t pc = j->from;
+    int falls = 0;   /* the instruction before goes on to this one */
     while (pc < j->to) {
         uint8_t op = code[pc];
         if (!supported(op)) return 0;
+        if (falls && sc->target[pc - j->from]) sc->target[pc - j->from] = BY_ANY;
+        falls = (rop_flow[op] == FLOW_NEXT || rop_flow[op] == FLOW_BRANCH) && !sc->phantom[pc - j->from];
         sc->start[pc - j->from] = 1;
         uint32_t l = rop_length(code + pc);
         /* a run ends where control goes elsewhere, not where it may (a
@@ -1136,26 +1159,30 @@ static int scan(Jit *j, Scan *sc) {
         if (rop_flow[op] != FLOW_NEXT) sc->ends[pc - j->from] = 1;
         if ((op == ROP_CALL || op == ROP_CALLK || op == ROP_ENTER || op == ROP_CALLN) && pc + l < j->to && code[pc + l] == ROP_RESULT) {
             sc->phantom[pc + l - j->from] = 1;
-            if (pc + l + 5 < j->to) sc->target[pc + l + 5 - j->from] = 1;
+            if (pc + l + 5 < j->to) reached(j, sc, pc + l + 5, BY_RETURN);
         }
         /* the RESULT after a PRIMPUSH: where an image resumes (M6) */
-        if (op == ROP_PRIMPUSH && pc + l < j->to && code[pc + l] == ROP_RESULT) sc->target[pc + l - j->from] = 1;
+        if (op == ROP_PRIMPUSH && pc + l < j->to && code[pc + l] == ROP_RESULT) reached(j, sc, pc + l, BY_ANY);
         /* the sites of the profile (M8) */
         if (op == ROP_CALL || op == ROP_ENTER || op == ROP_TAILCALL || op == ROP_CALLN || op == ROP_TAILCALLN || op == ROP_JUMPIF || op == ROP_JUMPIFNOT
             || (op == ROP_JUMP && (uint32_t)read_i32(code + pc + 1) <= pc)) j->sites_cap++;
         for (int k = 0; k < rop_nfixed[op]; k++)
-            if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL)
-                sc->target[(uint32_t)read_i32(code + pc + 1 + 4 * k) - j->from] = 1;
+            if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL) {
+                uint32_t to = (uint32_t)read_i32(code + pc + 1 + 4 * k);
+                reached(j, sc, to, rop_flow[op] == FLOW_BRANCH && to > pc ? BY_BRANCH : BY_ANY);
+            }
         if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             uint32_t table = pc + l;
-            for (uint32_t k = 0; k < n; k++) sc->target[(uint32_t)read_i32(code + table + 5 * k + 1) - j->from] = 1;
-            sc->target[table + 5 * n - j->from] = 1;
+            for (uint32_t k = 0; k < n; k++) reached(j, sc, (uint32_t)read_i32(code + table + 5 * k + 1), BY_ANY);
+            reached(j, sc, table + 5 * n, BY_ANY);
             pc = table + 5 * n;
             continue;
         }
         pc += l;
     }
+    /* a jump to a RESULT that is passed over, for which there is no code */
+    for (uint32_t i = 0; i < len; i++) if (sc->target[i] && sc->phantom[i]) return 0;
     return 1;
 }
 
@@ -1209,34 +1236,61 @@ static void known_after(Jit *j, const uint8_t *I, uint8_t op) {
 static int polls(uint8_t op, const uint8_t *I, uint32_t pc) {
     return rop_flow[op] == FLOW_CALL || rop_flow[op] == FLOW_TAILCALL || (op == ROP_JUMP && (uint32_t)read_i32(I + 1) <= pc);
 }
+/* The k instructions of a run that a branch at pc ends, counted where the
+   branch leads and not here, if both places are reached from it alone: one
+   addition for two, each place's with its own run's. Until then the VM's
+   count is COUNTR and what is owed, which Masm.ahead says, below zero, to a
+   sync or an exit between. What polls ends its run and is no branch, so that
+   COUNTR is exact at every poll. */
+static int leaves_count(Jit *j, Scan *sc, uint32_t pc, uint32_t k) {
+    const uint8_t *I = j->vm->prog.code + pc;
+    if (!sc->owed || rop_flow[*I] != FLOW_BRANCH) return 0;
+    uint32_t next = pc + rop_length(I) - j->from;
+    if (sc->target[next]) return 0;
+    for (int i = 0; i < rop_nfixed[*I]; i++)
+        if (rop_kinds[*I][i] == RK_LABEL && sc->target[(uint32_t)read_i32(I + 1 + 4 * i) - j->from] != BY_BRANCH) return 0;
+    for (int i = 0; i < rop_nfixed[*I]; i++)
+        if (rop_kinds[*I][i] == RK_LABEL) sc->owed[(uint32_t)read_i32(I + 1 + 4 * i) - j->from] = k;
+    sc->owed[next] = k;
+    return 1;
+}
 static int emit_function(Jit *j, Scan *sc) {
     const uint8_t *code = j->vm->prog.code;
     int sliced = j->vm->shared->slice != 0;
     Masm *m = &j->m;
     uint32_t pc = j->from;
     int in_run = 0;
+    uint32_t owed = 0;       /* what the run leaves to where its branch leads, itself and what was left to it, or 0 */
     uint32_t run_left = 0;   /* the instructions of the run after this one, for an exit (M11) */
     while (pc < j->to && !j->unsupported && !m->a.failed) {
         uint32_t at = pc - j->from;
         if (!sc->start[at]) { pc++; continue; }
         if (sc->phantom[at]) { pc += rop_length(code + pc); in_run = 0; j->nknown = 0; continue; }
-        if (sc->target[at]) { as_bind(&m->a, &j->labels[at]); in_run = 0; j->nknown = 0; }
+        if (sc->target[at]) {
+            as_bind(&m->a, &j->labels[at]);
+            in_run = 0;
+            j->nknown = 0;
+            if (sc->target[at] != BY_RETURN) m->slots = 0;
+        }
         ms_mark_pc(m, pc);
         if (!in_run) {
             /* the run's length: to the next end, or the next target */
-            uint32_t k = 0, q = pc;
+            uint32_t k = 0, q = pc, end = pc;
             while (q < j->to) {
                 uint32_t qa = q - j->from;
                 if (sc->start[qa]) {
                     if (q != pc && (sc->target[qa] || sc->phantom[qa])) break;
                     k++;
+                    end = q;
                     if (sc->ends[qa]) break;
                 }
                 q++;
             }
-            ms_count(m, k);
-            in_run = 1;
             run_left = k;
+            if (sc->owed) k += sc->owed[at];
+            owed = leaves_count(j, sc, end, k) ? k : 0;
+            if (!owed) ms_count(m, k);
+            in_run = 1;
         }
         if (run_left) run_left--;
         uint8_t op = code[pc];
@@ -1254,7 +1308,7 @@ static int emit_function(Jit *j, Scan *sc) {
            path raises (SLOW_INTERRUPT); no branch here takes the flags of
            a comparison. A call polls at its room check (M6: the stack's
            clean part, which an interrupt makes 0; emit.c, room) */
-        m->ahead = run_left;   /* the run after this instruction, counted already (D9 B) */
+        m->ahead = run_left - owed;   /* the run after this instruction, counted already (D9 B) */
         /* the end of the fiber's slice (runevm --slice=N), before the
            instruction does anything: here and not at a call's room check,
            which one of a closure of another arity does not come to. The
@@ -1285,6 +1339,7 @@ static int emit_function(Jit *j, Scan *sc) {
         default: j->unsupported = 1;
         }
         if (j->tier == 2) known_after(j, code + pc, op);
+        m->slots &= ~m->cur_def;
         if (sc->ends[at]) in_run = 0;
         /* --deopt-stress=N (M11): after an instruction whose effects are
            complete and whose successor is the next (not a branch, a call,
@@ -1295,7 +1350,7 @@ static int emit_function(Jit *j, Scan *sc) {
         if (j->jit->deopt_stress && !j->unsupported && rop_flow[op] == FLOW_NEXT && op != ROP_PRIMPUSH && j->flags_for < 0) {
             Slow *s = ms_slow(m, SLOW_DEOPT, j->next);
             if (s) {
-                s->n = run_left;
+                s->n = m->ahead;
                 as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 1);
                 as_cmp_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), (int32_t)j->jit->deopt_stress);
                 as_jcc(&m->a, CC_AE, &s->here);
@@ -1317,7 +1372,9 @@ static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
-    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call
+    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call,
+    (MsHelper)jit_h_interrupt, (MsHelper)jit_h_call_interrupt, (MsHelper)jit_h_apply, (MsHelper)jit_h_setenv, (MsHelper)jit_h_blackhole,
+    (MsHelper)jit_h_update, (MsHelper)jit_h_select
 };
 /* The region: the stubs that enter and leave compiled code, the stub of
    its fatal errors, and a trampoline for every call into C it makes
@@ -1450,7 +1507,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     j.from = fn->code_offset; j.to = fn->code_end;
     uint32_t len = j.to - j.from;
     j.labels = malloc(((size_t)len + 1) * sizeof(AsmLabel));
-    Scan sc = { NULL, NULL, NULL, NULL };
+    Scan sc = { NULL, NULL, NULL, NULL, NULL };
     int ok = j.labels != NULL;
     if (ok) for (uint32_t i = 0; i <= len; i++) as_label_init(&j.labels[i]);
     ok = ok && scan(&j, &sc);
@@ -1479,7 +1536,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         if (!fn->has_meta) j.tier = 1;
         else j.m.reps = fn->reps;
         if (fn->has_meta && liveness(&j, &sc) && choose_homes(&j)) {
-            j.landings = malloc(((size_t)len + 1) * sizeof(AsmLabel));
+            sc.owed = calloc((size_t)len + 1, sizeof *sc.owed);
+            if (sc.owed) j.landings = malloc(((size_t)len + 1) * sizeof(AsmLabel));
             if (!j.landings) ok = 0;
             else {
                 for (uint32_t i = 0; i <= len; i++) as_label_init(&j.landings[i]);
@@ -1524,7 +1582,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     j.m.ahead = 0;
     if (ok && j.landings) {
         for (uint32_t i = 1; i < len; i++)
-            if (sc.target[i] && j.labels[i].at >= 0) {
+            if (sc.target[i] > BY_BRANCH && j.labels[i].at >= 0) {
                 as_bind(&j.m.a, &j.landings[i]);
                 ms_begin(&j.m, j.from + i);
                 ms_role(&j.m, MR_LAND);
@@ -1548,7 +1606,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         ok = !j.m.a.failed;
     }
     if (ok) {
-        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i])) ok = 0;   /* a jump to nowhere */
+        /* a jump to nowhere, or a handler there */
+        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i]) || (j.landings && as_dangling(&j.landings[i]))) ok = 0;
     }
     if (ok) {
         size_t size = (j.m.a.n + 15) & ~(size_t)15;
@@ -1558,9 +1617,11 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
             if (!jit_code_write(vm, jit, jit->code_used, j.m.a.buf, j.m.a.n)) ok = 0;
             else {
                 jit->code_used += size;
-                /* the table of pc to address: every target bound (M6) */
+                /* the table of pc to address: every target bound (M6), at
+                   tier 2 those that have a landing */
+                uint8_t least = j.landings ? BY_RETURN : BY_BRANCH;
                 uint32_t nosr = 0;
-                for (uint32_t i = 0; i < len; i++) if (sc.target[i] && j.labels[i].at >= 0) nosr++;
+                for (uint32_t i = 0; i < len; i++) if (sc.target[i] >= least && j.labels[i].at >= 0) nosr++;
                 CodeObject *co = &jit->codes[f];
                 free(co->osr_pcs); free(co->osr_offs);
                 co->osr_pcs = malloc((nosr ? nosr : 1) * sizeof *co->osr_pcs);
@@ -1569,7 +1630,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 /* tier 2 is entered at its landings, which load the homes */
                 if (co->osr_pcs && co->osr_offs)
                     for (uint32_t i = 0; i < len; i++)
-                        if (sc.target[i] && j.labels[i].at >= 0) {
+                        if (sc.target[i] >= least && j.labels[i].at >= 0) {
                             AsmLabel *l = j.landings ? &j.landings[i] : &j.labels[i];
                             co->osr_pcs[co->nosr] = j.from + i; co->osr_offs[co->nosr] = (uint32_t)l->at; co->nosr++;
                         }
@@ -1609,7 +1670,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     free(j.live_in); free(j.homes);
     free(j.sites);
     free(j.land_offs); free(j.land_pcs);
-    free(sc.start); free(sc.target); free(sc.ends); free(sc.phantom);
+    free(sc.start); free(sc.target); free(sc.ends); free(sc.phantom); free(sc.owed);
     free(marks.at);
     ms_free(&j.m);
     return ok;

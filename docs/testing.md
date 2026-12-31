@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the fourteen corruptions its switch
+`register/@regverify-*`: the nineteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -124,7 +124,7 @@ the check of the stack code's, at level 2, are `stack/@rbccheck-*`, six
 corruptions `RUNE_RBCCHECK_INJECT` makes and one at a link of units, each
 refused with its own message ([ir.md](ir.md), *The stack target*); and
 `AstLint`, the check of the elaborated Core (level 2; [ir.md](ir.md),
-*AstLint*), whose are `compiler/astlint-faults`: the twenty corruptions
+*AstLint*), whose are `compiler/astlint-faults`: the twenty-four corruptions
 `RUNE_ASTLINT_FAULT` makes of what it reads.
 `RUNE_LINT=1` lints at the boundaries alone, `RUNE_LINT=0` runs only what
 is always on, and `RUNE_LINT=` (empty) what each program runs by itself:
@@ -673,8 +673,13 @@ and line, and each function's name to one place, at its first line, the
 second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
-stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
-register, JIT and native stress
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`.
+`jit/@made-*` are register programs that no compiler writes and the VM takes
+(`tests/register/made-*.rasm`, in the text of `tests/runner/bytecode.sml`),
+interpreted and at each tier. `aot/@escape` is native code on the VM where an
+object of 2^21 elements has the escape of its length (`LEN_ESCAPE`), by a
+compiler made for that VM, and `loop-switch/*` the VMs whose loops are a
+`switch`; both are the level campaign's. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 
@@ -3735,6 +3740,19 @@ and the log of the collections (`surroundings`); a stack of so many bytes, whose
 end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
 room for (`foreign`); and the census VM (`census`).
 
+They hold, too, what the VM refuses of a file that no compiler makes
+([bytecode.md](bytecode.md), *What is checked*), which
+`tests/runner/vmcrafted.sml` writes: bytecode of both instruction sets, each
+file wrong in one thing and refused with the message that names it
+(`bytecode`; `low-level/basic/vm-refusals` has what is read before the
+code), and images whose objects, pointers, frames or length are changed
+(`images`). Of the level campaign are the same images on a machine of 32 bits
+and on a big-endian one (`images-32`, `images-ppc64`); a thousand images with four bytes
+changed at places that a fixed sequence gives, each refused or carried on to
+an end that a program has, under the address sanitizer (`mutants-asan`); the tables
+of native code (`native-tables`); and a unit without its representations
+(`unit`).
+
 ### Operations that wait
 
 `io/*` (`tests/runner/iotests.sml`) runs the C tests of
@@ -4100,7 +4118,9 @@ is the harness of GenMC, the scenarios it names, on the edited file) and runs th
 compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
-without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+without the edit, in the same runs or in the first five. A mutant that is
+seen where the processors fall one way has 25 runs or more, since how often
+that is differs from machine to machine. By hand it is `bin/rune-test concurrency-mutant ID`.
 
 A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an

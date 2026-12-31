@@ -16,7 +16,13 @@
    column of variables in every rule: steps that grow with the rules, not
    their square). A match is bounded by --match-work steps of the work done
    (a step a call, a row indexed, a row made and a pattern reduced), since
-   usefulness is still exponential in the columns at worst. *)
+   usefulness is still exponential in the columns at worst.
+
+   An or-pattern makes a row for each of its alternatives in the column
+   that has it, and none before, and of the heads of a column that leave
+   the same rows one is looked at (once, below): a rule of an or-pattern
+   in each of N columns takes steps that grow with N, not the 2^N rows
+   that it stands for. *)
 structure Exhaust =
 struct
   open Ast
@@ -43,6 +49,7 @@ struct
     | Rec of spat list
     | Ref of spat
     | Exn of exninfo * spat list         (* exception constructors: an open domain *)
+    | Alts of spat list                  (* an or-pattern's alternatives *)
 
   (* the list's constructors, their tags as Types.tagNames numbers them *)
   fun listSiblings () = List.map (fn n => (n, n = "::")) (Types.listTagNames ())
@@ -90,7 +97,11 @@ struct
          | PIVar _ => Error.bug "constructor application pattern annotated as variable")
     | PTyped (p, _, _, _) => simplify p
     | PLayered (_, _, p, _, _, _) => simplify p
-    | POr _ => Error.bug "an or-pattern not expanded into its alternatives")
+    | POr (ps, _, _) => Alts (List.map simplify ps))
+
+  (* what a pattern is one of: itself, or its alternatives *)
+  fun altsOf (Alts ps) = List.concat (List.map altsOf ps)
+    | altsOf p = [p]
 
   (* --- heads (constructors) of the first column --- *)
   datatype head =
@@ -102,10 +113,17 @@ struct
 
   fun exnKey (i : exninfo) = case #builtin i of SOME k => ~(k + 1) | NONE => #stamp i
 
+  (* a constant's text, one for equal constants of a type: a string's is that
+     of its code points, however each was written *)
+  fun constText (sc : scon) : string =
+    case sc of
+      SString s => "\"" ^ Scon.text (List.map Char.ord (String.explode s)) ^ "\""
+    | _ => sconToString sc
+
   fun sameHead (h1, h2) =
     case (h1, h2) of
       (HCon a, HCon b) => #tag a = #tag b
-    | (HConst a, HConst b) => sconToString a = sconToString b
+    | (HConst a, HConst b) => constText a = constText b
     | (HRec _, HRec _) => true
     | (HRef, HRef) => true
     | (HExn a, HExn b) => exnKey a = exnKey b
@@ -116,7 +134,7 @@ struct
   fun headKey (h : head) : string =
     case h of
       HCon i => "c" ^ Int.toString (#tag i)
-    | HConst sc => "k" ^ sconToString sc
+    | HConst sc => "k" ^ constText sc
     | HRec _ => "r"
     | HRef => "f"
     | HExn i => "e" ^ Int.toString (exnKey i)
@@ -129,6 +147,7 @@ struct
     | Rec ps => SOME (HRec (List.length ps))
     | Ref _ => SOME HRef
     | Exn (i, _) => SOME (HExn i)
+    | Alts _ => Error.bug "exhaust: the head of an or-pattern"
 
   fun arity (h : head) : int =
     case h of
@@ -146,6 +165,7 @@ struct
     | Rec ps => ps
     | Ref a => [a]
     | Exn (_, args) => args
+    | Alts _ => Error.bug "exhaust: the arguments of an or-pattern"
 
   fun anys n = List.tabulate (n, fn _ => (step (); Any))
 
@@ -164,13 +184,15 @@ struct
      in its place; in the rows' order. For one specialisation, a pass over
      the rows. *)
   fun specialize (h : head, rows : spat list list) : spat list list =
-    List.mapPartial (fn row =>
-                        (step (); case row of
-                          p :: rest =>
-                            (case headOf p of
-                               NONE => SOME (anys (arity h) @ rest)
-                             | SOME h' => if sameHead (h, h') then SOME (subpats p @ rest) else NONE)
-                        | [] => NONE)) rows
+    let
+      fun row ((p as Alts _) :: rest, acc) = List.foldr (fn (p, acc) => row (p :: rest, acc)) acc (altsOf p)
+        | row (p :: rest, acc) =
+            (step ();
+             case headOf p of
+               NONE => (anys (arity h) @ rest) :: acc
+             | SOME h' => if sameHead (h, h') then (subpats p @ rest) :: acc else acc)
+        | row ([], acc) = (step (); acc)
+    in List.foldr row [] rows end
 
   (* A matrix's first column indexed: the rows of each head (by headKey) and
      the rows that begin with a wildcard, each row numbered in the matrix's
@@ -180,28 +202,35 @@ struct
      and makes them the lists `specialize` would make; the heads come out in
      the order of their first appearance, as the rows give them, so that a
      missing case and its witness are the ones the rows name first. A row
-     indexed is a step. *)
+     indexed is a step. One that begins with an or-pattern is a row for each
+     alternative, and ors has the first's number for each of theirs. *)
   type index = {rows : (int * spat list) list StringMap.map, wild : (int * spat list) list,
-                heads : head list, next : int}
+                heads : head list, next : int, ors : int IntMap.map}
 
-  val emptyIndex : index = {rows = StringMap.empty, wild = [], heads = [], next = 0}
+  val emptyIndex : index = {rows = StringMap.empty, wild = [], heads = [], next = 0, ors = IntMap.empty}
 
-  fun addRow (row : spat list, {rows, wild, heads, next} : index) : index =
-    (step ();
-     case row of
-       p :: _ =>
-         (case headOf p of
-            NONE => {rows = rows, wild = (next, row) :: wild, heads = heads, next = next + 1}
-          | SOME h =>
-              let val key = headKey h
-              in
-                case StringMap.find (rows, key) of
-                  SOME own => {rows = StringMap.insert (rows, key, (next, row) :: own), wild = wild, heads = heads,
-                               next = next + 1}
-                | NONE => {rows = StringMap.insert (rows, key, [(next, row)]), wild = wild, heads = h :: heads,
-                           next = next + 1}
-              end)
-     | [] => {rows = rows, wild = wild, heads = heads, next = next + 1})
+  fun addRow (row : spat list, index as {rows, wild, heads, next, ors} : index) : index =
+    case row of
+      (p as Alts _) :: rest =>
+        List.foldl (fn (p, {rows, wild, heads, next = n, ors}) =>
+                       addRow (p :: rest, {rows = rows, wild = wild, heads = heads, next = n, ors = IntMap.insert (ors, n, next)}))
+                   index (altsOf p)
+    | _ =>
+        (step ();
+         case row of
+           p :: _ =>
+             (case headOf p of
+                NONE => {rows = rows, wild = (next, row) :: wild, heads = heads, next = next + 1, ors = ors}
+              | SOME h =>
+                  let val key = headKey h
+                  in
+                    case StringMap.find (rows, key) of
+                      SOME own => {rows = StringMap.insert (rows, key, (next, row) :: own), wild = wild, heads = heads,
+                                   next = next + 1, ors = ors}
+                    | NONE => {rows = StringMap.insert (rows, key, [(next, row)]), wild = wild, heads = h :: heads,
+                               next = next + 1, ors = ors}
+                  end)
+         | [] => {rows = rows, wild = wild, heads = heads, next = next + 1, ors = ors})
 
   fun indexOf (rows : spat list list) : index = List.foldl addRow emptyIndex rows
 
@@ -231,23 +260,90 @@ struct
     List.foldl (fn ((_, _ :: rest), acc) => (step (); rest :: acc)
                  | ((_, []), acc) => acc) [] wild
 
+  (* Are two patterns, or as many of them as there are of others, the same?
+     A step a pattern. *)
+  fun samePat (p : spat, q : spat) : bool =
+    (step ();
+     case (p, q) of
+       (Alts ps, Alts qs) => samePats (ps, qs)
+     | (Alts _, _) => false
+     | (_, Alts _) => false
+     | _ =>
+         (case (headOf p, headOf q) of
+            (NONE, NONE) => true
+          | (SOME h, SOME h') => sameHead (h, h') andalso samePats (subpats p, subpats q)
+          | _ => false))
+  and samePats (ps : spat list, qs : spat list) : bool = List.length ps = List.length qs andalso ListPair.all samePat (ps, qs)
+
+  (* The answer of the first of the choices that has one: heads of the
+     column indexed, each with what is asked of its arguments. Two whose
+     rows are alternatives of the same or-patterns, with the same arguments,
+     leave the same rows, but for their order, and so have an answer both or
+     neither: the second is not asked. *)
+  fun once ({rows, ors, ...} : index, ask : head * spat list -> 'a option) (choices : (head * spat list) list) : 'a option =
+    let
+      fun own h = getOpt (StringMap.find (rows, headKey h), [])
+      fun origin i = getOpt (IntMap.find (ors, i), i)
+      fun same ((h, args, own), (h', args', own')) =
+        arity h = arity h' andalso List.length own = List.length own'
+        andalso ListPair.all (fn ((i, r), (j, r')) => origin i = origin j andalso samePats (subpats (List.hd r), subpats (List.hd r'))) (own, own')
+        andalso samePats (args, args')
+      (* asked: those without an answer, by where the latest of their rows is from *)
+      fun go ([], _) = NONE
+        | go ((h, args) :: rest, asked) =
+          let
+            val c = (h, args, own h)
+            val at = case #3 c of (i, _) :: _ => origin i | [] => ~1
+            val like = getOpt (IntMap.find (asked, at), [])
+          in
+            if List.exists (fn c' => same (c, c')) like then go (rest, asked)
+            else case ask (h, args) of
+                   NONE => go (rest, IntMap.insert (asked, at, c :: like))
+                 | answer => answer
+          end
+    in go (choices, IntMap.empty) end
+  (* the same of the heads of a column, of whose arguments nothing is asked *)
+  fun onceHeads (index : index, ask : head -> 'a option) (hs : head list) : 'a option =
+    if IntMap.isEmpty (#ors index) then
+      let fun first [] = NONE
+            | first (h :: rest) = case ask h of NONE => first rest | answer => answer
+      in first hs end
+    else once (index, ask o #1) (List.map (fn h => (h, [])) hs)
+  fun found b = if b then SOME () else NONE
+
   (* Is the vector q useful with respect to the rows (can it match a value none of them matches)? *)
   fun useful (rows : spat list list, q : spat list) : bool =
     (step (); case q of
       [] => List.null rows
     | q1 :: qs =>
-        (case headOf q1 of
-           SOME h => useful (specialize (h, rows), subpats q1 @ qs)
-         | NONE => let val index = indexOf rows in usefulWildcard (index, qs, fn qs => useful (defaultIn index, qs)) end))
+        let fun indexed () = let val index = indexOf rows in usefulOf (index, q1, qs, fn qs => useful (defaultIn index, qs)) end
+        in
+          case q1 of
+            Alts _ => indexed ()
+          | _ => (case headOf q1 of
+                    SOME h => useful (specialize (h, rows), subpats q1 @ qs)
+                  | NONE => indexed ())
+        end)
 
-  (* Is a wildcard followed by qs useful with respect to the rows indexed:
-     under some head, where the heads are the whole signature, or else in the
-     default matrix, which inDefault asks. *)
-  and usefulWildcard (index : index, qs : spat list, inDefault : spat list -> bool) : bool =
-    let val hs = headsOf index
+  (* Is q1 followed by qs useful with respect to the rows indexed: a
+     wildcard under some head, where the heads are the whole signature, or
+     else in the default matrix, which inDefault asks; an or-pattern where
+     an alternative is. *)
+  and usefulOf (index : index, q1 : spat, qs : spat list, inDefault : spat list -> bool) : bool =
+    let
+      fun under (h, args) = found (useful (specializeIn (h, index), args @ qs))
+      fun wildcard () =
+        let val hs = headsOf index
+        in if complete hs then isSome (onceHeads (index, fn h => under (h, anys (arity h))) hs) else inDefault qs end
     in
-      if complete hs then List.exists (fn h => useful (specializeIn (h, index), anys (arity h) @ qs)) hs
-      else inDefault qs
+      case q1 of
+        Alts _ =>
+          let val ps = altsOf q1
+          in
+            isSome (once (index, under) (List.mapPartial (fn p => Option.map (fn h => (h, subpats p)) (headOf p)) ps))
+            orelse List.exists (not o isSome o headOf) ps andalso wildcard ()
+          end
+      | _ => (case headOf q1 of SOME h => isSome (under (h, subpats q1)) | NONE => wildcard ())
     end
 
   (* The rows of the rules before a rule (checkRedundant): their index, and
@@ -281,10 +377,7 @@ struct
   fun usefulIn (e as Earlier {index, ...} : earlier, q : spat list) : bool =
     (step (); case q of
       [] => #next (!index) = 0
-    | q1 :: qs =>
-        (case headOf q1 of
-           SOME h => useful (specializeIn (h, !index), subpats q1 @ qs)
-         | NONE => usefulWildcard (!index, qs, fn qs => usefulIn (defaultOf e, qs))))
+    | q1 :: qs => usefulOf (!index, q1, qs, fn qs => usefulIn (defaultOf e, qs)))
 
   (* A constructor of the same datatype that does not occur among the heads:
      the first in the order of the datatype's constructors. *)
@@ -311,23 +404,20 @@ struct
           val hs = headsOf index
       in
         if complete hs then
-          let
-            fun try [] = NONE
-              | try (h :: rest) =
-                case missing (specializeIn (h, index), arity h + n - 1) of
-                  SOME v =>
-                    let val k = arity h
-                        val args = List.take (v, k)
-                        val head =
-                          case h of
-                            HCon i => Con (i, args)
-                          | HConst sc => Const sc
-                          | HRec _ => Rec args
-                          | HRef => Ref (List.hd args)
-                          | HExn i => Exn (i, args)
-                    in SOME (head :: List.drop (v, k)) end
-                | NONE => try rest
-          in try hs end
+          onceHeads (index, fn h =>
+                                case missing (specializeIn (h, index), arity h + n - 1) of
+                                  SOME v =>
+                                    let val k = arity h
+                                        val args = List.take (v, k)
+                                        val head =
+                                          case h of
+                                            HCon i => Con (i, args)
+                                          | HConst sc => Const sc
+                                          | HRec _ => Rec args
+                                          | HRef => Ref (List.hd args)
+                                          | HExn i => Exn (i, args)
+                                    in SOME (head :: List.drop (v, k)) end
+                                | NONE => NONE) hs
         else
           case missing (defaultIn index, n - 1) of
             NONE => NONE
@@ -347,6 +437,7 @@ struct
     | Ref a => "ref " ^ atom a
     | Exn (i, []) => #name i
     | Exn (i, a :: _) => #name i ^ " " ^ atom a
+    | Alts _ => Error.bug "exhaust: an or-pattern in a missing case"
   and atom p =
     case p of
       Con (_, _ :: _) => "(" ^ toString p ^ ")"
@@ -361,15 +452,9 @@ struct
 
   (* --- entry points --- *)
 
-  (* The rows of a rule: one for each alternative of its patterns (a rule
-     without an or-pattern has one). *)
-  fun rowsOf (pats : pat list) : spat list list =
-    let
-      fun choices [] = [[]]
-        | choices (xs :: rest) =
-          let val tails = choices rest
-          in List.concat (List.map (fn x => List.map (fn t => x :: t) tails) xs) end
-    in List.map (List.map simplify) (choices (List.map alternatives pats)) end
+  (* The rows of a rule: one, until an or-pattern of its first column is
+     spread. *)
+  fun rowsOf (pats : pat list) : spat list list = [List.map simplify pats]
 
   (* The rules' first column spread into its fields while it is a tuple's
      or a record's (its one head HRec, a whole signature): each row's first
@@ -385,13 +470,14 @@ struct
   fun spread (rules : spat list list list) : int list * spat list list list =
     let
       fun firstHead [] = NONE
-        | firstHead ((p :: _) :: rows) = (case headOf p of SOME h => SOME h | NONE => firstHead rows)
+        | firstHead ((p :: _) :: rows) =
+            (case List.mapPartial headOf (altsOf p) of h :: _ => SOME h | [] => firstHead rows)
         | firstHead ([] :: rows) = firstHead rows
-      fun row k (p :: rest) = (step (); (case p of Any => anys k | _ => subpats p) @ rest)
-        | row _ [] = []
+      fun row k (p :: rest) = List.map (fn p => (step (); (case p of Any => anys k | _ => subpats p) @ rest)) (altsOf p)
+        | row _ [] = [[]]
       fun go (rules, ks) =
         case firstHead (List.concat rules) of
-          SOME (HRec k) => go (List.map (List.map (row k)) rules, k :: ks)
+          SOME (HRec k) => go (List.map (List.concat o List.map (row k)) rules, k :: ks)
         | _ => (List.rev ks, rules)
     in go (rules, []) end
   (* a vector of the spread columns made one of the columns before (the

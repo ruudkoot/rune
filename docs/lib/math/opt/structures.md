@@ -19,6 +19,7 @@ the signature names and no others.
 | [`OptDfo`](str/OptDfo.md) | :> | [`OPT_DFO`](sig/OPT_DFO.md) |  |  | [lib/math/opt/opt\_dfo.sml](../../../../lib/math/opt/opt_dfo.sml) |
 | [`OptError`](str/OptError.md) | :> | [`OPT_ERROR`](sig/OPT_ERROR.md) |  |  | [lib/math/opt/opt\_error.sml](../../../../lib/math/opt/opt_error.sml) |
 | [`OptGlobal`](str/OptGlobal.md) | :> | [`OPT_GLOBAL`](sig/OPT_GLOBAL.md) |  |  | [lib/math/opt/opt\_global.sml](../../../../lib/math/opt/opt_global.sml) |
+| [`OptIis`](str/OptIis.md) | :> | [`OPT_IIS`](sig/OPT_IIS.md) |  |  | [lib/math/opt/opt\_iis.sml](../../../../lib/math/opt/opt_iis.sml) |
 | [`OptLimits`](str/OptLimits.md) | :> | [`OPT_LIMITS`](sig/OPT_LIMITS.md) |  |  | [lib/math/opt/opt\_limits.sml](../../../../lib/math/opt/opt_limits.sml) |
 | [`OptLp`](str/OptLp.md) | :> | [`OPT_LP`](sig/OPT_LP.md) |  |  | [lib/math/opt/opt\_lp.sml](../../../../lib/math/opt/opt_lp.sml) |
 | [`OptMilp`](str/OptMilp.md) | :> | [`OPT_MILP`](sig/OPT_MILP.md) |  |  | [lib/math/opt/opt\_milp.sml](../../../../lib/math/opt/opt_milp.sml) |
@@ -27,11 +28,13 @@ the signature names and no others.
 | [`OptNlp`](str/OptNlp.md) | :> | [`OPT_NLP`](sig/OPT_NLP.md) |  |  | [lib/math/opt/opt\_nlp.sml](../../../../lib/math/opt/opt_nlp.sml) |
 | [`OptNls`](str/OptNls.md) | :> | [`OPT_NLS`](sig/OPT_NLS.md) |  |  | [lib/math/opt/opt\_nls.sml](../../../../lib/math/opt/opt_nls.sml) |
 | [`OptOr`](str/OptOr.md) | :> | [`OPT_OR`](sig/OPT_OR.md) |  |  | [lib/math/opt/opt\_or.sml](../../../../lib/math/opt/opt_or.sml) |
+| [`OptPdlp`](str/OptPdlp.md) | :> | [`OPT_PDLP`](sig/OPT_PDLP.md) |  |  | [lib/math/opt/opt\_pdlp.sml](../../../../lib/math/opt/opt_pdlp.sml) |
 | [`OptPretty`](str/OptPretty.md) | :> | [`OPT_PRETTY`](sig/OPT_PRETTY.md) |  |  | [lib/math/opt/opt\_pretty.sml](../../../../lib/math/opt/opt_pretty.sml) |
 | [`OptQp`](str/OptQp.md) | :> | [`OPT_QP`](sig/OPT_QP.md) |  |  | [lib/math/opt/opt\_qp.sml](../../../../lib/math/opt/opt_qp.sml) |
 | [`OptRepl`](str/OptRepl.md) | :> | [`OPT_REPL`](sig/OPT_REPL.md) |  |  | [lib/math/opt/opt\_repl.sml](../../../../lib/math/opt/opt_repl.sml) |
 | [`OptSdp`](str/OptSdp.md) | :> | [`OPT_SDP`](sig/OPT_SDP.md) |  |  | [lib/math/opt/opt\_sdp.sml](../../../../lib/math/opt/opt_sdp.sml) |
 | [`OptSocp`](str/OptSocp.md) | :> | [`OPT_SOCP`](sig/OPT_SOCP.md) |  |  | [lib/math/opt/opt\_socp.sml](../../../../lib/math/opt/opt_socp.sml) |
+| [`PiecewiseLinear`](str/PiecewiseLinear.md) | :> | [`PIECEWISE_LINEAR`](sig/PIECEWISE_LINEAR.md) |  |  | [lib/math/opt/piecewise\_linear.sml](../../../../lib/math/opt/piecewise_linear.sml) |
 
 ---
 

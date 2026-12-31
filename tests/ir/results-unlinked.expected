@@ -27,7 +27,7 @@ function f0 <toplevel> (v1, 0 captured)
     v25 = setglobal g3 v24
     v26 = ()
     return v26
-  reps v2:int v3:int v4:int v5:int v6:int v7:int v9:con v10:con v12:con v14:con v18:int v19:int v20:int v21:con v22:int v23:con v24:ptr
+  reps v2:int v3:int v4:int v5:int v6:int v7:int v8:ptr v9:con v10:con v11:ptr v12:con v13:ptr v14:con v16:ptr v18:int v19:int v20:int v21:con v22:int v23:con v24:ptr
 function f1 find (v1 v2, 0 captured)
   b0:
     goto b1 v1 v2
@@ -88,7 +88,7 @@ function f2 three (v1, 0 captured)
   b7(v21):
     v22 = prim int_add v14 v21
     return v22
-  reps v1:int v3:con0 v5:int v6:int v7:int v8:int v10:con0 v12:int v13:int v14:int v15:int v16:int v18:con0 v20:int v21:int v22:int
+  reps v1:int v2:con v3:con0 v5:int v6:int v7:int v8:int v9:con v10:con0 v12:int v13:int v14:int v15:int v16:int v17:con v18:con0 v20:int v21:int v22:int
 function f3 pick (v1 v2, 0 captured)
   b0:
     v3 = const 0
@@ -109,4 +109,4 @@ function f3 pick (v1 v2, 0 captured)
     goto b3 v9
   b3(v10):
     return v10
-  reps v1:int v2:con v3:int v4:con0 v6:con0 v8:con v9:con v10:con
+  reps v1:int v2:con v3:int v4:con0 v5:con v6:con0 v8:con v9:con v10:con

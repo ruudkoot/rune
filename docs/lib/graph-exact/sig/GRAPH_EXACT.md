@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/graph/exact/graph\_exact\_sig.sml](../../../../lib/graph/exact/graph_exact_sig.sml) |
 
@@ -21,8 +21,15 @@ structure GraphExact :> GRAPH_EXACT
 | --- | --- | --- |
 | [`GraphExact`](../str/GraphExact.md) | Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for maximum clique, chromatic coloring, traveling salesman, and minimum FAS. | [lib/graph/exact/graph\_exact.sml](../../../../lib/graph/exact/graph_exact.sml) |
 
-Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for
-maximum clique, chromatic coloring, traveling salesman, and minimum FAS.
+Budget-guarded exact and metric-approximation combinatorial graph solvers.
+
+Covers maximum clique, chromatic coloring, exact and Christofides TSP,
+Held-Karp 1-tree lower bound, open Hamiltonian path, exact minimum vertex
+cover, and minimum feedback arc set.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/graph/cliques.h`,
+`christofides.h`, `one_tree_lower_bound.h`, `hamiltonian_path.h`,
+`minimum_vertex_cover.h`; `NetworkX`.
 
 ## Interface
 
@@ -44,6 +51,20 @@ sig
     <a href="#fld-tsp_result.edges">edges</a> : edge_id list,
     <a href="#fld-tsp_result.cost">cost</a> : real
   }
+  type <a href="#type-ham_path_result">ham_path_result</a> = {
+    <a href="#fld-ham_path_result.path">path</a> : node_id list,
+    <a href="#fld-ham_path_result.edges">edges</a> : edge_id list,
+    <a href="#fld-ham_path_result.cost">cost</a> : real
+  }
+  type <a href="#type-vertex_cover_result">vertex_cover_result</a> = {
+    <a href="#fld-vertex_cover_result.size">size</a> : int,
+    <a href="#fld-vertex_cover_result.nodes">nodes</a> : node_id list
+  }
+  type <a href="#type-one_tree_result">one_tree_result</a> = {
+    <a href="#fld-one_tree_result.lowerbound">lowerBound</a> : real,
+    <a href="#fld-one_tree_result.potentials">potentials</a> : real vector,
+    <a href="#fld-one_tree_result.iterations">iterations</a> : int
+  }
   type <a href="#type-fas_result">fas_result</a> = {
     <a href="#fld-fas_result.order">order</a> : node_id list,
     <a href="#fld-fas_result.removededges">removedEdges</a> : edge_id list,
@@ -52,6 +73,13 @@ sig
   val <a href="#val-maxclique">maxClique</a> : GraphLimits.limits -&gt; GraphCsr.view -&gt; clique_result
   val <a href="#val-exactcoloring">exactColoring</a> : GraphLimits.limits -&gt; GraphCsr.view -&gt; coloring_result
   val <a href="#val-exacttsp">exactTsp</a> : GraphLimits.limits -&gt; GraphCsr.view -&gt; tsp_result option
+  val <a href="#val-exacthamiltonianpath">exactHamiltonianPath</a> : GraphLimits.limits -&gt; GraphCsr.view * node_id option * node_id option -&gt; ham_path_result option
+  val <a href="#val-christofides">christofides</a> : GraphLimits.limits -&gt; {<a href="#fld-christofides.useminmatching">useMinMatching</a> : bool} -&gt; int * (int * int -&gt; real) -&gt; {
+    tour : node_id list,
+    cost : real
+  }
+  val <a href="#val-onetreelowerbound">oneTreeLowerBound</a> : GraphLimits.limits -&gt; {<a href="#fld-onetreelowerbound.maxiter">maxIter</a> : int} -&gt; int * (int * int -&gt; real) -&gt; one_tree_result
+  val <a href="#val-exactminvertexcover">exactMinVertexCover</a> : GraphLimits.limits -&gt; GraphCsr.view -&gt; vertex_cover_result
   val <a href="#val-exactminfas">exactMinFas</a> : GraphLimits.limits -&gt; GraphCsr.view -&gt; fas_result
 end
 </pre>
@@ -120,7 +148,59 @@ Result of exact minimum-cost Hamiltonian cycle ([`exactTsp`](#val-exacttsp)).
 | --- | --- | --- |
 | <a name="fld-tsp_result.tour"></a>`tour` | `node_id list` | Ordered Hamiltonian cycle of active vertices. |
 | <a name="fld-tsp_result.edges"></a>`edges` | `edge_id list` | Edge identifiers connecting consecutive tour vertices and closing the cycle. |
-| <a name="fld-tsp_result.cost"></a>`cost` | `real` | Total weight of the optimal tour. |
+| <a name="fld-tsp_result.cost"></a>`cost` | `real` | Total weight of the tour. |
+
+### <a name="type-ham_path_result"></a>`ham_path_result`
+
+```sml
+type ham_path_result = {
+  path : node_id list,
+  edges : edge_id list,
+  cost : real
+}
+```
+
+Result of exact open Hamiltonian path ([`exactHamiltonianPath`](#val-exacthamiltonianpath)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ham_path_result.path"></a>`path` | `node_id list` | Ordered simple path visiting every active vertex once. |
+| <a name="fld-ham_path_result.edges"></a>`edges` | `edge_id list` | Edge identifiers connecting consecutive vertices in `path`. |
+| <a name="fld-ham_path_result.cost"></a>`cost` | `real` | Total weight of `edges`. |
+
+### <a name="type-vertex_cover_result"></a>`vertex_cover_result`
+
+```sml
+type vertex_cover_result = {
+  size : int,
+  nodes : node_id list
+}
+```
+
+Result of exact minimum vertex cover ([`exactMinVertexCover`](#val-exactminvertexcover)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-vertex_cover_result.size"></a>`size` | `int` | Minimum cardinality of a vertex cover covering all active edges. |
+| <a name="fld-vertex_cover_result.nodes"></a>`nodes` | `node_id list` | Sorted vertex identifiers in the minimum cover. |
+
+### <a name="type-one_tree_result"></a>`one_tree_result`
+
+```sml
+type one_tree_result = {
+  lowerBound : real,
+  potentials : real vector,
+  iterations : int
+}
+```
+
+Result of Held-Karp Lagrangian 1-tree lower bound ([`oneTreeLowerBound`](#val-onetreelowerbound)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-one_tree_result.lowerbound"></a>`lowerBound` | `real` | Proven lower bound on any symmetric TSP tour cost. |
+| <a name="fld-one_tree_result.potentials"></a>`potentials` | `real vector` | Subgradient node potentials `pi` achieving `lowerBound`. |
+| <a name="fld-one_tree_result.iterations"></a>`iterations` | `int` | Subgradient ascent iterations executed. |
 
 ### <a name="type-fas_result"></a>`fas_result`
 
@@ -146,11 +226,9 @@ Result of exact minimum feedback arc set ([`exactMinFas`](#val-exactminfas)).
 val maxClique : GraphLimits.limits -> GraphCsr.view -> clique_result
 ```
 
-`maxClique lim vw` finds a maximum-cardinality clique using Tomita MCQ/MCS branch-and-bound.
+`maxClique lim vw` finds a maximum-cardinality clique via Tomita MCQ/MCS branch-and-bound.
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.
-
-**Example** `let val k4 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]}) in #size (maxClique GraphLimits.defaultLimits k4) = 4 end`
 
 ### <a name="val-exactcoloring"></a>`exactColoring`
 
@@ -158,11 +236,9 @@ val maxClique : GraphLimits.limits -> GraphCsr.view -> clique_result
 val exactColoring : GraphLimits.limits -> GraphCsr.view -> coloring_result
 ```
 
-`exactColoring lim vw` computes an optimal vertex coloring using DSATUR branch-and-bound and [`FdSolver`](../../fd/str/FdSolver.md).
+`exactColoring lim vw` computes an optimal vertex coloring via DSATUR B&amp;B and [`FdSolver`](../../fd/str/FdSolver.md).
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.
-
-**Example** `let val c5 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 5, edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]}) in #numColors (exactColoring GraphLimits.defaultLimits c5) = 3 end`
 
 ### <a name="val-exacttsp"></a>`exactTsp`
 
@@ -170,13 +246,70 @@ val exactColoring : GraphLimits.limits -> GraphCsr.view -> coloring_result
 val exactTsp : GraphLimits.limits -> GraphCsr.view -> tsp_result option
 ```
 
-`exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour-cut ILP.
-
-Returns `NONE` if no Hamiltonian cycle exists across the active vertices.
+`exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour ILP.
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on non-finite weights.
 
-**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdges {direction = GraphCsr.Undirected, nodeCount = 4, edges = [{src = 0, dst = 1, weight = 1.0, directed = false}, {src = 1, dst = 2, weight = 1.0, directed = false}, {src = 2, dst = 3, weight = 1.0, directed = false}, {src = 3, dst = 0, weight = 1.0, directed = false}, {src = 0, dst = 2, weight = 10.0, directed = false}]}) in case exactTsp GraphLimits.defaultLimits g of SOME r => Real.== (#cost r, 4.0) | NONE => false end`
+### <a name="val-exacthamiltonianpath"></a>`exactHamiltonianPath`
+
+```sml
+val exactHamiltonianPath : GraphLimits.limits -> GraphCsr.view * node_id option * node_id option -> ham_path_result option
+```
+
+`exactHamiltonianPath lim (vw, startOpt, endOpt)` finds an exact open Hamiltonian path.
+
+**Equivalents** OR-Tools `HamiltonianPathSolver`.
+
+**Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid endpoints, non-finite weights, or exceeded `#exactBudget lim`.
+
+### <a name="val-christofides"></a>`christofides`
+
+```sml
+val christofides : GraphLimits.limits -> {useMinMatching : bool} -> int * (int * int -> real) -> {
+  tour : node_id list,
+  cost : real
+}
+```
+
+`christofides lim {useMinMatching} (nodeCount, dist)` computes a metric TSP tour.
+
+Guarantees a 3/2 approximation on symmetric metric distances when `useMinMatching = true`.
+
+**Equivalents** OR-Tools `ChristofidesPathSolver`.
+
+**Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid dimensions, negative/non-finite distances, or exceeded `lim`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-christofides.useminmatching"></a>`useMinMatching` | `bool` |  |
+
+### <a name="val-onetreelowerbound"></a>`oneTreeLowerBound`
+
+```sml
+val oneTreeLowerBound : GraphLimits.limits -> {maxIter : int} -> int * (int * int -> real) -> one_tree_result
+```
+
+`oneTreeLowerBound lim {maxIter} (nodeCount, dist)` computes the Held-Karp TSP lower bound.
+
+**Equivalents** OR-Tools `ComputeOneTreeLowerBound`.
+
+**Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid dimensions, non-finite distances, or exceeded `lim`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-onetreelowerbound.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-exactminvertexcover"></a>`exactMinVertexCover`
+
+```sml
+val exactMinVertexCover : GraphLimits.limits -> GraphCsr.view -> vertex_cover_result
+```
+
+`exactMinVertexCover lim vw` finds a minimum-cardinality vertex cover via kernelization and B&amp;B.
+
+**Equivalents** OR-Tools `MinimumVertexCover`.
+
+**Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.
 
 ### <a name="val-exactminfas"></a>`exactMinFas`
 
@@ -184,11 +317,9 @@ Returns `NONE` if no Hamiltonian cycle exists across the active vertices.
 val exactMinFas : GraphLimits.limits -> GraphCsr.view -> fas_result
 ```
 
-`exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP over [`FloatSimplex`](../../simplex/str/FloatSimplex.md).
+`exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP.
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) if `vw` has undirected edges, negative/non-finite weights, or exceeds `#exactBudget lim`.
-
-**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (1, 2), (2, 0)]}) in length (#removedEdges (exactMinFas GraphLimits.defaultLimits g)) = 1 end`
 
 ---
 

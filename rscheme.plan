@@ -12,6 +12,7 @@ library collections lib/collections
   export signature CHAR_BUF
   export signature DIGRAPH_ORDER
   export signature DYN_ARRAY
+  export signature FENWICK_TREE
   export signature GLOB
   export signature HASH
   export signature HASH_KEY
@@ -25,12 +26,15 @@ library collections lib/collections
   export signature PRIORITY_QUEUE
   export signature QUEUE
   export signature RANK
+  export signature SEGMENT_TREE
+  export signature SPARSE_TABLE
   export signature VECTOR_SORT
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
   export structure DigraphOrder
   export structure DynArray
+  export structure FenwickTree
   export structure Glob
   export structure Hash
   export structure IntMap
@@ -40,6 +44,8 @@ library collections lib/collections
   export structure PriorityQueue
   export structure Queue
   export structure Rank
+  export structure SegmentTree
+  export structure SparseTable
   export structure StringIntern
   export structure StringMap
   export structure StringSet
@@ -81,6 +87,12 @@ library collections lib/collections
   unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
   unit collections:rank_sig.sml lib/collections/rank_sig.sml ascii demand
   unit collections:rank.sml lib/collections/rank.sml ascii demand
+  unit collections:fenwick_tree_sig.sml lib/collections/fenwick_tree_sig.sml ascii demand
+  unit collections:fenwick_tree.sml lib/collections/fenwick_tree.sml ascii demand
+  unit collections:segment_tree_sig.sml lib/collections/segment_tree_sig.sml ascii demand
+  unit collections:segment_tree.sml lib/collections/segment_tree.sml ascii demand
+  unit collections:sparse_table_sig.sml lib/collections/sparse_table_sig.sml ascii demand
+  unit collections:sparse_table.sml lib/collections/sparse_table.sml ascii demand
 end
 library binary lib/binary
   form header
@@ -685,6 +697,7 @@ end
 library binfmt lib/binfmt
   form header
   requires binary
+  requires collections
   requires unicode
   requires digest
   export signature BINFMT_AR
@@ -912,7 +925,7 @@ provenance
   input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
-  input lib/collections/library.build 3333d37dc531bc71a9f725c1086cb8c224063538b4bb5317e9b33184b26df1a7
+  input lib/collections/library.build 5a456d5b405f1f66a758a6d09cce1d1c7908b10552cdcf8c6e104b0ec6630c2c
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build da76a57160e64a7b0b814b1e213820913ea245e3e1907d9c13e231cf24f812c6
   input lib/rational/library.build fc5f324d27b55f395457e94f2eb72a68e5fdabfba5d9da03ccfef5fbba08fdc8
@@ -932,7 +945,7 @@ provenance
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
-  input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
+  input lib/binfmt/library.build 5b8f1af8ee9c52ff56106bb520d91317f45900e22fc67b260c8152c157c2d1a1
   input lib/native/library.build 9955175b58e1383d42a05ca6109bcb8e5456b6aef26cb84b4fb6f8d17fd5d525
   input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

@@ -1,0 +1,13 @@
+# Pillar 6 Offline Golden Reference Fixtures: Knapsack, Beasley SetCover, Arc-Flow VBP, 2D-BP, JSSP, PSPLIB RCPSP, and QAPLIB
+# Lines inside text benchmark payloads are delimited by '|'.
+# Columns: id, kind, status, opt_value, payload, source
+id	kind	status	opt_value	payload	source
+CO_Knap1D_12	knapsack1d	OPTIMAL	2855	250;360,83,59,130,431,67,230,52,93,125,670,892;7,0,30,22,80,94,11,81,70,64,59,18	ORTools_Knapsack_1D_12
+CO_Knap2D_9	knapsack2d	OPTIMAL	30	34,4;1,2,3,4,5,6,7,8,9;1,2,3,4,5,6,7,8,9;1,1,1,1,1,1,1,1,1	ORTools_Knapsack_2D_9
+CO_SetCover_Beasley6x7	setcover	OPTIMAL	8.0	6 7|4 5 3 3 2 4 6|3 1 3 7|3 1 4 7|3 1 2 5|3 2 3 6|3 2 4 6|3 5 6 7	Beasley_ORLib_6x7
+CO_Vbp1D	vbp	OPTIMAL	3.0	1|10|3|6 2|4 2|5 2	ArcFlow_VBP_1D_3Bins
+CO_Vbp2D_Opt	vbp_opt	OPTIMAL	2.5	10,10;7,2,2,0,1,0.0;2,7,2,1,1,0.5	ArcFlow_VBP_2D_Optional
+CO_Pack2D_Tile6x6	pack2d	OPTIMAL	1	6,6;4x4;6x2/2x6;4x2	Pack2D_Rotation_Tile6x6
+CO_Jssp3x3	jssp	OPTIMAL	11	instance mini3x3|3 3|0 3 1 2 2 2|0 2 2 1 1 4|1 4 2 3 0 0	ORTools_JSSP_3x3
+CO_RcpspPsplibMm4	rcpsp	OPTIMAL	4	************************************************************************|jobs (incl. supersource/sink ): 4|horizon                       : 20|RESOURCES|  - renewable                 : 1 R|  - nonrenewable              : 1 N|  - doubly constrained        : 0 D|************************************************************************|PRECEDENCE RELATIONS:|jobnr. #modes #successors successors|  1      1          2        2 3|  2      2          1        4|  3      2          1        4|  4      1          0|************************************************************************|REQUESTS/DURATIONS:|jobnr. mode duration R 1 N 1|  1      1     0      0   0|  2      1     2      3   4|         2     4      2   1|  3      1     2      3   4|         2     4      2   1|  4      1     0      0   0|************************************************************************|RESOURCEAVAILABILITIES:|R 1 N 1|4 5	PSPLIB_MultiMode_4
+CO_Qap4	qap	OPTIMAL	36	4 36|0 5 2 0|5 0 3 1|2 3 0 4|0 1 4 0|0 1 2 3|1 0 1 2|2 1 0 1|3 2 1 0	QAPLIB_Mini_4

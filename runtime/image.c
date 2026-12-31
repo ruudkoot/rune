@@ -78,6 +78,7 @@ typedef struct Stream {
     FILE *f;
     int ok;
     size_t n, pos;              /* bytes in buf; where reading has got to */
+    uint64_t rest;              /* of what is read, the bytes not yet in buf, or UINT64_MAX where the system does not say */
     uint8_t buf[1 << 16];
 } Stream;
 
@@ -509,7 +510,7 @@ int64_t vm_fork(VM *vm) {
     SysFork child;
     FILE *out = sys_fork_start(&child);
     if (!out) return -1;
-    Stream s = { out, 1, 0, 0, {0} };
+    Stream s = { out, 1, 0, 0, 0, {0} };
     fiber_locks_alone(vm, 1);
     write_image(vm, &s, IMAGE_FORK);
     fiber_locks_alone(vm, 0);
@@ -552,6 +553,7 @@ static void get(Stream *s, void *p, size_t n) {
             s->pos = 0;
             s->n = fread(s->buf, 1, sizeof s->buf, s->f);
             if (s->n == 0) { s->ok = 0; return; }
+            if (s->rest != UINT64_MAX) s->rest -= s->rest < s->n ? s->rest : s->n;
         }
         size_t take = s->n - s->pos;
         if (take > n) take = n;
@@ -560,6 +562,24 @@ static void get(Stream *s, void *p, size_t n) {
         d += take;
         n -= take;
     }
+}
+
+/* How many bytes a file has from where it is read, UINT64_MAX where the
+   system does not say (a pipe, or more than a long holds). */
+static uint64_t bytes_left(FILE *f) {
+    long at = ftell(f), end = -1;
+    if (at < 0) return UINT64_MAX;
+    if (fseek(f, 0, SEEK_END) == 0) end = ftell(f);
+    if (fseek(f, at, SEEK_SET) != 0 || end < at) return UINT64_MAX;
+    return (uint64_t)(end - at);
+}
+
+/* Whether n things may follow that have `bytes` bytes each at the least in
+   the image and `size` in memory: a count that the image cannot bear out
+   makes no table of its size. */
+static int counted(const Stream *s, uint64_t n, size_t bytes, size_t size) {
+    if (!s->ok || n >= SIZE_MAX / size) return 0;
+    return s->rest == UINT64_MAX || n <= (s->rest + (s->n - s->pos)) / bytes;
 }
 
 /* The next n bytes where they are already in the buffer, else NULL and the
@@ -608,11 +628,13 @@ static uint64_t get_u64(Stream *s) {
    first object of the heap is at 0, which as a pointer is no object, and was
    lost so (M9 of docs/plans/codegen.md found it). heap_relocate, told of the
    one, turns every one of them into a pointer, and refuses the image if any
-   is not in the heap. */
+   is not of an object. None is where there may be none (get_obj). */
 static Obj *get_obj(Stream *s) {
     uint64_t w = get_u64(s);
+    if (w == OFF_NONE) return NULL;
+    if ((w & 7) || w > UINTPTR_MAX - 2) { s->ok = 0; return NULL; }
     /* the offset plus 2 until heap_relocate: never an address (8-aligned) and, under the word, still a pointer (even) */
-    return w == OFF_NONE ? NULL : (Obj *)(uintptr_t)(w + 2);
+    return (Obj *)(uintptr_t)(w + 2);
 }
 
 static Value get_value(Stream *s) {
@@ -626,7 +648,11 @@ static Value get_value(Stream *s) {
         tag = get_u8(s);
         w = get_u64(s);
     }
-    if (tag == T_PTR) return mk_ptr(w == OFF_NONE ? NULL : (Obj *)(uintptr_t)(w + 2));
+    if (tag == T_PTR) {   /* (a value is never no object) */
+        if ((w & 7) || w > UINTPTR_MAX - 2) s->ok = 0;
+        return mk_ptr((Obj *)(uintptr_t)(w + 2));
+    }
+    if (tag != T_INT || !val_is_imm(w)) { s->ok = 0; return mk_unit(); }
     return mk_tagged(tag, w);
 }
 
@@ -644,10 +670,13 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         uint32_t len = get_u32(s);
         /* the byte is a kind and nothing else */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
-        if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
-        if (kind == K_THUNK && contag == THUNK_UPDATED) contag = THUNK_FIBER;   /* (kept_contag) */
+        if (len >= LEN_ESCAPE || !kind_takes_length(kind, len)) return 0;   /* the escape's, which no image holds (has_escaped) */
+        if (kind == K_THUNK && contag > UINT8_MAX) return 0;                /* (kept_contag) */
+        if (kind == K_THUNK && contag == THUNK_UPDATED) contag = THUNK_FIBER;
+        /* (its size where a size_t may not hold it, on a machine of 32 bits) */
+        if (obj_payload_bytes_long(kind, len) > used - scan) return 0;
         size_t size = obj_size_of(kind, len);
-        if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
+        if (size > used - scan) return 0;
         Obj *o = heap_read_take(vm, size, kind_has_fields(kind));
         obj_init(o, kind, contag, len);
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
@@ -664,8 +693,13 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         } else {
             Value *f = obj_fields(o);
             for (uint32_t i = 0; i < obj_len(o); i++) f[i] = get_value(s);
-            /* a fiber's object names the one there is, or none: no address (unscanned_field) */
-            if (obj_is_fiber(o) && (len != 1 || (f[0] != FIBER_FIRST && f[0] != FIBER_GONE))) return 0;
+            /* a fiber's object names the one there is, or none, and what the
+               collector does not follow besides is unit: no address
+               (unscanned_field) */
+            if (kind >= K_THUNK) {
+                if (obj_is_fiber(o)) { if (len != 1 || (f[0] != FIBER_FIRST && f[0] != FIBER_GONE)) return 0; }
+                else for (uint32_t i = obj_scanned_fields(o); i < len; i++) if (f[i] != mk_unit()) return 0;
+            }
         }
         scan += size;
     }
@@ -685,17 +719,12 @@ static void *get_new(Stream *s, size_t n) {
 
 static char *get_string(Stream *s) {
     uint64_t n = get_u64(s);
-    if (!s->ok || n >= SIZE_MAX) { s->ok = 0; return NULL; }
+    if (!counted(s, n, 1, 1)) { s->ok = 0; return NULL; }
     char *text = malloc((size_t)n + 1);
     if (!text) { s->ok = 0; return NULL; }
     get(s, text, (size_t)n);
     text[n] = 0;
     return text;
-}
-
-/* a count of things of `size` bytes that fits in memory, or 0 */
-static int fits(uint64_t count, size_t size) {
-    return count < SIZE_MAX / size;
 }
 
 static int failed(Stream *s, char *err, size_t errlen, const char *msg) {
@@ -743,9 +772,41 @@ static int fiber_sound(VM *vm) {
     return ends && obj_kind(ends) == K_CLOSURE;
 }
 
+static int is_kind(Value v, int kind) { return val_is_ptr(v) && obj_kind(val_ptr(v)) == kind; }
+/* What the VM itself reads of the roots, once the heap is whole: a constant
+   is of the kind that the bytecode gave it, and an exception, a box and a
+   stream's buffer are those. */
+static int roots_sound(VM *vm) {
+    const Program *p = &vm->prog;
+    for (uint32_t i = 0; i < p->nconsts; i++) {
+        Value v = p->consts[i];
+        int ok;
+        switch (p->const_kinds[i]) {
+        case CONST_STRING: ok = is_kind(v, K_STRING); break;
+        case CONST_REAL: ok = val_is_imm(v) || is_kind(v, K_REAL); break;
+        case CONST_CHAR: ok = val_is_imm(v); break;
+        default: ok = val_is_num64(v); break;
+        }
+        if (!ok) return 0;
+    }
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++)
+        if (!vm->shared->builtin_exns[i] || obj_kind(vm->shared->builtin_exns[i]) != K_EXNCON) return 0;
+    for (int i = 0; i < REAL_BOXES; i++)
+        if (vm->shared->real_boxes[i] && obj_kind(vm->shared->real_boxes[i]) != K_REAL) return 0;
+    if (vm->interrupt_exn && obj_kind(vm->interrupt_exn) != K_EXN) return 0;
+    for (int i = 0; i < 2; i++) if (vm->limit_exn[i] && obj_kind(vm->limit_exn[i]) != K_EXN) return 0;
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        const OpenFile *f = vm_file(vm, i);
+        if (f->buffer && (!is_kind(vm_handle_get(vm, f->buffer - 1), K_BYTES) || !is_kind(vm_handle_get(vm, f->waiting - 1), K_REF)
+                          || !is_kind(vm_handle_get(vm, f->room - 1), K_REF))) return 0;
+    }
+    return 1;
+}
+
 static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char *err, size_t errlen) {
-    Stream s = { in, 1, 0, 0, {0} };
+    Stream s = { in, 1, 0, 0, UINT64_MAX, {0} };
     if (!s.f) return failed(&s, err, errlen, "no image to resume from");
+    s.rest = bytes_left(in);
     Program *p = &vm->prog;
 
     char magic[ISA_IMAGE_MAGIC_SIZE];
@@ -839,7 +900,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->owns_args = 1;
     vm->progname = get_string(&s);
     vm->shared->argc = (int)get_u32(&s);
-    if (!s.ok || vm->shared->argc < 0 || !fits((uint64_t)vm->shared->argc, sizeof(char *)))
+    if (!s.ok || vm->shared->argc < 0 || !counted(&s, (uint64_t)vm->shared->argc, 8, sizeof(char *)))
         return failed(&s, err, errlen, "the image is cut short");
     vm->shared->argv = calloc(vm->shared->argc > 0 ? (size_t)vm->shared->argc : 1, sizeof(char *));
     if (!vm->shared->argv) return failed(&s, err, errlen, "out of memory");
@@ -848,7 +909,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* the heap, before what points into it */
     uint64_t heap_size = get_u64(&s);
     uint64_t heap_used = get_u64(&s);
-    if (!s.ok || heap_used > SIZE_MAX || heap_size > SIZE_MAX)
+    /* (an object has 7 bytes of header here and 8 there, and the least 16) */
+    if (heap_used > SIZE_MAX || heap_size > SIZE_MAX || !counted(&s, heap_used / 3, 1, 1))
         return failed(&s, err, errlen, "the image is cut short");
     size_t size = (size_t)heap_size, used = (size_t)heap_used;
     /* what a nursery held may take the bytes in use past the heap's size
@@ -859,11 +921,11 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         if (used > vm->shared->heap_limit) return failed(&s, err, errlen, "heap limit exceeded");
         if (size > vm->shared->heap_limit) size = vm->shared->heap_limit;
     }
-    heap_read_begin(vm, size);
+    if (!heap_read_begin(vm, size, used)) return failed(&s, err, errlen, "out of memory");
     if (!get_heap(&s, vm, used)) return failed(&s, err, errlen, "the heap of the image is not sound");
 
     p->nconsts = get_u32(&s);
-    if (!s.ok || !fits(p->nconsts, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->nconsts, 18, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
     p->consts = calloc(p->nconsts > 0 ? p->nconsts : 1, sizeof(Value));
     p->const_kinds = calloc(p->nconsts > 0 ? p->nconsts : 1, 1);
     if (!p->consts || !p->const_kinds) return failed(&s, err, errlen, "out of memory");
@@ -875,7 +937,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
     p->nglobals = get_u32(&s);
     p->nfuncs = get_u32(&s);
-    if (!s.ok || !fits(p->nfuncs, sizeof(Function))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->nfuncs, 20, sizeof(Function)) || !counted(&s, p->nglobals, 9, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
     p->funcs = calloc(p->nfuncs > 0 ? p->nfuncs : 1, sizeof(Function));
     if (!p->funcs) return failed(&s, err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nfuncs && s.ok; i++) {
@@ -885,14 +947,15 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         p->funcs[i].name = get_string(&s);
     }
     p->code_len = get_u32(&s);
+    if (!counted(&s, p->code_len, 1, 1)) return failed(&s, err, errlen, "the image is cut short");
     p->code = get_new(&s, p->code_len);
     p->nfiles = get_u32(&s);
-    if (!s.ok || !fits(p->nfiles, sizeof(char *))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->nfiles, 8, sizeof(char *))) return failed(&s, err, errlen, "the image is cut short");
     p->files = calloc(p->nfiles > 0 ? p->nfiles : 1, sizeof(char *));
     if (!p->files) return failed(&s, err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nfiles && s.ok; i++) p->files[i] = get_string(&s);
     p->nlines = get_u32(&s);
-    if (!s.ok || !fits(p->nlines, sizeof(LineEntry))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->nlines, 20, sizeof(LineEntry))) return failed(&s, err, errlen, "the image is cut short");
     p->lines = calloc(p->nlines > 0 ? p->nlines : 1, sizeof(LineEntry));
     if (!p->lines) return failed(&s, err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nlines && s.ok; i++) {
@@ -903,7 +966,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         p->lines[i].inl = get_u32(&s);
     }
     p->ninlines = get_u32(&s);
-    if (!s.ok || !fits(p->ninlines, sizeof(Inlined))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->ninlines, 24, sizeof(Inlined))) return failed(&s, err, errlen, "the image is cut short");
     p->inlines = calloc(p->ninlines > 0 ? p->ninlines : 1, sizeof(Inlined));
     if (!p->inlines) return failed(&s, err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->ninlines && s.ok; i++) {
@@ -927,22 +990,22 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             fn->has_meta = 1;
             fn->arity = get_u32(&s);
             uint32_t nregs = get_u32(&s);
-            if (!s.ok || nregs != fn->nlocals) return failed(&s, err, errlen, "the image is cut short");
+            if (nregs != fn->nlocals || !counted(&s, nregs, 1, 1)) return failed(&s, err, errlen, "the image is cut short");
             fn->reps = get_new(&s, nregs);
             fn->nblocks = get_u32(&s);
-            if (!s.ok || !fits(fn->nblocks, sizeof(MetaBlock))) return failed(&s, err, errlen, "the image is cut short");
+            if (!counted(&s, fn->nblocks, 8, sizeof(MetaBlock))) return failed(&s, err, errlen, "the image is cut short");
             fn->blocks = calloc(fn->nblocks ? fn->nblocks : 1, sizeof(MetaBlock));
             if (!fn->blocks) return failed(&s, err, errlen, "out of memory");
             for (uint32_t b = 0; b < fn->nblocks && s.ok; b++) {
                 fn->blocks[b].pc = get_u32(&s);
                 fn->blocks[b].nparams = get_u32(&s);
-                if (!s.ok || !fits(fn->blocks[b].nparams, sizeof(uint32_t))) return failed(&s, err, errlen, "the image is cut short");
+                if (!counted(&s, fn->blocks[b].nparams, 4, sizeof(uint32_t))) return failed(&s, err, errlen, "the image is cut short");
                 fn->blocks[b].params = calloc(fn->blocks[b].nparams ? fn->blocks[b].nparams : 1, sizeof(uint32_t));
                 if (!fn->blocks[b].params) return failed(&s, err, errlen, "out of memory");
                 for (uint32_t k = 0; k < fn->blocks[b].nparams; k++) fn->blocks[b].params[k] = get_u32(&s);
             }
             fn->nloops = get_u32(&s);
-            if (!s.ok || !fits(fn->nloops, sizeof(uint32_t))) return failed(&s, err, errlen, "the image is cut short");
+            if (!counted(&s, fn->nloops, 4, sizeof(uint32_t))) return failed(&s, err, errlen, "the image is cut short");
             fn->loops = calloc(fn->nloops ? fn->nloops : 1, sizeof(uint32_t));
             if (!fn->loops) return failed(&s, err, errlen, "out of memory");
             for (uint32_t k = 0; k < fn->nloops; k++) fn->loops[k] = get_u32(&s);
@@ -951,12 +1014,12 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* the units loaded */
     {
         uint32_t nsessions = get_u32(&s);
-        if (!s.ok || !fits(nsessions, sizeof(char *))) return failed(&s, err, errlen, "the image is cut short");
+        if (!counted(&s, nsessions, 8, sizeof(char *))) return failed(&s, err, errlen, "the image is cut short");
         vm->unit_sessions = calloc(nsessions ? nsessions : 1, sizeof(char *));
         if (!vm->unit_sessions) return failed(&s, err, errlen, "out of memory");
         for (uint32_t i = 0; i < nsessions && s.ok; i++) { vm->unit_sessions[i] = get_string(&s); vm->nunit_sessions = i + 1; }
         uint32_t nexports = get_u32(&s);
-        if (!s.ok || !fits(nexports, sizeof(UnitExport))) return failed(&s, err, errlen, "the image is cut short");
+        if (!counted(&s, nexports, 16, sizeof(UnitExport))) return failed(&s, err, errlen, "the image is cut short");
         vm->unit_exports = calloc(nexports ? nexports : 1, sizeof(UnitExport));
         if (!vm->unit_exports) return failed(&s, err, errlen, "out of memory");
         vm->unit_exports_cap = nexports;
@@ -977,10 +1040,15 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         if (s.ok && !unit_exports_rehash(vm)) return failed(&s, err, errlen, "out of memory");
     }
     program_epoch(vm);
-    for (uint32_t i = 0; i < p->nlines && s.ok; i++)
-        if (p->lines[i].inl > p->ninlines) return failed(&s, err, errlen, "a bad line table");
+    /* as the loader has it (loader.c): the positions in their order */
+    for (uint32_t i = 0; i < p->nlines && s.ok; i++) {
+        const LineEntry *e = &p->lines[i];
+        if (e->pc >= p->code_len || (i > 0 && e->pc < e[-1].pc) || e->file >= p->nfiles || e->line < 1 || e->line > INT32_MAX
+            || e->col < 1 || e->col > INT32_MAX || e->inl > p->ninlines)
+            return failed(&s, err, errlen, "a bad line table");
+    }
 
-    if (!s.ok || !fits(p->nglobals, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, p->nglobals, 10, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
     vm->shared->globals = calloc(p->nglobals > 0 ? p->nglobals : 1, sizeof(Value));
     vm->shared->global_set = calloc(p->nglobals > 0 ? p->nglobals : 1, 1);
     if (!vm->shared->globals || !vm->shared->global_set) return failed(&s, err, errlen, "out of memory");
@@ -1009,7 +1077,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_packets[i] = NULL;   /* (vm.h) made again once the heap is whole */
 
     uint64_t sp = get_u64(&s);
-    if (!s.ok || !fits(sp, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
+    if (!counted(&s, sp, 9, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
     vm_grow_stack(vm, (size_t)sp + 1);
     vm->sp = (size_t)sp;
     for (size_t i = 0; i < vm->sp; i++) vm->stack[i] = get_value(&s);
@@ -1024,7 +1092,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     FrameRecord *records = NULL;
     size_t nrecords = 0;
     if (frames_active) {
-        if (!s.ok || !fits(top + 1, sizeof(FrameRecord))) return failed(&s, err, errlen, "the image is cut short");
+        if (top == UINT64_MAX || !counted(&s, top + 1, 24, sizeof(FrameRecord))) return failed(&s, err, errlen, "the image is cut short");
         nrecords = (size_t)top + 1;
         records = malloc(nrecords * sizeof *records);
         if (!records) return failed(&s, err, errlen, "out of memory");
@@ -1035,8 +1103,9 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             records[i].closure = get_obj(&s);
         }
     }
-    vm->hp = (size_t)get_u64(&s);
-    if (!s.ok || !fits((uint64_t)vm->hp, sizeof(Handler))) return failed(&s, err, errlen, "the image is cut short");
+    uint64_t hp = get_u64(&s);
+    if (!counted(&s, hp, 20, sizeof(Handler))) { free(records); return failed(&s, err, errlen, "the image is cut short"); }
+    vm->hp = (size_t)hp;
     vm->handlers_cap = vm->hp < 64 ? 64 : vm->hp;
     vm->handlers = malloc(vm->handlers_cap * sizeof(Handler));
     if (!vm->handlers) return failed(&s, err, errlen, "out of memory");
@@ -1062,6 +1131,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         if (i < 3) f->fd = (int)i;
         int fd = (int)get_u32(&s);
         f->mode = get_u8(&s);
+        if (f->mode > 3) return failed(&s, err, errlen, "a bad file in the image");
         if (kind == IMAGE_FORK) {
             /* the descriptors came with the child */
             if (i >= 3 && s.ok) f->fd = fd;
@@ -1100,6 +1170,10 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         snprintf(err, errlen, "the heap of the image is not sound");
         return 0;
     }
+    if (!roots_sound(vm)) {
+        snprintf(err, errlen, "the heap of the image is not sound");
+        return 0;
+    }
     if (!fiber_sound(vm)) {
         snprintf(err, errlen, "a bad fiber in the image");
         return 0;
@@ -1111,27 +1185,26 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
     /* An image carries code, and since Runtime.restore it comes from a file
        like any other: it is checked as a .rbc is, and then the places this
-       world is stopped at are checked to be instructions of it. */
+       world is stopped at are checked to be instructions of it, where its
+       stack and its handlers are what the code has there. */
     {
         uint8_t *starts = validate_program(p, err, errlen);
         if (!starts) return 0;
-        int ok = vm->pc < p->code_len && starts[vm->pc];
-        if (ok && vm->frames_active) {
-            FrameRef *fr;
-            size_t nf = vm_frames_from(vm, 0, &fr);
-            if (!nf) ok = 0;
-            for (size_t i = 0; ok && i < nf; i++)
-                ok = fr[i].func < p->nfuncs
-                     && fr[i].base <= vm->sp
-                     && (i == 0 || (fr[i].ret_pc < p->code_len && starts[fr[i].ret_pc]))
-                     && (!fr[i].closure || obj_kind(fr[i].closure) == K_CLOSURE
-                         /* a suspension's code runs with it as its closure, which may have its value since */
-                         || obj_kind(fr[i].closure) == K_THUNK || obj_kind(fr[i].closure) == K_IND);
+        FrameRef *fr;
+        size_t nf = vm->frames_active ? vm_frames_from(vm, 0, &fr) : 0;   /* (a world is saved from a primitive: there is one) */
+        int ok = nf > 0;
+        for (size_t i = 0; ok && i < nf; i++) {
+            const Function *fn = &p->funcs[fr[i].func];
+            uint32_t pc = i + 1 < nf ? fr[i + 1].ret_pc : vm->pc;
+            ok = pc < p->code_len && starts[pc] && fr[i].base + fn->nlocals <= vm->sp
+                 && (!fr[i].closure || obj_kind(fr[i].closure) == K_CLOSURE
+                     /* a suspension's code runs with it as its closure, which may have its value since */
+                     || obj_kind(fr[i].closure) == K_THUNK || obj_kind(fr[i].closure) == K_IND);
         }
-        for (size_t i = 0; ok && i < vm->hp; i++)
-            ok = vm->handlers[i].pc < p->code_len && starts[vm->handlers[i].pc]
-                 && vm->handlers[i].sp <= vm->sp
-                 && (!vm->frames_active || vm->handlers[i].fp <= vm_frame_id(vm));
+        if (ok) {
+            ok = isa_frames_sound(vm, fr, nf);
+            if (ok < 0) { free(starts); snprintf(err, errlen, "out of memory"); return 0; }
+        }
         free(starts);
         if (!ok) {
             snprintf(err, errlen, "the image stopped somewhere its program does not go");

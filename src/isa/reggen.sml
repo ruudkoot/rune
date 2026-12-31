@@ -169,11 +169,10 @@ struct
        lines
          (["/* " ^ generated,
            "   The emitters of tier 1 (runtime/register/jit/emit.c), one per instruction of",
-           "   src/isa/regs.sml: an instruction without one does not build. */",
+           "   src/isa/regs.sml: an instruction without one does not build. After",
+           "   runtime/register/jit/compile.h, which has the type Jit. */",
            "#ifndef RUNE_JIT_EMIT_H",
            "#define RUNE_JIT_EMIT_H",
-           "",
-           "typedef struct Jit Jit;",
            ""]
           @ List.map (fn (i : rinstruction) => "void emit_" ^ #name i ^ "(" ^ commaList (emitParams i) ^ ");") instrs
           @ ["", "#endif"])}
@@ -253,15 +252,10 @@ struct
                                 instruction's own pc, before the prologue moves it *)
                              val census =
                                case #name i of
-                                 "TUPLE" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CLOSURE" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CON" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CONN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "NEWEXN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "MKEXN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "PRIM" => ["CENSUS_PRIM(pc, vm->func, a);"]
+                                 "PRIM" => ["CENSUS_PRIM(pc, vm->func, a);"]
                                | "PRIMPUSH" => ["CENSUS_PRIM(pc, vm->func, a);"]
-                               | _ => []
+                               | _ => if List.exists (String.isSubstring "vm_alloc_fields(") (#body i)
+                                      then ["CENSUS_SITE(pc, vm->func);"] else []
                            in
                              ["CASE(" ^ #name i ^ ") {"]
                              @ IsaGen.indent 4 (reads @ listReads @ census

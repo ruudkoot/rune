@@ -24,7 +24,7 @@ function f0 <toplevel> (v1, 0 captured)
     v22 = setglobal g2 v21
     v23 = ()
     return v23
-  reps v2:int v3:int v4:ptr v5:int v7:int v8:int v9:int v10:int v11:int v12:ptr v13:int v14:int v15:int v16:int v17:int v18:ptr v19:int v21:ptr
+  reps v2:int v3:int v4:ptr v5:int v6:ptr v7:int v8:int v9:int v10:int v11:int v12:ptr v13:int v14:int v15:int v16:int v17:int v18:ptr v19:int v20:ptr v21:ptr
 function f1 sum (v1 v2 v3, 0 captured)
   b0:
     v4 = select 0 v1

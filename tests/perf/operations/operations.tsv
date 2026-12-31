@@ -16,15 +16,15 @@ file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 
 file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	20.04	1.06	0.01
 file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	24.04	1.06	0.01
 file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	226.61	104.09	4.05
-file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	117.08	8183.69	8.24
+file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	117.09	8183.69	8.24
 string-isSubstring	tests/perf/operations/pieces.sml	string-isSubstring 100	string-isSubstring 1100	1000	String.isSubstring of 3 characters that are not in 1,000	14878	0.05	0
 substring-isSubstring	tests/perf/operations/pieces.sml	isSubstring 100	isSubstring 1100	1000	Substring.isSubstring of 3 characters that are not in 998	14819	0.05	0
 substring-position	tests/perf/operations/pieces.sml	position 100	position 1100	1000	Substring.position of 3 characters that are not in 998	14835	64.05	2
 substring-isSuffix	tests/perf/operations/pieces.sml	isSuffix 100	isSuffix 1100	1000	Substring.isSuffix of 3 characters and 998	30.05	0.05	0
 substring-compare	tests/perf/operations/pieces.sml	compare 100	compare 1100	1000	Substring.compare of 992 equal characters	129.05	2032.05	6
 wide-isSubstring	tests/perf/operations/pieces.sml	wide-isSubstring 100	wide-isSubstring 1100	1000	WideString.isSubstring of 3 characters that are not in 1,000	22423	104.05	4
-slice-vector	tests/perf/operations/pieces.sml	slice-vector 100	slice-vector 1100	1000	ArraySlice.vector of 998 elements	9000.05	7992.05	1
-slice-mapi	tests/perf/operations/pieces.sml	slice-mapi 100	slice-mapi 1100	1000	VectorSlice.mapi over 998 elements	10007.05	7992.05	1
+slice-vector	tests/perf/operations/pieces.sml	slice-vector 100	slice-vector 1100	1000	ArraySlice.vector of 998 elements	9001.05	7992.05	1
+slice-mapi	tests/perf/operations/pieces.sml	slice-mapi 100	slice-mapi 1100	1000	VectorSlice.mapi over 998 elements	10008.05	7992.05	1
 pack-string	tests/perf/operations/pieces.sml	pack 100	pack 1100	1000	Byte.packString of 998 characters	47.05	48.05	2
 atomic-swap	tests/perf/operations/atomics.sml	swap 1000000	swap 2000000	1000000	a read and a compare-and-swap (Atomic), + 1	17	0	0
 atomic-add	tests/perf/operations/atomics.sml	add 1000000	add 2000000	1000000	Atomic.fetchAdd	9	0	0

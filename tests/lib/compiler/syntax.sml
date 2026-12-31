@@ -83,6 +83,22 @@ struct
         val kinds=List.map #kind (List.filter (fn piece => #kind piece<>"whitespace") (S.pieces both))
         val ()=check ("each faulty comment is reported",length (S.diagnostics both)=2)
     in check ("and no other text with it",List.take (kinds,4)=["error","comment","error","keyword"]) end
+  (* What the grammar of the Definition has no phrase for, and beside it what
+     it has. *)
+  fun grammar () =
+    let fun refused text=check ("refused: " ^ text,not (null (S.diagnostics (parse text))))
+        fun taken text=check ("taken: " ^ text,null (S.diagnostics (parse text)))
+        val ()=List.app refused
+          ["val {1, 2} = (3, 4)","val {1 as x, ...} = (3, 4)","val r = {01 = 1}","val r = {0x1 = 1}","val x = #01 (1, 2)",
+           "val r = {a = 1,}","type t = {a : int,}","val {a,} = {a = 1}","val {a, ..., } = {a = 1}",
+           "datatype t = | A","datatype t = A | B and u = | C","signature S = sig datatype t = | A end",
+           "infix ++ fun (x ++ y) a + b = 1","fun (f) x = x","val (a) as b = 1","val (a : int) as b = 1","infix ++ val ++ = 1",
+           "structure ++ = struct end","signature ++ = sig end","functor ++ () = struct end","functor F (++ : sig end) = struct end",
+           "signature S = sig structure ++ : sig end end"]
+    in List.app taken
+         ["val {1 = x, 2 = y} = (3, 4)","val r = {10 = 1, a' = 2, ++ = 3}","val x = #2 (1, 2)","val {a, b as c, d : int, e : int as f} = r",
+          "val {...} = r","datatype t = A | B of int","infix ++ fun (x ++ y) a = 1","infix ++ fun x ++ y = 1","infix ++ fun op ++ (x, y) = 1",
+          "val a as b = 1","val a : int as b = 1","infix ++ val op ++ = 1","nonfix = val x = = (1, 2)"] end
   (* E20's reproducer: a key this long is more than the VM's budget for one `=`,
      which aborts the process, so nothing past the abort reports a failure. *)
   fun largeDeclaration () =
@@ -111,6 +127,7 @@ structure CompilerSyntaxTestMain=Main (struct
      Test.it "fixities" CompilerSyntaxTests.fixities,
      Test.it "random-edits" CompilerSyntaxTests.edits,
      Test.it "typing" CompilerSyntaxTests.typing,
+     Test.it "grammar" CompilerSyntaxTests.grammar,
      Test.it "large-declaration" CompilerSyntaxTests.largeDeclaration]
 end)
 val ()=CompilerSyntaxTestMain.main ()

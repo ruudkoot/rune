@@ -113,7 +113,7 @@ struct
         in loop values end
       val ()=unique "raw member" (["openSession","closeSession","prepare","call","callDeferred"] @ List.map #raw functions)
       val publicReserved=["openSession","closeSession","ForeignFailure","Session","nativeSession","rawHandle","closeHandle","retired",
-        "retainHandle","borrowHandle","makeHandle","scopedBuffer","inputText","readText","enterCall"] @
+        "retainHandle","borrowHandle","makeHandle","scopedBuffer","inputText","readText","failureText","checkedExtent","releaseRetained","enterCall"] @
         (* what a wrapper names of the Basis: one that is called `not` would hide it from the wrappers after it *)
         ["not","isSome","SOME","NONE","Fail"] @
         List.concat(List.map(fn resource=>["release_" ^ resource,"raw_" ^ resource,"unpack_" ^ resource,"Handle_" ^ resource])(#resources p))

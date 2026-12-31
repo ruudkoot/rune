@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 static unsigned checks;
 #define CHECK(test) do { checks++; if (!(test)) { fprintf(stderr,"FAIL foreign runtime at %d: %s\n",__LINE__,foreign_error(f)->message); return 1; } } while (0)
 /* Fail only the selected runtime operation, after fixture setup. */
@@ -172,6 +174,29 @@ int main(int argc,char **argv){
     CHECK(foreign_release(f,global)==-1);
     CHECK(foreign_release(f,global_view)==0&&foreign_release(f,global)==0);
     CHECK(foreign_release(f,bump)==0&&foreign_release(f,bump_symbol)==0);
+    /* A text through its terminator: in units of one byte and of two, within
+       the limit and the extent, and of a pointer with no byte read past it. */
+    size_t length=0;
+    ForeignId text=foreign_memory(f,7);
+    CHECK(text!=0&&foreign_write(f,text,0,"a\0\0b\0\0c",7)==0);
+    CHECK(foreign_terminated(f,text,0,7,1,&length)==0&&length==2);
+    CHECK(foreign_terminated(f,text,2,7,1,&length)==0&&length==1);
+    CHECK(foreign_terminated(f,text,0,7,2,&length)==0&&length==6);
+    CHECK(foreign_terminated(f,text,1,7,2,&length)==0&&length==2);
+    CHECK(foreign_terminated(f,text,0,1,1,&length)==1&&foreign_terminated(f,text,0,5,2,&length)==1);
+    CHECK(foreign_terminated(f,text,6,9,1,&length)==1&&foreign_terminated(f,text,7,9,1,&length)==1);
+    CHECK(foreign_terminated(f,text,8,9,1,&length)==-1&&foreign_error(f)->error_number==ERANGE);
+    CHECK(foreign_terminated(f,text,0,7,3,&length)==-1&&foreign_error(f)->error_number==EINVAL);
+    CHECK(foreign_release(f,text)==0&&foreign_terminated(f,text,0,7,1,&length)==-1);
+    size_t page=(size_t)sysconf(_SC_PAGESIZE);
+    char *pages=mmap(NULL,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    CHECK(pages!=MAP_FAILED&&mprotect(pages+page,page,PROT_NONE)==0);
+    memcpy(pages+page-6,"ab\0c\0",6);
+    ForeignId edge=foreign_adopt(f,(uint64_t)(uintptr_t)(pages+page-6));
+    CHECK(edge!=0&&foreign_terminated(f,edge,0,SIZE_MAX,1,&length)==0&&length==3);
+    CHECK(foreign_terminated(f,edge,3,SIZE_MAX,1,&length)==0&&length==2);
+    CHECK(foreign_terminated(f,edge,0,SIZE_MAX,2,&length)==0&&length==6);
+    CHECK(foreign_release(f,edge)==0&&munmap(pages,2*page)==0);
     /* A function pointer native code returned is a function (G07), which the
        call prepared on it retains. */
     ForeignId negation_symbol=foreign_symbol(f,lib,"rf_negation",11);
@@ -224,6 +249,40 @@ int main(int argc,char **argv){
     CHECK(foreign_release(f,echo)==0&&foreign_release(f,adopted)==0&&foreign_release(f,abs_again)==0);
     CHECK(foreign_release(f,offset)==0&&foreign_release(f,offset_symbol)==0);
     CHECK(foreign_live(f)==before);
+    /* An identity finds its own slot and no other, however many there are,
+       when slots are used again, and after a growth that failed. */
+    enum { MANY=300 };
+    static ForeignId many[MANY];
+    static unsigned char held[MANY];
+    Foreign *registry=foreign_create(&system);
+    CHECK(registry!=NULL&&!foreign_alive(registry,1));
+    for(size_t i=0;i<MANY;i++){
+        for(long step=0;(i==16||i==32)&&step<2;step++){
+            remaining=step;
+            CHECK(foreign_memory(registry,1)==0&&foreign_error(registry)->error_number==ENOMEM);
+            remaining=-1;
+        }
+        held[i]=(unsigned char)(i*7);
+        many[i]=foreign_memory(registry,1);
+        CHECK(many[i]!=0&&foreign_write(registry,many[i],0,&held[i],1)==0);
+    }
+    for(size_t round=2;round<5;round++){
+        for(size_t i=0;i<MANY;i+=round){
+            ForeignId gone=many[i];
+            CHECK(foreign_release(registry,gone)==0&&!foreign_alive(registry,gone));
+            if(i%(2*round)==0)continue;
+            many[i]=foreign_memory(registry,1);
+            CHECK(many[i]!=0&&foreign_write(registry,many[i],0,&held[i],1)==0&&foreign_release(registry,gone)==-1);
+        }
+        for(size_t i=0;i<MANY;i+=2*round){
+            many[i]=foreign_memory(registry,1);
+            CHECK(many[i]!=0&&foreign_write(registry,many[i],0,&held[i],1)==0);
+        }
+        for(size_t i=0;i<MANY;i++)
+            CHECK(foreign_alive(registry,many[i])&&foreign_read(registry,many[i],0,bytes,1)==0&&(unsigned char)bytes[0]==held[i]);
+        CHECK(foreign_live(registry)==MANY);
+    }
+    CHECK(foreign_destroy(registry)==0);
     foreign_destroy(f);
     printf("PASS generic foreign runtime: %u checks\n",checks);
     return 0;

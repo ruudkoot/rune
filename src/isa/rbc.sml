@@ -284,17 +284,44 @@ struct
               in
                 (k + 1, ok andalso good)
               end
+            (* and what an operand of one kind does not say: a known call
+               gives no more arguments than its function has locals, ARITY is
+               a closure's of 2 parameters or more, and CALLN and TAILCALLN
+               take the closure and 2 arguments or more *)
+            fun operandsOk () =
+              if opc = Opcodes.CALLK orelse opc = Opcodes.TAILCALLK then
+                (case i32At (code, pc + 1) of
+                   In f => within (i32At (code, pc + 5), 0, #nlocals (Vector.sub (funcs, f)))
+                 | _ => false)
+              else if opc = Opcodes.ARITY then within (i32At (code, pc + 1), 2, 65535)
+              else if opc = Opcodes.CALLN orelse opc = Opcodes.TAILCALLN then within (i32At (code, pc + 1), 3, big)
+              else true
             val ok = #2 (List.foldl operandOk (0, true) (#operands (Vector.sub (StackIsa.info, opc))))
           in
-            if ok then scan (pc + len, fi) else badOperand (opc, pc)
+            if ok andalso operandsOk () then scan (pc + len, fi) else badOperand (opc, pc)
           end
       val () = scan (0, 0)
-      fun targets pc =
+      (* A SWITCH's table is JUMPs of its own function, which the code goes
+         on after: n of them, of five bytes, from pc on, and stop where the
+         function ends. *)
+      fun tableOk (pc, n, stop) =
+        if n = 0 then pc < stop andalso Array.sub (starts, pc)
+        else pc + 5 < stop andalso Array.sub (starts, pc) andalso byte (code, pc) = Opcodes.JUMP
+             andalso tableOk (pc + 5, n - 1, stop)
+      fun targets (pc, fi) =
         if pc >= codeLen then ()
         else
           let
+            fun advance fi = if pc >= #stop (Vector.sub (funcs, fi)) then advance (fi + 1) else fi
+            val fi = advance fi
             val opc = byte (code, pc)
             val len = instrLength opc
+            val () =
+              if #flow (Vector.sub (StackIsa.info, opc)) <> Isa.Switch then ()
+              else if (case i32At (code, pc + 1) of
+                         In n => tableOk (pc + len, n, #stop (Vector.sub (funcs, fi)))
+                       | _ => false) then ()
+              else fail ("bad " ^ Vector.sub (Opcodes.names, opc) ^ " table at " ^ Int.toString pc)
           in
             List.foldl
               (fn ((_, kind), k) =>
@@ -306,9 +333,9 @@ struct
                   else ();
                   k + 1))
               0 (#operands (Vector.sub (StackIsa.info, opc)));
-            targets (pc + len)
+            targets (pc + len, fi)
           end
-      val () = targets 0
+      val () = targets (0, 0)
       val () =
         Vector.app (fn {offset, ...} : func =>
                       if Array.sub (starts, offset) then () else fail "function entry is not an instruction")
@@ -425,6 +452,47 @@ struct
       val () = if !q <> stop then fail "bad table of inlined functions" else ()
       val () = #pos r := stop
       val () = if Vector.exists (fn {inl, ...} => inl > ninlines) lines then fail "line table out of range" else ()
+
+      (* the representations section, which is the register bytecode's. The
+         loader reads it and the code before it says so, and may find
+         another fault there first. *)
+      val nmeta = rdU32 r
+      val () = if !(#error r) orelse (nmeta <> 0 andalso nmeta <> nfuncs) then fail "bad representations section" else ()
+      val () = if nmeta <> 0 then fail "a representations section in stack bytecode" else ()
+
+      (* the units the program was linked from, and what each exports, to
+         the end of the file, or nothing *)
+      fun badUnits () = fail "bad table of units"
+      fun exports 0 = ()
+        | exports n =
+            let
+              val kind = rdU32 r
+              val _ = rdU32 r                 (* its number in the unit *)
+              val index = rdU32 r
+            in
+              if !(#error r) orelse kind > 1 orelse index >= (if kind = 0 then nfuncs else nglobals)
+              then badUnits () else exports (n - 1)
+            end
+      fun units 0 = ()
+        | units n =
+            let
+              val len = rdU32 r
+              val () = if !(#error r) orelse len > 4096 orelse not (need (r, len)) then badUnits () else ()
+              val _ = take (r, len)
+              val nexports = rdU32 r
+              val () = if !(#error r) orelse nexports > 10000000 then badUnits () else ()
+            in
+              exports nexports;
+              units (n - 1)
+            end
+      val () =
+        if !(#pos r) = String.size data then ()
+        else
+          let val nunits = rdU32 r
+          in
+            if !(#error r) orelse nunits > 100000 then badUnits () else units nunits;
+            if !(#pos r) <> String.size data then badUnits () else ()
+          end
 
       val fv = Vector.fromList fs
       val funcs =

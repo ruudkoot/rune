@@ -354,8 +354,9 @@ void jit_stress(VM *vm, JitProgram *jit, uint32_t f);
    needs neither, so that compiled code calls its C itself */
 int reg_prim_many(VM *vm, int p);
 int reg_prim_alone(int p);
-/* caller's code jumps straight into callee's: said, for invalidation */
-void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
+/* caller's code jumps straight into callee's: said, for invalidation; 0
+   where there is no memory to say it, and caller's code is not to be used */
+int jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
 /* what the return word w of a frame says of its caller where w is a
    landing in compiled code: the caller's function and the pc of the
    RESULT of the call (the walk of the frames, runtime/register/isa_regs.c);

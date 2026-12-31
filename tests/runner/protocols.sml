@@ -309,6 +309,20 @@ struct
       else ()
     end
 
+  (* RUNE_COLORS: of two styles for one role the last, as in GCC_COLORS *)
+  fun diagnosticsColours () =
+    let
+      val dir = run ^ "/diagnostics-colours"
+      val () = (rmTree dir; mkdirs dir)
+      val () = write (dir ^ "/a.sml", "val x : int = \"a\"\n")
+      val _ = execEnv (setEnv ("RUNE_COLORS", "light:error=31:dark:error=1;35"))
+                      {cmd = ["bin/rune", "--color=always", dir ^ "/a.sml", "-o", dir ^ "/a.rbc"], dir = NONE,
+                       stdin = "", stdout = "", stderr = dir ^ "/err", timeout = 120}
+    in
+      if String.isSubstring "\027[1;35merror" (read (dir ^ "/err")) then ()
+      else fail ("diagnostics.last-colour: " ^ String.toString (read (dir ^ "/err")))
+    end
+
   (* --diagnostics-json for a file whose name is not UTF-8, Latin-1's
      "caf\233.sml": the byte is written as the character of its number, and
      the report reads back *)
@@ -533,6 +547,7 @@ struct
     | ["repl-together", name] => SOME (fn () => together name)
     | ["diagnostics-one", n] => SOME (fn () => diagnosticsOne n)
     | ["diagnostics-latin1"] => SOME diagnosticsLatin1
+    | ["diagnostics-colours"] => SOME diagnosticsColours
     | ["diagnostics-names"] => SOME diagnosticsNames
     | ["serve"] => SOME serve
     | _ => NONE
@@ -563,6 +578,7 @@ struct
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))
                                        @ [job ("latin1-name", ["diagnostics-latin1"], [], 300, 600),
+                                          job ("last-colour", ["diagnostics-colours"], [], 300, 600),
                                           job ("escaped-names", ["diagnostics-names"], [], 300, 600)])),
        tagged ["check", "test-serve", "component:compiler"] (Test.describe "serve" [job ("rune", ["serve"], [], 500, 600)]),
        tagged ["check", "test-repl-protocol", "component:repl"]

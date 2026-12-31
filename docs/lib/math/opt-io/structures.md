@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Optimization Problem File I/O](README.md)
+[Optimization Problem File I/O and Protobuf Codecs](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`OptIo`](str/OptIo.md) | :> | [`OPT_IO`](sig/OPT_IO.md) |  |  | [lib/math/opt/io/opt\_io.sml](../../../../lib/math/opt/io/opt_io.sml) |
+| [`OptProto`](str/OptProto.md) | :> | [`OPT_PROTO`](sig/OPT_PROTO.md) |  |  | [lib/math/opt/io/opt\_proto.sml](../../../../lib/math/opt/io/opt_proto.sml) |
 
 ---
 

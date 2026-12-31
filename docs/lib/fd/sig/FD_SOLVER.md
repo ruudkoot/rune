@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 52 of 52 entries documented |
 | Tests | not listed |
 | Source | [lib/fd/fd\_solver\_sig.sml](../../../../lib/fd/fd_solver_sig.sml) |
 
@@ -27,11 +27,14 @@ arbitrary-precision integers ([`IntInf.int`](../../basis/sig/INTEGER.md#type-int
 [`FdSolver`](../str/FdSolver.md) maintains a trail-reversible constraint store with event-driven
 propagation. Constraints cover linear and non-linear arithmetic, general
 and specialized reification, Boolean connectives, and global constraints
-([`allDifferent`](#val-alldifferent), Regin domain-consistent [`allDistinct`](#val-alldistinct), flow-based
-[`globalCardinality`](#val-globalcardinality), [`element`](#val-element), [`tuplesIn`](#val-tuplesin), [`cumulative`](#val-cumulative), [`circuit`](#val-circuit),
-[`automaton`](#val-automaton), and [`lexChain`](#val-lexchain)). [`label`](#val-label) performs backtracking search with
-configurable variable selection, value ordering, and branch-and-bound
-optimization.
+([`allDifferent`](#val-alldifferent), Regin domain-consistent [`allDistinct`](#val-alldistinct), [`allDifferentExcept0`](#val-alldifferentexcept0),
+flow-based [`globalCardinality`](#val-globalcardinality), [`count`](#val-count), [`element`](#val-element), [`inverse`](#val-inverse), [`tuplesIn`](#val-tuplesin),
+[`tableNegated`](#val-tablenegated), [`cumulative`](#val-cumulative), [`diffn`](#val-diffn), [`pack`](#val-pack), [`reservoir`](#val-reservoir), [`deviation`](#val-deviation),
+[`circuit`](#val-circuit), [`automaton`](#val-automaton), and [`lexChain`](#val-lexchain)), together with backtracking search
+([`label`](#val-label)) and deterministic local search ([`localSearch`](#val-localsearch)).
+
+**Equivalents** Google OR-Tools v10.0 `ortools/constraint_solver`; Gecode;
+SICStus / SWI-Prolog `clpfd`.
 
 ## Contents
 
@@ -106,10 +109,22 @@ sig
   val <a href="#val-circuit">circuit</a> : store * var vector -&gt; bool
   val <a href="#val-automaton">automaton</a> : store * var list * int * int list * (int * IntInf.int * int) list -&gt; bool
   val <a href="#val-lexchain">lexChain</a> : store * var list list -&gt; bool
+  val <a href="#val-inverse">inverse</a> : store * var vector * var vector -&gt; bool
+  val <a href="#val-tablenegated">tableNegated</a> : store * var list * IntInf.int list list -&gt; bool
+  val <a href="#val-diffn">diffn</a> : store * {<a href="#fld-diffn.x">x</a> : var, <a href="#fld-diffn.dx">dx</a> : var, <a href="#fld-diffn.y">y</a> : var, <a href="#fld-diffn.dy">dy</a> : var} list -&gt; bool
+  val <a href="#val-pack">pack</a> : store * {<a href="#fld-pack.bins">bins</a> : var vector, <a href="#fld-pack.weights">weights</a> : IntInf.int vector, <a href="#fld-pack.loads">loads</a> : var vector} -&gt; bool
+  val <a href="#val-reservoir">reservoir</a> : store * {<a href="#fld-reservoir.minlevel">minLevel</a> : IntInf.int, <a href="#fld-reservoir.maxlevel">maxLevel</a> : IntInf.int,
+                           <a href="#fld-reservoir.events">events</a> : {time : var, change : IntInf.int, active : var option} list} -&gt; bool
+  val <a href="#val-count">count</a> : store * var list * IntInf.int * var -&gt; bool
+  val <a href="#val-deviation">deviation</a> : store * var list * var * var -&gt; bool
+  val <a href="#val-alldifferentexcept0">allDifferentExcept0</a> : store * var list -&gt; bool
   val <a href="#val-label">label</a> : store * {<a href="#fld-label.vars">vars</a> : var list, <a href="#fld-label.sel">sel</a> : var_sel, <a href="#fld-label.ord">ord</a> : val_ord, <a href="#fld-label.obj">obj</a> : obj}
               -&gt; ((var * IntInf.int) list -&gt; bool) -&gt; unit
   val <a href="#val-labelwithbudget">labelWithBudget</a> : budget -&gt; store * {<a href="#fld-labelwithbudget.vars">vars</a> : var list, <a href="#fld-labelwithbudget.sel">sel</a> : var_sel, <a href="#fld-labelwithbudget.ord">ord</a> : val_ord, <a href="#fld-labelwithbudget.obj">obj</a> : obj}
                         -&gt; ((var * IntInf.int) list -&gt; bool) -&gt; unit
+  val <a href="#val-localsearch">localSearch</a> : store * {<a href="#fld-localsearch.vars">vars</a> : var list, <a href="#fld-localsearch.initial">initial</a> : IntInf.int vector, <a href="#fld-localsearch.obj">obj</a> : var,
+                             <a href="#fld-localsearch.neighbors">neighbors</a> : IntInf.int vector -&gt; IntInf.int vector list,
+                             <a href="#fld-localsearch.maxsteps">maxSteps</a> : int} -&gt; (IntInf.int vector * IntInf.int) option
 end
 </pre>
 
@@ -568,6 +583,139 @@ val lexChain : store * var list list -> bool
 Uses linear-time domain-consistent lexicographic propagation for each
 adjacent pair of rows.
 
+### <a name="val-inverse"></a>`inverse`
+
+```sml
+val inverse : store * var vector * var vector -> bool
+```
+
+`inverse (st, f, inv)` enforces 0-based bijection channeling `f[i] = j <=> inv[j] = i`.
+
+Constrains both vectors to equal length and domain `0..n - 1`, posts
+domain-consistent [`allDistinct`](#val-alldistinct), and maintains bidirectional value
+channeling.
+
+**Equivalents** OR-Tools `AddInverse`; MiniZinc [`inverse`](#val-inverse).
+
+### <a name="val-tablenegated"></a>`tableNegated`
+
+```sml
+val tableNegated : store * var list * IntInf.int list list -> bool
+```
+
+`tableNegated (st, vars, forbidden)` forbids every tuple listed in `forbidden` for `vars`.
+
+Maintains domain consistency via trail-reversible active-tuple support
+counting.
+
+**Equivalents** OR-Tools `AddForbiddenAssignments` / negated `Table`.
+
+### <a name="val-diffn"></a>`diffn`
+
+```sml
+val diffn : store * {x : var, dx : var, y : var, dy : var} list -> bool
+```
+
+`diffn (st, rects)` constrains 2D rectangles `[x, x + dx) x [y, y + dy)` to be pairwise disjoint.
+
+Enforces `dx >= 0` and `dy >= 0`, ignores empty zero-width or zero-height
+rectangles, and performs pairwise mandatory-overlap pruning, compulsory-part
+carving, and 2D bounding-box / slice overload checks.
+
+**Equivalents** OR-Tools `MakeNonOverlappingBoxesConstraint` ([`diffn`](#val-diffn)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-diffn.x"></a>`x` | `var` |  |
+| <a name="fld-diffn.dx"></a>`dx` | `var` |  |
+| <a name="fld-diffn.y"></a>`y` | `var` |  |
+| <a name="fld-diffn.dy"></a>`dy` | `var` |  |
+
+### <a name="val-pack"></a>`pack`
+
+```sml
+val pack : store * {bins : var vector, weights : IntInf.int vector, loads : var vector} -> bool
+```
+
+`pack (st, {bins, weights, loads})` enforces 1D bin packing across `loads` bins.
+
+Constrains every `bins[i]` to `0..numBins - 1` and every `loads[b]` to the
+sum of `weights[i]` assigned to bin `b`, with total load conservation,
+min/max load bounds, item elimination, and bounded subset-sum pruning.
+
+**Equivalents** OR-Tools `MakePack` (`ortools/constraint_solver/pack.cc`).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `Vector.length weights <> Vector.length bins`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-pack.bins"></a>`bins` | `var vector` |  |
+| <a name="fld-pack.weights"></a>`weights` | `IntInf.int vector` |  |
+| <a name="fld-pack.loads"></a>`loads` | `var vector` |  |
+
+### <a name="val-reservoir"></a>`reservoir`
+
+```sml
+val reservoir : store * {minLevel : IntInf.int, maxLevel : IntInf.int,
+                         events : {time : var, change : IntInf.int, active : var option} list} -> bool
+```
+
+`reservoir (st, {minLevel, maxLevel, events})` maintains cumulative reservoir levels in `[minLevel, maxLevel]`.
+
+Starting from level `0`, at every time `t` the sum of `change` over all
+active events with `time <= t` must remain in `[minLevel, maxLevel]`.
+Performs time-indexed min/max envelope propagation on event times and
+optional activity flags.
+
+**Equivalents** OR-Tools `AddReservoirConstraint`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-reservoir.minlevel"></a>`minLevel` | `IntInf.int` |  |
+| <a name="fld-reservoir.maxlevel"></a>`maxLevel` | `IntInf.int` |  |
+| <a name="fld-reservoir.events"></a>`events` | `{time : var, change : IntInf.int, active : var option} list` |  |
+
+### <a name="val-count"></a>`count`
+
+```sml
+val count : store * var list * IntInf.int * var -> bool
+```
+
+`count (st, vars, target, cnt)` constrains `cnt` to the number of variables in `vars` equal to `target`.
+
+Maintains exact mandatory and possible occurrence bounds with domain
+consistency.
+
+**Equivalents** OR-Tools `MakeCount`; MiniZinc `count_eq`.
+
+### <a name="val-deviation"></a>`deviation`
+
+```sml
+val deviation : store * var list * var * var -> bool
+```
+
+`deviation (st, vars, sumVar, devVar)` enforces `sum vars = sumVar` and `sum |n * x_i - sumVar| <= devVar`.
+
+Enforces `devVar >= 0`, exact sum conservation, general interval bounds,
+and Schaus minimal-deviation / variable-bound propagation whenever
+`sumVar` is fixed.
+
+**Equivalents** OR-Tools `MakeDeviation` (`ortools/constraint_solver/deviation.cc`).
+
+### <a name="val-alldifferentexcept0"></a>`allDifferentExcept0`
+
+```sml
+val allDifferentExcept0 : store * var list -> bool
+```
+
+`allDifferentExcept0 (st, vars)` constrains all non-zero variables in `vars` to be pairwise distinct.
+
+Zero may repeat arbitrarily; uses singleton removal plus sentinel-expanded
+bipartite matching and residual SCCs for domain consistency on bounded
+domains.
+
+**Equivalents** OR-Tools `MakeAllDifferentExcept` (value `0`); MiniZinc `alldifferent_except_0`.
+
 ## Search and branch-and-bound
 
 ### <a name="val-label"></a>`label`
@@ -617,6 +765,36 @@ an unbounded variable for [`ord`](../../basis/sig/CHAR.md#val-ord), or [`BudgetE
 | <a name="fld-labelwithbudget.sel"></a>`sel` | `var_sel` |  |
 | <a name="fld-labelwithbudget.ord"></a>`ord` | `val_ord` |  |
 | <a name="fld-labelwithbudget.obj"></a>`obj` | `obj` |  |
+
+### <a name="val-localsearch"></a>`localSearch`
+
+```sml
+val localSearch : store * {vars : var list, initial : IntInf.int vector, obj : var,
+                           neighbors : IntInf.int vector -> IntInf.int vector list,
+                           maxSteps : int} -> (IntInf.int vector * IntInf.int) option
+```
+
+`localSearch (st, {vars, initial, obj, neighbors, maxSteps})` runs deterministic hill-climbing minimizing `obj`.
+
+Verifies full store feasibility of `initial` and each candidate from
+`neighbors` via [`checkpoint`](#val-checkpoint), domain fixing, [`propagate`](#val-propagate), and [`restore`](#val-restore),
+leaving `st` unchanged on return. Returns `NONE` if `initial` is
+infeasible, or `SOME (bestAssignment, bestObj)` after at most `maxSteps`
+strictly improving steepest-descent moves.
+
+**Equivalents** OR-Tools `LocalSearchPhase` (`ortools/constraint_solver/local_search.cc`).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `Vector.length initial <> List.length vars` or `maxSteps < 0`.
+
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `obj` or any variable in `vars` is not live in `st`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-localsearch.vars"></a>`vars` | `var list` |  |
+| <a name="fld-localsearch.initial"></a>`initial` | `IntInf.int vector` |  |
+| <a name="fld-localsearch.obj"></a>`obj` | `var` |  |
+| <a name="fld-localsearch.neighbors"></a>`neighbors` | `IntInf.int vector -> IntInf.int vector list` |  |
+| <a name="fld-localsearch.maxsteps"></a>`maxSteps` | `int` |  |
 
 ---
 

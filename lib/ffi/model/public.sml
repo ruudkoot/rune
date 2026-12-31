@@ -150,9 +150,9 @@ struct
         | encoding(SOME ForeignPolicy.Utf8)="ForeignText.Utf8" | encoding(SOME ForeignPolicy.Wtf8)="ForeignText.Wtf8"
         | encoding(SOME ForeignPolicy.Utf16)="ForeignText.Utf16"
       (* the elements of an extent; place names the SML value that has a length parameter's *)
-      fun countExpr _ _ (SOME(ForeignPolicy.FixedLength n))="IntInf.toInt(" ^ IntInf.toString n ^ ")"
+      fun countExpr _ _ (SOME(ForeignPolicy.FixedLength n))="checkedExtent(" ^ IntInf.toString n ^ ")"
         | countExpr place values (SOME(ForeignPolicy.ParameterLength name))=
-            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"IntInf.toInt (" ^ number ty (place name) ^ ")"
+            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"checkedExtent (" ^ number ty (place name) ^ ")"
               | NONE=>fail source "unknown projected buffer extent")
         | countExpr _ _ NONE=fail source "buffer requires a checked explicit extent"
       fun resourceType (ForeignPolicy.Resource name)=SOME(name,false)
@@ -249,7 +249,7 @@ struct
               fail (#source p)("buffer length is known only after the call: " ^ n)
             fun written n=if List.exists(fn other=>other=n)outputs then "output_" ^ ForeignPolicy.rawName n else variable n
             fun byteCount n=let val count=countExpr given values (#extent(policyFor n)) val factor=elementBytes n
-              in if factor=1 then count else "IntInf.toInt(IntInf.*(IntInf.fromInt(" ^ count ^ ")," ^ IntInf.toString factor ^ "))" end
+              in if factor=1 then count else "checkedExtent(IntInf.*(IntInf.fromInt(" ^ count ^ ")," ^ IntInf.toString factor ^ "))" end
             val projectedInput=inputTree p inputNames
             fun leaves ForeignPolicy.Unit=[] | leaves(ForeignPolicy.Value n)=[n]
               | leaves(ForeignPolicy.Product values)=List.concat(List.map leaves values)
@@ -435,7 +435,7 @@ struct
             val errorText=case #getter(#errors p) of NONE=>"NONE" | SOME getter=>
               "ForeignScope.withScope(fn cleanup=>let val captured=" ^ raw ^ ".call native " ^ q getter ^ " [] " ^
                 "val _=Option.map(fn pointer=>ForeignScope.defer(cleanup,fn()=>RuneForeign.release pointer))(#pointer captured) " ^
-                "in Option.map (fn pointer=>readText ForeignText.Utf8 true pointer NONE) (#pointer captured) end)"
+                "in Option.map failureText (#pointer captured) end)"
             val errorCheck="        val failed = " ^ failed ^ "\n" ^
               "        val ()=case #callbackException deferred of SOME error=>raise error | NONE=>()\n" ^
               "        val nativeText = if failed then " ^ errorText ^ " else NONE\n" ^
@@ -455,7 +455,7 @@ struct
                           else "NONE"
                         | _=>"NONE"
                     val retained=if null registered then parent else
-                      "(SOME(fn()=>List.app(fn(_,release)=>release())(!retainedResult)))"
+                      "(SOME(fn()=>releaseRetained(!retainedResult)))"
                     val build="(fn pointer=>Handle_" ^ resource ^ " (makeHandle session pointer owner (" ^ retained ^ ")))"
                 in if optional then "Option.map " ^ build ^ " (#pointer result)" else
                   build ^ " (case #pointer result of SOME pointer=>pointer | NONE=>raise Fail \"unexpected native null\")" end
@@ -531,24 +531,27 @@ struct
         "    let val ()=if !active>0 orelse List.exists(fn value=>not(retired value))(!owned) then raise ForeignOwner.Busy else ()\n" ^
         "        fun close []=borrowed:=[] | close(value::rest)=(if retired value then () else closeHandle value;borrowed:=rest;close rest)\n" ^
         "    in close(!borrowed);" ^ raw ^ ".closeSession native;owned:=[];borrowed:=[] end\n" ^
+        "  fun releaseRetained []=() | releaseRetained((_,release)::rest)=((release():unit)handle error=>((releaseRetained rest handle _=>());raise error);releaseRetained rest)\n" ^
+        "  (* the length that a caller or a call gives *)\n" ^
+        "  fun checkedExtent count=if IntInf.<(count,0) then raise ForeignMemory.Bounds else IntInf.toInt count handle Overflow=>raise ForeignMemory.Bounds\n" ^
         "  fun scopedBuffer scope length=let val buffer=ForeignMemory.allocate length val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer) in buffer end\n" ^
         "  fun inputText scope encoding terminated extent NONE=NONE\n" ^
         "    | inputText scope encoding terminated extent(SOME text)=\n" ^
         "      let val bytes=ForeignText.encode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,text=text}\n" ^
         "          val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1\n" ^
-        "          val capacity=case extent of NONE=>size bytes | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
+        "          val capacity=case extent of NONE=>size bytes | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
         "          val ()=if capacity<size bytes then raise ForeignMemory.Bounds else ()\n" ^
         "          val padded=bytes ^ CharVector.tabulate(capacity-size bytes,fn _=>Char.chr 0)\n" ^
         "          val buffer=ForeignMemory.fromBytes padded val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer)\n" ^
         "      in SOME(ForeignMemory.raw buffer) end\n" ^
         "  fun readText encoding terminated pointer extent=\n" ^
         "    let val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1\n" ^
-        "        val limit=case extent of NONE=>16777216 | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
-        "        fun loop(offset,parts)=if offset>limit-unitBytes then raise ForeignMemory.Bounds else\n" ^
-        "          let val bytes=RuneForeign.read(pointer,Word64.fromInt offset,unitBytes)\n" ^
-        "          in if CharVector.all(fn c=>c=Char.chr 0)bytes then String.concat(List.rev(bytes::parts)) else loop(offset+unitBytes,bytes::parts) end\n" ^
-        "        val bytes=if terminated then loop(0,[]) else case extent of SOME _=>RuneForeign.read(pointer,0w0,limit) | NONE=>raise ForeignMemory.Bounds\n" ^
-        "    in ForeignText.decode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,bytes=bytes} end\n"
+        "        val limit=case extent of NONE=>16777216 | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
+        "        val found=if terminated then RuneForeign.terminated(pointer,0w0,limit,unitBytes) else Option.map(fn _=>RuneForeign.read(pointer,0w0,limit))extent\n" ^
+        "        val bytes=case found of SOME bytes=>bytes | NONE=>raise ForeignMemory.Bounds\n" ^
+        "    in ForeignText.decode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,bytes=bytes} end\n" ^
+        "  (* a failure is told with the bytes of its text where they are no UTF-8 *)\n" ^
+        "  fun failureText pointer=readText ForeignText.Utf8 true pointer NONE handle ForeignText.Error _=>readText ForeignText.Bytes true pointer NONE\n"
       val signatureText="(* Generated checked public foreign projection.\n\n   Area: Foreign interfaces *)\nsignature " ^ signatureName ^ " =\nsig\n" ^
         "  (* An explicit native session. *)\n  type session\n" ^ resourceSpecs ^ callbackSpecs ^
         "  (* A native failure retains its raw status, captured error and optional immediate text. *)\n" ^

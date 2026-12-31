@@ -1,0 +1,21 @@
+# Pillar 0 Offline Golden Reference Fixtures: Classical CP Globals, FdDomain, AffineRelation, PiecewiseLinear
+# Columns: id, kind, expected_status, expected_val, expected_count, params, source
+id	kind	expected_status	expected_val	expected_count	params	source
+CP_NQueens4	nqueens	OPTIMAL	0	2	4	OEIS_A000170_N4
+CP_NQueens6	nqueens	OPTIMAL	0	4	6	OEIS_A000170_N6
+CP_NQueens8	nqueens	OPTIMAL	0	92	8	OEIS_A000170_N8
+CP_AllDiff4Perm	alldiff	OPTIMAL	0	24	4	SymmetricGroup_S4
+CP_AllDiffExcept0	alldiff_except0	OPTIMAL	6	0	5,3	AllDiffExcept0_MaxSum
+CP_Cumulative4	cumulative	OPTIMAL	6	0	4|2,3,2,4|2,2,3,1	Cumulative_MinMakespan4
+CP_Diffn4Boxes	diffn	OPTIMAL	3	0	3|2:2,2:1,1:2,1:1	Diffn_StripPacking4
+CP_Pack5Items	pack	OPTIMAL	7	0	3|6,5,4,3,2	Pack_MinMaxLoad_3Bins
+CP_Inverse4	inverse	OPTIMAL	0	24	4	InverseBijections_4
+CP_TableNegated3	table_negated	OPTIMAL	0	5	3|0:0:0,1:1:1,0:1:0	ForbiddenAssignments_3Bin
+CP_Reservoir4	reservoir	OPTIMAL	3	0	0,3|2,2,-2,-2	Reservoir_MinCompletion4
+CP_Circuit5	circuit	OPTIMAL	0	24	5	HamiltonianCycles_K5
+CP_Automaton4	automaton	OPTIMAL	0	8	4	DFA_NoConsecutiveOnes_4
+CP_Count5	count	OPTIMAL	3	0	5,1,3	Count_ExactOccurrences
+CP_Deviation4	deviation	OPTIMAL	16	0	4,10	Schaus_MinDeviation4
+UTIL_DomainOps	domain	OPTIMAL	1	0	inv_mul_simplify_complement	ORTools_Domain_Algebra
+UTIL_AffineChain	affine	OPTIMAL	1	0	exact_chain_conflict	ORTools_AffineRelation
+UTIL_PwlAddConvex	pwl	OPTIMAL	1	0	add_sub_shift_convex	ORTools_PiecewiseLinear
