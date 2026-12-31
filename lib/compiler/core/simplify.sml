@@ -2528,7 +2528,9 @@ struct
   (* The one function of fs, where it abstracts over no type variables and
      its body only calls another function with its parameter: that
      function, which is an atom, so to use it for this one changes nothing
-     but that a call is saved. *)
+     but that a call is saved. Not a function of unit, which may be a
+     suspension's code (thunk_make): the other one's closure would then be
+     made the suspension, and is no function any more once it is forced. *)
   and etaOf (fs : fundef list) : atom option =
     let
       (* the call the body ends in, past copies of the parameter, which it
@@ -2540,8 +2542,8 @@ struct
         | tail _ = NONE
     in
       case fs of
-        [{name, tyvars = [], params = [(x, _)], body, ...}] =>
-          (case tail (body, [x]) of
+        [{name, tyvars = [], params = [(x, t)], body, ...}] =>
+          (case if Ty.equal (t, Ty.unit) then NONE else tail (body, [x]) of
              SOME (App (g, [Var (y, [])]), xs) =>
                if not (List.exists (fn x => x = y) xs) then NONE
                else
