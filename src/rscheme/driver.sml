@@ -7,6 +7,9 @@
    and bytecode compilation via `ScmToMid` and `ScmSupportAbi`. *)
 structure ScmDriver =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   structure O = ScmOptions
   structure U = ScmUnits
   structure S = ScmSource

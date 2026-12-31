@@ -49,6 +49,9 @@
    of that comparison. *)
 structure RhcSyntax =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   fun eprint s = TextIO.output (TextIO.stdErr, s)
 
   datatype mode =
