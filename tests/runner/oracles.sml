@@ -2408,6 +2408,7 @@ struct
         | ["aot-windows"] => ["bin/rprolog"]
         | ["rbc-refusals"] => ["bin/runevm-stack"]
         | ["stack-every-opcode"] => ["bin/runevm-stack"]
+        | ["register-bootstrap"] => "bin/rune.stack.rbc" :: stack
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["fibers-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
