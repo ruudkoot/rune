@@ -56,12 +56,14 @@ struct
         fun index names value=let fun loop [] _=raise Failed ("unknown Unicode property " ^ value) | loop (first::rest) i=if first=value then i else loop rest (i+1) in loop names 0 end
         val breaks=merge (List.map (fn (a,b,f) => (a,b,index gcb (hd f))) (records (directory ^ "/GraphemeBreakProperty.txt")))
         val pict=merge (List.mapPartial (fn (a,b,f) => if hd f="Extended_Pictographic" then SOME (a,b,0) else NONE) (records (directory ^ "/emoji-data.txt")))
+        fun emoji name=List.mapPartial (fn (a,b,f) => if hd f=name then SOME (a,b,0) else NONE) (records (directory ^ "/emoji-data.txt"))
+        val selected=subtract (merge (emoji "Emoji")) (List.map (fn (a,b,_) => (a,b)) (merge (emoji "Emoji_Presentation")))
         val conj=merge (List.mapPartial (fn (a,b,f) => if hd f="InCB" then SOME (a,b,index incb (List.nth (f,1))) else NONE) (records (directory ^ "/DerivedCoreProperties.txt")))
         fun labels names=ListPair.map (fn (name,i) => Int.toString i ^ " " ^ name) (names,List.tabulate (length names,fn i => i))
         val names=labels gcb
         val rows=List.tabulate (3,fn group => String.concatWith ", " (List.filter (fn s => s<>"") (ListPair.map (fn (label,i) => if i div 5=group then label else "") (names,List.tabulate (length names,fn i => i)))))
         val data=[header cfg false "The properties of grapheme clusters (lib/unicode/grapheme.sml)." ["GraphemeBreakProperty.txt","emoji-data.txt","DerivedCoreProperties.txt"]] @ beginModule cfg "UnicodeGraphemeData" @
-             [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
+             [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","",vector "selected" (pairs (merge selected)) "Emoji without Emoji_Presentation: wide with U+FE0F after them","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
     in (String.concatWith "\n" data,[length breaks,length pict,length conj]) end
   (* The general categories, the simple case mappings and the property
      White_Space of code points (lib/unicode/code_point.sml, D21 of
@@ -399,11 +401,11 @@ struct
         (records (directory ^ "/LineBreak.txt"))
       val lbRanges = List.filter (fn (_, _, v) => v <> xxIdx) (runs (fn c => Array.sub (lb, c)) top)
       val latin1 = List.tabulate (256, fn c => Array.sub (lb, c))
-      val data =
-        [headerBy "bin/rune-generate unicode" cfg true
       val eastAsian = merge (List.mapPartial (fn (a, b, f) =>
         if List.exists (fn width => width = hd f) ["F", "W", "H"] then SOME (a, b, 1) else NONE)
         (records (directory ^ "/EastAsianWidth.txt")))
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
            "The Line_Break property values of UAX #14 (lib/unicode/line_break.sml)."
            ["LineBreak.txt", "EastAsianWidth.txt"]]
         @ beginModule cfg "UnicodeLineBreakData"

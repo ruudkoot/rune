@@ -50,6 +50,13 @@ sig
 
      Example: `width ByCluster "\240\159\145\169\226\128\141\240\159\145\167" = 2`
 
-     Example: `width ByCodePoint "\240\159\145\169\226\128\141\240\159\145\167" = 4` *)
+     Example: `width ByCodePoint "\240\159\145\169\226\128\141\240\159\145\167" = 4`
+
+     The selector U+FE0F widens what has an emoji presentation sequence in
+     the Unicode Character Database, as U+2764 has, and nothing else.
+
+     Example: `width ByCluster "\226\157\164\239\184\143" = 2`
+
+     Example: `width ByCluster "a\239\184\143" = 1` *)
   val width : policy -> string -> int
 end

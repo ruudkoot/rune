@@ -31,10 +31,9 @@ struct
       go (0, Vector.length v div 3)
     end
 
-  fun pictographic c =
-    c >= 0x80 andalso
+  (* whether c is in one of the ranges of v, pairs lo, hi in order *)
+  fun within (v : int vector) c =
     let
-      val v = UnicodeGraphemeData.pictographic ()
       fun go (lo, hi) =
         if lo >= hi then false
         else
@@ -47,6 +46,8 @@ struct
     in
       go (0, Vector.length v div 2)
     end
+
+  fun pictographic c = c >= 0x80 andalso within (UnicodeGraphemeData.pictographic ()) c
 
   (* the values of the break property (grapheme_data.sml) *)
   val CR = 1 and LF = 2 and Control = 3 and Extend = 4 and ZWJ = 5 and RI = 6
@@ -142,16 +143,24 @@ struct
   fun count s = foldClusters (fn (_, _, n) => n + 1) 0 s
 
   (* a cluster's width, measured as a whole: its widest code point, and two
-     for a sequence with the emoji presentation selector *)
+     where it has an emoji presentation sequence (UTS #51, ED-9a), which
+     UAX #11 takes for wide: a character of the table and U+FE0F right after
+     it. After any other character the selector changes nothing. *)
   fun clusterWidth (s, i, j) =
     let
-      fun go (k, w, vs16) =
-        if k >= j then (if vs16 andalso w > 0 then 2 else w)
+      fun go (k, w, last) =
+        if k >= j then w
         else
-          let val (c, m) = Utf8.next (s, k)
-          in go (k + m, Int.max (w, DisplayWidth.codePoint c), vs16 orelse c = 0xFE0F) end
+          let
+            val (c, m) = Utf8.next (s, k)
+            val here =
+              if c = 0xFE0F andalso within (UnicodeGraphemeData.selected ()) last then 2
+              else DisplayWidth.codePoint c
+          in
+            go (k + m, Int.max (w, here), c)
+          end
     in
-      go (i, 0, false)
+      go (i, 0, 0)
     end
 
   fun width ByCodePoint s = DisplayWidth.columns s
