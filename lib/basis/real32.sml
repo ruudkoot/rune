@@ -154,7 +154,8 @@ struct
         let
           fun signed r = Real.copySign (r, if sign then ~1.0 else 1.0)
           fun text ds = String.implode (List.map (fn d => Char.chr (Int.+ (48, d))) ds)
-          fun exponent e = if Int.< (e, 0) then "-" ^ intToString (Int.~ e) else intToString e
+          (* (the smallest int has no negation) *)
+          fun exponent e = if Int.< (e, 0) then "-" ^ String.extract (intToString e, 1, NONE) else intToString e
         in
           SOME (case class of
                   IEEEReal.ZERO => signed 0.0

@@ -465,6 +465,13 @@ struct
   val () = eqRO ("Real.fromDecimal/normal-class-ignored", SOME (pow2 ~1074), fn () => Real.fromDecimal (dec (NORMAL, false, [5], ~323)))
   val () = eqRO ("Real.fromDecimal/too-large", SOME posInf, fn () => Real.fromDecimal (dec (NORMAL, false, [1], 400)))
   val () = eqRO ("Real.fromDecimal/too-large-negative", SOME negInf, fn () => Real.fromDecimal (dec (NORMAL, true, [1], 400)))
+  (* the largest and the smallest exponents that there are *)
+  val () = case (Int.minInt, Int.maxInt) of
+             (SOME least, SOME most) =>
+               (eqRO ("Real.fromDecimal/least-exponent", SOME 0.0, fn () => Real.fromDecimal (dec (NORMAL, false, [1], least)));
+                eqRO ("Real.fromDecimal/least-exponent-of-zero", SOME ~0.0, fn () => Real.fromDecimal (dec (NORMAL, true, [], least)));
+                eqRO ("Real.fromDecimal/most-exponent", SOME posInf, fn () => Real.fromDecimal (dec (NORMAL, false, [1], most))))
+           | _ => ()
   val () = eqRO ("Real.fromDecimal/too-small", SOME 0.0, fn () => Real.fromDecimal (dec (NORMAL, false, [1], ~400)))
   val () = eqRO ("Real.fromDecimal/too-small-negative", SOME ~0.0, fn () => Real.fromDecimal (dec (NORMAL, true, [1], ~400)))
   (* "if the digits field contains integers outside the range [0,9], it returns NONE" *)

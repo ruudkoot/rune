@@ -272,7 +272,8 @@ struct
                    SOME v => v
                  | NONE => 0.0)
         in SOME (copySign (value, if sign then ~1.0 else 1.0)) end
-    and intToString' e = if Int.< (e, 0) then "-" ^ intToString (Int.~ e) else intToString e
+    (* (the smallest int has no negation) *)
+    and intToString' e = if Int.< (e, 0) then let val s = intToString e in "-" ^ extract (s, 1, Int.- (size s, 1)) end else intToString e
 
     (* "The exception should be raised when fmt spec is evaluated." *)
     fun fmt spec =
