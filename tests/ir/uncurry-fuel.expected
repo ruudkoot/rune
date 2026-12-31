@@ -1,0 +1,22 @@
+(* after uncurry *)
+(funs
+  (fn g1 ['a 'b] ((v1 : 'a)) : 'b -> 'a * 'b "f"
+    (let (v2 : 'a) v1
+    (fun
+      (fn v3 ((v4 : 'b)) : 'a * 'b
+        (let (v5 : 'b) v4
+        (return (tuple v2 v5))))
+    (return v3)))))
+(val g2 : (int -> int -> int * int) ref
+  (return (prim ref_new g1[int, int] : (int -> int -> int * int) -> (int -> int -> int * int) ref)))
+(funs
+  (fn g3 ((v6 : int -> int -> int * int)) : int "g"
+    (let (v7 : int -> int -> int * int) v6
+    (let (v8 : int -> int * int) (app v7 1)
+    (let (v9 : int * int) (app v8 2)
+    (let (v10 : int) (select 0 v9)
+    (let (v11 : int) v10
+    (return v11))))))))
+(val g4 : int
+  (let (v12 : int -> int -> int * int) (prim ref_get g2 : (int -> int -> int * int) ref -> int -> int -> int * int)
+  (return (app g3 v12))))

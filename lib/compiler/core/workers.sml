@@ -832,7 +832,8 @@ struct
       fun twinOf (f : fundef) : fundef option option =
         case levels mentions f of
           (ls as _ :: _ :: _, inner, late) =>
-            if List.length ls > maxArity orelse not (List.all (fn (ps, _, _) => List.length ps = 1) ls) then NONE
+            if List.length ls > maxArity orelse not (List.all (fn (ps, _, _) => List.length ps = 1) ls)
+               orelse not (Pass.spend ()) then NONE
             else
               let
                 val ps = List.concat (List.map #1 ls)
@@ -997,11 +998,11 @@ struct
           (* a call that stays is no chain's: go is asked of the others *)
           case headOf h of
             Stays => asIs ()
-          | Value => (case go (t, s, xs, rest, [], []) of SOME (k, _) => k h | NONE => asIs ())
+          | Value => (case go (t, s, xs, rest, [], []) of SOME (k, _) => if Pass.spend () then k h else asIs () | NONE => asIs ())
           | Twin (h2, n) =>
               (case go (t, s, xs, rest, [], []) of
                  SOME (k, m) =>
-                   if m = n then ((case h of Var (x, _) => StampTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
+                   if m = n andalso Pass.spend () then ((case h of Var (x, _) => StampTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
                | NONE => asIs ())
         end
       and exp e =
