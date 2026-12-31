@@ -141,7 +141,7 @@ static void cycle_at_any(VM *vm, int me, int place) {
         if (place != AT_PARTS || me != 1) return;
         NOTE(n = ++now.came[me][place]);
         if (n != 4) return;
-        NOTE(now.begun = 1);
+        NOTE(now.begun = 1; now.marks = 0);   /* (nor does it go on after that stop: under --gc-stress the world is stopped twice in a row, and it may run between) */
         while (!(vm_asked(vm) & INTERRUPT_STOP)) sys_time_sleep(1);
         return;
     }

@@ -47,6 +47,25 @@ val () =
     val c = part (fd, 400000)
   in say ("behind what is cached: " ^ right (a = String.substring (text, 0, 100) andalso a = String.substring (b, 0, 100) andalso b ^ c = text andalso size b = 400000)); IO.close fd end
 
+(* Whether these are the pieces of the file, each once. The number behind the
+   first end of a line says where a piece is from. One that is too short to hold
+   a number, since it ends with what was cached, has to fill a gap *)
+fun from s =
+  let val i = Substring.size (#1 (Substring.position "\n" (Substring.full s))) + 1
+  in if i + 9 > size s then NONE else SOME (1000 * valOf (Int.fromString (String.substring (s, i, 9))) - i) end
+fun whole pieces =
+  let
+    val (known, short) = List.foldl (fn (s, (known, short)) => case from s of SOME k => ((k, s) :: known, short) | NONE => (known, s :: short)) ([], []) pieces
+    fun is (at, s) = at + size s <= size text andalso s = String.substring (text, at, size s)
+    fun next (at, known, short) = if at = size text then null known andalso null short else
+      case List.partition (fn (k, _) => k = at) known of
+        ([(_, s)], rest) => is (at, s) andalso next (at + size s, rest, short)
+      | ([], _) => gap (at, known, [], short)
+      | _ => false
+    and gap (_, _, _, []) = false
+      | gap (at, known, past, s :: more) =
+          is (at, s) andalso next (at + size s, known, List.revAppend (past, more)) orelse gap (at, known, s :: past, more)
+  in next (0, known, short) end
 (* two by one descriptor: each part is one piece of the file, no byte is in
    two, and none is left out. (A part is shorter where the other one read before
    the rest of it was there.) First none of it is cached, and then all of it but
@@ -63,15 +82,7 @@ fun two (n, prepare) =
     fun parts () = case part (fd, n) of "" => "" | s => (put s; parts ())
     val two = List.tabulate (2, fn _ => begun parts)
     val () = List.app (fn (_, _, get) => ignore (get ())) two
-    (* the number behind the first end of a line says where it is from *)
-    fun from s =
-      let val i = Substring.size (#1 (Substring.position "\n" (Substring.full s))) + 1
-      in if i + 9 > size s then size text - size s else 1000 * valOf (Int.fromString (String.substring (s, i, 9))) - i end
-    fun next (at, l) = if at = size text then null l else
-      case List.partition (fn (k, _) => k = at) l of
-        ([(_, s)], rest) => s = String.substring (text, at, size s) andalso next (at + size s, rest)
-      | _ => false
-  in right (next (0, List.map (fn s => (from s, s)) (Atomic.get got))) before IO.close fd end
+  in right (whole (Atomic.get got)) before IO.close fd end
 val () = say ("two readers: " ^ two (20000, fn () => forget [path]) ^ ", " ^ two (9001, holed))
 
 (* the descriptor is moved while a fiber that has the first bytes waits for the
