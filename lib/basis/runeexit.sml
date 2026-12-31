@@ -6,7 +6,7 @@
    ended it, 512 and the one that stopped it. *)
 structure RuneStatus :>
 sig
-  eqtype status
+  type status
   val toInt : status -> int
   val fromInt : int -> status
 end =

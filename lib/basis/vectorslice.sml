@@ -3,7 +3,7 @@
    the slice.
 
    Implements: VECTOR_SLICE *)
-structure VectorSlice =
+structure VectorSlice :> VECTOR_SLICE =
 struct
   datatype 'a slice = Slice of 'a vector * int * int
 

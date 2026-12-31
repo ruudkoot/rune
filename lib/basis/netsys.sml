@@ -240,8 +240,8 @@ struct
 
     fun icmpEcho (a, payload, limit, out) = icmpEcho' (a, payload, micros limit, bytesOf out)
 
-    fun fromSocket (RuneSocket.SOCK h) = h
-    fun toSocket h = RuneSocket.SOCK h
+    val fromSocket = RuneSocket.handle'
+    val toSocket = RuneSocket.ofHandle
     fun ioDesc h = RuneIODesc.FD h
     fun stableBytes () = case stableBytes' () of ~1 => NONE | n => SOME n
   end

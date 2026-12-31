@@ -245,7 +245,7 @@ struct
   val () = both ("Windows.textInstreamOf/output-of-the-program",
                  fn () => let val p = Windows.execute (cmd (), "/d /c echo hello")
                               val s = lines (TextIO.inputAll (Windows.textInstreamOf p))
-                          in Windows.reap p = OS.Process.success andalso s = "hello\n" end,
+                          in OS.Process.isSuccess (Windows.reap p) andalso s = "hello\n" end,
                  fn () => Windows.execute ("cmd.exe", "/c echo hello"))
   val () = both ("Windows.textOutstreamOf/to-the-program",
                  fn () => let val p = Windows.execute (cmd (), "/d /v:on /c set /p x=& echo got [!x!]")
@@ -271,7 +271,7 @@ struct
   val () = both ("Windows.reap/twice-same-status",
                  fn () => let val p = Windows.execute (cmd (), "/d /c exit 5")
                               val a = Windows.reap p
-                          in a = Windows.reap p andalso Windows.fromStatus a = 0w5 end,
+                          in Windows.fromStatus a = 0w5 andalso Windows.fromStatus (Windows.reap p) = 0w5 end,
                  fn () => Windows.execute ("cmd.exe", "/c exit 5"))
   val () = T.raises ("Windows.execute/missing-program-raises", fn OS.SysErr _ => true | _ => false,
                      fn () => Windows.execute ("C:\\rune-no-such-program.exe", ""))

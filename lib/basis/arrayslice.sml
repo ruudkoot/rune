@@ -2,7 +2,7 @@
    the index in the slice.
 
    Implements: ARRAY_SLICE *)
-structure ArraySlice =
+structure ArraySlice :> ARRAY_SLICE =
 struct
   datatype 'a slice = Slice of 'a array * int * int
 

@@ -28,8 +28,8 @@ struct
     fun checkUnit r = ignore (check r)
     fun checkString s = if s = "" then raise RuneError.lastError () else s
   in
-    datatype dirstream = Dir of {stream : int, closed : bool ref}
-
+    abstype dirstream = Dir of {stream : int, closed : bool ref}
+    with
     fun openDir path = Dir {stream = check (openDir' path), closed = ref false}
     fun readDir (Dir {stream, closed}) =
       if !closed then raise RuneError.SysErr ("closed directory stream", NONE) else readDir' stream
@@ -37,6 +37,7 @@ struct
       if !closed then raise RuneError.SysErr ("closed directory stream", NONE) else checkUnit (rewindDir' stream)
     fun closeDir (Dir {stream, closed}) =
       if RuneLock.set closed then () else checkUnit (closeDir' stream)
+    end
 
     fun chDir path = checkUnit (chdir path)
     fun getDir () = RunePath.mkCanonical (checkString (getcwd ()))

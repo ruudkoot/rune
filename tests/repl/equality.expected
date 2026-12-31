@@ -1,0 +1,23 @@
+- = = stdIn:3:1: error: function argument: type mismatch between ''a * ''a and int ArraySlice.slice * int ArraySlice.slice (type int ArraySlice.slice does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and int VectorSlice.slice * int VectorSlice.slice (type int VectorSlice.slice does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and substring * substring (type substring does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and substring * substring (type substring does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and RuneStatus.status * RuneStatus.status (type RuneStatus.status does not admit equality)
+- stdIn:1:37: error: function argument: type mismatch between ''a * ''a and RuneFileSys.dirstream * 'b (type RuneFileSys.dirstream does not admit equality)
+- stdIn:1:40: error: function argument: type mismatch between ''a * ''a and RuneFileSys.dirstream * 'b (type RuneFileSys.dirstream does not admit equality)
+- stdIn:1:62: error: function argument: type mismatch between ''a * ''a and (TextIO.instream, TextIO.outstream) Unix.proc * 'b (type (TextIO.instream, TextIO.outstream) Unix.proc does not admit equality)
+- stdIn:1:73: error: function argument: type mismatch between ''a * ''a and (INetSock.inet, Socket.active Socket.stream) Socket.sock * 'b (type (INetSock.inet, Socket.active Socket.stream) Socket.sock does not admit equality)
+- stdIn:1:47: error: function argument: type mismatch between ''a * ''a and INetSock.inet Socket.sock_addr * 'b (type INetSock.inet Socket.sock_addr does not admit equality)
+- stdIn:1:47: error: function argument: type mismatch between ''a * ''a and UnixSock.unix Socket.sock_addr * 'b (type UnixSock.unix Socket.sock_addr does not admit equality)
+- stdIn:1:49: error: function argument: type mismatch between ''a * ''a and INet6Sock.inet6 Socket.sock_addr * 'b (type INet6Sock.inet6 Socket.sock_addr does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and TextIO.instream * TextIO.instream (type TextIO.instream does not admit equality)
+- stdIn:1:1: error: function argument: type mismatch between ''a * ''a and TextIO.outstream * TextIO.outstream (type TextIO.outstream does not admit equality)
+- stdIn:1:31: error: function argument: type mismatch between ''a * ''a and BinIO.instream * 'b (type BinIO.instream does not admit equality)
+- stdIn:1:32: error: function argument: type mismatch between ''a * ''a and BinIO.outstream * 'b (type BinIO.outstream does not admit equality)
+- stdIn:1:36: error: function argument: type mismatch between ''a * ''a and WideTextIO.instream * 'b (type WideTextIO.instream does not admit equality)
+- stdIn:1:37: error: function argument: type mismatch between ''a * ''a and WideTextIO.outstream * 'b (type WideTextIO.outstream does not admit equality)
+- = val it = fn : RuneIODesc.iodesc * RuneIODesc.iodesc -> bool
+- val it = fn : OS.FileSys.file_id * OS.FileSys.file_id -> bool
+- val it = fn : Posix.FileSys.file_desc * Posix.FileSys.file_desc -> bool
+- val it = fn : NetHostDB.in_addr * NetHostDB.in_addr -> bool
+- 

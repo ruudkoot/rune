@@ -3,7 +3,7 @@
 
    Implements: SUBSTRING where type string = string where type char =
    Char.char *)
-structure Substring =
+structure Substring :> SUBSTRING where type string = string where type char = Char.char =
 struct
   type char = char
   type string = string
