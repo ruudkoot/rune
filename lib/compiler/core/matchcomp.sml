@@ -944,45 +944,13 @@ struct
                   in
                     If (Prim ("poly_eq", SOME (eqTy t), [Var v, sconExp (sc, slot)]), yes, no)
                   end
-                (* a column of strings written as constants, where it names
-                   many: split by every one at once, the value found among
-                   them by stringSwitch, and the rows of none a join point
-                   it jumps to (performance M5) *)
-                fun stringOf q =
-                  case q of
-                    PScon (sc' as SString s, slot', _, _) => if itself (sc', slot') then SOME s else NONE
-                  | _ => NONE
-                fun everyString strings =
-                  let
-                    val rest = replace (cols, c, [])
-                    fun branch s =
-                      tree (rest, List.mapPartial (fn r => case stringOf (cell r) of
-                                                             SOME s' => if s' = s then SOME (put (r, [])) else NONE
-                                                           | NONE => SOME (put (r, []))) rows)
-                    val none = tree (rest, List.mapPartial (fn r => if isWild (cell r) then SOME (put (r, [])) else NONE) rows)
-                    val j = freshVar ()
-                  in
-                    Join (j, [], none, stringSwitch (v, List.map (fn s => (s, branch s)) strings, Jump (j, [])))
-                  end
-                fun throughFunctions () =
-                  let
-                    val strings =
-                      List.foldl (fn (r, acc) => case stringOf (cell r) of
-                                                   SOME s => if List.exists (fn s' => s' = s) acc then acc else acc @ [s]
-                                                 | NONE => acc) [] rows
-                  in
-                    if List.length strings >= stringSwitchMin andalso Ty.equal (sconTy (sc, slot), Ty.string)
-                       andalso List.all (fn r => isWild (cell r) orelse isSome (stringOf (cell r))) rows
-                    then everyString strings
-                    else oneConstant ()
-                  end
               in
                 case groupConstants (List.map cell rows) of
                   SOME cs =>
                     if manyStrings cs then stringCases cs
                     else if manyValues cs then valueCases cs
                     else oneByOne cs
-                | NONE => throughFunctions ()
+                | NONE => oneConstant ()
               end
         end
 
