@@ -136,6 +136,11 @@ struct
       end
     end
 
+  (* a unit's name, as the driver reads it again *)
+  fun testNames () : unit =
+    (assertEqStr (Workspace.sourceOf (SOME "lib", "list:list.sml#2"), "lib/list/list.sml", "where a library's unit was");
+     assertEqStr (Workspace.sourceOf (SOME "lib", "/a:b/c.sml#2"), "/a:b/c.sml", "where a unit named by a path from the root was"))
+
   (* ---- 2. MidSupport, MidBuilder.compileMidUnit, and Emit/Link RLB1 ---- *)
 
   fun mkHelperUnit (tgt : string) : Link.unitCode * Link.key =
@@ -688,6 +693,7 @@ struct
 
   fun main () : unit =
     (testMidBuilderBoundsAndHelpers ();
+     testNames ();
      withTempDir (fn d =>
        (testSupportAndRlb1 d;
         testStoreAndBugs d;
