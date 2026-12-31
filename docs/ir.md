@@ -2403,7 +2403,9 @@ says that it returns and changes nothing (*Effects*, above).
   itself, where the copy only calls it, is given too (M8): its code becomes
   a function of the top level of what it captured and its parameter, the
   copy calls that, given what it captured as parameters after its own, and
-  the call gives them, so that the closure is not made; a copy is another's where the
+  the call gives them, so that the closure is not made, where neither of
+  the two has more parameters than the target's most (`Target.maxArgs`;
+  `tests/lang/rt.closure_many-captures`); a copy is another's where the
   functions given and what they capture are the same
   (`tests/lang/rt.closure_capture-again`). Such copies are
   made two deep at most, since two functions that give each other local

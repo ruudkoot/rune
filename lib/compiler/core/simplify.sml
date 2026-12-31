@@ -1292,6 +1292,9 @@ struct
      are what it captured, which simplifying it changes *)
   val liftedFuns : (var * Ty.ty list option) StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Simplify.liftedFuns", liftedFuns)
+  (* the most parameters a function made here may have (Target.maxArgs) *)
+  val maxArgs = ref 0
+  val () = CompilerState.cellRoot ("Simplify.maxArgs", maxArgs)
   (* the types of the variables bound in the expression a round simplifies,
      and the parameters of its function, worked out where a local function
      given asks for them, once a round *)
@@ -1531,7 +1534,8 @@ struct
 
   (* The local function f made a function of the top level (once for what it
      captures): that, then its parameter -- or, where that is a tuple it only
-     takes apart, its fields, which a call then gives (the fields' types). *)
+     takes apart, its fields, which a call then gives (the fields' types),
+     where those are no more parameters than a function may have. *)
   fun liftedOf (f as {name, params, result, body, ...} : fundef, caps : (var * Ty.ty) list) : var * Ty.ty list option =
     case StringMap.find (!liftedFuns, givenKey (name, caps)) of
       SOME l => l
@@ -1545,7 +1549,8 @@ struct
                 (* a polymorphic field a parameter of its forall's type
                    (rank-N types) *)
                 (case Ty.view t of
-                   Ty.Tuple (ts as _ :: _ :: _) => if selectedOnly (p, body) then SOME (p, ts) else NONE
+                   Ty.Tuple (ts as _ :: _ :: _) =>
+                     if List.length caps + List.length ts <= !maxArgs andalso selectedOnly (p, body) then SOME (p, ts) else NONE
                  | _ => NONE)
             | _ => NONE
           val ps' =
@@ -1689,6 +1694,7 @@ struct
                        val caps = List.map (fn x => (x, typeOf x)) fvs
                      in
                        if not (List.exists (fn x => x = g) fvs)
+                          andalso List.length caps + List.length (#params lf) <= !maxArgs
                           andalso List.all (fn (_, SOME ([], t)) => closedTy t | _ => false) caps
                           andalso closedTy (funTy lf)
                           andalso onlyCalled (#1 (List.nth (#params f, i)), i, h, #body f)
@@ -1707,7 +1713,10 @@ struct
                                           | _ => NONE) is
              in
                if null fixed orelse List.length args <> List.length (#params f)
-                  orelse List.length fixed = List.length args orelse not (List.all closedTy ts) orelse not (spend ())
+                  orelse List.length fixed = List.length args orelse not (List.all closedTy ts)
+                  orelse List.foldl (fn ((_, _, SOME (_, caps)), n) => n + List.length caps | (_, n) => n)
+                                    (List.length args - List.length fixed) fixed > !maxArgs
+                  orelse not (spend ())
                then r
                else
                  let
@@ -3198,9 +3207,9 @@ struct
      is specialisation's copy of a function that does not call itself for
      the functions of the top level a call gives it (fspecOn). limits
      are the level's sizes, growth, rounds and flattenJoin
-     (MidOptions.limits). *)
+     (MidOptions.limits), and maxArgs the target's (Target.t). *)
   type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
-                  cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
+                  cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits, maxArgs : int}
 
   (* The tables of the program being simplified, empty, of the size given
      for each: reset, before it, and forget, once it is made. They hold
@@ -3223,7 +3232,7 @@ struct
   fun reset () = tables (fn n => n)
   fun forget () = tables (fn _ => 1)
 
-  fun program ({inline, specialise, equality, once = onceOn, fspec, cse, concat, loopify, limits} : options)
+  fun program ({inline, specialise, equality, once = onceOn, fspec, cse, concat, loopify, limits, maxArgs = most} : options)
               (p : program) : program =
     let
       (* the summaries of p's functions, for the CSE; what Simplify makes
@@ -3235,7 +3244,7 @@ struct
       val () = inlining := inline
       val () = fspecOn := (specialise andalso fspec)
       val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits
-      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten; firstRound := roundsN)
+      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten; firstRound := roundsN; maxArgs := most)
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
       fun budgetOf n = (n div 100) * growth + ((n mod 100) * growth) div 100 + 32
