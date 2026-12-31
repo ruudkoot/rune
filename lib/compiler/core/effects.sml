@@ -63,6 +63,9 @@ struct
      the VM does not know (Gvn's, on Low). A name is hashed by its size and
      three of its characters. *)
   type primFacts = {id : int, fx : int, reads : int, writes : int, vm : int}
+  (* the kind of a global that is set again (Ty.setAgain), one of the rest:
+     global_read reads it, and SetGlobal writes it *)
+  val ofGlobals = 16
   val primCache : (string * primFacts) list array = Array.array (512, [])
   val () = CompilerState.arrayRoot ("Effects.primCache", primCache)
   (* the numbers given the primitives the VM does not know *)
@@ -75,7 +78,8 @@ struct
       case Prims.effectsOf name of
         SOME (b, r, w) => {id = id, fx = if name = "poly_eq" then orb (b, loops) else b, reads = r, writes = w, vm = b}
       | NONE =>
-          if IrRules.own name then {id = id, fx = 0, reads = 0, writes = 0, vm = everything}
+          if name = "global_read" then {id = id, fx = reads, reads = ofGlobals, writes = 0, vm = everything}
+          else if IrRules.own name then {id = id, fx = 0, reads = 0, writes = 0, vm = everything}
           else {id = id, fx = everything, reads = allKinds, writes = allKinds, vm = everything}
     end
   fun primFacts (name : string) : primFacts =
@@ -183,7 +187,7 @@ struct
             | Con _ => fx := orb (!fx, allocates)
             | MkExn _ => fx := orb (!fx, allocates)
             | NewExn _ => fx := orb (!fx, newExn)
-            | SetGlobal _ => fx := orb (!fx, setGlobal)
+            | SetGlobal _ => add (setGlobal, 0, ofGlobals)
             | _ => ()
           fun go e =
             case e of

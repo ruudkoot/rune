@@ -93,14 +93,16 @@ struct
            "val () = print (Int.toString (hd A.g) ^ \"\\n\")", [], Compiles "a.sml"),
      fact ("constant", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* how a function's worker takes its arguments (Workers.across): the
-        fields of a tuple, then the tuple, which another use of it keeps
-        whole; two arguments at once, then one and then the other. What a
-        call of it does is the same (fact-effects) *)
-     fact ("worker", structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
-           structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+        tuple, which another use of it keeps whole, then its fields; one
+        argument and then the other, then both at once. In this order the
+        client calls no worker that its entry would name by its scheme
+        (UnitBasis.schemeText). What a call of it does is the same
+        (fact-effects) *)
+     fact ("worker", structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+           structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
            "val () = print (Int.toString (A.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
-     fact ("workerlevels", structA ("fun g (x : int) y = " ^ long),
-           structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
+     fact ("workerlevels", structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
+           structA ("fun g (x : int) y = " ^ long),
            "val () = print (Int.toString (A.g 1 2) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* the same facts of a value that another unit's structure is or has:
         the client names it by that structure alone, whose unit's identity
@@ -112,8 +114,8 @@ struct
        (fact ("reexportopen", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString B.g ^ \"\\n\")", [],
               Compiles "a.sml b.sml c.sml")),
      through "structure B = A"
-       (fact ("reexportworker", structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
-              structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+       (fact ("reexportworker", structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+              structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
               "val () = print (Int.toString (B.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml c.sml")),
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by

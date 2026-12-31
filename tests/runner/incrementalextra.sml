@@ -487,7 +487,8 @@ struct
         let
           val () = own s ""
           val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = 2 end"
-          val () = put s "b.sml" "structure B = struct val v : A.t ref = A.x end"
+          (* a cell of its own: were it A.x, c.sml would name A.x *)
+          val () = put s "b.sml" "structure B = struct val v : A.t ref = ref (!A.x) end"
           val () = put s "c.sml" "val () = print (Int.toString (!B.v) ^ \"\\n\")"
           val () = put s "p.build" "a.sml b.sml c.sml"
           fun across wanted =

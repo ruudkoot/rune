@@ -1267,6 +1267,11 @@ struct
   (* the functions of the top level, with how many parameters each has *)
   val globalFuns : int StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.globalFuns", globalFuns, StampTable.copy)
+  (* the program's globals that have no value yet where the definition being
+     simplified is: those a Val or a Do after it defines, or it itself, and
+     the functions after it (etaOf) *)
+  val later : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.later", later, StampTable.copy)
   val copies : var StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Simplify.copies", copies)
   val pendingCopies : fundef list ref = ref []
@@ -2562,7 +2567,9 @@ struct
      function, which is an atom, so to use it for this one changes nothing
      but that a call is saved. Not a function of unit, which may be a
      suspension's code (thunk_make): the other one's closure would then be
-     made the suspension, and is no function any more once it is forced. *)
+     made the suspension, and is no function any more once it is forced.
+     And not a global that has no value yet: the call reads it when it is
+     made, and the closure in its place would now. *)
   and etaOf (fs : fundef list) : atom option =
     let
       (* the call the body ends in, past copies of the parameter, which it
@@ -2581,7 +2588,7 @@ struct
                else
                  (case g of
                     Var (h, _) => if h <> name andalso not (List.exists (fn x => x = h) xs) then SOME g else NONE
-                  | Global _ => SOME g
+                  | Global (h, _) => if isSome (StampTable.find (!later, h)) then NONE else SOME g
                   | _ => NONE)
            | _ => NONE)
       | _ => NONE
@@ -3276,7 +3283,7 @@ struct
       localFuns := table 256; liftedFuns := StringMap.empty;
       closureDepth := table 64; currentDepth := 0; wrapperFuns := table 16;
       fspecChain := table 16; currentChain := [];
-      globalFuns := table 1024; exnGlobals := table 64;
+      globalFuns := table 1024; exnGlobals := table 64; later := table 1024;
       roundInput := Return (Atom Unit); roundParams := []; roundTypes := NONE; lastCase := NONE
     end
   fun reset () = tables (fn n => n)
@@ -3395,6 +3402,10 @@ struct
       val () = equalities := equality
       val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, List.length (#params f))) fs | _ => ()) p
+      val () = List.app (fn Val (g, _, _) => StampTable.insert (!later, g, ())
+                          | Funs fs => List.app (fn f => StampTable.insert (!later, #name f, ())) fs
+                          | Do (gs, _) => List.app (fn (g, _) => StampTable.insert (!later, g, ())) gs) p
+      fun made g = StampTable.remove (!later, g)
       (* each definition may grow by inlining by the level's part of its
          size (growth): at -O1 about its size, since twice that ran the
          compiler no faster, in more code *)
@@ -3522,16 +3533,17 @@ struct
                           case (tvs, constantOf e') of
                             ([], SOME a) => if spend () then StampTable.insert (!constants, g, a) else ()
                           | _ => ();
+                          made g;
                           Val (g, s, e')
                         end
-                    | Funs fs => Funs (List.map fundef fs)
+                    | Funs fs => (List.app (fn f => made (#name f)) fs; Funs (List.map fundef fs))
                     | Do (gs, e) =>
                         (* a call in a Do may come before a global its
                            callee reads is set: none is shared *)
                         let
                           val () = Cse.calls := false
                           val e' = simplifyDef e
-                        in Cse.calls := true; Do (gs, e') end)
+                        in Cse.calls := true; List.app (fn (g, _) => made g) gs; Do (gs, e') end)
       val p' = List.concat (List.map simplified p)
       val () =
         if loopifying andalso !loopStats then

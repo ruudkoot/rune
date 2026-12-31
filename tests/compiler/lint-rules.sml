@@ -580,6 +580,32 @@ struct
       marked ("functor_marker of two tuples of types", "functor_marker", Ty.arrow (Ty.unit, Ty.tuple [Ty.tuple [Ty.int], Ty.unit]), [M.Unit], "");
       marked ("functor_marker of one", "functor_marker", Ty.arrow (Ty.unit, Ty.unit), [M.Unit],
               "the primitive functor_marker of type unit -> unit");
+      (* a global that a function sets, 48, or a Do that lists it, 49 *)
+      (let
+         val get = M.Prim ("global_read", Ty.arrow (Ty.int, Ty.int), [M.Global (48, [])])
+         fun setter g = M.Funs [{name = 50, label = NONE, place = NONE, tyvars = [], params = [(51, Ty.int)], result = Ty.unit,
+                                 body = M.Return (M.SetGlobal (g, M.Var (51, [])))} : M.fundef]
+         val load = M.Do ([(48, ([], Ty.int))], M.Return (M.App (M.Global (50, []), [one])))
+         fun doing (gs, r) = M.Do (gs, M.Return r)
+         val own = doing ([(49, ([], Ty.int))], M.SetGlobal (49, one))
+       in
+         midP ("a global a function sets, read by global_read", [setter 48, load, valR (46, Ty.int, get)], "");
+         midP ("a global a function sets, read as a constant", [setter 48, load, valR (46, Ty.int, M.Atom (M.Global (48, [])))],
+               "global g48, which is set again, is read as a constant");
+         midP ("a global_read of what is no global", [valR (46, Ty.int, M.Prim ("global_read", Ty.arrow (Ty.int, Ty.int), [one]))],
+               "a global_read of what is no global");
+         midP ("a global_read of another type", [setter 48, load, valR (46, Ty.bool, M.Prim ("global_read", Ty.arrow (Ty.int, Ty.bool), [M.Global (48, [])]))],
+               "the primitive global_read of type int -> bool");
+         midP ("a global set by the Do that lists it", [own], "");
+         midP ("a global set again by a Do after it", [own, doing ([], M.SetGlobal (49, one))], "");
+         midP ("a global set again by a Do after it, read as a constant",
+               [own, doing ([], M.SetGlobal (49, one)), valR (46, Ty.int, M.Atom (M.Global (49, [])))],
+               "global g49, which is set again, is read as a constant");
+         midP ("a global set by a Do before it", [doing ([], M.SetGlobal (49, one)), own], "global g49 is set, which no Do before lists");
+         midP ("the global of a Val set by a Do", [valR (46, Ty.int, M.Atom one), doing ([], M.SetGlobal (46, one))],
+               "global g46 is set, which no Do before lists");
+         midP ("the global of a Val set by a function", [valR (46, Ty.int, M.Atom one), setter 46], "global g46 is set, which no Do before lists")
+       end);
       midP ("a nullary constructor that takes an argument", [valR (46, dty, M.Atom (M.Con0 (1, dty)))], "is not nullary");
       midP ("a constructor given an argument it does not take", [valR (46, dty, M.Con (0, dty, one))], "takes no argument");
       midP ("an argument taken from a nullary constructor", [valR (46, Ty.int, M.Decon (0, dty, M.Con0 (0, dty)))], "has no argument");

@@ -737,7 +737,8 @@ struct
     "open_layout",
     "dynamic_cast",
     "open_cast",
-    "eq_walk"
+    "eq_walk",
+    "global_read"
   ])
   fun removable name = StringMap.member (removables, name)
   (* those that may give the worker to another fiber (Isa.effect, Switches) *)

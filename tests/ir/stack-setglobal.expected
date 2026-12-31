@@ -22,6 +22,7 @@ function 1 change (locals 1)
 function 2 before (locals 2)
   L2:
     GLOBAL 0
+    PRIM 292
     SETLOCAL 1
     LOCAL 0
     CALLK 1 1
@@ -31,11 +32,13 @@ function 2 before (locals 2)
 function 3 twice (locals 2)
   L3:
     GLOBAL 0
+    PRIM 292
     SETLOCAL 1
     LOCAL 0
     SETGLOBAL 0
     LOCAL 1
     GLOBAL 0
+    PRIM 292
     TUPLE 2
     RET 
 
