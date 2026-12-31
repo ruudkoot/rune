@@ -392,7 +392,7 @@ struct
            "The data of Unicode 18.0.0 UTS #46, RFC 5892 IDNA2008, and Nd decimal\n   zero bases (lib/idna/idna_table.sml)."
            sourceFiles]
         @ beginModule cfg "IdnaData"
-        @ [text (field "NUMBERS" cfg),
+        @ [text (field "OWN_ONCE" cfg) ^ text (field "NUMBERS" cfg),
            singleRunsDecoder,
            deltaDecoder,
            numberTable "uts46Status" (deltaRanges statusRuns)
