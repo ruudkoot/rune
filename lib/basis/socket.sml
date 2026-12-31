@@ -321,15 +321,11 @@ struct
       end
     end
 
-    (* Waiting for sockets, on the poll of OS.IO, which would take a negative
-       timeout for none: "This function raises SysErr ... if the timeout
+    (* Waiting for sockets, on the poll of OS.IO, which refuses a closed one and
+       a negative timeout: "This function raises SysErr ... if the timeout
        value is negative." *)
     fun select {rds : sock_desc list, wrs : sock_desc list, exs : sock_desc list, timeout} =
       let
-        val () =
-          case timeout of
-            SOME t => if Time.< (t, Time.zeroTime) then raise N.invalid () else ()
-          | NONE => ()
         fun descs (l, f) = List.map (fn d => f (valOf (RuneIODesc.pollDesc d))) l
         val all = descs (rds, RuneIODesc.pollIn) @ descs (wrs, RuneIODesc.pollOut)
                   @ descs (exs, RuneIODesc.pollPri)

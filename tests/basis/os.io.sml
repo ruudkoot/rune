@@ -172,6 +172,11 @@ struct
      descriptors refers to a closed file." *)
   val () = T.raises ("OS.IO.poll/closed-SysErr", isSysErr,
                      fn () => OS.IO.poll ([OS.IO.pollIn (pd (closedDesc ()))], zero))
+  (* The specification is silent of a time below zero; Socket.select "raises
+     SysErr ... if the timeout value is negative". The file is ready, so that
+     one taken for no timeout does not wait. *)
+  val () = T.raises ("OS.IO.poll/negative-SysErr", isSysErr,
+                     fn () => withIn ("io-a.txt", fn d => OS.IO.poll ([OS.IO.pollIn (pd d)], SOME (Time.fromReal ~1.0))))
 
   (* ---- Poll ---- *)
   val () = T.raises ("OS.IO.Poll/raise-handle", isPoll, fn () => raise OS.IO.Poll)
