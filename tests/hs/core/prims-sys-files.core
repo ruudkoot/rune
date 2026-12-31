@@ -93,7 +93,9 @@
     (case (prim int_gt t 1000000000) b1 (_
     (case (sayBool "changed after 2001: " b1 w1) p1 ((utuple w2 _)
     (case (prim os_mod_time "nothing-here" w2) o2 ((utuple w3 r2)
-    (case (sayResult "time of nothing: " r2 w3) p2 ((utuple w4 _)
+    ; a time below 0 is one before 1970, so that the smallest Int says that there is none
+    (case (case (prim int_eq r2 -4611686018427387904) none ((True) -1) ((False) 0)) r3 (_
+    (case (sayResult "time of nothing: " r3 w3) p2 ((utuple w4 _)
     (case (prim os_open_dir "sysdir" w4) o3 ((utuple w5 h)
     (case (prim int_ge h 0) b2 (_
     (case (sayBool "opened: " b2 w5) p3 ((utuple w6 _)
@@ -104,7 +106,7 @@
     (case (prim os_close_dir h w10) o6 ((utuple w11 r3)
     (case (sayResult "closed: " r3 w11) p6 ((utuple w12 _)
     (case (prim os_open_dir "nothing-here" w12) o7 ((utuple w13 r4)
-    (sayResult "open nothing: " r4 w13)))))))))))))))))))))))))))))))))
+    (sayResult "open nothing: " r4 w13)))))))))))))))))))))))))))))))))))
 
 (val renames (-> World (utuple World Unit))
   (\ ((w World))
