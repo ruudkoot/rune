@@ -1156,7 +1156,9 @@ binding is an opaque lexical identity; location selects that token.
 exception Cancelled
 ```
 
-Cancellation discarded an attempt before publishing its cache.
+A check was cancelled and gives no snapshot. The units it had
+elaborated by then stay in its context, for the next check to take
+where they still hold.
 
 #### <a name="exn-analysis.busy"></a>`Busy`
 

@@ -519,7 +519,7 @@
      "kind": "exception",
      "name": "Analysis.Cancelled",
      "spec": "exception Cancelled",
-     "doc": "Cancellation discarded an attempt before publishing its cache.\n\n",
+     "doc": "A check was cancelled and gives no snapshot. The units it had\nelaborated by then stay in its context, for the next check to take\nwhere they still hold.\n\n",
      "page": "sig/COMPILER_API.md#exn-analysis.cancelled"
     },
     {

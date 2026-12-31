@@ -326,7 +326,9 @@ sig
     (* An inferred variable-pattern type at the end of its actual name token.
        binding is an opaque lexical identity; location selects that token. *)
     type typeHint={name:string,position:int,ty:string,binding:string,location:location}
-    (* Cancellation discarded an attempt before publishing its cache. *)
+    (* A check was cancelled and gives no snapshot. The units it had
+       elaborated by then stay in its context, for the next check to take
+       where they still hold. *)
     exception Cancelled
     (* An operation re-entered or closed a context during an active check. *)
     exception Busy
