@@ -426,6 +426,14 @@ struct
                                                 key = TestStore.key ("u2", []), entry = e}
                in assertEqStr (again, sum, "an entry read and stored again") end
            | _ => ()
+         (* an entry of the overlay that is refused hides none of a layer *)
+         val overlay = OS.Path.joinDirFile {dir = tmpDir, file = "overlay"}
+         val _ = TestStore.store {dir = overlay, settings = TestStore.baseSettings (), config = cfg, key = k,
+                                  entry = {head = {usages = [], exports = "ex", level = 0, prior = ""}, sections = made}}
+         val () =
+           case TestStore.findVerify {overlay = SOME overlay, layers = [storeRoot], config = cfg, key = k, holds = holdsOk} of
+             UnitStore.Found (e, _) => assert (TestStore.partsOf (#sections e) = ["P0"], "the layer's entry")
+           | _ => raise TestFail "findVerify looks in no layer past an entry it refuses"
        in
          ()
        end;

@@ -422,17 +422,17 @@ struct
                   : {overlay : string option, layers : string list, config : string, key : string, holds : head -> S.verdict})
                  : (head, sections) S.found =
     let
-      fun checkOne (d : string) : (head, sections) S.found =
-        case S.findAt (format, h) {overlay = false} (d, config, k) of
-          S.Found (e, sum) => if intact e then S.Found (e, sum) else S.Missed ("a damaged entry in " ^ d)
-        | S.FoundBehind (e, sum) => if intact e then S.FoundBehind (e, sum) else S.Missed ("a damaged entry in " ^ d)
-        | S.Missed why => S.Missed why
+      (* the first that holds, as find has it, but no further than one that
+         is damaged; where none holds, why the first there is does not *)
       fun walk ([], why) = S.Missed why
         | walk (d :: ds, why) =
-            case checkOne d of
-              S.Missed "no entry" => walk (ds, why)
-            | res as S.Missed _ => res
-            | found => found
+            let fun whole (e, found) = if intact e then found else S.Missed ("a damaged entry in " ^ d)
+            in
+              case S.findAt (format, h) {overlay = false} (d, config, k) of
+                S.Missed w => walk (ds, if why = "no entry" then w else why)
+              | found as S.Found (e, _) => whole (e, found)
+              | found as S.FoundBehind (e, _) => whole (e, found)
+            end
       val dirs = (case overlay of SOME d => [d] | NONE => []) @ layers
     in
       walk (dirs, "no entry")
