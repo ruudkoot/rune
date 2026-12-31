@@ -177,6 +177,15 @@ struct
           val () = mkdirs directory
         in crafted (fn () => VMCrafted.images {vm = vm, prog = compiled (directory, options), directory = directory}) end
     in List.app one vms end
+  fun mutants () =
+    let
+      val dir = fresh "mutants-asan"
+      fun one (vm, options) =
+        let
+          val directory = dir ^ "/" ^ OS.Path.file vm
+          val () = mkdirs directory
+        in crafted (fn () => VMCrafted.mutants {vm = vm, prog = compiled (directory, options), directory = directory, n = 500}) end
+    in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]) end
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
@@ -192,15 +201,18 @@ struct
     ("images-32", images ("images-32", [("bin/runevm32", []), ("bin/runevm-stack32", ["--target=stack"])]), ["bin/runevm32", "bin/runevm-stack32"], 200) ::
     ("images-ppc64", images ("images-ppc64", [("bin/runevm-ppc64", []), ("bin/runevm-stack-ppc64", ["--target=stack"])]),
      ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
+    (* (by this name the runner sees a sanitizer's, whose address space it does not bound) *)
+    ("mutants-asan", mutants, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)
       (Test.it name {program = fromRoot "bin/rune-test", args = ["rune-test", "vm-files", name], env = NONE, dir = NONE, stdin = NONE,
-                     timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
+                     timeout = Time.fromSeconds (if name = "mutants-asan" then 1200 else 300), cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
                      judge = failLines} : Run.command Test.tree)
   (* those of the level campaign: they compile natively or in units, run for minutes, or need another machine's VM *)
   fun level "images-32" = ["nightly", "campaign-only", "vm", "portability", "test-portability"]
     | level "images-ppc64" = level "images-32"
+    | level "mutants-asan" = ["nightly", "campaign-only", "vm"]
     | level _ = ["check"]
   fun required (name, t) = if name = "images-ppc64" then Test.requires ["qemu"] t else t
   val tree =

@@ -657,6 +657,55 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
 /* the frames, as the runtime walks them (vm.h; native-frames.md, M3) */
 #include "frames_array.inc"
 
+/* A frame that waits for a call has on the stack what its code has where the
+   call returns, but for the result, and the one on top all that it has where
+   it goes on: the argument of the primitive that wrote the image is still
+   there, in its result's place. Its handlers are as many as its code has
+   installed there, in their order, each going where the stack was as high as
+   it says, but for the exception. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n) {
+    const Program *p = &vm->prog;
+    At **at = calloc(p->nfuncs, sizeof *at);   /* stack_walk's of the functions that frames are of */
+    uint32_t *work = NULL;
+    size_t room = 0, h = 0;
+    int ok = at ? 1 : -1;
+    for (size_t i = 0; i < n && ok > 0; i++) {
+        const FrameRef *f = &frames[i];
+        const Function *fn = &p->funcs[f->func];
+        const uint32_t from = fn->code_offset, len = fn->code_end - from;
+        int top = i + 1 == n;
+        uint32_t pc = top ? vm->pc : frames[i + 1].ret_pc;
+        size_t above = (top ? vm->sp : frames[i + 1].base + 1) - (f->base + fn->nlocals);
+        if (pc < from || pc >= fn->code_end) { ok = 0; break; }
+        if (!at[f->func]) {
+            if (len > room) {
+                free(work);
+                work = malloc((size_t)len * sizeof *work);
+                room = work ? len : 0;
+            }
+            at[f->func] = malloc((size_t)len * sizeof **at);
+            char why[8];
+            int32_t deepest;
+            if (!work || !at[f->func]) { ok = -1; break; }
+            if (!stack_walk(p, f->func, at[f->func], work, &deepest, why, sizeof why)) { ok = 0; break; }
+        }
+        const At *is = at[f->func];
+        if (is[pc - from].height < 1 || (size_t)is[pc - from].height != above) ok = 0;
+        int32_t k = 0;
+        for (; h < vm->hp && vm->handlers[h].fp == f->id && ok; h++, k++) {
+            uint32_t to = vm->handlers[h].pc;
+            ok = to >= from && to < fn->code_end && is[to - from].height >= 1 && is[to - from].handlers == k
+                 && vm->handlers[h].sp == f->base + fn->nlocals + (size_t)is[to - from].height - 1;
+        }
+        if (is[pc - from].handlers != k) ok = 0;
+    }
+    if (ok > 0 && h != vm->hp) ok = 0;
+    for (size_t i = 0; at && i < n; i++) { free(at[frames[i].func]); at[frames[i].func] = NULL; }
+    free(at);
+    free(work);
+    return ok;
+}
+
 /* nothing is counted by this instruction set, and it has no JIT */
 void vm_isa_report(VM *vm) { (void)vm; }
 void vm_isa_release(struct JitProgram *jit) { (void)jit; }

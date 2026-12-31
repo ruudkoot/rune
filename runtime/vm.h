@@ -1949,6 +1949,11 @@ void vm_frame_unwind(VM *vm, size_t id, uint32_t func);
    frame by its index -- which the instruction set makes its own; 0 where
    there is no memory or the frames are not sound, and err says which */
 typedef struct FrameRecord { uint32_t func, ret_pc; size_t base; Obj *closure; } FrameRecord;
+/* Whether an image's frames, the top level's first, and its handlers are
+   what the code of the program, which has been checked, has where each frame
+   stopped: the caller's before the call returns, the one on top in the
+   primitive that wrote the image. -1: there was no memory to say. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n);
 int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **err);
 /* every frame made to return to the interpreter: the debugger's debug
    mode (runtime/debug.c) */

@@ -977,8 +977,9 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     const Program *p = &vm->prog;
     size_t sp = vm->sp;
     for (size_t k = 0; k < n; k++) {
-        if (frames[k].func >= p->nfuncs || frames[k].base > sp) return 0;
-        if (k > 0 && frames[k].base < frames[k - 1].base + p->funcs[frames[k - 1].func].nlocals) return 0;
+        size_t end = k + 1 < n ? frames[k + 1].base : sp;
+        if (frames[k].func >= p->nfuncs || (k == 0 && frames[k].base != 0) || frames[k].base > end
+            || end - frames[k].base < p->funcs[frames[k].func].nlocals) return 0;
     }
     for (size_t i = 0; i < vm->hp; i++) {
         size_t k = vm->handlers[i].fp;
@@ -1018,6 +1019,61 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     vm->barrier_at = 0;
     vm_frames_mark_low(vm, 0);
     return 1;
+}
+
+/* whether function f is the code that the VM makes for the debugger (debug.c) */
+static int is_debug(const Program *p, uint32_t f) {
+    uint8_t code[64];
+    uint32_t nlocals, n = debug_function_code(code, &nlocals);
+    const Function *fn = &p->funcs[f];
+    return fn->nlocals == nlocals && fn->code_end - fn->code_offset == n && memcmp(p->code + fn->code_offset, code, n) == 0;
+}
+/* Each frame waits at the RESULT of a call or, the one on top, of the
+   PRIMPUSH that wrote the image, whose argument lies above its registers;
+   above another's there is nothing. Its handlers are as many as its code
+   has installed there, in their order, each the one that the CATCH it goes
+   to is the handler of, and with nothing above the registers either. The
+   debugger's frame lies above one that waits at any instruction, to which it
+   does not return in a world read from an image (rt_debug_return). */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n) {
+    const Program *p = &vm->prog;
+    int32_t **held = calloc(p->nfuncs, sizeof *held);   /* handlers_walk's of the functions that frames are of */
+    uint32_t *work = NULL;
+    size_t room = 0, h = 0;
+    int ok = held ? 1 : -1;
+    for (size_t i = 0; i < n && ok > 0; i++) {
+        const FrameRef *f = &frames[i];
+        const Function *fn = &p->funcs[f->func];
+        const uint32_t from = fn->code_offset, len = fn->code_end - from;
+        int top = i + 1 == n, stopped = !top && is_debug(p, frames[i + 1].func);
+        uint32_t pc = top ? vm->pc : frames[i + 1].ret_pc;
+        size_t end = f->base + fn->nlocals;
+        if (top ? vm->sp != end + 1 : !stopped && frames[i + 1].head != end) ok = 0;
+        else if (!stopped && (pc < from || pc >= fn->code_end || p->code[pc] != ROP_RESULT)) ok = 0;
+        else if (!held[f->func]) {
+            if (len > room) {
+                free(work);
+                work = malloc((size_t)len * sizeof *work);
+                room = work ? len : 0;
+            }
+            held[f->func] = malloc((size_t)len * sizeof **held);
+            char why[8];
+            if (!work || !held[f->func]) ok = -1;
+            else if (!handlers_walk(p, f->func, held[f->func], work, why, sizeof why)) ok = 0;
+        }
+        if (ok <= 0) break;
+        int32_t k = 0;
+        for (; h < vm->hp && vm->handlers[h].fp == f->id && ok; h++, k++) {
+            uint32_t at = vm->handlers[h].pc;
+            ok = at >= from && at < fn->code_end && p->code[at] == ROP_CATCH && held[f->func][at - from] == k && vm->handlers[h].sp == end;
+        }
+        if (!stopped && held[f->func][pc - from] != k) ok = 0;
+    }
+    if (ok > 0 && h != vm->hp) ok = 0;
+    for (size_t i = 0; held && i < n; i++) { free(held[frames[i].func]); held[frames[i].func] = NULL; }
+    free(held);
+    free(work);
+    return ok;
 }
 
 /* (what another worker runs has its context in its struct while the world is

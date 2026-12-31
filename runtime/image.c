@@ -1185,27 +1185,26 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
     /* An image carries code, and since Runtime.restore it comes from a file
        like any other: it is checked as a .rbc is, and then the places this
-       world is stopped at are checked to be instructions of it. */
+       world is stopped at are checked to be instructions of it, where its
+       stack and its handlers are what the code has there. */
     {
         uint8_t *starts = validate_program(p, err, errlen);
         if (!starts) return 0;
-        int ok = vm->pc < p->code_len && starts[vm->pc];
-        if (ok && vm->frames_active) {
-            FrameRef *fr;
-            size_t nf = vm_frames_from(vm, 0, &fr);
-            if (!nf) ok = 0;
-            for (size_t i = 0; ok && i < nf; i++)
-                ok = fr[i].func < p->nfuncs
-                     && fr[i].base <= vm->sp
-                     && (i == 0 || (fr[i].ret_pc < p->code_len && starts[fr[i].ret_pc]))
-                     && (!fr[i].closure || obj_kind(fr[i].closure) == K_CLOSURE
-                         /* a suspension's code runs with it as its closure, which may have its value since */
-                         || obj_kind(fr[i].closure) == K_THUNK || obj_kind(fr[i].closure) == K_IND);
+        FrameRef *fr;
+        size_t nf = vm->frames_active ? vm_frames_from(vm, 0, &fr) : 0;   /* (a world is saved from a primitive: there is one) */
+        int ok = nf > 0;
+        for (size_t i = 0; ok && i < nf; i++) {
+            const Function *fn = &p->funcs[fr[i].func];
+            uint32_t pc = i + 1 < nf ? fr[i + 1].ret_pc : vm->pc;
+            ok = pc < p->code_len && starts[pc] && fr[i].base + fn->nlocals <= vm->sp
+                 && (!fr[i].closure || obj_kind(fr[i].closure) == K_CLOSURE
+                     /* a suspension's code runs with it as its closure, which may have its value since */
+                     || obj_kind(fr[i].closure) == K_THUNK || obj_kind(fr[i].closure) == K_IND);
         }
-        for (size_t i = 0; ok && i < vm->hp; i++)
-            ok = vm->handlers[i].pc < p->code_len && starts[vm->handlers[i].pc]
-                 && vm->handlers[i].sp <= vm->sp
-                 && (!vm->frames_active || vm->handlers[i].fp <= vm_frame_id(vm));
+        if (ok) {
+            ok = isa_frames_sound(vm, fr, nf);
+            if (ok < 0) { free(starts); snprintf(err, errlen, "out of memory"); return 0; }
+        }
         free(starts);
         if (!ok) {
             snprintf(err, errlen, "the image stopped somewhere its program does not go");

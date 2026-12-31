@@ -94,6 +94,13 @@ void vm_frame_unwind(VM *vm, size_t id, uint32_t func) {
 }
 
 int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **err) {
+    /* each a function's, its locals above those of the one below */
+    *err = "the frames of the image are not sound";
+    for (size_t i = 0; i < n; i++) {
+        size_t end = i + 1 < n ? frames[i + 1].base : vm->sp;
+        if (frames[i].func >= vm->prog.nfuncs || (i == 0 && frames[i].base != 0) || frames[i].base > end
+            || end - frames[i].base < vm->prog.funcs[frames[i].func].nlocals) return 0;
+    }
     *err = "out of memory";
     free(vm->frames);
     vm->frames = NULL;

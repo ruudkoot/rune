@@ -255,9 +255,77 @@ struct
            ("function", value (closure, 0, immediate, 2000000001)), ("function-none", value (closure, 0, pointer, points)),
            ("exception", value (exn', 0, pointer, points)), ("constructor", value (con, 0, immediate, 1))]
       val () = List.app (refusedImage at) changed
+      (* the frames, each its function, where the call it waits for returned to in the one below, its base and its
+         closure, and then the one handler, where it goes, the stack there and its frame: found after the heap by their shape *)
+      fun framesAt p =
+        let
+          fun record i = p + 12 + 24 * i
+          fun base i = small (data, record i + 8, 8)
+          val n = if p + 64 > size data then raise Failed "no frames in the world" else small (data, p + 4, 8) + 1
+          fun rising i = i >= n orelse (base i > base (i - 1) andalso rising (i + 1))
+        in
+          if n > 1 andalso n < 20 andalso small (data, p, 4) = 1 andalso record n + 28 <= size data andalso small (data, record 0, 4) = 0
+             andalso base 0 = 0 andalso rising 1 andalso small (data, record n, 8) = 1
+          then (record (n - 1), record n) else framesAt (p + 1)
+        end
+      val (frame, handlers) = framesAt ends
+      fun more (at, bytes) = patched (data, [(at, BytecodeFixture.le bytes (number (data, at, bytes) + 1))])
+      val stopped =
+        [("frame-function", patched (data, [(frame, BytecodeFixture.u32 1000000)])), ("frame-return", more (frame + 4, 4)), ("frame-base", more (frame + 8, 8)),
+         ("handler-code", more (handlers + 8, 4)), ("handler-stack", more (handlers + 12, 8)), ("handler-frame", more (handlers + 20, 8)),
+         ("handler-gone", patched (String.substring (data, 0, handlers + 8) ^ String.extract (data, handlers + 28, NONE), [(handlers, le8 0)]))]
+      val () = List.app (refusedImage at) stopped
       (* and cut short: before its heap, in it and after *)
       val cuts = [20, 60, #at array, #at array + 9, ends, ends + 3, (ends + size data) div 2, size data - 9, size data - 1]
       val () = List.app (fn n => refusedImage at ("cut" ^ Int.toString n, String.substring (data, 0, n))) cuts
     in say ("PASS " ^ vm ^ " refuses its images\n") end
+
+  (* The same whatever four bytes of an image are changed: n images, the
+     same at every run (a linear congruential sequence). Its code is left
+     as it is: what is asked of it is asked of a file's, and another
+     instruction may be a call of the system's. *)
+  fun mutants {vm, prog, directory, n} =
+    let
+      val () = mkdirs directory
+      val at = given {vm = vm, directory = directory}
+      val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
+                     {cmd = [fromRoot vm, prog, "kept", "kept.img"], dir = SOME directory, stdin = "", stdout = directory ^ "/kept.out",
+                      stderr = directory ^ "/kept.err", timeout = 60}
+      val () = need (status = 0, "no world to change: " ^ firstLine (directory ^ "/kept.err"))
+      val data = read (directory ^ "/kept.img")
+      val file = read prog
+      val codeAt = BytecodeFixture.codeAt file
+      val codeLen = small (file, codeAt - 4, 4)
+      val (before', from) = Substring.position (String.substring (file, codeAt, 64)) (Substring.full data)
+      val () = need (not (Substring.isEmpty from), "the program's code is not in the image")
+      val code = Substring.size before'
+      val seed = ref (20261231 : IntInf.int)
+      fun draw k = (seed := (!seed * 1103515245 + 12345) mod 2147483648; IntInf.toInt ((!seed div 65536) mod IntInf.fromInt k))
+      (* half of them before the code and what comes after it, by the bytes; half anywhere *)
+      fun place () =
+        let val p = (if draw 2 = 0 then draw 1000 else draw 32768 * draw 32768) mod (size data - 4)
+        in if p + 4 > code andalso p < code + codeLen then place () else p end
+      fun new p =
+        let val was = number (data, p, 4)
+        in case draw 12 of
+             0 => 0 | 1 => 1 | 2 => 4294967295 | 3 => 2147483647 | 4 => 2147483648 | 5 => 4294967288
+           | 6 => IntInf.fromInt (draw 32768 * 65536 + draw 32768)
+           | k => (was + List.nth ([1, 4294967295, 8, 4294967288, 64], k - 7)) mod 4294967296
+        end
+      fun one k =
+        let
+          val p = place ()
+          val w = new p
+          val (status, err) = at ("mutant", patched (data, [(p, BytecodeFixture.le 4 w)]))
+          fun has s = String.isSubstring s err
+        in
+          (* 124: it goes on for ever, which a program may *)
+          need ((List.exists (fn s => s = status) ends orelse status = 124) andalso not (has "AddressSanitizer") andalso not (has "runtime error"),
+                "mutant " ^ Int.toString k ^ ", " ^ IntInf.toString w ^ " at " ^ Int.toString p ^ ": status " ^ Int.toString status ^ ": "
+                ^ String.toString (String.substring (err, 0, Int.min (300, size err))));
+          if status = 2 then 1 else 0
+        end
+      val stopped = List.foldl (fn (k, acc) => one k + acc) 0 (List.tabulate (n, fn k => k))
+    in say ("PASS " ^ vm ^ " takes " ^ Int.toString n ^ " changed images, and stops with status 2 at " ^ Int.toString stopped ^ "\n") end
 
 end
