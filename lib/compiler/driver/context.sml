@@ -4,7 +4,7 @@ structure CompilerBuildContext =
 struct
   type exports=(BuildFile.kind*string) list
   type snapshot={env:Env.env,fixity:Fixity.env,sigs:SigMatch.sigma StringMap.map,
-    funs:Elaborate.funinfo StringMap.map,binders:string StringMap.map,declared:int,bound:int}
+    funs:Elaborate.funinfo StringMap.map,binders:string StringMap.map,declared:int,bound:int,changes:int}
   type delta={env:Env.env,directives:(string*Fixity.fixity) list,declared:(string*string) list,
     bound:string list,sigs:SigMatch.sigma StringMap.map,funs:Elaborate.funinfo StringMap.map,binders:string StringMap.map}
   (* A build file used: what it declared, the boundaries around its first use
@@ -13,22 +13,31 @@ struct
      the plan ends is an `implements`, which exports nothing: a library's is
      around all of its plan, and a library is imported, never used *)
   type used={file:string,change:delta,within:int list,hidden:bool}
-  (* boundaries: the open ones, the innermost first *)
-  type t={env:Env.env ref,fixity:Fixity.env ref,declared:(string*string) list ref,boundaries:int list ref,
+  (* What the units have declared so far, last first: changes, each one's
+     environment, and declared, its functors and signatures (and of a unit's
+     keys, UnitBasis.bindLog). What changed is what was declared, not what is
+     otherwise than it was: a name can be bound to what it was, structure S =
+     S, or to that under a narrower type. boundaries: the open ones, the
+     innermost first *)
+  type t={env:Env.env ref,fixity:Fixity.env ref,changes:Env.env list ref,declared:(string*string) list ref,boundaries:int list ref,
     next:int ref,used:used list ref}
-  fun new (env,fixity):t={env=env,fixity=fixity,declared=ref [],boundaries=ref [],next=ref 0,used=ref []}
-  fun noteNames ({declared,...}:t,funs,sigs)=
-    declared:=List.map (fn n => ("fun",n)) funs @ List.map (fn n => ("sig",n)) sigs @ !declared
-  fun note (t,result:UnitBasis.result)=noteNames (t,#funs result,#sigs result)
-  fun snap ({env,fixity,declared,...}:t):snapshot={env= !env,fixity= !fixity,sigs= !Elaborate.sigs,funs= !Elaborate.funs,
-    binders= !UnitBasis.binders,declared=length (!declared),bound=length (!UnitBasis.bindLog)}
-  fun delta ({declared,...}:t,before':snapshot,after:snapshot):delta=
-    {env=UnitBasis.envDelta (#env before',#env after),
+  fun new (env,fixity):t={env=env,fixity=fixity,changes=ref [],declared=ref [],boundaries=ref [],next=ref 0,used=ref []}
+  fun noteNames ({changes,declared,...}:t,env,funs,sigs)=
+    (changes:=env :: !changes;
+     declared:=List.map (fn n => ("fun",n)) funs @ List.map (fn n => ("sig",n)) sigs @ !declared)
+  fun note (t,result:UnitBasis.result)=noteNames (t,#delta result,#funs result,#sigs result)
+  fun snap ({env,fixity,changes,declared,...}:t):snapshot={env= !env,fixity= !fixity,sigs= !Elaborate.sigs,funs= !Elaborate.funs,
+    binders= !UnitBasis.binders,declared=length (!declared),bound=length (!UnitBasis.bindLog),changes=length (!changes)}
+  fun delta ({changes,declared,...}:t,before':snapshot,after:snapshot):delta=
+    {env=List.foldr (fn (change,all) => Env.plus (all,change)) Env.empty
+           (List.take (!changes,length (!changes)- #changes before')),
      directives=List.take (#list (#fixity after),length (#list (#fixity after))-length (#list (#fixity before'))),
      declared=List.rev (List.take (!declared,length (!declared)- #declared before')),
      bound=List.rev (List.take (!UnitBasis.bindLog,length (!UnitBasis.bindLog)- #bound before')),
      sigs= #sigs after,funs= #funs after,binders= #binders after}
-  fun apply ({env,fixity,...}:t,before':snapshot,change:delta,exports) =
+  (* a change made at before', through exports: what was declared since is
+     then what they let out *)
+  fun apply ({env,fixity,changes,declared,...}:t,before':snapshot,change:delta,exports) =
     let fun visible (kind,name)=case exports of NONE => true | SOME values => List.exists (fn value => value=(kind,name)) values
         val Env.Env {vals,tys,strs,...}= #env change
         val exported=Env.make {origins=Env.origins (#env change),vals=if isSome exports then StringMap.empty else vals,
@@ -42,13 +51,17 @@ struct
         fun named (kind,map,base)=List.foldl (fn ((k,n),base) =>
           if k=kind andalso visible ((if kind="sig" then BuildFile.Sig else BuildFile.Fun),n) then
             (case StringMap.find (map,n) of SOME value => StringMap.insert (base,n,value) | NONE => base) else base) base (#declared change)
+        fun noted (new,log,was)=List.revAppend (new,List.drop (log,length log-was))
     in env:=Env.plus (#env before',exported);
        fixity:=Fixity.extend (#fixity before',List.filter (fn (n,_) => visible (BuildFile.Fix,n)) (#directives change));
        Elaborate.sigs:=named ("sig",#sigs change,#sigs before');
        Elaborate.funs:=named ("fun",#funs change,#funs before');
        UnitBasis.binders:=List.foldl (fn (key,base) => if keyVisible key then
          (case StringMap.find (#binders change,key) of SOME id => StringMap.insert (base,key,id) | NONE => base) else base)
-         (#binders before') (#bound change)
+         (#binders before') (#bound change);
+       changes:=noted ([exported],!changes,#changes before');
+       declared:=noted (List.filter (fn (kind,n) => keyVisible (kind ^ " " ^ n)) (#declared change),!declared,#declared before');
+       UnitBasis.bindLog:=noted (List.filter keyVisible (#bound change),!UnitBasis.bindLog,#bound before')
     end
 
   (* a name's key (UnitBasis.binders) by its kind, and back *)
@@ -85,14 +98,13 @@ struct
     used:={file=file,change=change,within= !boundaries,hidden=false} :: !used
   (* a build file used again: what its first use declared, or nothing where a
      boundary has closed around that use; false where it is the first *)
-  fun replay (t as {used,declared,...}:t,file) : bool =
+  fun replay (t as {used,...}:t,file) : bool =
     case List.find (fn u:used => #file u=file) (!used) of
       NONE => false
     | SOME ({hidden=true,...}:used) => true
     | SOME ({change,...}:used) =>
-        (apply (t,snap t,change,NONE);
-         (* a boundary around this use has declared it, as around the first *)
-         declared:=declaredBy change @ !declared;true)
+        (* a boundary around this use has declared it, as around the first *)
+        (apply (t,snap t,change,NONE);true)
 
   (* Where units are loaded by need (a compile's warm path, an analysis that
      loads by need) the environment holds none of a unit taken without its

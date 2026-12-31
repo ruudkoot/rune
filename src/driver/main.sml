@@ -1378,7 +1378,7 @@ struct
                signatures and functors of a boundary's exports, from its syntax *)
             let val declared = #declares (Deps.analyse (name, decs))
                 fun named kind = List.mapPartial (fn (k, n) => if k = kind then SOME n else NONE) declared
-            in CompilerBuildContext.noteNames (buildContext, named Deps.Fun, named Deps.Sig); acc end
+            in CompilerBuildContext.noteNames (buildContext, !Elaborate.lastDelta, named Deps.Fun, named Deps.Sig); acc end
           else
             let
               val usages = timed "unit-usages" (fn () => UnitBasis.usagesOf names)

@@ -9,6 +9,21 @@ struct
                 funs : Elaborate.funinfo StringMap.map}
   type exports = (string * string) list
 
+  (* Whether a name is to a client what it was: the same binding, of the same
+     type, which a signature may have narrowed, and a structure in all it has.
+     Env.sameBinding and Env.sameStr ask only which binding it is. *)
+  fun sameValue (x : Env.valstatus, y : Env.valstatus) : bool =
+    Env.sameBinding (x, y) andalso Env.sameTy' (SigMatch.schemeOf x, SigMatch.schemeOf y)
+  fun sameStructure (x : Env.env, y : Env.env) : bool =
+    let
+      fun each same (m, n) =
+        StringMap.size m = StringMap.size n
+        andalso StringMap.foldli (fn (k, v, ok) => ok andalso (case StringMap.find (n, k) of SOME v' => same (v, v') | NONE => false)) true m
+    in
+      each sameValue (Env.vals x, Env.vals y) andalso each Env.sameTyStr (Env.tys x, Env.tys y)
+      andalso each sameStructure (Env.strs x, Env.strs y)
+    end
+
   (* What of current crosses a boundary: through a filter, what it exports;
      with none, a library with no boundary or what a friend sees, all that
      current has over before', what the library declares (provides) and the
@@ -35,9 +50,9 @@ struct
           val b = #env before'
           val c = #env current
         in
-          {env = Env.make {origins = Env.origins c, vals = fresh Env.sameBinding (Env.vals b, Env.vals c),
+          {env = Env.make {origins = Env.origins c, vals = fresh sameValue (Env.vals b, Env.vals c),
                            tys = fresh Env.sameTyStr (Env.tys b, Env.tys c),
-                           strs = fresh Env.sameStr (Env.strs b, Env.strs c)},
+                           strs = fresh sameStructure (Env.strs b, Env.strs c)},
            sigs = StringMap.filteri (fn (n, _) => declared n) (#sigs current),
            funs = StringMap.filteri (fn (n, _) => declared n) (#funs current)}
         end

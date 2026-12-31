@@ -252,6 +252,36 @@ struct
            ("lib/counted.build", "counted.sml"),
            ("use-twice.build", "use lib/counted.build use lib/counted.build use-c.sml"),
            ("use-c.sml", "val () = print (Int.toString C.c ^ \"\\n\")"),
+           (* a build file used again binds what its first use declared: names
+              bound to what they were, and to it under a narrower type *)
+           ("again/outer.sml", "structure S = struct fun id x = x  val s = \"outer\" end\nstructure T = S\ntype t = int"),
+           ("again/seal.sml", "structure S = S\nstructure T : sig val id : int -> int val s : string end = T\ntype t = t"),
+           ("again/in.build", "seal.sml"),
+           ("again/other.sml", "structure S = struct val s = \"other\" end\nstructure T = struct fun id x = x ^ \"!\" end\ntype t = string"),
+           ("again/client.sml", "val () = print (S.s ^ Int.toString (T.id 1 : t) ^ \"\\n\")"),
+           ("again/again.build", "outer.sml use in.build other.sml use in.build client.sml"),
+           ("again/wide.sml", "val s : string = T.id \"no int\""),
+           ("again/narrowed.build", "outer.sml use in.build other.sml use in.build wide.sml"),
+           (* and none of what an implements in it holds *)
+           ("again/foo_sig.sml", "signature FOO = sig val z : int end"),
+           ("again/foo.sml", "_export structure Foo : FOO = struct val z = 1 end"),
+           ("again/foo_decl.sml", "structure Foo = _virtual : FOO"),
+           ("again/names.sml", "structure A = struct val a = \"outer\" end\nsignature G = sig val g : int end\nfunctor F () = struct val g = 1 end"),
+           ("again/private.sml", "structure A = struct val a = \"private\" end\nsignature G = sig val g : bool end\nfunctor F () = struct val g = true end"),
+           ("again/others.sml", "structure A = struct val a = \"other\" end\nsignature G = sig val g : string end\nfunctor F () = struct val g = \" other\" end"),
+           ("again/holds.build", "foo_sig.sml implements Foo = private.sml foo.sml end foo_decl.sml"),
+           ("again/names-client.sml", "structure X : G = F ()\nval () = print (A.a ^ X.g ^ \"\\n\")"),
+           ("again/hidden.build", "names.sml use holds.build others.sml use holds.build names-client.sml"),
+           (* what a library with no boundary leaves its clients: a name it
+              binds to what it was, under a narrower type *)
+           ("narrow/rune.workspace", "roots . end"),
+           ("narrow/id/library.build", "annotate \"always\" in id.sml end"),
+           ("narrow/id/id.sml", "structure S = struct fun id x = x end\nopen S"),
+           ("narrow/int/library.build", "annotate \"always\" in int.sml end"),
+           ("narrow/int/int.sml", "structure T : sig val id : int -> int end = S\nopen T"),
+           ("narrow/scope/library.build", "exports (structure Own)\n../../boundary/own.sml"),
+           ("narrow/narrow.build", "libraries scope id int end\nwide.sml"),
+           ("narrow/wide.sml", "val s : string = id \"no int\""),
            ("prim.sml", "val ok = _prim \"rt_version\" : unit -> string"),
            ("prim.build", "prim.sml main.sml"),
            ("prim-allowed.build", "annotate \"allowPrim\" in prim.sml end a.sml b.sml main.sml"),
@@ -298,6 +328,7 @@ struct
            ("boundary/first.sml", "structure First = struct val v = Shared.s end"),
            ("boundary/shows.sml", "val () = print (First.v ^ \" \" ^ Other.v ^ \"\\n\")"),
            ("boundary/uses-own.sml", "val () = print Own.v"),
+           ("boundary/own.sml", "structure Own = struct val v = \"own\" end"),
            ("boundary/first/library.build", "requires shared end\nexports (structure First)\n../first.sml"),
            ("boundary/other/library.build", "requires shared end\nexports (structure Other)\n../uses-shared.sml"),
            ("boundary/diamond.build", "libraries first other end\nshows.sml"),
@@ -639,6 +670,23 @@ struct
         (builds c which "hostonly" [] "rune\n";
          output (compiler c (which ^ "-deps") "" ["--deps", "--build", "hostonly.build"]) "hostonly/rune.sml\nhostonly/main.sml\n")
     | "use-twice" => builds c which "use-twice" [] "once\n1\n"
+    | "use-rebound" =>
+        (builds c which "again/again" [] "outer1\n";
+         output (compiler c (which ^ "-typecheck") "" ["--build", "again/again.build", "--typecheck-only", "--no-cache"]) "")
+    | "use-narrowed" => buildRefused c "again/narrowed" "type mismatch between int and string"
+    | "use-hidden" =>
+        (* and in a build whose units are taken without their bases, which
+           reads a name through the unit that bound it *)
+        let
+          fun build label =
+            (success (compiler c (which ^ "-" ^ label) "again" ["--build", "hidden.build", "--cache-dir", "hidden-cache", "-o", "hidden.rbc"]);
+             output (program c (which ^ "-run-" ^ label) "again" ["hidden.rbc"]) "other other\n")
+        in
+          build "cold";
+          put c "again/names-client.sml" "structure X : G = F ()\nval () = print (A.a ^ X.g)\nval () = print \"\\n\"";
+          build "warm"
+        end
+    | "library-narrowed" => buildRefused c "narrow/narrow" "type mismatch between int and string"
     | "prim" => buildRefused c which "_prim"
     | "prim-allowed" => builds c which "prim-allowed" [] "42\n"
     | "address" => buildRefused c which "takes a raw address"
@@ -1022,7 +1070,8 @@ struct
     | "self" => buildRefused c "self" "uses itself"
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
-                    "use-twice", "prim", "prim-allowed", "address", "address-allowed", "address-cache",
+                    "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed",
+                    "prim", "prim-allowed", "address", "address-allowed", "address-cache",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
