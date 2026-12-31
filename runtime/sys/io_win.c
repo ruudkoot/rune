@@ -168,7 +168,11 @@ static int port_open(Io *io) {
     FIND(to_error, ToError, "RtlNtStatusToDosError");
 #undef FIND
     if (!p->packet_new || !p->packet_waits || !p->packet_stops || !p->control || !p->create || !p->query || !p->to_error) return -ENOSYS;
-    p->port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+    /* The last: how many threads the port lets run at once. It counts each that
+       looked at it last and has not waited since, so also one that looked for
+       the owner (io_look_for) and computes: made for one, the port would keep
+       the owner waiting for as long as that takes, whatever comes. */
+    p->port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1 << 16);
     /* (before Windows 10 1803 no timer is better than the tick) */
     p->timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!p->timer) p->timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);

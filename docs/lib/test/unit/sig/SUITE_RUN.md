@@ -97,7 +97,8 @@ val main : Test.test -> unit
 ```
 
 `main tests` runs `tests` with the program's arguments, printing to
-standard output, and ends the program with failure if a test failed.
+standard output, each line at once, and ends the program with failure if
+a test failed.
 
 ---
 

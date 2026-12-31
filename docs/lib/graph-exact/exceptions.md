@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `GraphError.GraphError`: [`maxClique`](sig/GRAPH_EXACT.md#val-maxclique) of GRAPH_EXACT, [`exactColoring`](sig/GRAPH_EXACT.md#val-exactcoloring) of GRAPH_EXACT, [`exactTsp`](sig/GRAPH_EXACT.md#val-exacttsp) of GRAPH_EXACT, [`exactMinFas`](sig/GRAPH_EXACT.md#val-exactminfas) of GRAPH_EXACT
+- `GraphError.GraphError`: [`maxClique`](sig/GRAPH_EXACT.md#val-maxclique) of GRAPH_EXACT, [`exactColoring`](sig/GRAPH_EXACT.md#val-exactcoloring) of GRAPH_EXACT, [`exactTsp`](sig/GRAPH_EXACT.md#val-exacttsp) of GRAPH_EXACT, [`exactHamiltonianPath`](sig/GRAPH_EXACT.md#val-exacthamiltonianpath) of GRAPH_EXACT, [`christofides`](sig/GRAPH_EXACT.md#val-christofides) of GRAPH_EXACT, [`oneTreeLowerBound`](sig/GRAPH_EXACT.md#val-onetreelowerbound) of GRAPH_EXACT, [`exactMinVertexCover`](sig/GRAPH_EXACT.md#val-exactminvertexcover) of GRAPH_EXACT, [`exactMinFas`](sig/GRAPH_EXACT.md#val-exactminfas) of GRAPH_EXACT
 
 ---
 

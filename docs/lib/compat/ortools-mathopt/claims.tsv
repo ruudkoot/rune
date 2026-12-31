@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_LINEAR_SOLVER	signature			required	declared	lib/compat/ortools/mathopt/ortools_linear_solver_sig.sml
+ORTOOLS_MATHOPT	signature			required	declared	lib/compat/ortools/mathopt/ortools_mathopt_sig.sml
+OrToolsLinearSolver	structure	ORTOOLS_LINEAR_SOLVER		required	claimed	lib/compat/ortools/mathopt/ortools_linear_solver.sml
+OrToolsMathOpt	structure	ORTOOLS_MATHOPT		required	claimed	lib/compat/ortools/mathopt/ortools_mathopt.sml

@@ -874,8 +874,8 @@ the descriptor starts in blocking mode.
 
 <details><summary>Other implementations (2)</summary>
 
-- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
-- **Poly/ML** &mdash; another reading of the specification: getPos asks the closed descriptor for its position; the test takes the last one
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+- **Poly/ML** &mdash; getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
 
 </details>
 
@@ -905,7 +905,7 @@ val mkTextReader : {
 
 <details><summary>Other implementations (1)</summary>
 
-- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 
 </details>
 
@@ -942,7 +942,7 @@ val mkBinWriter : {
 
 <details><summary>Other implementations (1)</summary>
 
-- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 
 </details>
 
@@ -976,7 +976,7 @@ val mkTextWriter : {
 
 <details><summary>Other implementations (1)</summary>
 
-- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 
 </details>
 

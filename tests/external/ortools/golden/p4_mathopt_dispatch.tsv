@@ -1,0 +1,14 @@
+# Pillar 4 Offline Golden Reference Fixtures: MathOpt Multi-Backend Dispatch, Indicators, SOS1/2, Multi-Obj, Sessions & IIS
+# Columns: id, kind, status, opt_value, detail, source
+id	kind	status	opt_value	detail	source
+MO_TransshipNet	network_lp	OPTIMAL	50.0	4nodes_5arcs_Glop_Pdlp_Ipm_MCF	MathOpt_Network_Transship
+MO_Assign3x3Net	network_lp	OPTIMAL	5.0	3x3_bipartite_sign_norm	MathOpt_Network_Assignment
+MO_Knap01	mip01	OPTIMAL	41.0	5vars_Milp_CpSat_Bop_Auto	MathOpt_01_Knapsack
+MO_Indicator	indicator	OPTIMAL	16.0	activateOnZero_both_Milp_CpSat	MathOpt_Indicator_Con
+MO_Sos1	sos1	OPTIMAL	25.0	3int_SOS1_Milp_CpSat	MathOpt_SOS1_Con
+MO_Sos2NonConvex	sos2	OPTIMAL	6.0	nonconvex_pwl_x1p5_SOS2	MathOpt_SOS2_PWL
+MO_MultiObjLex	multi_obj	OPTIMAL	10.0	lex_tiebreak_y10_x0	MathOpt_MultiObj_Lex
+MO_IncrEdit	incremental	OPTIMAL	205.0	base185_updated205_immutable	MathOpt_Incremental_Session
+MO_IisLp	iis_lp	INFEASIBLE	0.0	lp_farkas_deletion_minimal	MathOpt_IIS_LP
+MO_IisIntCpSat	iis_int	INFEASIBLE	0.0	int_cpsat_core_minimal	MathOpt_IIS_Int
+MO_LazyTspCb	lazy_cb	OPTIMAL	24.0	4node_dir_tsp_subtour_lazy_cb	MathOpt_LazyCut_TSP

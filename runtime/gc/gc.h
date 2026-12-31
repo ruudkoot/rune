@@ -384,7 +384,7 @@ Obj *los_next(VM *vm, Obj *o);
 void heap_number(VM *vm);
 void heap_numbered(VM *vm);
 uint64_t heap_offset_of(VM *vm, const void *p);
-void heap_read_begin(VM *vm, size_t size);
+int heap_read_begin(VM *vm, size_t size, size_t used);
 Obj *heap_read_take(VM *vm, size_t bytes, int fields);
 
 /* copy.c: the copier: with no nursery the collector; with one, the full

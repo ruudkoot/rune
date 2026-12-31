@@ -11,6 +11,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CHAR_BUF`](sig/CHAR_BUF.md) | 15 | 15 | 100% | 13 | 13 |
 | [`DIGRAPH_ORDER`](sig/DIGRAPH_ORDER.md) | 5 | 5 | 100% | 4 | 4 |
 | [`DYN_ARRAY`](sig/DYN_ARRAY.md) | 21 | 21 | 100% | 20 | 20 |
+| [`FENWICK_TREE`](sig/FENWICK_TREE.md) | 7 | 7 | 100% | 6 | 6 |
 | [`GLOB`](sig/GLOB.md) | 6 | 6 | 100% | 5 | 5 |
 | [`HASH`](sig/HASH.md) | 12 | 12 | 100% | 11 | 11 |
 | [`HASH_KEY`](sig/HASH_KEY.md) | 3 | 3 | 100% | 2 | 2 |
@@ -24,8 +25,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) | 10 | 10 | 100% | 9 | 9 |
 | [`QUEUE`](sig/QUEUE.md) | 10 | 10 | 100% | 8 | 8 |
 | [`RANK`](sig/RANK.md) | 9 | 9 | 100% | 8 | 8 |
+| [`SEGMENT_TREE`](sig/SEGMENT_TREE.md) | 8 | 8 | 100% | 7 | 7 |
+| [`SPARSE_TABLE`](sig/SPARSE_TABLE.md) | 6 | 6 | 100% | 5 | 5 |
 | [`VECTOR_SORT`](sig/VECTOR_SORT.md) | 3 | 3 | 100% | 3 | 3 |
-| **all** | 223 | 223 | 100% | 196 | 196 |
+| **all** | 244 | 244 | 100% | 214 | 214 |
 
 ## Members a signature describes
 
@@ -34,7 +37,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-19 structures have a page, with 291 members, of which 291 (100%) are described by a signature.
+22 structures have a page, with 312 members, of which 312 (100%) are described by a signature.
 
 ## Examples that are run
 

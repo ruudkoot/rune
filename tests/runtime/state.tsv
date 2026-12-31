@@ -38,7 +38,7 @@ sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the 
 sys_posix.c	terminal	linux	under signal_lock	The state the process's terminal is put back to at an end or a stop.
 sys_posix.c	called	linux	thread	Whether this thread was called by the runtime's own signal since its wait in place began: its handler writes it, and the wait that ends asks (poll_on).
 sys_posix.c	term_lock	linux	lock	A line editor's calls on the process's terminal, one at a time.
-sys_posix.c	term_saved	linux	under term_lock	Whether that state is known.
+sys_posix.c	term_exits	linux	under term_lock	Whether that state is put back at the exit of the process, which is asked for once.
 sys_posix.c	term_handlers	linux	under term_lock	Whether the handlers that put it back are installed.
 sys_posix.c	term_resize_counting	linux	under term_lock	Whether SIGWINCH is counted.
 sys_posix.c	term_resize_count	linux	atomic	How often the window has changed, counted by a handler.

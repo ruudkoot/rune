@@ -12,6 +12,7 @@ library collections lib/collections
   export signature CHAR_BUF
   export signature DIGRAPH_ORDER
   export signature DYN_ARRAY
+  export signature FENWICK_TREE
   export signature GLOB
   export signature HASH
   export signature HASH_KEY
@@ -25,12 +26,15 @@ library collections lib/collections
   export signature PRIORITY_QUEUE
   export signature QUEUE
   export signature RANK
+  export signature SEGMENT_TREE
+  export signature SPARSE_TABLE
   export signature VECTOR_SORT
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
   export structure DigraphOrder
   export structure DynArray
+  export structure FenwickTree
   export structure Glob
   export structure Hash
   export structure IntMap
@@ -40,6 +44,8 @@ library collections lib/collections
   export structure PriorityQueue
   export structure Queue
   export structure Rank
+  export structure SegmentTree
+  export structure SparseTable
   export structure StringIntern
   export structure StringMap
   export structure StringSet
@@ -81,6 +87,12 @@ library collections lib/collections
   unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
   unit collections:rank_sig.sml lib/collections/rank_sig.sml ascii demand
   unit collections:rank.sml lib/collections/rank.sml ascii demand
+  unit collections:fenwick_tree_sig.sml lib/collections/fenwick_tree_sig.sml ascii demand
+  unit collections:fenwick_tree.sml lib/collections/fenwick_tree.sml ascii demand
+  unit collections:segment_tree_sig.sml lib/collections/segment_tree_sig.sml ascii demand
+  unit collections:segment_tree.sml lib/collections/segment_tree.sml ascii demand
+  unit collections:sparse_table_sig.sml lib/collections/sparse_table_sig.sml ascii demand
+  unit collections:sparse_table.sml lib/collections/sparse_table.sml ascii demand
 end
 library binary lib/binary
   form header
@@ -925,7 +937,7 @@ provenance
   input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/lisp/lower/lower.build 1ff2edf11f8febfe83c4dc6e467ce678e473f0ad9a6949a94d7c6a859551e0f9
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
-  input lib/collections/library.build 3333d37dc531bc71a9f725c1086cb8c224063538b4bb5317e9b33184b26df1a7
+  input lib/collections/library.build 5a456d5b405f1f66a758a6d09cce1d1c7908b10552cdcf8c6e104b0ec6630c2c
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build da76a57160e64a7b0b814b1e213820913ea245e3e1907d9c13e231cf24f812c6
   input lib/rational/library.build fc5f324d27b55f395457e94f2eb72a68e5fdabfba5d9da03ccfef5fbba08fdc8

@@ -1,0 +1,664 @@
+{
+ "signatures": {
+  "ORTOOLS_LINEAR_SOLVER": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 legacy `MPSolver` and\n`model_builder` compatibility facade.\n\nProvides pure immutable handle-passing `MPSolver` construction, coefficient\nand objective editing, solving, LP/MPS/MPModelProto export and import, and\nIIS computation delegating 100% to `OptModel`, `OptCodec`, `OptProto`,\n`OptDispatch`, and `OptIis`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/linear_solver` (`MPSolver`,\n`MPVariable`, `MPConstraint`, `MPObjective`, `MPModelProto`) and\n`ortools/model_builder` (`ModelBuilder`).\n\n**See also** `OPT_MODEL`, `OPT_CODEC`, `OPT_PROTO`, `OPT_DISPATCH`, `OPT_IIS`, `ORTOOLS_MATHOPT`\n\n",
+   "page": "sig/ORTOOLS_LINEAR_SOLVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "solver",
+     "spec": "type solver",
+     "doc": "Pure immutable `MPSolver` handle wrapping a solver selector and `OptModel.t`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-solver"
+    },
+    {
+     "kind": "type",
+     "name": "var_id",
+     "spec": "type var_id = int",
+     "doc": "0-based decision variable identifier (`MPVariable` handle index).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-var_id"
+    },
+    {
+     "kind": "type",
+     "name": "con_id",
+     "spec": "type con_id = int",
+     "doc": "0-based linear constraint identifier (`MPConstraint` handle index).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-con_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome replicated from `OptLp.status`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "solver_id",
+     "spec": "datatype solver_id =\n    Glop\n  | Pdlp\n  | Scip\n  | Highs\n  | Sat\n  | Bop\n  | Cbc\n  | Clp\n  | Auto",
+     "doc": "Legacy `MPSolver` backend identifier.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-solver_id"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = OptModel.solution",
+     "doc": "Complete solve result (`OptModel.solution`) queried via `MPSolver` accessors.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "iis_result",
+     "spec": "type iis_result = OptIis.iis",
+     "doc": "Certified infeasible subsystem (`OptIis.iis`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#type-iis_result"
+    },
+    {
+     "kind": "val",
+     "name": "solverIdToString",
+     "spec": "val solverIdToString : solver_id -> string",
+     "doc": "`solverIdToString sid` returns the canonical uppercase `MPSolver` backend name for `sid`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-solveridtostring"
+    },
+    {
+     "kind": "val",
+     "name": "solverIdFromString",
+     "spec": "val solverIdFromString : string -> solver_id option",
+     "doc": "`solverIdFromString name` parses a case-insensitive `MPSolver` backend name into `SOME sid` or `NONE`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-solveridfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "createSolver",
+     "spec": "val createSolver : solver_id -> solver",
+     "doc": "`createSolver sid` creates an empty immutable `MPSolver` configured for backend `sid`.\n\n**Equivalents** Google OR-Tools `MPSolver::CreateSolver`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-createsolver"
+    },
+    {
+     "kind": "val",
+     "name": "createSolverFromName",
+     "spec": "val createSolverFromName : string -> solver",
+     "doc": "`createSolverFromName name` creates an immutable `MPSolver` from backend string `name`.\n\n**Raises** `OptError.Error` (`InvalidConfig`) if `name` is not a recognized backend identifier.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-createsolverfromname"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * solver -> solver",
+     "doc": "`withName (name, s)` returns a copy of `s` with its underlying model name set to `name`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "solverId",
+     "spec": "val solverId : solver -> solver_id",
+     "doc": "`solverId s` returns the configured `solver_id` of `s`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-solverid"
+    },
+    {
+     "kind": "val",
+     "name": "numVariables",
+     "spec": "val numVariables : solver -> int",
+     "doc": "`numVariables s` returns the number of decision variables created in `s`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-numvariables"
+    },
+    {
+     "kind": "val",
+     "name": "numConstraints",
+     "spec": "val numConstraints : solver -> int",
+     "doc": "`numConstraints s` returns the number of linear constraints created in `s`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-numconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "makeNumVar",
+     "spec": "val makeNumVar : {name : string, lower : real, upper : real} -> solver -> var_id * solver",
+     "doc": "`makeNumVar {name, lower, upper} s` appends a continuous variable and returns `(varId, s')`.\n\n**Equivalents** Google OR-Tools `MPSolver::MakeNumVar`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-makenumvar"
+    },
+    {
+     "kind": "val",
+     "name": "makeIntVar",
+     "spec": "val makeIntVar : {name : string, lower : real, upper : real} -> solver -> var_id * solver",
+     "doc": "`makeIntVar {name, lower, upper} s` appends an integer variable and returns `(varId, s')`.\n\n**Equivalents** Google OR-Tools `MPSolver::MakeIntVar`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-makeintvar"
+    },
+    {
+     "kind": "val",
+     "name": "makeBoolVar",
+     "spec": "val makeBoolVar : string -> solver -> var_id * solver",
+     "doc": "`makeBoolVar name s` appends a binary variable with bounds `[0, 1]` and returns `(varId, s')`.\n\n**Equivalents** Google OR-Tools `MPSolver::MakeBoolVar`.\n\n**Raises** `OptError.Error` (`LimitExceeded`) if variable count exceeds `maxVars`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-makeboolvar"
+    },
+    {
+     "kind": "val",
+     "name": "setVariableBounds",
+     "spec": "val setVariableBounds : {var : var_id, lower : real, upper : real} -> solver -> solver",
+     "doc": "`setVariableBounds {var, lower, upper} s` replaces the bounds of variable `var`, returning a new solver.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setvariablebounds"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : {name : string, lower : real, upper : real} -> solver -> con_id * solver",
+     "doc": "`addConstraint {name, lower, upper} s` appends an empty linear constraint row and returns `(conId, s')`.\n\n**Equivalents** Google OR-Tools `MPSolver::MakeRowConstraint`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "setConstraintBounds",
+     "spec": "val setConstraintBounds : {con : con_id, lower : real, upper : real} -> solver -> solver",
+     "doc": "`setConstraintBounds {con, lower, upper} s` replaces the bounds of constraint `con`, returning a new solver.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setconstraintbounds"
+    },
+    {
+     "kind": "val",
+     "name": "setCoefficient",
+     "spec": "val setCoefficient : {con : con_id, var : var_id, coeff : real} -> solver -> solver",
+     "doc": "`setCoefficient {con, var, coeff} s` sets linear constraint matrix entry `(con, var)` to `coeff`.\n\nOverwrites any prior entry for `(con, var)`; setting `coeff = 0.0` removes the entry.\n\n**Equivalents** Google OR-Tools `MPConstraint::SetCoefficient`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveCoefficient",
+     "spec": "val setObjectiveCoefficient : {var : var_id, coeff : real} -> solver -> solver",
+     "doc": "`setObjectiveCoefficient {var, coeff} s` sets the linear objective coefficient of `var` to `coeff`.\n\n**Equivalents** Google OR-Tools `MPObjective::SetCoefficient`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setobjectivecoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveOffset",
+     "spec": "val setObjectiveOffset : real -> solver -> solver",
+     "doc": "`setObjectiveOffset offset s` sets the constant additive objective offset of `s`.\n\n**Equivalents** Google OR-Tools `MPObjective::SetOffset`.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if `offset` is non-finite.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setobjectiveoffset"
+    },
+    {
+     "kind": "val",
+     "name": "setMinimization",
+     "spec": "val setMinimization : solver -> solver",
+     "doc": "`setMinimization s` sets the optimization direction of `s` to `Minimize`.\n\n**Equivalents** Google OR-Tools `MPObjective::SetMinimization`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setminimization"
+    },
+    {
+     "kind": "val",
+     "name": "setMaximization",
+     "spec": "val setMaximization : solver -> solver",
+     "doc": "`setMaximization s` sets the optimization direction of `s` to `Maximize`.\n\n**Equivalents** Google OR-Tools `MPObjective::SetMaximization`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-setmaximization"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : solver -> solution",
+     "doc": "`solve s` solves `s` via `OptDispatch.solve` using the backend selected by `solverId s`.\n\n**Equivalents** Google OR-Tools `MPSolver::Solve`.\n\n**Raises** `OptError.Error` on model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithLimits",
+     "spec": "val solveWithLimits : OptLimits.t -> solver -> solution",
+     "doc": "`solveWithLimits lim s` solves `s` enforcing resource limits `lim` via `OptDispatch.solve`.\n\n**Raises** `OptError.Error` on invalid limits, model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-solvewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : solution -> real",
+     "doc": "`objectiveValue sol` returns the objective value reported by `sol`.\n\n**Equivalents** Google OR-Tools `MPObjective::Value`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "variableValue",
+     "spec": "val variableValue : solution * var_id -> real",
+     "doc": "`variableValue (sol, var)` returns the primal solution value of variable `var` in `sol`.\n\n**Equivalents** Google OR-Tools `MPVariable::solution_value`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if `var` is out of range of `#x sol`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-variablevalue"
+    },
+    {
+     "kind": "val",
+     "name": "dualValue",
+     "spec": "val dualValue : solution * con_id -> real",
+     "doc": "`dualValue (sol, con)` returns the dual multiplier of linear constraint `con` in `sol`.\n\nReturns `0.0` when `sol` carries no LP dual vector (e.g., MIP solves).\n\n**Equivalents** Google OR-Tools `MPConstraint::dual_value`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if `con` is negative or out of range of non-empty `#yLin sol`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-dualvalue"
+    },
+    {
+     "kind": "val",
+     "name": "reducedCost",
+     "spec": "val reducedCost : solution * var_id -> real",
+     "doc": "`reducedCost (sol, var)` returns the reduced cost of variable `var` in `sol`.\n\nReturns `0.0` when `sol` carries no LP reduced-cost vector.\n\n**Equivalents** Google OR-Tools `MPVariable::reduced_cost`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if `var` is negative or out of range of non-empty `#zVars sol`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-reducedcost"
+    },
+    {
+     "kind": "val",
+     "name": "exportModelAsLpFormat",
+     "spec": "val exportModelAsLpFormat : solver -> string",
+     "doc": "`exportModelAsLpFormat s` formats `s` as CPLEX `.lp` text via `OptCodec.formatLp`.\n\n**Equivalents** Google OR-Tools `MPSolver::ExportModelAsLpFormat`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass`) if `s` has quadratic constraints, conic, or nonlinear terms.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-exportmodelaslpformat"
+    },
+    {
+     "kind": "val",
+     "name": "exportModelAsMpsFormat",
+     "spec": "val exportModelAsMpsFormat : solver -> string",
+     "doc": "`exportModelAsMpsFormat s` formats `s` as free-format MPS text via `OptCodec.formatMps`.\n\n**Equivalents** Google OR-Tools `MPSolver::ExportModelAsMpsFormat`.\n\n**Raises** `OptError.Error` (`CodecError` or `UnsupportedProblemClass`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-exportmodelasmpsformat"
+    },
+    {
+     "kind": "val",
+     "name": "exportModelToProto",
+     "spec": "val exportModelToProto : solver -> Word8Vector.vector",
+     "doc": "`exportModelToProto s` encodes `s` as an OR-Tools `MPModelProto` wire payload via `OptProto.encodeMpModel`.\n\n**Equivalents** Google OR-Tools `MPSolver::ExportModelToProto`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-exportmodeltoproto"
+    },
+    {
+     "kind": "val",
+     "name": "loadModelFromProto",
+     "spec": "val loadModelFromProto : OptLimits.t -> Word8Vector.vector -> solver -> solver",
+     "doc": "`loadModelFromProto lim bytes s` decodes an `MPModelProto` payload via `OptProto.decodeMpModel` into `s`.\n\nPreserves `solverId s` and returns a new immutable `solver`.\n\n**Equivalents** Google OR-Tools `MPSolver::LoadModelFromProto`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-loadmodelfromproto"
+    },
+    {
+     "kind": "val",
+     "name": "computeInfeasibleSubsystem",
+     "spec": "val computeInfeasibleSubsystem : solver -> iis_result",
+     "doc": "`computeInfeasibleSubsystem s` extracts a certified IIS for `s` via `OptDispatch.computeIis`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-computeinfeasiblesubsystem"
+    },
+    {
+     "kind": "val",
+     "name": "toOptModel",
+     "spec": "val toOptModel : solver -> OptModel.t",
+     "doc": "`toOptModel s` returns the underlying Layer 1 `OptModel.t` of `s`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-tooptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptModel",
+     "spec": "val fromOptModel : solver_id * OptModel.t -> solver",
+     "doc": "`fromOptModel (sid, m)` wraps Layer 1 `OptModel.t` `m` inside an immutable `solver` targeting `sid`.\n\n",
+     "page": "sig/ORTOOLS_LINEAR_SOLVER.md#val-fromoptmodel"
+    }
+   ]
+  },
+  "ORTOOLS_MATHOPT": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 MathOpt compatibility facade.\n\nProvides a pure immutable handle-passing `MathOpt` model and incremental\nsolver API delegating 100% of algebraic modeling, multi-backend dispatch,\nIIS extraction, and `ModelProto`/`ModelUpdateProto`/`SolveResultProto` wire\ncodecs to `OptModel`, `OptDispatch`, `OptIis`, and `OptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/math_opt` (`Model`, `Solve`,\n`NewIncrementalSolver`, `ComputeInfeasibleSubsystem`, `ModelProto`,\n`ModelUpdateProto`, `SolveResultProto`).\n\n**See also** `OPT_MODEL`, `OPT_DISPATCH`, `OPT_IIS`, `OPT_PROTO`, `ORTOOLS_LINEAR_SOLVER`\n\n",
+   "page": "sig/ORTOOLS_MATHOPT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Pure immutable MathOpt optimization model backed directly by `OptModel.t`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "incremental_solver",
+     "spec": "type incremental_solver",
+     "doc": "Immutable incremental MathOpt solver session backed by `OptDispatch.session`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-incremental_solver"
+    },
+    {
+     "kind": "type",
+     "name": "var_id",
+     "spec": "type var_id = int",
+     "doc": "0-based stable decision variable identifier.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-var_id"
+    },
+    {
+     "kind": "type",
+     "name": "con_id",
+     "spec": "type con_id = int",
+     "doc": "0-based stable constraint identifier within its constraint family.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-con_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome replicated from `OptLp.status`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction replicated from `OptLp.sense`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind = datatype OptMilp.var_kind",
+     "doc": "Integrality kind replicated from `OptMilp.var_kind`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-var_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "soc_kind",
+     "spec": "datatype soc_kind = datatype OptModel.soc_kind",
+     "doc": "Second-order cone geometry replicated from `OptModel.soc_kind`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-soc_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "model_edit",
+     "spec": "datatype model_edit = datatype OptModel.model_edit",
+     "doc": "Incremental model edit replicated from `OptModel.model_edit`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-model_edit"
+    },
+    {
+     "kind": "datatype",
+     "name": "bound_side",
+     "spec": "datatype bound_side = datatype OptIis.bound_side",
+     "doc": "Variable bound side in an IIS replicated from `OptIis.bound_side`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-bound_side"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_event",
+     "spec": "datatype callback_event = datatype OptMilp.callback_event",
+     "doc": "Solver callback event replicated from `OptMilp.callback_event`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-callback_event"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_action",
+     "spec": "datatype callback_action = datatype OptMilp.callback_action",
+     "doc": "Solver callback action replicated from `OptMilp.callback_action`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-callback_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "solver_type",
+     "spec": "datatype solver_type =\n    Auto\n  | Glop\n  | Pdlp\n  | CpSat\n  | Highs\n  | Gscip\n  | Milp\n  | MinCostFlow\n  | Ipm\n  | Bop\n  | Qp\n  | Socp\n  | Sdp\n  | Nlp\n  | Minlp",
+     "doc": "OR-Tools MathOpt solver backend selector mapped onto `OptDispatch.backend`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-solver_type"
+    },
+    {
+     "kind": "type",
+     "name": "solve_params",
+     "spec": "type solve_params = {\n  limits : OptLimits.t,\n  cpLimits : CpSatLimits.t,\n  maxTimeSteps : int,\n  maxConflicts : int,\n  scaleFactor : int,\n  enableNetworkDetection : bool,\n  callback : (callback_event -> callback_action) option\n}",
+     "doc": "MathOpt solve parameters forwarded to `OptDispatch.options`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-solve_params"
+    },
+    {
+     "kind": "type",
+     "name": "solve_result",
+     "spec": "type solve_result = OptModel.solution",
+     "doc": "Unified MathOpt solve result (`OptModel.solution`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-solve_result"
+    },
+    {
+     "kind": "type",
+     "name": "iis_result",
+     "spec": "type iis_result = OptIis.iis",
+     "doc": "Certified infeasible subsystem result (`OptIis.iis`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#type-iis_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSolveParams",
+     "spec": "val defaultSolveParams : solve_params",
+     "doc": "Default MathOpt solve parameters matching `OptDispatch.defaultOptions`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-defaultsolveparams"
+    },
+    {
+     "kind": "val",
+     "name": "solverTypeToString",
+     "spec": "val solverTypeToString : solver_type -> string",
+     "doc": "`solverTypeToString st` returns the canonical uppercase MathOpt name of `st`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-solvertypetostring"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> model",
+     "doc": "`empty ()` creates an empty minimization MathOpt `model` with zero variables.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * model -> model",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name set to `name`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "numVariables",
+     "spec": "val numVariables : model -> int",
+     "doc": "`numVariables m` returns the number of decision variables in `m`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-numvariables"
+    },
+    {
+     "kind": "val",
+     "name": "numLinearConstraints",
+     "spec": "val numLinearConstraints : model -> int",
+     "doc": "`numLinearConstraints m` returns the number of linear constraints in `m`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-numlinearconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "addContinuousVariable",
+     "spec": "val addContinuousVariable : {name : string, lower : real, upper : real} -> model -> var_id * model",
+     "doc": "`addContinuousVariable {name, lower, upper} m` appends a continuous variable and returns `(varId, m')`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addcontinuousvariable"
+    },
+    {
+     "kind": "val",
+     "name": "addIntegerVariable",
+     "spec": "val addIntegerVariable : {name : string, lower : real, upper : real} -> model -> var_id * model",
+     "doc": "`addIntegerVariable {name, lower, upper} m` appends an integer variable and returns `(varId, m')`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addintegervariable"
+    },
+    {
+     "kind": "val",
+     "name": "addBinaryVariable",
+     "spec": "val addBinaryVariable : string -> model -> var_id * model",
+     "doc": "`addBinaryVariable name m` appends a binary variable with bounds `[0, 1]` and returns `(varId, m')`.\n\n**Raises** `OptError.Error` (`LimitExceeded`) if variable count exceeds `maxVars`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addbinaryvariable"
+    },
+    {
+     "kind": "val",
+     "name": "addLinearConstraint",
+     "spec": "val addLinearConstraint : {\n  name : string,\n  coeffs : (var_id * real) list,\n  lower : real,\n  upper : real\n} -> model -> con_id * model",
+     "doc": "`addLinearConstraint spec m` appends a two-sided linear constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addlinearconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addQuadraticConstraint",
+     "spec": "val addQuadraticConstraint : {\n  name : string,\n  q : SparseMat.f64,\n  lin : (var_id * real) list,\n  lower : real,\n  upper : real\n} -> model -> con_id * model",
+     "doc": "`addQuadraticConstraint spec m` appends a quadratic constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addquadraticconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addSocConstraint",
+     "spec": "val addSocConstraint : {\n  name : string,\n  kind : soc_kind,\n  a : SparseMat.f64,\n  b : RealVector.vector\n} -> model -> con_id * model",
+     "doc": "`addSocConstraint spec m` appends a second-order cone constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addsocconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addIndicatorConstraint",
+     "spec": "val addIndicatorConstraint : {\n  name : string,\n  indicatorVar : var_id,\n  activateOnZero : bool,\n  coeffs : (var_id * real) list,\n  lower : real,\n  upper : real\n} -> model -> con_id * model",
+     "doc": "`addIndicatorConstraint spec m` appends an indicator constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addindicatorconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addSos1Constraint",
+     "spec": "val addSos1Constraint : {\n  name : string,\n  vars : var_id vector,\n  weights : real vector\n} -> model -> con_id * model",
+     "doc": "`addSos1Constraint spec m` appends an SOS1 constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addsos1constraint"
+    },
+    {
+     "kind": "val",
+     "name": "addSos2Constraint",
+     "spec": "val addSos2Constraint : {\n  name : string,\n  vars : var_id vector,\n  weights : real vector\n} -> model -> con_id * model",
+     "doc": "`addSos2Constraint spec m` appends an SOS2 constraint and returns `(conId, m')`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addsos2constraint"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : {coeffs : (var_id * real) list, offset : real} -> model -> model",
+     "doc": "`minimize {coeffs, offset} m` sets the primary linear minimization objective on `m`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "maximize",
+     "spec": "val maximize : {coeffs : (var_id * real) list, offset : real} -> model -> model",
+     "doc": "`maximize {coeffs, offset} m` sets the primary linear maximization objective on `m`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-maximize"
+    },
+    {
+     "kind": "val",
+     "name": "setQuadraticObjective",
+     "spec": "val setQuadraticObjective : SparseMat.f64 -> model -> model",
+     "doc": "`setQuadraticObjective q m` attaches symmetric `[n, n]` quadratic Hessian `q` (`0.5 x^T q x`) to `m`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-setquadraticobjective"
+    },
+    {
+     "kind": "val",
+     "name": "addAuxiliaryObjective",
+     "spec": "val addAuxiliaryObjective : OptModel.aux_objective -> model -> model",
+     "doc": "`addAuxiliaryObjective obj m` appends a prioritized auxiliary objective for lexicographic solving.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-addauxiliaryobjective"
+    },
+    {
+     "kind": "val",
+     "name": "setWarmStart",
+     "spec": "val setWarmStart : OptModel.warm_hint -> model -> model",
+     "doc": "`setWarmStart hint m` attaches a primal solution hint and optional simplex basis to `m`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-setwarmstart"
+    },
+    {
+     "kind": "val",
+     "name": "applyEdits",
+     "spec": "val applyEdits : model_edit list -> model -> model",
+     "doc": "`applyEdits edits m` applies incremental `edits` to `m` via `OptModel.applyEdits`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-applyedits"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : solver_type -> solve_params -> model -> solve_result",
+     "doc": "`solve solverType params m` solves `m` on the backend selected by `solverType` via `OptDispatch.solve`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`Solve`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `UnsupportedProblemClass`, `InvalidModel`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "newIncrementalSolver",
+     "spec": "val newIncrementalSolver : solver_type -> solve_params -> model -> incremental_solver",
+     "doc": "`newIncrementalSolver solverType params m` creates an immutable incremental solver session via `OptDispatch.newSession`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`NewIncrementalSolver`).\n\n**Raises** `OptError.Error` (`InvalidConfig` or `LimitExceeded`) if `params` is invalid.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-newincrementalsolver"
+    },
+    {
+     "kind": "val",
+     "name": "solveIncremental",
+     "spec": "val solveIncremental : incremental_solver -> solve_result * incremental_solver",
+     "doc": "`solveIncremental sess` solves the session's current model with warm-start reuse via `OptDispatch.solveSession`.\n\n**Raises** `OptError.Error` on model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-solveincremental"
+    },
+    {
+     "kind": "val",
+     "name": "updateAndSolve",
+     "spec": "val updateAndSolve : model_edit list * incremental_solver -> solve_result * incremental_solver",
+     "doc": "`updateAndSolve (edits, sess)` applies `edits` and re-solves with warm-start reuse via `OptDispatch.updateAndSolve`.\n\n**Raises** `OptError.Error` on invalid edits, model validation, class mismatch, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-updateandsolve"
+    },
+    {
+     "kind": "val",
+     "name": "incrementalModel",
+     "spec": "val incrementalModel : incremental_solver -> model",
+     "doc": "`incrementalModel sess` returns the current immutable `model` held inside `sess`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-incrementalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "computeInfeasibleSubsystem",
+     "spec": "val computeInfeasibleSubsystem : solver_type -> solve_params -> model -> iis_result",
+     "doc": "`computeInfeasibleSubsystem solverType params m` computes a certified IIS via `OptDispatch.computeIis`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystem`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `UnsupportedProblemClass`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-computeinfeasiblesubsystem"
+    },
+    {
+     "kind": "val",
+     "name": "exportModelProto",
+     "spec": "val exportModelProto : model -> Word8Vector.vector",
+     "doc": "`exportModelProto m` encodes `m` as an OR-Tools MathOpt `ModelProto` via `OptProto.encodeMathOptModel`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-exportmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "importModelProto",
+     "spec": "val importModelProto : OptLimits.t -> Word8Vector.vector -> model",
+     "doc": "`importModelProto lim bytes` decodes a MathOpt `ModelProto` payload into a `model` via `OptProto.decodeMathOptModel`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-importmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "exportUpdateProto",
+     "spec": "val exportUpdateProto : model * model_edit list -> Word8Vector.vector",
+     "doc": "`exportUpdateProto (baseModel, edits)` encodes `edits` as a MathOpt `ModelUpdateProto` via `OptProto.encodeMathOptUpdate`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-exportupdateproto"
+    },
+    {
+     "kind": "val",
+     "name": "importUpdateProto",
+     "spec": "val importUpdateProto : OptLimits.t -> model -> Word8Vector.vector -> model_edit list",
+     "doc": "`importUpdateProto lim baseModel bytes` decodes a MathOpt `ModelUpdateProto` via `OptProto.decodeMathOptUpdate`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-importupdateproto"
+    },
+    {
+     "kind": "val",
+     "name": "exportResultProto",
+     "spec": "val exportResultProto : solve_result -> Word8Vector.vector",
+     "doc": "`exportResultProto res` encodes `res` as a MathOpt `SolveResultProto` via `OptProto.encodeMathOptResult`.\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-exportresultproto"
+    },
+    {
+     "kind": "val",
+     "name": "importResultProto",
+     "spec": "val importResultProto : OptLimits.t -> model -> Word8Vector.vector -> solve_result",
+     "doc": "`importResultProto lim m bytes` decodes a MathOpt `SolveResultProto` aligned with `m` via `OptProto.decodeMathOptResult`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `ShapeMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-importresultproto"
+    },
+    {
+     "kind": "val",
+     "name": "exportIisProto",
+     "spec": "val exportIisProto : iis_result -> Word8Vector.vector",
+     "doc": "`exportIisProto iis` encodes `iis` as a MathOpt `ComputeInfeasibleSubsystemResultProto` via `OptProto.encodeMathOptIis`.\n\n**Raises** `OptError.Error` (`InvalidModel`) if any ID in `iis` is negative.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-exportiisproto"
+    },
+    {
+     "kind": "val",
+     "name": "importIisProto",
+     "spec": "val importIisProto : OptLimits.t -> Word8Vector.vector -> iis_result",
+     "doc": "`importIisProto lim bytes` decodes a MathOpt `ComputeInfeasibleSubsystemResultProto` via `OptProto.decodeMathOptIis`.\n\n**Raises** `OptError.Error` (`CodecError` or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-importiisproto"
+    },
+    {
+     "kind": "val",
+     "name": "toOptModel",
+     "spec": "val toOptModel : model -> OptModel.t",
+     "doc": "`toOptModel m` returns the underlying Layer 1 `OptModel.t` of `m`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-tooptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptModel",
+     "spec": "val fromOptModel : OptModel.t -> model",
+     "doc": "`fromOptModel m` wraps a Layer 1 `OptModel.t` as an immutable MathOpt `model`.\n\n",
+     "page": "sig/ORTOOLS_MATHOPT.md#val-fromoptmodel"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsLinearSolver": "ORTOOLS_LINEAR_SOLVER",
+  "OrToolsMathOpt": "ORTOOLS_MATHOPT"
+ }
+}

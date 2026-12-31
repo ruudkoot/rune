@@ -10,9 +10,10 @@ topology (`GraphCsr`, dense `node_map` and `edge_map` arrays, and zero-copy
 filtered, reversed, and undirected `view` projections) with an ergonomic immutable
 polymorphic graph (`Graph`), a high-throughput mutable builder (`GraphBuilder`),
 combinatorial planar half-edge DCEL embeddings (`GraphEmbed`), rooted cluster
-and coarsening hierarchies (`GraphHierarchy`), hypergraphs (`GraphHyper`), and
-temporal interval/event-stream graphs (`GraphDynamic`), all guarded by explicit
-resource caps (`GraphLimits`) and structured errors (`GraphError`).
+and coarsening hierarchies (`GraphHierarchy`), hypergraphs (`GraphHyper`),
+temporal interval/event-stream graphs (`GraphDynamic`), and exact arbitrary-precision
+integer network flows and matchings (`GraphFlowInt`, `GraphMatchInt`), all guarded
+by explicit resource caps (`GraphLimits`) and structured errors (`GraphError`).
 
 Core `lib/graph` depends only on `collections` and `random`. Exact branch-and-bound
 solvers (`GraphExact`) live in `lib/graph/exact`, and `SparseMat.f64` bridges plus

@@ -32,87 +32,117 @@ static int fail(char *err, size_t errlen, const char *msg) {
     return 0;
 }
 
-/* How deep each function's operand stack goes (Function.maxstack), or 0
-   and a message: the height of the stack above the locals at every
-   instruction a function can reach from its entry, which must be the same
-   whichever way the instruction is reached, and never below what the
-   instruction pops. The loop's pushes and pops do not check (runtime/stack/interp.c),
-   which this is what makes safe; the compiler's code always keeps it, as
-   its check says too (src/isa/rbccheck.sml). A handler's code begins
-   with the exception on the stack where PUSHHANDLER found it. Called once
-   the instructions' starts and operands are known to be sound. */
-static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
-    int32_t *height = malloc(((size_t)p->code_len + 1) * sizeof *height);
-    uint32_t *work = malloc(((size_t)p->code_len + 1) * sizeof *work);
-    if (!height || !work) { free(height); free(work); return fail(err, errlen, "out of memory"); }
-    for (uint32_t i = 0; i < p->code_len; i++) height[i] = -1;
-    int ok = 1;
-    for (uint32_t fi = first; fi < p->nfuncs && ok; fi++) {
-        Function *fn = &p->funcs[fi];
-        uint32_t nwork = 0;
-        int32_t deepest = 0;
-        height[fn->code_offset] = 0;
-        work[nwork++] = fn->code_offset;
-        while (nwork > 0 && ok) {
-            uint32_t pc = work[--nwork];
-            int32_t h = height[pc];
-            uint8_t op = p->code[pc];
-            int len = instr_length(op);
-            int32_t a = op_nargs[op] > 0 ? read_i32(p->code + pc + 1) : 0;
-            int32_t b = op_nargs[op] > 1 ? read_i32(p->code + pc + 5) : 0;
-            int32_t pops = op_pops_fixed[op];
-            if (op_pops_operand[op] >= 0) pops = op_pops_operand[op] == 0 ? a : b;
-            if (op_pops_arity[op] >= 0) pops = prim_arity[op_pops_arity[op] == 0 ? a : b];
-            if (pops > h) {
-                snprintf(err, errlen, "the stack underflows at %u", pc);
-                ok = 0;
-                break;
-            }
-            int32_t after = h - pops + op_pushes[op];
-            if (after > deepest) deepest = after;
-            /* a SWITCH goes to the targets of the table of JUMPs after it
-               (validate_program has checked it), or past the table */
-            if (op_flow[op] == FLOW_SWITCH) {
-                uint32_t table = pc + (uint32_t)len;
-                for (int32_t k = 0; k <= a && ok; k++) {
-                    uint32_t t = k < a ? (uint32_t)read_i32(p->code + table + 5 * (uint32_t)k + 1) : table + 5 * (uint32_t)a;
-                    if (height[t] < 0) { height[t] = after; work[nwork++] = t; }
-                    else if (height[t] != after) {
-                        snprintf(err, errlen, "the stack is %d and %d deep at %u", height[t], after, t);
-                        ok = 0;
-                    }
-                }
-                continue;
-            }
-            /* where it goes on, and at what height */
-            uint32_t to[3];
-            int32_t at[3];
-            int nto = 0;
-            int flow = op_flow[op];
-            if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL) {
-                /* running off the end of the function is the program's
-                   business, which the loop does not look ahead to */
-                if (pc + (uint32_t)len < fn->code_end) { to[nto] = pc + (uint32_t)len; at[nto] = after; nto++; }
-            }
-            for (int k = 0; k < op_nargs[op]; k++) {
-                int32_t t = k == 0 ? a : b;
-                if (op_kinds[op][k] == OPND_LABEL) { to[nto] = (uint32_t)t; at[nto] = after; nto++; }
-                else if (op_kinds[op][k] == OPND_HANDLER_LABEL) { to[nto] = (uint32_t)t; at[nto] = h + 1; nto++; }
-            }
-            for (int k = 0; k < nto; k++) {
-                if (height[to[k]] < 0) {
-                    height[to[k]] = at[k];
-                    if (at[k] > deepest) deepest = at[k];
-                    work[nwork++] = to[k];
-                } else if (height[to[k]] != at[k]) {
-                    snprintf(err, errlen, "the stack is %d and %d deep at %u", height[to[k]], at[k], to[k]);
-                    ok = 0;
-                }
-            }
+/* What the stack is wherever a function's code gets to an instruction: how
+   many values lie above the locals, and how many handlers of the function
+   are installed; -1 where no way from the entry leads. */
+typedef struct At { int32_t height, handlers; } At;
+
+/* Every instruction that function fi can reach from its entry given what
+   the stack is there (at, by how far from the function's start), or 0 and a
+   message: the same whichever way it is reached, never less than it takes,
+   and no handler left where the function is. Neither the loop's pushes and
+   pops nor a raise check (runtime/stack/interp.c, vm_raise), which this is
+   what makes safe; the compiler's code always keeps it, as its check says
+   too (src/isa/rbccheck.sml). A handler's code begins with the exception on
+   the stack where PUSHHANDLER found it, its handler gone. The function's
+   deepest stack is given to `deep`. `work` has room for as many places as
+   the function has bytes. Called once the instructions' starts and operands
+   are known to be sound. */
+static int stack_walk(const Program *p, uint32_t fi, At *at, uint32_t *work, int32_t *deep, char *err, size_t errlen) {
+    const Function *fn = &p->funcs[fi];
+    const uint32_t from = fn->code_offset;
+    uint32_t nwork = 0;
+    int32_t deepest = 0;
+    for (uint32_t i = 0; i < fn->code_end - from; i++) at[i] = (At){-1, -1};
+    at[0] = (At){0, 0};
+    work[nwork++] = from;
+#define GOES(to_, height_, handlers_) do { \
+        uint32_t t_ = (to_); \
+        At a_ = {(height_), (handlers_)}, *old_ = &at[t_ - from]; \
+        if (old_->height < 0) { \
+            *old_ = a_; \
+            if (a_.height > deepest) deepest = a_.height; \
+            work[nwork++] = t_; \
+        } else if (old_->height != a_.height) { \
+            snprintf(err, errlen, "the stack is %d and %d deep at %u", old_->height, a_.height, t_); \
+            return 0; \
+        } else if (old_->handlers != a_.handlers) { \
+            snprintf(err, errlen, "%d and %d handlers are installed at %u", old_->handlers, a_.handlers, t_); \
+            return 0; \
+        } \
+    } while (0)
+    while (nwork > 0) {
+        uint32_t pc = work[--nwork];
+        int32_t h = at[pc - from].height, handlers = at[pc - from].handlers;
+        uint8_t op = p->code[pc];
+        int len = instr_length(op);
+        int32_t a = op_nargs[op] > 0 ? read_i32(p->code + pc + 1) : 0;
+        int32_t b = op_nargs[op] > 1 ? read_i32(p->code + pc + 5) : 0;
+        int32_t pops = op_pops_fixed[op];
+        if (op_pops_operand[op] >= 0) pops = op_pops_operand[op] == 0 ? a : b;
+        if (op_pops_arity[op] >= 0) pops = prim_arity[op_pops_arity[op] == 0 ? a : b];
+        if (pops > h) {
+            snprintf(err, errlen, "the stack underflows at %u", pc);
+            return 0;
         }
-        fn->maxstack = (uint32_t)deepest + 1;
+        int32_t after = h - pops + op_pushes[op];
+        if (after > deepest) deepest = after;
+        int flow = op_flow[op];
+        if (op == OP_PUSHHANDLER) {
+            GOES((uint32_t)a, h + 1, handlers);
+            handlers++;
+        } else if (op == OP_POPHANDLER) {
+            if (handlers == 0) { snprintf(err, errlen, "a handler removed at %u where none is installed", pc); return 0; }
+            handlers--;
+        } else if (handlers > 0 && (flow == FLOW_RETURN || flow == FLOW_TAILCALL)) {
+            snprintf(err, errlen, "a handler still installed where %s is left at %u", fn->name, pc);
+            return 0;
+        }
+        /* a SWITCH goes to the targets of the table of JUMPs after it
+           (validate_program has checked it), or past the table */
+        if (flow == FLOW_SWITCH) {
+            uint32_t table = pc + (uint32_t)len;
+            for (int32_t k = 0; k <= a; k++)
+                GOES(k < a ? (uint32_t)read_i32(p->code + table + 5 * (uint32_t)k + 1) : table + 5 * (uint32_t)a, after, handlers);
+            continue;
+        }
+        for (int k = 0; k < op_nargs[op]; k++)
+            if (op_kinds[op][k] == OPND_LABEL) GOES((uint32_t)(k == 0 ? a : b), after, handlers);
+        if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL) {
+            if (pc + (uint32_t)len >= fn->code_end) {
+                snprintf(err, errlen, "the code runs off the end of %s", fn->name);
+                return 0;
+            }
+            GOES(pc + (uint32_t)len, after, handlers);
+        }
     }
-    free(height);
+#undef GOES
+    *deep = deepest;
+    return 1;
+}
+
+/* The room of a walk for the largest of the functions from first on, or 0. */
+static int walk_room(const Program *p, uint32_t first, At **at, uint32_t **work) {
+    size_t most = 1;
+    for (uint32_t fi = first; fi < p->nfuncs; fi++)
+        if (p->funcs[fi].code_end - p->funcs[fi].code_offset > most) most = p->funcs[fi].code_end - p->funcs[fi].code_offset;
+    *at = malloc(most * sizeof **at);
+    *work = malloc(most * sizeof **work);
+    return *at && *work;
+}
+
+/* How deep each function's operand stack goes (Function.maxstack), of the
+   functions from first on, or 0 and a message. */
+static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
+    At *at;
+    uint32_t *work;
+    int ok = walk_room(p, first, &at, &work) || fail(err, errlen, "out of memory");
+    for (uint32_t fi = first; fi < p->nfuncs && ok; fi++) {
+        int32_t deepest = 0;
+        ok = stack_walk(p, fi, at, work, &deepest, err, errlen);
+        p->funcs[fi].maxstack = (uint32_t)deepest + 1;
+    }
+    free(at);
     free(work);
     return ok;
 }
@@ -132,6 +162,15 @@ static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
 static int apply_function(const Program *p, uint32_t f) {
     return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
 }
+/* One that the VM makes of the K arguments a closure takes and the R that
+   are left is found by its name, a file's as well as its own
+   (apply_table): it has a local for each of them and for the closure, and
+   no more of them than a call may give. */
+static int apply_sound(const Program *p, uint32_t f) {
+    unsigned k, r;
+    if (!apply_function(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
+}
 
 uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
@@ -150,7 +189,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     const uint32_t base = p->funcs[first].code_offset;
     for (uint32_t i = first; i < p->nfuncs; i++) {
         if (p->funcs[i].code_offset >= p->code_len) { fail(err, errlen, "function offset out of range"); return NULL; }
-        if (i > 0 && p->funcs[i].code_offset < p->funcs[i - 1].code_offset) { fail(err, errlen, "functions out of order"); return NULL; }
+        if (i > 0 && p->funcs[i].code_offset <= p->funcs[i - 1].code_offset) {
+            snprintf(err, errlen, p->funcs[i].code_offset < p->funcs[i - 1].code_offset ? "functions out of order" : "a function without code");
+            return NULL;
+        }
         if (p->funcs[i].nlocals < 1 || p->funcs[i].nlocals > 1000000) { fail(err, errlen, "bad frame size"); return NULL; }
         uint32_t end = (i + 1 < p->nfuncs) ? p->funcs[i + 1].code_offset : p->code_len;
         if (p->funcs[i].code_end != end) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
@@ -158,15 +200,17 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     if (first > 0 && p->funcs[first - 1].code_end != base) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
     uint8_t *starts = calloc(p->code_len - base + 1, 1);
     if (!starts) { fail(err, errlen, "out of memory"); return NULL; }
-    if (first == 0) p->reruns = p->suspends = 0;
+    if (first == 0) p->reruns = p->suspends = p->selects = 0;
     uint32_t fi = first;
     uint32_t pc = base;
     /* whether the function fi says UPDATE, and BLACKHOLE (Program's reruns) */
     int updates = 0, holes = 0;
+    int32_t made = -1;   /* the function of the CLOSURE that is the instruction before, else -1 */
     while (pc < p->code_len) {
         while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) {
             if (updates && !holes) p->reruns = 1;
             updates = holes = 0;
+            made = -1;
             fi++;
         }
         uint8_t op = p->code[pc];
@@ -194,29 +238,49 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case OPND_FUNCTION: bad = v < 0 || (uint32_t)v >= p->nfuncs; break;
             case OPND_LABEL: case OPND_HANDLER_LABEL: break;
             case OPND_PRIMITIVE: bad = v < 0 || v >= PRIM__COUNT; break;
-            case OPND_COUNT: bad = v < 0 || v > 1000000; break;
+            case OPND_COUNT: bad = v < 0 || v > (op == OP_CALLN || op == OP_TAILCALLN ? APPLY_MOST + 1 : 1000000); break;
             case OPND_FIELD: bad = v < 0; break;
             case OPND_BUILTIN_EXN: bad = v < 0 || v >= NUM_BUILTIN_EXNS; break;
             }
         }
+        /* an object of fields has one at least (TUPLE of none makes unit) */
+        if (op == OP_CONN && b < 1) bad = 1;
         /* a known call gives no more arguments than its function has locals */
         if ((op == OP_CALLK || op == OP_TAILCALLK) && !bad) bad = (uint32_t)b > p->funcs[a].nlocals;
-        /* D15 C: a closure of 2 parameters or more (ARITY), a call through one of 2
-           arguments or more (CALLN, TAILCALLN: m the closure and they); the
-           most of each, for the general path's functions (vm_isa_after_load),
-           whose own calls are none of it */
-        if (op == OP_ARITY && !bad) { bad = a < 2 || a > 65535; if (!bad && (uint32_t)a > p->apply_amax) p->apply_amax = (uint32_t)a; }
+        /* D15 C: a closure of 2 parameters or more (ARITY, of the CLOSURE
+           before it), as many as its function has locals at most, a call
+           through one of 2 arguments or more (CALLN, TAILCALLN: m the closure
+           and they); the most of each, for the general path's functions
+           (vm_isa_after_load), whose own calls are none of it */
+        if (op == OP_ARITY && !bad) {
+            bad = a < 2 || a > APPLY_MOST;
+            if (!bad && (made < 0 || (uint32_t)a > p->funcs[made].nlocals)) {
+                free(starts);
+                if (made < 0) snprintf(err, errlen, "an ARITY at %u that follows no CLOSURE", pc);
+                else snprintf(err, errlen, "a closure of %d parameters of a function of %u locals at %u", a, p->funcs[made].nlocals, pc);
+                return NULL;
+            }
+            if (!bad && (uint32_t)a > p->apply_amax) p->apply_amax = (uint32_t)a;
+        }
+        made = op == OP_CLOSURE ? a : -1;
         if ((op == OP_CALLN || op == OP_TAILCALLN) && !bad) { bad = a < 3; if (!bad && (uint32_t)a - 1 > p->apply_nmax && !apply_function(p, fi)) p->apply_nmax = (uint32_t)a - 1; }
         if (op == OP_UPDATE) updates = 1;
         if (op == OP_BLACKHOLE) holes = 1;
         if (op == OP_UPDATE || op == OP_BLACKHOLE) p->suspends = 1;
+        if (op == OP_PRIM && a == PRIM_thunk_selector) p->selects = 1;
+        /* a base is a word of 30 bits, as the compiler makes them (the loop
+           widens it with its sign, and compiled code of the register
+           bytecode's does not) */
+        if (op == OP_SWITCHWORD && (uint32_t)b >= SWITCHWORD_MOST) bad = 1;
         if (bad) { free(starts); snprintf(err, errlen, "bad operand for %s at %u", op_names[op], pc); return NULL; }
         pc += len;
     }
     if (updates && !holes) p->reruns = 1;
-    /* jump targets and function entries must be instruction boundaries; a
-       SWITCH's table is JUMPs of its own function, which the code goes on
-       after */
+    if (p->selects && p->reruns) { free(starts); fail(err, errlen, SELECTS_AND_RERUNS); return NULL; }
+    /* jump targets and function entries must be instruction boundaries, a
+       jump stays in its function, and none goes between a CLOSURE and its
+       ARITY; a SWITCH's table is JUMPs of its own function, which the code
+       goes on after */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -236,7 +300,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         for (int k = 0; k < op_nargs[op]; k++)
             if (op_kinds[op][k] == OPND_LABEL || op_kinds[op][k] == OPND_HANDLER_LABEL) {
                 int32_t t = read_i32(p->code + pc + 1 + 4 * k);
-                if (t < 0 || (uint32_t)t < base || (uint32_t)t >= p->code_len || !starts[(uint32_t)t - base]) {
+                if (t < 0 || (uint32_t)t < p->funcs[fi].code_offset || (uint32_t)t >= p->funcs[fi].code_end || !starts[(uint32_t)t - base]
+                    || p->code[t] == OP_ARITY) {
                     free(starts); snprintf(err, errlen, "bad jump target at %u", pc); return NULL;
                 }
             }
@@ -247,6 +312,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     /* the representations section is the register bytecode's (runtime/register) */
     for (uint32_t i = first; i < p->nfuncs; i++)
         if (p->funcs[i].has_meta) { free(starts); fail(err, errlen, "a representations section in stack bytecode"); return NULL; }
+    for (uint32_t i = first; i < p->nfuncs; i++)
+        if (!apply_sound(p, i)) { free(starts); snprintf(err, errlen, "a function that %s cannot be", p->funcs[i].name); return NULL; }
     if (!stack_heights(p, first, err, errlen)) { free(starts); return NULL; }
     return starts;
 }
@@ -589,6 +656,55 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
 
 /* the frames, as the runtime walks them (vm.h; native-frames.md, M3) */
 #include "frames_array.inc"
+
+/* A frame that waits for a call has on the stack what its code has where the
+   call returns, but for the result, and the one on top all that it has where
+   it goes on: the argument of the primitive that wrote the image is still
+   there, in its result's place. Its handlers are as many as its code has
+   installed there, in their order, each going where the stack was as high as
+   it says, but for the exception. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n) {
+    const Program *p = &vm->prog;
+    At **at = calloc(p->nfuncs, sizeof *at);   /* stack_walk's of the functions that frames are of */
+    uint32_t *work = NULL;
+    size_t room = 0, h = 0;
+    int ok = at ? 1 : -1;
+    for (size_t i = 0; i < n && ok > 0; i++) {
+        const FrameRef *f = &frames[i];
+        const Function *fn = &p->funcs[f->func];
+        const uint32_t from = fn->code_offset, len = fn->code_end - from;
+        int top = i + 1 == n;
+        uint32_t pc = top ? vm->pc : frames[i + 1].ret_pc;
+        size_t above = (top ? vm->sp : frames[i + 1].base + 1) - (f->base + fn->nlocals);
+        if (pc < from || pc >= fn->code_end) { ok = 0; break; }
+        if (!at[f->func]) {
+            if (len > room) {
+                free(work);
+                work = malloc((size_t)len * sizeof *work);
+                room = work ? len : 0;
+            }
+            at[f->func] = malloc((size_t)len * sizeof **at);
+            char why[8];
+            int32_t deepest;
+            if (!work || !at[f->func]) { ok = -1; break; }
+            if (!stack_walk(p, f->func, at[f->func], work, &deepest, why, sizeof why)) { ok = 0; break; }
+        }
+        const At *is = at[f->func];
+        if (is[pc - from].height < 1 || (size_t)is[pc - from].height != above) ok = 0;
+        int32_t k = 0;
+        for (; h < vm->hp && vm->handlers[h].fp == f->id && ok; h++, k++) {
+            uint32_t to = vm->handlers[h].pc;
+            ok = to >= from && to < fn->code_end && is[to - from].height >= 1 && is[to - from].handlers == k
+                 && vm->handlers[h].sp == f->base + fn->nlocals + (size_t)is[to - from].height - 1;
+        }
+        if (is[pc - from].handlers != k) ok = 0;
+    }
+    if (ok > 0 && h != vm->hp) ok = 0;
+    for (size_t i = 0; at && i < n; i++) { free(at[frames[i].func]); at[frames[i].func] = NULL; }
+    free(at);
+    free(work);
+    return ok;
+}
 
 /* nothing is counted by this instruction set, and it has no JIT */
 void vm_isa_report(VM *vm) { (void)vm; }

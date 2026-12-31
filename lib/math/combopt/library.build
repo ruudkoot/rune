@@ -1,0 +1,41 @@
+(* Combinatorial operations research: multi-dimensional exact knapsack,
+   weighted and capacitated set cover with Caprara-Fischetti-Toth Lagrangian
+   dual heuristic, Brandao-Pedroso Arc-Flow vector bin packing, 2D orthogonal
+   bin packing, JSSP/FJSSP/RCPSP/Course scheduling, QAP, pure benchmark codecs,
+   and pretty/REPL support (docs/plans/math/or-tools/combopt.md). *)
+requires collections random rational fd graph tensor sparse math/opt math/cpsat pretty pretty/repl end
+exports (signature COMBOPT_ERROR, structure CombOptError,
+         signature COMBOPT_LIMITS, structure CombOptLimits,
+         signature OPT_DISPATCH, structure OptDispatch,
+         signature KNAPSACK, structure Knapsack,
+         signature SET_COVER, structure SetCover,
+         signature BIN_PACK, structure BinPack,
+         signature SCHEDULE, structure Schedule,
+         signature QAP, structure Qap,
+         signature COMBOPT_CODEC, structure CombOptCodec,
+         signature COMBOPT_PRETTY, structure CombOptPretty,
+         signature COMBOPT_REPL, structure CombOptRepl)
+annotate "demand" in
+  combopt_error_sig.sml
+  combopt_error.sml
+  combopt_limits_sig.sml
+  combopt_limits.sml
+  opt_dispatch_sig.sml
+  opt_dispatch.sml
+  knapsack_sig.sml
+  knapsack.sml
+  set_cover_sig.sml
+  set_cover.sml
+  bin_pack_sig.sml
+  bin_pack.sml
+  schedule_sig.sml
+  schedule.sml
+  qap_sig.sml
+  qap.sml
+  combopt_codec_sig.sml
+  combopt_codec.sml
+  combopt_pretty_sig.sml
+  combopt_pretty.sml
+  combopt_repl_sig.sml
+  combopt_repl.sml
+end

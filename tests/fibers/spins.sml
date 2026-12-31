@@ -26,10 +26,13 @@ fun calls n =
   let fun down k = if k = 0 then !stage else Int.max (!stage, down (k - 1))
   in if down 5 < n then calls n else () end
 fun forces n = if force (delay (fn () => !stage)) < n then forces n else ()
+(* nothing but applications, and not for ever: what tells that no turn ends *)
 fun applies n =
   let
     val next : (int -> unit) ref = ref ignore
-    fun look m k = if !stage < m then !next (k + 1) else ()
+    fun look m k =
+      if k = 100000000 then print "none had its turn\n"
+      else if !stage < m then !next (k + 1) else ()
     val made : (int -> int -> unit) ref = ref look
   in next := !made n; !next 0 end
 (* an allocation in every pass, and not for ever: what tells that no turn ends *)

@@ -1,0 +1,13 @@
+# Pillar 1 Offline Golden Reference Fixtures: Glop LP (Primal/Dual/Sifting/IPM/Decomp) & PDLP (LP & Diagonal QP)
+# Lines inside payload are delimited by '|'.
+# Columns: id, kind, sense, status, opt_value, payload, source
+id	kind	sense	status	opt_value	payload	source
+LP_ProdMix	lp	MAX	OPTIMAL	185.0	Maximize|  prod: 3 x0 + 2 x1 + 5|Subject To|  r0: 2 x0 + x1 <= 100|  r1: x0 + x1 <= 80|  r2: x0 <= 40|End	Canonical_LP_ProdMix
+LP_DietBlend	lp	MIN	OPTIMAL	2021.875	Minimize|  blend: 12 x0 + 15 x1 + 10 x2 + 8.5 x3 + 14 x4 + 9 x5 + 11.5 x6 + 13 x7 + 5|Subject To|  r0: x0 + x1 + x2 + x3 = 100|  r1: x4 + x5 + x6 + x7 = 80|  r2: 0.04 x0 + 0.02 x1 + 0.05 x2 + 0.06 x3 + 0.03 x4 + 0.07 x5 + 0.02 x6 + 0.01 x7 <= 6.2|  r3: 0.90 x0 + 0.95 x1 + 0.85 x2 + 0.80 x3 + 0.92 x4 + 0.78 x5 + 0.94 x6 + 0.96 x7 >= 160|  r4: x0 + x2 + x4 + x6 <= 110|Bounds|  5 <= x0 <= 50|  0 <= x1 <= 60|  0 <= x2 <= 40|  10 <= x3 <= 50|  0 <= x4 <= 45|  5 <= x5 <= 35|  0 <= x6 <= 50|  0 <= x7 <= 40|End	NetlibStyle_RefineryBlend
+LP_Transport3x3	lp	MIN	OPTIMAL	315.0	Minimize|  trans: 2 x00 + 3 x01 + 1 x02 + 5 x10 + 4 x11 + 8 x12 + 5 x20 + 6 x21 + 8 x22|Subject To|  s0: x00 + x01 + x02 = 20|  s1: x10 + x11 + x12 = 30|  s2: x20 + x21 + x22 = 25|  d0: x00 + x10 + x20 = 15|  d1: x01 + x11 + x21 = 25|  d2: x02 + x12 + x22 = 35|End	Hitchcock_Transport_3x3
+LP_RangedFreeVar	lp	MAX	OPTIMAL	33.0	Maximize|  ranged: 4 x0 - 2 x1 + 3 x2 + 1.5 x3 - 10|Subject To|  r0_lo: x0 + x1 + x2 >= 2|  r0_hi: x0 + x1 + x2 <= 10|  r1_lo: 2 x0 - x2 + x3 >= -5|  r1_hi: 2 x0 - x2 + x3 <= 8|  r2: - x1 + 2 x3 <= 6|Bounds|  x0 free|  -3 <= x1 <= 5|  0 <= x2 <= 4|  -2 <= x3 <= 5|End	Canonical_LP_FreeNegBounds
+LP_BlockDecomp2	lp	MIN	OPTIMAL	20.5	Minimize|  blocks: 2 x0 + 3 x1 + 5 x2 + 4 x3 + 1 x4 + 3 x5|Subject To|  b0a: x0 + x1 >= 4|  b0b: x1 + 2 x2 >= 5|  b1a: 2 x3 + x4 >= 6|  b1b: x4 + x5 >= 4|Bounds|  0 <= x3 <= 2|End	LPDecomposer_TwoBlocks
+LP_InfeasibleFarkas	lp	MIN	INFEASIBLE	0.0	Minimize|  infeas: 2 x0 + 3 x1 + 1 x2|Subject To|  c0: x0 + x1 + x2 <= 4|  c1: 2 x0 + x1 + 0.5 x2 >= 12|  c2: x0 + 2 x1 + 1.5 x2 >= 10|End	Canonical_LP_FarkasRay
+LP_UnboundedRay	lp	MIN	UNBOUNDED	0.0	Minimize|  unb: - x0 - 2 x1|Subject To|  c0: x0 - x1 <= 2|  c1: - x0 + 2 x1 >= -4|End	Canonical_LP_RecessionRay
+QP_DiagConvex	qp	MIN	OPTIMAL	-8.6	Minimize|  qp_diag: - 4 x0 - 6 x1 - 2 x2 + [ 2 x0 ^ 2 + 4 x1 ^ 2 + 2 x2 ^ 2 ] / 2|Subject To|  c0: x0 + x1 + x2 <= 3|  c1: x0 + 2 x1 >= 2|End	PDLP_DiagonalConvexQP
+QP_DiagBoxMax	qp	MAX	OPTIMAL	12.25	Maximize|  qp_max: 5 x0 + 9 x1 + [ - 2 x0 ^ 2 - 6 x1 ^ 2 ] / 2|Subject To|  c0: x0 + x1 <= 3|Bounds|  0 <= x0 <= 2|  0 <= x1 <= 2|End	PDLP_DiagonalConcaveQP

@@ -1,0 +1,2 @@
+libraries math/cpsat math/cpsat/io json end
+files flatzinc_minizinc_cli.sml end

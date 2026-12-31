@@ -52,6 +52,10 @@ struct
        MathError.raiseError (MathError.Domain, oper, "source and sink must be distinct")
      else ())
 
+  fun toFlowArcs (edges : edge_spec vector) : GraphFlowInt.flow_arc vector =
+    Vector.map (fn {src, dst, capacity} =>
+      {src = src - 1, dst = dst - 1, capacity = capacity}) edges
+
   (* ---- Construction and inspection ---- *)
 
   fun fromEdges (n : int, edges : edge_spec list) : t =
@@ -102,216 +106,43 @@ struct
       }
     end
 
-  (* ---- Core exact IntInf Dinic max-flow / residual-cut engine (zero ref!) ---- *)
-
-  type dinic_out = {
-    maxFlow : IntInf.int,
-    edgeFlows : IntInf.int vector,
-    level : int vector
-  }
-
-  fun runDinic (n : int, edges : edge_spec vector, s0 : int, t0 : int) : dinic_out =
-    let
-      val m = Vector.length edges
-      (* Count non-loop edges so each becomes a forward/reverse pair *)
-      val fwdSlot = Array.array (m, ~1)
-      fun countNonLoops (e, cnt) =
-        if e >= m then cnt
-        else
-          let val {src, dst, ...} = Vector.sub (edges, e)
-          in
-            if src = dst then countNonLoops (e + 1, cnt)
-            else (Array.update (fwdSlot, e, 2 * cnt); countNonLoops (e + 1, cnt + 1))
-          end
-      val nPairs = countNonLoops (0, 0)
-      val numRes = 2 * nPairs
-      val head = Array.array (n, ~1)
-      val toArr = Array.array (numRes, 0)
-      val capArr = Array.array (numRes, z0)
-      val nextArr = Array.array (numRes, ~1)
-
-      fun addResEdge (slot : int, u : int, v : int, c : IntInf.int) : unit =
-        (Array.update (toArr, slot, v);
-         Array.update (capArr, slot, c);
-         Array.update (nextArr, slot, Array.sub (head, u));
-         Array.update (head, u, slot))
-
-      fun buildRes e =
-        if e >= m then ()
-        else
-          let val slot = Array.sub (fwdSlot, e)
-          in
-            if slot < 0 then buildRes (e + 1)
-            else
-              let val {src, dst, capacity = cap} = Vector.sub (edges, e)
-              in
-                addResEdge (slot, src - 1, dst - 1, cap);
-                addResEdge (slot + 1, dst - 1, src - 1, z0);
-                buildRes (e + 1)
-              end
-          end
-      val () = buildRes 0
-
-      val level = Array.array (n, ~1)
-      val curArc = Array.array (n, ~1)
-
-      fun revIdx (idx : int) : int =
-        if idx mod 2 = 0 then idx + 1 else idx - 1
-
-      fun bfsLevel () : bool =
-        let
-          val () = Array.modify (fn _ => ~1) level
-          val () = Array.update (level, s0, 0)
-          fun loop q =
-            case Queue.dequeue q of
-              NONE => Array.sub (level, t0) >= 0
-            | SOME (u, qRest) =>
-                let
-                  val lu = Array.sub (level, u)
-                  fun scan (ei, qa) =
-                    if ei < 0 then qa
-                    else
-                      let
-                        val v = Array.sub (toArr, ei)
-                        val qa' =
-                          if Array.sub (level, v) < 0 andalso IntInf.> (Array.sub (capArr, ei), z0) then
-                            (Array.update (level, v, lu + 1); Queue.enqueue (qa, v))
-                          else qa
-                      in
-                        scan (Array.sub (nextArr, ei), qa')
-                      end
-                in
-                  loop (scan (Array.sub (head, u), qRest))
-                end
-        in
-          loop (Queue.enqueue (Queue.empty, s0))
-        end
-
-      fun minOpt (NONE, c) = c
-        | minOpt (SOME p, c) = IntInf.min (p, c)
-
-      (* Current-arc Dinic DFS returning pushed flow along blocking paths. *)
-      fun dfs (u : int, pushedOpt : IntInf.int option) : IntInf.int =
-        if u = t0 then
-          (case pushedOpt of SOME p => p | NONE => z0)
-        else
-          let
-            val lu = Array.sub (level, u)
-            fun advance () : IntInf.int =
-              let val ei = Array.sub (curArc, u)
-              in
-                if ei < 0 then z0
-                else
-                  let
-                    val v = Array.sub (toArr, ei)
-                    val c = Array.sub (capArr, ei)
-                  in
-                    if Array.sub (level, v) = lu + 1 andalso IntInf.> (c, z0) then
-                      let
-                        val lim = minOpt (pushedOpt, c)
-                        val tr = dfs (v, SOME lim)
-                      in
-                        if IntInf.> (tr, z0) then
-                          let val rIdx = revIdx ei
-                          in
-                            Array.update (capArr, ei, IntInf.- (c, tr));
-                            Array.update (capArr, rIdx, IntInf.+ (Array.sub (capArr, rIdx), tr));
-                            tr
-                          end
-                        else
-                          (Array.update (curArc, u, Array.sub (nextArr, ei));
-                           advance ())
-                      end
-                    else
-                      (Array.update (curArc, u, Array.sub (nextArr, ei));
-                       advance ())
-                  end
-              end
-          in
-            advance ()
-          end
-
-      fun pushBlocking (accFlow : IntInf.int) : IntInf.int =
-        let
-          val pushed = dfs (s0, NONE)
-        in
-          if IntInf.> (pushed, z0) then pushBlocking (IntInf.+ (accFlow, pushed))
-          else accFlow
-        end
-
-      fun mainLoop (total : IntInf.int) : IntInf.int =
-        if not (bfsLevel ()) then total
-        else
-          let
-            fun resetArcs u =
-              if u >= n then ()
-              else (Array.update (curArc, u, Array.sub (head, u)); resetArcs (u + 1))
-            val () = resetArcs 0
-          in
-            mainLoop (pushBlocking total)
-          end
-
-      val maxFlow = mainLoop z0
-      val edgeFlows =
-        Vector.tabulate (m, fn e =>
-          let val slot = Array.sub (fwdSlot, e)
-          in
-            if slot < 0 then z0
-            else IntInf.- (#capacity (Vector.sub (edges, e)), Array.sub (capArr, slot))
-          end)
-    in
-      {
-        maxFlow = maxFlow,
-        edgeFlows = edgeFlows,
-        level = Array.vector level
-      }
-    end
-
-  (* ---- Public flow, cut, disjoint paths, and connectivity ---- *)
+  (* ---- Public flow, cut, disjoint paths, and connectivity (delegating to GraphFlowInt) ---- *)
 
   fun maxFlow (Net {n, edges} : t, s : vertex, dst : vertex) : flow_result =
     let
       val () = validateDistinctPair ("AlgNetwork.maxFlow", n, s, dst)
-      val out = runDinic (n, edges, s - 1, dst - 1)
+      val out = GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+        nodeCount = n,
+        arcs = toFlowArcs edges,
+        source = s - 1,
+        sink = dst - 1
+      }
     in
       {
         source = s,
         sink = dst,
         maxFlow = #maxFlow out,
-        edgeFlows = #edgeFlows out
+        edgeFlows = #arcFlows out
       }
     end
 
   fun minCut (Net {n, edges} : t, s : vertex, dst : vertex) : cut_result =
     let
       val () = validateDistinctPair ("AlgNetwork.minCut", n, s, dst)
-      val out = runDinic (n, edges, s - 1, dst - 1)
-      val lvl = #level out
-      fun splitSides (u, sRev, tRev) =
-        if u >= n then (List.rev sRev, List.rev tRev)
-        else if Vector.sub (lvl, u) >= 0 then splitSides (u + 1, (u + 1) :: sRev, tRev)
-        else splitSides (u + 1, sRev, (u + 1) :: tRev)
-      val (sourceSide, sinkSide) = splitSides (0, [], [])
-      val m = Vector.length edges
-      fun collectCut (e, revIds, capAcc) =
-        if e >= m then (List.rev revIds, capAcc)
-        else
-          let val {src, dst = d, capacity = c} = Vector.sub (edges, e)
-          in
-            if Vector.sub (lvl, src - 1) >= 0 andalso Vector.sub (lvl, d - 1) < 0 then
-              collectCut (e + 1, e :: revIds, IntInf.+ (capAcc, c))
-            else
-              collectCut (e + 1, revIds, capAcc)
-          end
-      val (cutEdges, cutCapacity) = collectCut (0, [], z0)
+      val out = GraphFlowInt.minStCut GraphLimits.unlimited {
+        nodeCount = n,
+        arcs = toFlowArcs edges,
+        source = s - 1,
+        sink = dst - 1
+      }
     in
       {
         source = s,
         sink = dst,
-        cutCapacity = cutCapacity,
-        sourceSide = sourceSide,
-        sinkSide = sinkSide,
-        cutEdges = cutEdges
+        cutCapacity = #cutCapacity out,
+        sourceSide = List.map (fn u => u + 1) (#sourceSide out),
+        sinkSide = List.map (fn u => u + 1) (#sinkSide out),
+        cutEdges = #cutArcs out
       }
     end
 
@@ -391,11 +222,16 @@ struct
             {src = src, dst = d, capacity = z1} :: acc
           else acc) [] edges
       val unitVec = Vector.fromList unitList
-      val out = runDinic (n, unitVec, s - 1, dst - 1)
+      val out = GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+        nodeCount = n,
+        arcs = toFlowArcs unitVec,
+        source = s - 1,
+        sink = dst - 1
+      }
       val k = IntInf.toInt (#maxFlow out)
     in
       if k = 0 then []
-      else decomposeUnitPaths (n, unitVec, #edgeFlows out, s, dst, k)
+      else decomposeUnitPaths (n, unitVec, #arcFlows out, s, dst, k)
     end
 
   fun cmpPair ((a1, b1) : int * int, (a2, b2) : int * int) : order =
@@ -440,13 +276,18 @@ struct
       val splitVec = buildSplitNetwork (n, arcs, s, dst)
       val sOut = 2 * s
       val tIn = 2 * dst - 1
-      val out = runDinic (2 * n, splitVec, sOut - 1, tIn - 1)
+      val out = GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+        nodeCount = 2 * n,
+        arcs = toFlowArcs splitVec,
+        source = sOut - 1,
+        sink = tIn - 1
+      }
       val k = IntInf.toInt (#maxFlow out)
     in
       if k = 0 then []
       else
         let
-          val splitPaths = decomposeUnitPaths (2 * n, splitVec, #edgeFlows out, sOut, tIn, k)
+          val splitPaths = decomposeUnitPaths (2 * n, splitVec, #arcFlows out, sOut, tIn, k)
           fun collapsePath (ps : vertex list) : vertex list =
             let
               fun go ([], revAcc) = List.rev revAcc
@@ -471,6 +312,7 @@ struct
     if n < 2 then z0
     else
       let
+        val flowArcs = toFlowArcs edges
         val outCap = Array.array (n, z0)
         val inCap = Array.array (n, z0)
         val () =
@@ -493,13 +335,17 @@ struct
               if v0 >= n orelse best = z0 then best
               else
                 let
-                  val f1 = #maxFlow (runDinic (n, edges, 0, v0))
+                  val f1 = #maxFlow (GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+                    nodeCount = n, arcs = flowArcs, source = 0, sink = v0
+                  })
                   val b1 = IntInf.min (best, f1)
                 in
                   if b1 = z0 then z0
                   else
                     let
-                      val f2 = #maxFlow (runDinic (n, edges, v0, 0))
+                      val f2 = #maxFlow (GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+                        nodeCount = n, arcs = flowArcs, source = v0, sink = 0
+                      })
                       val b2 = IntInf.min (b1, f2)
                     in
                       loop (v0 + 1, b2)
@@ -510,7 +356,7 @@ struct
           end
       end
 
-  (* Exact directed vertex connectivity via Even's algorithm + node-splitting Dinic. *)
+  (* Exact directed vertex connectivity via Even's algorithm + node-splitting max-flow. *)
   fun vertexConnectivity (Net {n, edges} : t) : int =
     if n < 2 then 0
     else
@@ -548,7 +394,12 @@ struct
                 fun vertexFlow (s : vertex, dst : vertex) : int =
                   let
                     val splitVec = buildSplitNetwork (n, arcs, s, dst)
-                    val out = runDinic (2 * n, splitVec, 2 * s - 1, 2 * dst - 2)
+                    val out = GraphFlowInt.maxFlowDinic GraphLimits.unlimited {
+                      nodeCount = 2 * n,
+                      arcs = toFlowArcs splitVec,
+                      source = 2 * s - 1,
+                      sink = 2 * dst - 2
+                    }
                   in
                     IntInf.toInt (#maxFlow out)
                   end
@@ -596,25 +447,13 @@ struct
              "flow vector length " ^ Int.toString (Vector.length flows)
              ^ " does not match edge count " ^ Int.toString m)
         else ()
-      val balance = Array.array (n, z0)
-      fun checkEdges e =
-        if e >= m then true
-        else
-          let
-            val {src, dst = d, capacity = cap} = Vector.sub (edges, e)
-            val f = Vector.sub (flows, e)
-          in
-            if IntInf.< (f, z0) orelse IntInf.> (f, cap) then false
-            else
-              (Array.update (balance, src - 1, IntInf.- (Array.sub (balance, src - 1), f));
-               Array.update (balance, d - 1, IntInf.+ (Array.sub (balance, d - 1), f));
-               checkEdges (e + 1))
-          end
-      fun checkCons u =
-        if u >= n then true
-        else if u = s - 1 orelse u = dst - 1 then checkCons (u + 1)
-        else Array.sub (balance, u) = z0 andalso checkCons (u + 1)
     in
-      checkEdges 0 andalso checkCons 0
+      GraphFlowInt.isFeasibleFlow {
+        nodeCount = n,
+        arcs = toFlowArcs edges,
+        source = s - 1,
+        sink = dst - 1,
+        arcFlows = flows
+      }
     end
 end

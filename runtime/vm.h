@@ -136,6 +136,10 @@ typedef struct Program {
        code reaches it (runtime/gc/caf.c; the haskell98 roadmap's D19). No
        program of SML has one but lazy ML's */
     int suspends;
+    /* whether it says thunk_selector: the collector gives such a suspension
+       the field of an evaluated tuple, for which no suspension may run again
+       (reruns), so that no program has both (the check of the code) */
+    int selects;
     /* whether it says fiber_spawn: it is then given <fiber start>, the
        function every fiber begins in (vm_isa_after_load) */
     int spawns;
@@ -145,6 +149,17 @@ typedef struct Program {
        functions it needs, vm_isa_after_load) */
     uint32_t apply_amax, apply_nmax;
 } Program;
+/* The most parameters of such a closure, and arguments of such a call, that
+   the check of the code lets by: the general path's functions are as many
+   as the one times the other, and the compiler makes neither of more than 8
+   (Uncurry.maxArity, lib/compiler/core/workers.sml), what is left of a
+   function's parameters being the next closure's. A call by name has no such
+   bound. */
+#define APPLY_MOST 64
+/* and what the lowest word of a SWITCHWORD's table is below, as the compiler
+   makes them (MatchComp.keyMax) */
+#define SWITCHWORD_MOST (1u << 30)
+#define SELECTS_AND_RERUNS "a program that makes selectors, and suspensions that run again"
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */
@@ -418,6 +433,7 @@ typedef struct GcState {
     uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
+    uint8_t *begins;     /* and where in it an object begins: a bit for each 8 bytes */
 } GcState;
 
 enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VMShared.processors */
@@ -713,6 +729,7 @@ typedef struct Fibers {
     uint64_t lone_below, lone;   /* the serials below lone_below, but lone, are of fibers that a fork or an image left behind; 0: none is */
     uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
+    uint64_t serials_then;   /* serials as the last one began, or a cycle (gc_fibers_begin) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, the idle ones too, and where that asks for a full collection, or a cycle */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
@@ -1935,6 +1952,11 @@ void vm_frame_unwind(VM *vm, size_t id, uint32_t func);
    frame by its index -- which the instruction set makes its own; 0 where
    there is no memory or the frames are not sound, and err says which */
 typedef struct FrameRecord { uint32_t func, ret_pc; size_t base; Obj *closure; } FrameRecord;
+/* Whether an image's frames, the top level's first, and its handlers are
+   what the code of the program, which has been checked, has where each frame
+   stopped: the caller's before the call returns, the one on top in the
+   primitive that wrote the image. -1: there was no memory to say. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n);
 int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **err);
 /* every frame made to return to the interpreter: the debugger's debug
    mode (runtime/debug.c) */
@@ -2110,6 +2132,9 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen);  /* runevm -
 int vm_become(VM *vm, const char *path);     /* Runtime.restore: this world becomes that one; 0 on failure */
 
 /* loader.c */
+/* what is left of a file, which the caller frees, and how much it is; NULL
+   where it cannot be read */
+uint8_t *vm_read_file(FILE *f, size_t *size);
 int load_program(VM *vm, const char *path, char *err, size_t errlen);
 /* A program from the bytes of a .rbc, which stay the caller's. Its code is
    checked (validate_program), as that of a .rbc's file, of an image and of

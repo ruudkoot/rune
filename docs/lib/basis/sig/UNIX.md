@@ -208,9 +208,13 @@ val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream
 
 `textInstreamOf pr` is the text stream that what `pr` writes is read from.
 
+> **Reading** `Unix.textInstreamOf/what-reap-closed`. Of a process that was
+> reaped it is the stream that [`reap`](#val-reap) closed, which is at its end; the
+> specification does not say. So it is for the other three.
+
 <details><summary>Other implementations (1)</summary>
 
-- **MLton, Poly/ML** &mdash; another reading of the specification: textInstreamOf of a process that was reaped raises an exception; the test takes the stream that reap closed, which is at its end
+- **MLton, Poly/ML** &mdash; another reading of the specification: textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
 
 </details>
 

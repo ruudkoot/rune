@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+CPSAT_IO	signature			required	declared	lib/math/cpsat/io/cp_sat_io_sig.sml
+CPSAT_PROTO	signature			required	declared	lib/math/cpsat/io/cp_sat_proto_sig.sml
+CpSatIo	structure	CPSAT_IO		required	claimed	lib/math/cpsat/io/cp_sat_io.sml
+CpSatProto	structure	CPSAT_PROTO		required	claimed	lib/math/cpsat/io/cp_sat_proto.sml

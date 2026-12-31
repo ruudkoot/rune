@@ -1,0 +1,19 @@
+(* Unified Google OR-Tools v10.0 compatibility facade (`lib/compat/ortools`):
+   mechanical 31-directory v10.0 completeness ledger and all 18 sub-structures
+   unified from the seven domain-scoped slices `compat/ortools/{base,lp,sat,
+   flatzinc,mathopt,routing,combopt}`, strictly vendor-isolated
+   (docs/plans/math/or-tools/compat-oracle.md, P7.M0-P7.M1). *)
+requires
+  compat/ortools/base
+  compat/ortools/lp
+  compat/ortools/sat
+  compat/ortools/flatzinc
+  compat/ortools/mathopt
+  compat/ortools/routing
+  compat/ortools/combopt
+end
+exports (signature ORTOOLS, structure OrTools)
+annotate "demand" in
+  ortools_sig.sml
+  ortools.sml
+end

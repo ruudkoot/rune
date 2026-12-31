@@ -226,4 +226,72 @@ sig
 
      Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (1, 3)]} in case steinerTree2Approx (GraphCsr.fullView g, [0, 2, 3]) of SOME s => Real.== (#totalWeight s, 3.0) | NONE => false end` *)
   val steinerTree2Approx : GraphCsr.view * node_id list -> steiner_result option
+
+  (* `boundedDijkstra (vw, src, limit)` computes shortest paths from `src`, stopping beyond distance `limit`.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (`BoundedDijkstraWrapper`).
+
+     Raises: `GraphError.GraphError` on invalid `src`, negative/NaN `limit`, or negative/non-finite edge weights. *)
+  val boundedDijkstra : GraphCsr.view * node_id * real -> sssp_result
+
+  (* `bidirDijkstra (vw, src, dst)` finds a shortest path from `src` to `dst` using bidirectional Dijkstra.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/bidirectional_dijkstra.h` (`BidirectionalDijkstra`).
+
+     Raises: `GraphError.GraphError` on invalid endpoints or negative/non-finite edge weights. *)
+  val bidirDijkstra : GraphCsr.view * node_id * node_id -> path option
+
+  (* `multiDijkstra (vw, sources)` computes shortest paths from multiple weighted `(node, initDist)` sources.
+
+     The `#source` field records the first source with minimum initial distance (or `~1` if `sources` is empty).
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/bounded_dijkstra.h` (multi-source Dijkstra).
+
+     Raises: `GraphError.GraphError` on invalid source nodes, non-finite initial distances, or negative/non-finite edge weights. *)
+  val multiDijkstra : GraphCsr.view * (node_id * real) list -> sssp_result
+
+  (* `dagConstrainedShortestPath spec` finds a minimum-cost DAG path whose resource sum stays within `maxResource`.
+
+     Uses topological dynamic programming with Pareto-frontier dominance pruning.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/dag_constrained_shortest_path.h` (`ConstrainedShortestPathsOnDagWrapper`).
+
+     Raises: `GraphError.GraphError` on invalid nodes, length mismatches, non-finite weights/resources, undirected edges, or cycles (`NotDag`). *)
+  val dagConstrainedShortestPath : {
+    graph : GraphCsr.view,
+    source : node_id,
+    sink : node_id,
+    resourceCost : real vector,
+    maxResource : real
+  } -> path option
+
+  (* `dagConnectivity vw` precomputes O(1) transitive reachability queries on a DAG via bitset propagation.
+
+     Every visible vertex is reachable from itself (`reachable (u, u) = true`); filtered-out vertices reach nothing.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/dag_connectivity.h` (`ComputeReachability`).
+
+     Raises: `GraphError.GraphError` if `vw` contains undirected edges (`InvalidArgument`) or a cycle (`NotDag`). *)
+  val dagConnectivity : GraphCsr.view -> {
+    reachable : node_id * node_id -> bool,
+    reachableCount : node_id -> int
+  }
+
+  (* `eulerianPath vw` finds an Eulerian path or tour traversing every visible edge once via Hierholzer's algorithm.
+
+     Supports both directed and undirected views; delegates to `GraphTraverse.eulerianTrail`.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianPath`).
+
+     Raises: `GraphError.GraphError` with `InvalidArgument` if visible directed and undirected edges are mixed. *)
+  val eulerianPath : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option
+
+  (* `eulerianTour vw` finds a closed Eulerian tour traversing every visible edge once via Hierholzer's algorithm.
+
+     Supports both directed and undirected views; delegates to `GraphTraverse.eulerianCircuit`.
+
+     Equivalents: Google OR-Tools v10.0 `ortools/graph/eulerian_path.h` (`BuildEulerianTour`).
+
+     Raises: `GraphError.GraphError` with `InvalidArgument` if visible directed and undirected edges are mixed. *)
+  val eulerianTour : GraphCsr.view -> {nodes : node_id list, edges : edge_id list} option
 end

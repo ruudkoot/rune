@@ -70,6 +70,45 @@ sig
     lpIterations : int     (* Aggregate LP simplex iterations across all relaxation solves. *)
   }
 
+  (* Linear constraint `lower <= sum_j coeff_j * x_j <= upper` used by solver callbacks. *)
+  type lin_con = {
+    name : string,              (* Human-readable constraint name. *)
+    coeffs : (int * real) list, (* Sparse `(varIdx, coeff)` linear terms. *)
+    lower : real,               (* Lower bound (`Real.negInf` if unbounded below). *)
+    upper : real                (* Upper bound (`Real.posInf` if unbounded above). *)
+  }
+
+  (* Indicator constraint `x[indicatorVar] = (if activateOnZero then 0 else 1) => lower <= coeffs^T x <= upper`. *)
+  type indicator_con = {
+    name : string,              (* Human-readable indicator constraint name. *)
+    indicatorVar : int,         (* Index of binary indicator variable (`0..n-1`). *)
+    activateOnZero : bool,      (* If `true`, activates when `x[indicatorVar] = 0`; else when `= 1`. *)
+    coeffs : (int * real) list, (* Sparse `(varIdx, coeff)` terms of the implied linear constraint. *)
+    lower : real,               (* Implied linear lower bound (`Real.negInf` if unbounded below). *)
+    upper : real                (* Implied linear upper bound (`Real.posInf` if unbounded above). *)
+  }
+
+  (* Special Ordered Set (`SOS1` or `SOS2`) constraint over ordered variables and distinct weights. *)
+  type sos_con = {
+    name : string,        (* Human-readable SOS constraint name. *)
+    vars : int vector,    (* Variable indices belonging to the SOS set. *)
+    weights : real vector (* Distinct ordering weights (empty for default `1.0, 2.0, ...`). *)
+  }
+
+  (* Solver event delivered to a pure functional MIP callback during branch-and-cut. *)
+  datatype callback_event =
+      MipSolution of {x : RealVector.vector, objVal : real}            (* Candidate feasible integer solution. *)
+    | MipNode of {xRelax : RealVector.vector, bound : real, depth : int} (* Solved branch-and-bound node relaxation. *)
+    | SolverMessage of string                                          (* Diagnostic solver progress message. *)
+
+  (* Algebraic action returned by a pure functional MIP callback to steer branch-and-cut. *)
+  datatype callback_action =
+      Continue                          (* Accept the current event and continue search normally. *)
+    | AddLazyConstraints of lin_con list (* Add globally valid lazy constraints that may cut off integer points. *)
+    | AddUserCuts of lin_con list       (* Add globally valid user cutting planes strengthening LP relaxations. *)
+    | AddHint of RealVector.vector      (* Supply a candidate primal vector to test as an incumbent. *)
+    | Terminate                         (* Stop branch-and-cut early and return the best solution found. *)
+
   (* Default MILP options (`PseudocostStrong`, cuts and heuristics enabled, `tolGap = 1e~6`, `maxNodes = 10000`). *)
   val defaultOptions : options
 
@@ -79,4 +118,22 @@ sig
 
      Raises: `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`). *)
   val solve : options -> problem -> solution
+
+  (* `solveExtended opts spec` solves a MILP extended with indicators, SOS1/SOS2, primal hints, and callbacks.
+
+     Handles indicator constraints via tight implied big-M or direct indicator branching when unbounded,
+     SOS1 and SOS2 via weighted-average SOS branching, and functional callbacks for lazy constraints,
+     user cuts, primal hints, and early termination.
+
+     Equivalents: Google OR-Tools `MathOpt` MIP solver; Gurobi / SCIP branch-and-cut callbacks.
+
+     Raises: `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val solveExtended : options -> {
+    base : problem,
+    indicators : indicator_con list,
+    sos1 : sos_con list,
+    sos2 : sos_con list,
+    hint : RealVector.vector option,
+    callback : (callback_event -> callback_action) option
+  } -> solution
 end
