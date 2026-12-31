@@ -498,6 +498,12 @@ int64_t sys_file_size(const char *path) {
     if (stat(path, &st) != 0) return -1;
     return (int64_t)st.st_size;
 }
+int64_t sys_left(FILE *f) {
+    struct stat st;
+    off_t at = ftello(f);
+    if (at < 0 || fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < at) return -1;
+    return (int64_t)(st.st_size - at);
+}
 
 int64_t sys_mod_time(const char *path) {
     struct stat st;

@@ -65,6 +65,12 @@ int sys_access(const char *path, int read, int write, int exec) {
 int sys_file_kind(const char *path) { (void)path; return fail(); }
 int sys_link_kind(const char *path) { (void)path; return fail(); }
 int64_t sys_file_size(const char *path) { (void)path; return fail(); }
+int64_t sys_left(FILE *f) {
+    long at = ftell(f), end = -1;
+    if (at < 0) return -1;
+    if (fseek(f, 0, SEEK_END) == 0) end = ftell(f);
+    return fseek(f, at, SEEK_SET) != 0 || end < at ? -1 : (int64_t)(end - at);
+}
 int64_t sys_mod_time(const char *path) { (void)path; fail(); return INT64_MIN; }
 int sys_set_time(const char *path, int64_t seconds, int now) {
     (void)path; (void)seconds; (void)now; return fail();

@@ -72,6 +72,8 @@ struct
      ("word-over", "bad operand for SWITCHWORD", ["function main 1", "SWITCHWORD 0 1 1073741824", "JUMP @a", "a:", "RET 0"]),
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
+     ("table-handler", "bad jump target at 0",
+      ["function main 1", "PUSHHANDLER @t", "SWITCH 0 1", "t:", "JUMP @h", "POPHANDLER", "RET 0", "h:", "CATCH 0", "RET 0"]),
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),
      ("selects", "a program that makes selectors, and suspensions that run again",
       ["function main 1", "INT 0 0", "PRIM thunk_selector 0 0 0 0", "RET 0", "function f 1", "UPDATE 0", "RET 0"]),
@@ -346,16 +348,19 @@ struct
          ("landing", put (first + 28, 2147483632)),
          ("function", put (first, 4294967295)), ("start", put (first + 4, 4294967280))]
         @ List.map (fn n => ("cut" ^ Int.toString n, String.substring (data, 0, n))) [10, 43, 47, first - 1, first + 11, first + 29, size data - 1]
-      fun check want (name, nat) =
+      fun checked (want, command) (name, nat) =
         let
           val file = directory ^ "/" ^ name
           val () = write (file ^ ".nat", nat)
           val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
-                         {cmd = [fromRoot vm, "--native=" ^ file ^ ".nat", prog, "live"], dir = SOME directory, stdin = "", stdout = file ^ ".out",
-                          stderr = file ^ ".err", timeout = 60}
+                         {cmd = command file, dir = SOME directory, stdin = "", stdout = file ^ ".out", stderr = file ^ ".err", timeout = 60}
         in need (status = want, name ^ ": expected status " ^ Int.toString want ^ ", got " ^ Int.toString status ^ ": " ^ firstLine (file ^ ".err")) end
+      fun check want = checked (want, fn file => [fromRoot vm, "--native=" ^ file ^ ".nat", prog, "live"])
     in
       check 0 ("whole", data);
+      (* it is read to its end, and its size not asked, which a pipe does not say *)
+      checked (0, fn file => ["/bin/sh", "-c", "cat \"$1\" | \"$2\" --native=/dev/stdin \"$3\" live", "sh", file ^ ".nat", fromRoot vm, prog])
+              ("pipe", data);
       List.app (check 2) cases;
       say ("PASS " ^ vm ^ " refuses " ^ Int.toString (List.length cases) ^ " files of native code\n")
     end
