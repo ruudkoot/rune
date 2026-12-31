@@ -164,7 +164,8 @@ struct
 
   (* Who bound each name of the top level the session has, by its kind and
      name as Usage records them ("v x", "s A", "fix ++", ...): the identity of
-     the unit; a name not here is the initial basis's *)
+     the unit, with the name the unit bound where an import renamed it
+     (LibraryScope.renamedBinder); a name not here is the initial basis's *)
   val binders : string StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.binders", binders)
 
@@ -226,7 +227,13 @@ struct
      under the identity is that unit again *)
   val aliases : string StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.aliases", aliases)
-  fun canonical (identity : string) : string = getOpt (StringMap.find (!aliases, identity), identity)
+  (* of a binder too, which keeps the name its unit bound (binders) *)
+  fun canonical (identity : string) : string =
+    if StringMap.isEmpty (!aliases) then identity
+    else
+      case LibraryScope.binderParts identity of
+        {renamed = NONE, ...} => getOpt (StringMap.find (!aliases, identity), identity)
+      | {unit, renamed = SOME name} => LibraryScope.renamedBinder (getOpt (StringMap.find (!aliases, unit), unit), name)
   (* RUNE_LAYER_DUMP=DIR: each export's hashes, by unit (dumpLayers) *)
   val layerDump : string option ref = ref NONE
   val () = CompilerState.cellRoot ("UnitBasis.layerDump", layerDump)
@@ -1774,7 +1781,9 @@ struct
      the session: the entry's code names that unit's globals, which a unit
      loaded in its place takes over (remapping), while a unit of the
      session keeps them -- where the REPL used a file again, or another
-     unit binds the name now, the code would reach the old unit's *)
+     unit binds the name now, the code would reach the old unit's. The name
+     need not be what its unit calls it, which an anchor in the fingerprint
+     says *)
   fun broken (us : (string * string) list) : string option = during "find" (fn () =>
     let
       fun holds (k, v) =
@@ -1784,8 +1793,9 @@ struct
           val fp = List.last fs
           val i = canonical (String.concatWith " " (List.take (fs, List.length fs - 1)))
           val b = binderOfKey (canonicalKey k)
+          val {unit, ...} = LibraryScope.binderParts i
         in
-          b = i orelse (fp <> "-" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)
+          b = i orelse (fp <> "-" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)
         end
     in Option.map #1 (List.find (not o holds) us) end)
 

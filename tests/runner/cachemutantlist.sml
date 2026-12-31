@@ -26,6 +26,7 @@ struct
   val mn = "src/driver/main.sml"
   val st = "lib/compiler/state.sml"
   val li = "lib/compiler/driver/libraryindex.sml"
+  val ls = "lib/compiler/driver/libraryscope.sml"
 
   fun m (id, class, issue, repl, note, catches, file, old, new) : mutant =
     {mutant = CompilerMutantList.m (id, class, "cache", file, note, issue, [(file, old, new)]),
@@ -222,13 +223,18 @@ struct
     m ("C1", "broken: a unit still in the session no bar to a fingerprint", "21, 23", true, "",
        [("S75", "a cached unit linked against a unit the session replaced")],
        ub,
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)",
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)",
        "          b = i orelse (fp <> \"-\" andalso fingerprintAt (k, b) = SOME fp)"),
     m ("C2", "broken: a usage holds whatever its fingerprint", "", false, "",
        [("S3", "wanted [a.sml b.sml d.sml main.sml]"), ("mutate", "cache differential disagreements")],
        ub,
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)",
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))))"),
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)",
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))))"),
+    m ("C15", "a renamed name's binder: what its unit calls it dropped", "", false, "",
+       [("S135", "compiled [], wanted [main.sml]")],
+       ls,
+       "StringMap.insert (m, prefix ^ from, renamedBinder (unit, from))",
+       "StringMap.insert (m, prefix ^ from, unit)"),
     m ("C3", "absent: the units an entry's code names not looked for", "4", false, "",
        [("S99", "a global is set by no unit")],
        ub,

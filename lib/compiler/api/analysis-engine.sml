@@ -778,7 +778,9 @@ struct
               fun last i=if i<0 then 0 else if String.sub (value,i)= #" " then i else last (i-1)
               val was=UnitBasis.canonical (String.substring (value,0,last (size value-1)))
               val now=UnitBasis.binderOfKey (UnitBasis.canonicalKey key)
-          in was<>now andalso UnitBasis.nameOfIdentity was<>UnitBasis.nameOfIdentity now end) usages)
+              (* the unit's name, and what it calls the name where an import renamed it *)
+              fun named binder=let val {unit,renamed}=LibraryScope.binderParts binder in (UnitBasis.nameOfIdentity unit,renamed) end
+          in was<>now andalso named was<>named now end) usages)
         (* the first usage that does not hold here, or whose binder another
            unit is (movedBinder): none where each holds by its binder; by a
            view of the names of those that do not, where the world loads by

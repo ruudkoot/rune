@@ -660,6 +660,10 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   units before. An entry serves a compile where every one of its usages
   holds: each name is bound by the same unit, whose identity is its
   basis, so the name means the same and the compile would be the same.
+  A name that an import renamed (docs/build.md, *Clashes*) has in its usage
+  what its unit calls it as well (`LibraryScope.renamedBinder`), since a
+  unit binds more than one: a client compiled where `A` was the unit's `A`
+  is another where a rename makes `A` its `B` (S135).
   So a unit is compiled again where a unit whose basis it used changed, or
   a name it used is bound by another unit -- one inserted before it that
   shadows it -- and not where a unit it did not use changed, was inserted,

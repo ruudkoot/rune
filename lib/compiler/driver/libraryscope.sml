@@ -98,6 +98,17 @@ struct
                             | SOME exports => List.filter (fn (n, _) => List.exists (fn e => e = ("fixity", n)) exports) added)
     end
 
+  (* What bound a name that an import renamed (UnitBasis.binders): the unit's
+     identity and the name it bound, where the key has the scope's name. Two
+     names that change places are of one unit, and by its identity alone what
+     used the one would hold for the other. A binder of a name that is what
+     its unit called it is the identity alone, and unit is the unit of either. *)
+  fun renamedBinder (unit : string, name : string) : string = unit ^ "\001" ^ name
+  fun binderParts (binder : string) : {unit : string, renamed : string option} =
+    case String.fields (fn c => c = #"\001") binder of
+      [unit, name] => {unit = unit, renamed = SOME name}
+    | _ => {unit = binder, renamed = NONE}
+
   (* and of what bound each name (UnitBasis.binders), whose key is its kind's
      and its name *)
   fun addBinders (prior : string StringMap.map, (before', current) : string StringMap.map * string StringMap.map,
@@ -113,8 +124,14 @@ struct
                                    | "fix" => "fixity" | _ => ""
             in List.exists (fn e => e = (k, name)) exports end
         | _ => false
+      fun ofUnit prefix ({from, ...} : BasisManifest.rename, m) =
+        case StringMap.find (m, prefix ^ from) of
+          SOME unit => StringMap.insert (m, prefix ^ from, renamedBinder (unit, from))
+        | NONE => m
       fun renamed m =
-        List.foldl (fn ((kind, prefix), m) => renameKeys (renames, kind, fn n => prefix ^ n) m) m
+        List.foldl (fn ((kind, prefix), m) =>
+                      renameKeys (renames, kind, fn n => prefix ^ n)
+                                 (List.foldl (ofUnit prefix) m (List.filter (fn {kind = k, ...} => k = kind) renames))) m
                    [("structure", "s "), ("type", "t "), ("signature", "sig "), ("functor", "fun ")]
     in StringMap.unionWith #2 (prior, renamed (StringMap.filteri (fn (key, _) => exported key) current)) end
 

@@ -719,6 +719,33 @@ struct
           val () = edit s "a.sml" "\n(* f after f" "\n\n(* f after f"
           val () = checkBuild s [] "a.sml c.sml"
         in prints s "2 26" end
+    (* Two structures of one unit, of one interface, that a rename has
+       change places: what main.sml was compiled with is the unit's other
+       one, though the unit bound the name and what it names is alike. The
+       same where the unit's identity moves with the rename; and back, the
+       entry whose A was A holds, across it *)
+    | "S135" =>
+        let
+          val () = own s "--build p.build"
+          val () = put s "lib/pair/library.build" "exports (structure A, structure B)\npair.sml"
+          val pair = "structure A = struct val r = ref \"a\" end\nstructure B = struct val r = ref \"b\" end"
+          val () = put s "lib/pair/pair.sml" pair
+          val () = put s "main.sml" "val () = print (!A.r ^ \"\\n\")"
+          fun renamed yes = put s "p.build" ("libraries ./lib/pair" ^ (if yes then " (structure A as B, structure B as A)" else "") ^ " end\nmain.sml")
+          val () = renamed false
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "a"
+          val () = renamed true
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "b"
+          val () = (renamed false; edit s "main.sml" "\\n" "\\n\\n")
+          val () = checkBuild s [] "main.sml"
+          val () = (renamed true; put s "lib/pair/pair.sml" (pair ^ "\nstructure C = struct val n = 1 end"))
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "b\n"
+          val () = renamed false
+          val () = checkBuild s [] ""
+        in prints s "a\n" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -729,7 +756,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134", "S135"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler
