@@ -334,6 +334,11 @@ struct
   datatype step = datatype CompilerProject.step
 
   val buildPlan : step list ref = ref []
+  (* whether the inputs are the plan's files, those that -I found too, as
+     they are in a compile made again from after its plan (compiledAgain);
+     one made again from before it (diagnosed) has those it was given *)
+  val planMade = ref false
+  val () = CompilerState.cellRoot ("Main.planMade", planMade)
   (* what of the Basis Library the plan takes, demand, all or none, and its
      view of it (CompilerProject.plan) *)
   val planBasis : {basis : string, view : string option} ref = ref {basis = "demand", view = NONE}
@@ -511,8 +516,11 @@ struct
             CompilerProject.ofFiles {libraries=[],files=
               case (!Options.includeDirs, !Options.inputs) of
                 ([], files) => files
-              | (_, [main]) => entryFiles main
-              | (_, files) => if !knownToLoad then files else raise Options.Usage "-I wants one input, the entry point"}
+              | (_, files) =>
+                  if !planMade then files
+                  else case files of
+                         [main] => entryFiles main
+                       | _ => raise Options.Usage "-I wants one input, the entry point"}
       (* what of the Basis Library a compile takes is the plan's too, the
          command line's part of it *)
       val project = CompilerProject.withBasis (project, {basis = if !Options.noPrelude then "none" else if !Options.basisAll then "all" else "demand",
@@ -618,12 +626,12 @@ struct
                 LibraryIndex.forget (); inputFacts := []; statMemo := NONE)
       (* files given by themselves: the first names their units, and the
          workspace above it has only libraries to give them *)
-      val () = if !knownToLoad then () else entryFile := (case !Options.inputs of first :: _ => SOME first | [] => NONE)
+      val () = if !planMade then () else entryFile := (case !Options.inputs of first :: _ => SOME first | [] => NONE)
       val () = storeHome ()
       (* the plan: the inputs are its files, and it is what the units driver
          follows *)
       val project = commandPlan ()
-      val () = if !knownToLoad then () else reachingIn {warn = true} project
+      val () = if !planMade then () else reachingIn {warn = true} project
       val () = Options.libraries := librariesOf project
       (* the functors its build files mark to be inlined (M6b), and the
          functions (functors-units M10); none with --no-inline-functors *)
@@ -632,7 +640,7 @@ struct
       val () = (marked (Elaborate.inlineFunctors, #inline project); marked (Elaborate.inlineValues, #inlineValues project))
       val () = buildPlan := #steps project
       val () = planBasis := {basis = #basis project, view = #view project}
-      val () = Options.inputs := filesOf (!buildPlan)
+      val () = (Options.inputs := filesOf (!buildPlan); planMade := true)
       val () = buildModes := List.foldl (fn ((p, anns), m) => if StringMap.member (m, p) then m
                                                               else StringMap.insert (m, p, modeOf anns))
                                         StringMap.empty (unitsOf (!buildPlan))

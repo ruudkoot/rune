@@ -314,6 +314,8 @@ struct
            ("marks/use.sml", "structure M = F (val n = 1)\nval () = print (Int.toString (M.up 41) ^ \"\\n\")"),
            ("marks/marked.build", "inline functor F end\nf.sml use.sml"),
            ("marks/plain.build", "f.sml use.sml"),
+           ("search/parts/part.sml", "structure Part = struct fun f (x, y) = if x > 0 then (y, x) else f (x + 1, y) end"),
+           ("search/entry.sml", "exception E of int\nval r = ref 0\nval () = (r := #1 (Part.f (!r, 2)); if !r = 3 then raise E (!r) else print (Int.toString (!r) ^ \"\\n\"))"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -773,6 +775,11 @@ struct
           success (build ("helped", []));
           need (read (dir ^ "alone.rbc") = read (dir ^ "helped.rbc"), "a build that is refused its children made another program")
         end
+    | "include-again" =>
+        (* a compile made again, to say which pass made what the first check
+           refuses, finds what -I gives once more *)
+        refused (execute c which "search" ["/usr/bin/env", "RUNE_FAULT=translate:scope", #compiler c, "-O2", "--lint=1", "-I", "parts", "entry.sml",
+                                           "-o", "entry.rbc"]) "rune: lint after translate: internal compiler error: variable v999999937 is not in scope\n"
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1154,7 +1161,7 @@ struct
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
-                    "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children",
+                    "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
