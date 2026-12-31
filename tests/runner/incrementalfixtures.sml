@@ -97,7 +97,7 @@ struct
     (("S81", "a.sml", 0), "structure A = struct fun add (x, y) = x + y end"),
     (("S81", "b.sml", 0), "val () = print (Int.toString (A.add (2, 3)) ^ \"\\n\")"),
     (("S82", "a.sml", 0), "structure A = struct fun add (x, y) = if x < 0 then y else x + y end"),
-    (("S82", "b.sml", 0), "val () = print (Int.toString (A.add (2, 3)) ^ \"\\n\")"),
+    (("S82", "b.sml", 0), "fun sum (x, y) = if x < 0 then y else A.add (x, y)\nval () = print (Int.toString (sum (2, 3)) ^ \"\\n\")"),
     (("S79", "s.sml", 0), "signature ELT = sig type t  val x : t end  signature PAIR = sig structure A : ELT  structure B : ELT end"),
     (("S79", "u.sml", 0), "structure P : PAIR = struct structure A = struct type t = int  val x = 1 end  structure B = struct type t = string  val x = \"b\" end end"),
     (("S79", "main.sml", 0), "val () = print (Int.toString P.A.x ^ P.B.x ^ \"\\n\")"),

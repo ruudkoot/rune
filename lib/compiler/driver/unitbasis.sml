@@ -1818,9 +1818,9 @@ struct
     in Option.map #unit (List.find (not o here) (List.map #1 (#globals u) @ List.map #2 (#imports u))) end
 
   (* The schemes of the globals of other units a unit's code names -- the
-     values it reads and the functions it calls -- as the session has them,
-     by the unit and the number of each, in a text whose type names are
-     stable from session to session (anchor): what its compile
+     values it reads and the functions it calls, or their workers -- as the
+     session has them, by the unit and the number of each, in a text whose
+     type names are stable from session to session (anchor): what its compile
      had, which a cache entry keeps (UnitCache), and what a compile that
      takes the entry holds the units it names now to (schemesHold). A free
      type variable of the top level is written "_", its id being the
@@ -1831,7 +1831,8 @@ struct
     | NONE => let val t = schemeTextOf s in schemeMemo := IntMap.insert (!schemeMemo, s, t); t end
   and schemeTextOf (s : int) : string option =
     (let
-       val (gens, t) = ToMid.globalScheme s
+       (* a worker's by its function's: no global of the front end is one *)
+       val (gens, t) = case Workers.schemeOf s of SOME (scheme, _) => scheme | NONE => ToMid.globalScheme s
        fun gen i =
          let fun go (_, []) = "?" | go (k, g :: rest) = if g = i then Int.toString k else go (k + 1, rest)
          in go (0, gens) end
