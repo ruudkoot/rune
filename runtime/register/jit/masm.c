@@ -1146,14 +1146,19 @@ void ms_emit_box(Masm *m, Slow *sp) {
    are live at the instruction's start or at after wait in the VM's
    cells as they are, the double or the 64 bits, and are loaded again
    (those at the start too: a slow path after the call writes them back
-   for the primitive's C to read). d's does not: the result goes there.
+   for the primitive's C to read). d's does not where it holds a real raw,
+   which takes the result as it is, nor where it is not live at the start:
+   the result goes there.
    The call is through the function's trampoline, whose move of the VM
    into the first general argument the function never reads. */
 /* a home that waits in its cell around a lean call: live at the start or
-   at after, not d, and in a register C does not keep */
+   at after, d's at the start alone and no raw real, and in a register C does
+   not keep */
 static int waits(const Masm *m, uint32_t r, uint32_t after, int32_t d) {
     const Home *h = &m->homes[r];
-    return h->kind != HOME_SLOT && (int32_t)r != d && !kept(m, h) && (live_at(m, m->cur_pc, r) || live_at(m, after, r));
+    if (h->kind == HOME_SLOT || kept(m, h)) return 0;
+    if ((int32_t)r == d) return !is_xmm(h) && live_at(m, m->cur_pc, r);
+    return live_at(m, m->cur_pc, r) || live_at(m, after, r);
 }
 void ms_save_volatile(Masm *m, uint32_t after, int32_t d) {
     for (uint32_t r = 0; m->homes && r < m->nlocals; r++) {

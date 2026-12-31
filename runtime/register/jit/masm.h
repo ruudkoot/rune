@@ -371,9 +371,10 @@ void ms_call(Masm *m, MsHelper helper);                            /* the VM as 
    registers clobber: the emitter writes them back (ms_writeback) before
    it sets the arguments, and this loads them again after */
 void ms_call_lean(Masm *m, MsHelper helper);
-void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not */
+void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not where the result alone goes there */
 /* the homes live at the instruction's start or at after that a call into C
-   would clobber -- d's not, the result goes there -- waiting in the VM's
+   would clobber -- d's not where it is live at after alone, the result goes
+   there -- waiting in the VM's
    cells as they are around a call of a helper that touches nothing of the
    VM (ms_call_pure's, and the lean helpers' of M5): saved before its
    arguments are set, which may be homes, and loaded again after */

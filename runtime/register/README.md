@@ -610,7 +610,9 @@ in the same frame, with every value in its slot.
   itself, the double in `xmm0` (and `xmm1`) and back in `xmm0`, with no
   sync and no reload: the homes C would clobber that are live at the
   instruction's start or after it wait in the VM's cells as they are
-  and are loaded again (`ms_call_pure`). Slow paths (a fatal
+  and are loaded again (`ms_call_pure`) -- the result's own too where the
+  instruction reads it, for the primitive's C, which a result that is no
+  immediate goes to, reads it again. Slow paths (a fatal
   error, an allocation the fast path could not make) are emitted after
   the function's code. A fatal error -- the check of something the
   bytecode should guarantee, which a typed program never fails -- is

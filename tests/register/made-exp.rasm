@@ -1,0 +1,31 @@
+# The exponential of a register into itself, with the registers before it
+# live across the call, so that at tier 2 its home is one that C does not
+# keep (masm.c, ms_save_volatile). The result, infinity, is no immediate:
+# the primitive does it over, and reads the register again. No compiler's
+# code has a register both a number's box and a real's in its home.
+const nl string "\n"
+
+function main 6 1
+  INT 0 10
+  MOVE 0 0
+  MOVE 0 0
+  INT 1 20
+  MOVE 1 1
+  MOVE 1 1
+  INT 2 30
+  MOVE 2 2
+  MOVE 2 2
+  INT 3 1000
+  PRIM int_to_real 3 3
+  PRIM real_exp 3 3
+  PRIM int_add 0 0 1
+  PRIM int_add 0 0 2
+  PRIM real_to_string 4 3
+  PRIM print 4 4
+  CONST 5 %nl
+  PRIM print 5 5
+  PRIM int_to_string 4 0
+  PRIM print 4 4
+  CONST 5 %nl
+  PRIM print 5 5
+  RET 0
