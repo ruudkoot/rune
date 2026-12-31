@@ -784,7 +784,10 @@ struct
                             | _ => err "expected a structure name in _overload"
                 val literal =
                   case peek () of
-                    INT i => (advance (); OvBits (IntInf.toInt i))
+                    INT i =>
+                      if IntInf.< (i, IntInf.fromInt 1) orelse IntInf.> (i, IntInf.fromInt 64)
+                      then err "the width of an _overload must be between 1 and 64 bits"
+                      else (advance (); OvBits (IntInf.toInt i))
                   | ID "via" =>
                       (advance ();
                        case next () of
