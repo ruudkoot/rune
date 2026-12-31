@@ -54,7 +54,8 @@ struct
       let
         fun quiet () =
           let val null = Posix.FileSys.openf ("/dev/null", Posix.FileSys.O_WRONLY, Posix.FileSys.O.flags [])
-          in Posix.IO.dup2 {old = null, new = Posix.FileSys.stdout}; Posix.IO.dup2 {old = null, new = Posix.FileSys.stderr} end
+          in Posix.IO.dup2 {old = null, new = Posix.FileSys.stdout}; Posix.IO.dup2 {old = null, new = Posix.FileSys.stderr};
+             Posix.IO.close null end
         fun go (_, []) = ()
           | go (i, root :: rest) =
               (flush ();
@@ -118,7 +119,7 @@ struct
       | SOME (SOME pid) =>
           let
             val _ = P.waitpid (P.W_CHILD pid, [])
-            val text = got () handle IO.Io _ => "!its child left nothing"
+            val text = case (got () handle IO.Io _ => "") of "" => "!its child left nothing" | text => text
           in
             if String.isPrefix "=" text then Done (String.extract (text, 1, NONE))
             else Refused (String.extract (text, 1, NONE))
