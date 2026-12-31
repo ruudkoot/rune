@@ -422,6 +422,8 @@ struct
       lam ("a function of a type that is no arrow", L.Fn (1, Ty.int, L.Unit), "a function of type int");
       lam ("an application of what is no function", L.App (i1, L.Unit), "an application of what has type int");
       lam ("a field of what is no tuple", L.Select (0, i1), "a field of what has type int");
+      lam ("the last field of a tuple", L.Select (1, L.Tuple [i1, i1]), "");
+      lam ("a field below 0", L.Select (~1, L.Tuple [i1, i1]), "field ~1 of a tuple of 2");
       lam ("a nullary constructor that takes an argument", L.Con0 (1, dty), "is not nullary");
       lam ("a constructor given an argument it does not take", L.Con (0, dty, i1), "takes no argument");
       lam ("an argument taken from a nullary constructor", L.Decon (0, L.Con0 (0, dty)), "has no argument");
@@ -491,6 +493,8 @@ struct
       fun inc f : M.fundef =
         {name = f, label = NONE, place = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
+      val pair = Ty.tuple [Ty.int, Ty.int]
+      fun selecting i = [M.Val (46, ([], Ty.int), M.Let (47, ([], pair), M.Tuple [one, one], M.Return (M.Select (i, M.Var (47, [])))))]
       fun castBack t =
         [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
                                     M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
@@ -511,6 +515,9 @@ struct
       midP ("a primitive of no description", [valR (46, Ty.int, M.Prim ("no_such_primitive", Ty.arrow (Ty.int, Ty.int), [one]))],
             "has no description");
       midP ("a field of what is no tuple", [valR (46, Ty.int, M.Select (0, one))], "a field of what has type int");
+      midP ("the last field of a tuple", selecting 1, "");
+      midP ("a field past a tuple's last", selecting 2, "field 2 of a tuple of 2");
+      midP ("a field below 0", selecting ~1, "field ~1 of a tuple of 2");
       midP ("a nullary constructor that takes an argument", [valR (46, dty, M.Atom (M.Con0 (1, dty)))], "is not nullary");
       midP ("a constructor given an argument it does not take", [valR (46, dty, M.Con (0, dty, one))], "takes no argument");
       midP ("an argument taken from a nullary constructor", [valR (46, Ty.int, M.Decon (0, dty, M.Con0 (0, dty)))], "has no argument");

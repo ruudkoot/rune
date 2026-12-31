@@ -153,7 +153,7 @@ struct
                T t =>
                  (case Ty.view t of
                     Ty.Tuple ts =>
-                      if i < List.length ts then T (List.nth (ts, i))
+                      if i >= 0 andalso i < List.length ts then T (List.nth (ts, i))
                       else Error.bug ("field " ^ Int.toString i ^ " of a tuple of " ^ Int.toString (List.length ts))
                   | _ => Error.bug ("a field of what has type " ^ Ty.toString t))
              | Never => Never)
