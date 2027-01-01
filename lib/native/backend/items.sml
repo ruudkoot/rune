@@ -227,8 +227,12 @@ struct
   (* ---- the slots of a frame: those of its values, from 0, which the
      collector reads by the masks; and its raw slots, from rawSlot 0, each
      the 64 bits of a real, in the frame's part of the area beside the
-     stack that the collector never reads (VM.raw, vm.h; D27 B) ---- *)
-  val firstRaw = 1048576
+     stack that the collector never reads (VM.raw, vm.h; D27 B). A frame
+     has fewer than mostSlots of each, as many as the register VM takes
+     (NAT_FRAME_MOST, aot.c): no program's function comes near, and one that
+     did would be refused as code too large is ---- *)
+  val firstRaw = 16777216
+  val mostSlots = firstRaw
   fun rawSlot r = firstRaw + r
   fun isRaw s = s >= firstRaw
   fun rawIndex s = s - firstRaw

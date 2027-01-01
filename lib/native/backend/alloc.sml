@@ -16,10 +16,10 @@ struct
   open NativeItems
 
   (* What the allocation knows of its target: the registers of each class
-     it gives out, in the order the scan prefers, each below 32; the most
-     slots a frame may have; and the code of a spill: a slot loaded into the
+     it gives out, in the order the scan prefers, each below 32; and the
+     code of a spill: a slot loaded into the
      register of a vreg, one stored from it (a real's, a raw slot). *)
-  type 'env target = {gPool : int list, fPool : unit -> int list, maxFrame : int,
+  type 'env target = {gPool : int list, fPool : unit -> int list,
                       load : {slot : int, into : int} -> 'env -> unit, store : {from : int, slot : int} -> 'env -> unit}
 
   (* ---- sets of vregs as rising lists ---- *)
@@ -414,7 +414,7 @@ struct
   exception Crowded
   (* the scans after which what no register was found for yet is not spilled alone, but every vreg *)
   val patience = 20
-  fun allocate (target as {gPool, fPool, maxFrame, ...} : 'env target, its0 : 'env item vector, handlerLabs : int list, slotBase : int)
+  fun allocate (target as {gPool, fPool, ...} : 'env target, its0 : 'env item vector, handlerLabs : int list, slotBase : int)
       : 'env alloc =
     let
       val lo = liveness (its0, handlerLabs)
@@ -428,8 +428,8 @@ struct
                     else case clsOf v of
                            G => (Array.update (slotA, v, !nslots); nslots := !nslots + 1)
                          | F => (Array.update (slotA, v, rawSlot (!nraw)); nraw := !nraw + 1)
-      (* a frame's raw slots are no more than its slots (NativeEmitFn) *)
-      fun fits () = if Int.max (!nslots, !nraw) > maxFrame then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
+      fun fits () = if frameSlots (!nslots, !nraw) >= mostSlots
+                    then raise TooLarge ("a function's frame of more than " ^ Int.toString mostSlots ^ " slots") else ()
       fun spilledOrig v = if v < nv0 andalso Array.sub (slotA, v) >= 0 then SOME (Array.sub (slotA, v)) else NONE
       (* an item's own temporaries, which live within it and are never
          spilled: the rewrite reloads uses and stores definitions, not them *)

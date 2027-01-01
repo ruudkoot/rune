@@ -3145,10 +3145,16 @@ every other for native; where one then cannot be made, those that took it for
 such are made again without it, for which all are made once more and kept
 (`NativeBackend.imageOf`).
 
-A function it cannot make (a frame of more than 4,000 slots) is left to
-the JIT, which `RUNE_NATIVE_STATS=2` says of each; `RUNE_NATIVE_ONLY`
-leaves functions out on purpose, to find one whose code is wrong.
-`tests/ir/native.sml` holds the stage's dump (`--dump-after=native`).
+A frame has as many slots as its function wants. A sync gives its stub the
+function and where the stack ends in one word, which has room for 4,096
+slots and 2^20 functions; past either the code puts it right behind the
+stub's call (`NATIVE_MACHINE.sync`).
+
+A function with an operation that the back end does not know, a
+suspension's, is left to the JIT, which `RUNE_NATIVE_STATS=2` says of each;
+`RUNE_NATIVE_ONLY` leaves functions out on purpose, to find one whose code
+is wrong. `tests/ir/native.sml` holds the stage's dump
+(`--dump-after=native`).
 
 ## Tests
 

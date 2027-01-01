@@ -745,6 +745,88 @@ struct
       one ("fibers", setEnv ("RUNE_NATIVE_FIBERS", "1"))
     end
 
+  (* ---- frames of more slots than a sync's word has room for ---- *)
+  (* Functions that keep so many values across a call of themselves: of
+     4,092, whose frame ends just below the 4,096 that fit in the word with
+     where the stack ends (NATIVE_MACHINE.sync), so that what a call into C
+     keeps above it does not, and of 4,300, which is past it, and past the
+     part of the stack that is kept clean (CLEAN_AHEAD, runtime/vm.h). Every
+     hundredth value is in a list and in a real as well. The fifth frame
+     collects and raises, the fourth handles that. *)
+  val frameSizes = [4092, 4300]
+  val frameDepths = [0, 100, 1000, 3000]
+  fun framesProgram () =
+    let
+      val i = Int.toString
+      fun upTo (n, step, f) = String.concat (List.tabulate ((n + step - 1) div step, fn k => f (k * step)))
+      fun wide n =
+        let
+          val name = "wide" ^ i n and last = i ((n - 1) div 100 * 100) and final = "a" ^ i (n - 1)
+          fun value k =
+            if k = 0 then ""
+            else "    val a" ^ i k ^ " = Word.andb (a" ^ i (k - 1) ^ " * 0w3 + 0w" ^ i k ^ ", 0wxFFFFF)"
+                 ^ (if k mod 100 = 0 then " val l" ^ i k ^ " = [a" ^ i k ^ "] val r" ^ i k ^ " = real (Word.toInt a" ^ i k ^ ")" else "") ^ "\n"
+          fun read k =
+            if k >= n then ""
+            else " + a" ^ i k ^ (if k > 0 andalso k mod 100 = 0 then " + hd l" ^ i k ^ " + Word.fromInt (round r" ^ i k ^ ")" else "")
+        in
+          String.concat
+            ["fun ", name, " (n : int, a0 : word) : word =\n  let\n", upTo (n, 1, value),
+             "    val s =\n      if n = 0 then (Runtime.collect (); raise Bottom ", final, ")\n",
+             "      else if n = 1 then (", name, " (0, ", final, ") handle Bottom w => w + a1 + hd l", last, " + Word.fromInt (round r", last, "))\n",
+             "      else ", name, " (n - 1, ", final, ")\n",
+             upTo (n, 8, fn k => "    val s = Word.andb (s" ^ String.concat (List.tabulate (8, fn j => read (k + j))) ^ ", 0wxFFFFF)\n"),
+             "  in s end\n"]
+        end
+    in
+      String.concat
+        (["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n", "exception Bottom of word\n"]
+         @ List.map wide frameSizes
+         @ ["fun on (d, f) : word = if d = 0 then f (valOf (Int.fromString \"4\"), 0w1) else 0w1 + on (d - 1, f)\n",
+            "fun say f = print (Word.toString (List.foldl (fn (d, s) => s + on (d, f)) 0w0 [",
+            String.concatWith ", " (List.map i frameDepths), "]) ^ \"\\n\")\n"]
+         @ List.map (fn n => "val () = say wide" ^ i n ^ "\n") frameSizes)
+    end
+  (* what it prints of the function that keeps n values *)
+  fun framesResult n =
+    let
+      fun low w = Word.andb (w, 0wxFFFFF)
+      fun frame (d, a0) =
+        let
+          fun from (k, a) = if k = n then [] else let val a = low (a * 0w3 + Word.fromInt k) in a :: from (k + 1, a) end
+          val a = Vector.fromList (a0 :: from (1, a0))
+          val final = Vector.sub (a, n - 1)
+          fun times k = if k > 0 andalso k mod 100 = 0 then 0w3 else 0w1
+        in
+          if d = 0 then final
+          else
+            let val s = frame (d - 1, final)
+                val s = if d > 1 then s else s + Vector.sub (a, 1) + 0w2 * Vector.sub (a, (n - 1) div 100 * 100)
+            in Vector.foldli (fn (k, x, s) => low (s + times k * x)) s a end
+        end
+      val one = frame (4, 0w1)
+    in Word.toString (List.foldl (fn (d, s) => s + Word.fromInt d + one) 0w0 frameDepths) ^ "\n" end
+  (* The heap is checked before each collection: a slot that the claim of
+     the frame's room left as it was would show there. *)
+  fun frames machine () =
+    let
+      val dir = directory (case machine of Here => "frames" | AArch64 => "frames-aarch64")
+      val native = case machine of Here => "--native" | AArch64 => "--native=aarch64-linux"
+      val by = case machine of Here => [] | AArch64 => ["qemu-aarch64", "-L", env ("A64ROOT", "/usr/aarch64-linux-gnu")]
+      val src = dir ^ "/frames.sml" and exe = dir ^ "/frames"
+      val () = write (src, framesProgram ())
+      fun ok (step, envf, command) =
+        require (execute envf dir step command "" = 0, step ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ step ^ ".err"))
+    in
+      ok ("compile", setEnv ("RUNE_NATIVE_STATS", "2"), ["bin/rune", native, src, "-o", exe]);
+      case List.find (String.isPrefix "native: not ") (lines (read (dir ^ "/compile.err"))) of
+        SOME l => require (false, "a function without native code: " ^ l)
+      | NONE => ();
+      ok ("run", setEnv ("RUNEVM_OPTIONS", "--gc-verify"), by @ [exe]);
+      require (read (dir ^ "/run.out") = String.concat (List.map framesResult frameSizes),
+               "prints " ^ String.concatWith ", " (lines (read (dir ^ "/run.out"))))
+    end
+
   (* ---- a tag past 16 bits ---- *)
   (* A match of a constructor whose tag is past the 16 bits an object's
      header has for one is made native like any other, and tells it from an
@@ -917,6 +999,8 @@ struct
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
     | command ["native-room"] = SOME (protect "room" (room Here))
     | command ["native-room", "--aarch64"] = SOME (protect "room-aarch64" (room AArch64))
+    | command ["native-frames"] = SOME (protect "frames" (frames Here))
+    | command ["native-frames", "--aarch64"] = SOME (protect "frames-aarch64" (frames AArch64))
     | command ["native-far-tag"] = SOME (protect "far-tag" farTag)
     | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
     | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))

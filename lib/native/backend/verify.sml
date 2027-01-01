@@ -54,11 +54,10 @@ struct
 
   (* one function: its name for the messages, the allocation's items and
      slots, its handlers' labels, its parameters, the bytecode's range of
-     pcs, the most slots the target's frames have, whether its return words
-     are the landings' addresses (x86-64), which are odd then, and what the
-     emission made of it *)
+     pcs, whether the target's return words are the landings' addresses
+     (x86-64), which are odd then, and what the emission made of it *)
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
-            codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
+            codeRange = (cstart : int, _ : int), oddLandings : bool, out : 'fixup fnOut} : unit =
     let
       val {frame, need, code, regEntry, lands, sets, told, size, tables, blocks, ...} = out
       val total = Word8Vector.length code
@@ -66,7 +65,7 @@ struct
       fun bad m = fail (name, m)
 
       (* ---- the frame ---- *)
-      val () = if frame < 1 orelse frame > maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
+      val () = if frame < 1 orelse frame >= mostSlots then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
       val () = if nslots > frame then bad ("spill slots to " ^ Int.toString nslots ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if nraw > frame then bad ("raw slots to " ^ Int.toString nraw ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if need < frame then bad "less room than the frame" else ()

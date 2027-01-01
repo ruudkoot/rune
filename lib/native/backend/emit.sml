@@ -32,8 +32,6 @@ struct
     else (realSet := IntMap.insert (!realSet, x, ()); reals := x :: !reals)
 
   val slotSize = NativeLayout.VALUE_SIZE
-  val syncTop = IntInf.pow (2, M.syncTopBits)
-  val syncTopInt = IntInf.toInt syncTop
   (* most: the most arguments a call of the function passes *)
   fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
@@ -43,7 +41,6 @@ struct
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
       val frame = frameSlots (nslots, nraw)
-      val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       (* the room it asks for: above the frame, the header of a callee's and
          the arguments of a call, written there before the callee asks, or
          those of a primitive; in code made for fibers no less than a call
@@ -181,12 +178,7 @@ struct
       fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
       fun helperOp name = (noteHelper name; M.place ("H" ^ name))
       fun real (ix, d) = (noteReal ix; M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
-      (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
-      val fidWord = IntInf.* (IntInf.fromInt fid, syncTop)
-      fun syncCode (sp, mask : IntInf.int, pc) =
-        (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
-         if fid >= M.maxFunctions then unsup "a function past the sync's bits" else ();
-         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = mask}))
+      fun syncCode (sp, mask : IntInf.int, pc) = M.sync (ins, {pc = pc, func = fid, top = sp, live = mask})
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)

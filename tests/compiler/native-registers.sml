@@ -45,7 +45,7 @@ struct
   fun define v = item {name = "value", uses = [], defs = [v], temps = [], early = false, call = false, slots = []}
 
   val target : unit NativeAlloc.target =
-    {gPool = List.tabulate (mostG, fn r => r), fPool = fn () => List.tabulate (mostF, fn r => r), maxFrame = 4000,
+    {gPool = List.tabulate (mostG, fn r => r), fPool = fn () => List.tabulate (mostF, fn r => r),
      load = fn _ => fn () => (), store = fn _ => fn () => ()}
   fun one k =
     let

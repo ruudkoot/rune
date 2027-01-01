@@ -55,7 +55,7 @@ struct
   (* ---- the allocation's target: its registers, and the spills: a value
      in its slot, a real's bits in its raw one (D27 B) ---- *)
   val spills : env NativeAlloc.target =
-    {gPool = M.gPool, fPool = M.fPool, maxFrame = M.maxFrame,
+    {gPool = M.gPool, fPool = M.fPool,
      load = fn {slot, into} => fn env as Env e =>
        if isRaw slot then (#raws e (); M.loadRaw (#seq e (), #d e into, s1, rawIndex slot))
        else loadSlot (env, slot, #d e into),
