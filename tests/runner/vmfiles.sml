@@ -194,6 +194,30 @@ struct
           val () = mkdirs directory
         in crafted (fn () => VMCrafted.mutants {vm = vm, prog = compiled (directory, options), directory = directory, n = 500}) end
     in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]) end
+  (* what the VM asks of the C library by an older version in every other build
+     (runtime/sys/glibc_floor.h), called where the sanitizer's library has it
+     too: strtol by a child that is started anew, the scanfs by the sizes of
+     the process *)
+  fun library () =
+    let
+      val dir = fresh "library-asan"
+      (* the sanitizer's own line, where there is one *)
+      fun found err = case List.find (String.isSubstring "ERROR: ") (lines err) of
+          SOME l => l
+        | NONE => String.toString (String.substring (err, 0, Int.min (200, size err)))
+      fun one (vm, options) =
+        let
+          val directory = dir ^ "/" ^ OS.Path.file vm
+          val () = mkdirs directory
+          val {at, ...} = runs directory
+          val prog = compiled (directory, options)
+          val {status, out, err, ...} = at ["timeout", "60", fromRoot vm, "--emulate-fork", prog, "fork"]
+          val () = need (status = 0 andalso length (String.tokens Char.isSpace out) = 2,
+                         vm ^ ", a child started anew: status " ^ Int.toString status ^ ", " ^ found err)
+          val {status, err, ...} = at ["/usr/bin/env", "RUNE_MEMSTAT=1", fromRoot vm, "--stats", prog, "live"]
+        in need (status = 0 andalso String.isSubstring "runevm: memstat: VmPeak " err,
+                 vm ^ ", the sizes of the process: status " ^ Int.toString status ^ ", " ^ found err) end
+    in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]); say "PASS the C library under the address sanitizer\n" end
   fun natives () =
     let val dir = fresh "native-tables"
     in crafted (fn () => VMCrafted.natives {vm = "bin/runevm", prog = compiled (dir, ["--native"]), directory = dir}) end
@@ -225,6 +249,7 @@ struct
      ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
     (* (by this name the runner sees a sanitizer's, whose address space it does not bound) *)
     ("mutants-asan", mutants, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
+    ("library-asan", library, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
     ("native-tables", natives, ["bin/runevm"], 200) ::
     ("unit", unit, ["bin/runevm"], 200) ::
     []
@@ -237,6 +262,7 @@ struct
   fun level "images-32" = ["nightly", "campaign-only", "vm", "portability", "test-portability"]
     | level "images-ppc64" = level "images-32"
     | level "mutants-asan" = ["nightly", "campaign-only", "vm"]
+    | level "library-asan" = level "mutants-asan"
     | level "unit" = ["nightly", "campaign-only"]
     | level "native-tables" = ["nightly", "campaign-only"]
     | level _ = ["check"]

@@ -703,7 +703,8 @@ The VMs built on x86-64 glibc are meant to start on glibc 2.34 (RHEL 9's). A
 binary asks for the newest version of each symbol it uses, and glibc 2.38 gave
 `fmod`, `strtol` and the `scanf`s new ones, so `runtime/sys/glibc_floor.h` binds
 them to the older ones, which do the same for the VMs
-(`-DRUNE_NEWEST_GLIBC` leaves them alone). `make
+(`-DRUNE_NEWEST_GLIBC` leaves them alone, and so does a build with a
+sanitizer, whose library has some of them too). `make
 airgap-kit` checks every binary it ships against that bound and names any symbol
 past it. An executable that `rune --native` makes asks for the versions the
 runtime's table names, so the bound is its too: the kit's check reads the

@@ -3753,7 +3753,9 @@ code), and images whose objects, pointers, frames or length are changed
 (`images`). Of the level campaign are the same images on a machine of 32 bits
 and on a big-endian one (`images-32`, `images-ppc64`); a thousand images with four bytes
 changed at places that a fixed sequence gives, each refused or carried on to
-an end that a program has, under the address sanitizer (`mutants-asan`); the tables
+an end that a program has, under the address sanitizer (`mutants-asan`); the functions
+of the C library that the other builds ask for by an older version, called under
+that sanitizer, whose library has them too (`library-asan`); the tables
 of native code (`native-tables`); and a unit without its representations
 (`unit`).
 
