@@ -394,20 +394,34 @@ struct
               else NONE
         end
       val runs = valOf (Int.fromString (#runs m))
-      fun first n side = let fun go k = if k > n then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
-      val seen = first runs ("mutant", mutant)
+      (* the runs made while there are to be more, and what was wrong with the
+         last; of a run that was right nothing is kept *)
+      fun first more side =
+        let
+          fun go k = if not (more k) then (k - 1, NONE)
+                     else case wrong side k of
+                       NONE => (rmTree (dir ^ "/" ^ #1 side ^ "-" ^ Int.toString k); go (k + 1))
+                     | why => (k, why)
+        in go 1 end
+      (* A row has many runs where a fault shows by the processors' timing
+         alone. How often it does so is the machine's: one that 39 runs of 40
+         show on one machine none of 40 did on GitHub's, so such a mutant is
+         tried on for as long as that takes, up to five minutes. *)
+      val since = Time.now ()
+      fun tried k = k <= runs orelse killed m andalso runs >= 10 andalso Time.< (Time.- (Time.now (), since), Time.fromSeconds 300)
+      val (made, seen) = first tried ("mutant", mutant)
       (* What the mutant was seen in has to be right without the edit, the same
-         runs of it, and five where that took fewer. The runs a row may take are
-         many where a fault shows by the processors' timing alone. *)
-      val () = case first (Int.min (runs, case seen of SOME (k, _) => Int.max (k, 5) | NONE => 5)) ("control", control) of
+         runs of it, and five where that took fewer. *)
+      val controls = Int.max (Int.min (runs, 5), if isSome seen then made else 0)
+      val () = case #2 (first (fn k => k <= controls) ("control", control)) of
                  NONE => ()
-               | SOME (_, why) => raise Failed (id ^ ": the " ^ (if inLibrary m then "library" else "VM") ^ " without the edit goes wrong: " ^ why)
+               | SOME why => raise Failed (id ^ ": the " ^ (if inLibrary m then "library" else "VM") ^ " without the edit goes wrong: " ^ why)
     in
       case (seen, killed m) of
-        (SOME (k, why), true) => say (id ^ " is killed in run " ^ Int.toString k ^ " of " ^ #runs m ^ ": " ^ why ^ "\n")
+        (SOME why, true) => say (id ^ " is killed in run " ^ Int.toString made ^ ": " ^ why ^ "\n")
       | (NONE, false) => say (id ^ " " ^ #state m ^ "\n")
-      | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)
-      | (SOME (_, why), false) => raise Failed (id ^ " is listed as " ^ #state m ^ " and is killed: " ^ why)
+      | (NONE, true) => raise Failed (id ^ " is not killed in " ^ Int.toString made ^ " runs: " ^ #rule m)
+      | (SOME why, false) => raise Failed (id ^ " is listed as " ^ #state m ^ " and is killed: " ^ why)
     end
   fun one id = let val m = find id in if byGenmc m then oneByGenmc m else oneBuilt id end
 end

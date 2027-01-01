@@ -17,8 +17,9 @@
 #                tests/runtime/io_test.c under the address sanitizer, windows, the same test on Windows, or library, a suite of
 #                lib/concurrent compiled over the edited library, whose fibers give way as its --slice says, or repl, a
 #                transcript typed to the REPL built with the edit
-#   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, after the level to
-#                compile it at (-O0) where that is not the default, and the options of runevm
+#   runs, run    how many runs may be needed, of which ten or more say that the fault shows by the processors' timing alone: it is
+#                tried on then, up to five minutes, where a machine has it seldom; the program, whose .args and .expected are
+#                beside it, after the level to compile it at (-O0) where that is not the default, and the options of runevm
 #                (--native is the compiler's too). A library's and the REPL's runs after the first
 #                have a --slice of one more each
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
@@ -234,7 +235,7 @@ shade-end	a cycle does not end while stacks are left to shade	killed	Mark end_fl
 shade-claim	a stack that a cycle takes is claimed first, by a marker or by the worker that is to run its fiber	killed	Mark no_claim	runtime/gc/together.h	if (!waits) return 0;	return 0;	directed	1	tests/runtime/collectors_test beside	-
 shade-walked	... and finds, once that walk is over, that everything was read before	killed	-	runtime/gc/together.h	uint32_t now) { __atomic_store_n(stack, now, __ATOMIC_RELEASE); }	uint32_t now) { __atomic_store_n(stack, now, __ATOMIC_RELAXED); }	queues	1	tests/concurrency/genmc/together_harness.c 15	-
 shade-name	a parked stack is taken where the name of its fiber is marked	killed	Mark name_alone	runtime/gc/cycle.c	                gc_fiber_reached(vm, o);\n		heap	25	tests/fibers/parked.sml --workers=4 --jit=off --gc low-pause --gc-stress 23 --gc-stress-cycles --gc-verify	-
-shade-woken	a fiber made ready while a cycle marks is named to it, or what alone reached it may be gone before it runs	killed	Mark wake_unflagged	runtime/fiber.c	    if (vm->gc.marking && fiber_due(vm, f)) gc_fiber_later(vm, f);	    (void)0;	heap	25	tests/fibers/parked.sml --workers=8 --jit=off --gc low-pause --gc-stress 1 --gc-stress-cycles --gc-verify	the other half is thunk-wait-shade: the owner whose name a waiter's replaces
+shade-woken	a fiber made ready while a cycle marks is named to it, or what alone reached it may be gone before it runs	killed	Mark wake_unflagged	runtime/fiber.c	    if (vm->gc.marking && fiber_due(vm, f)) gc_fiber_later(vm, f);	    (void)0;	heap	25	tests/fibers/passed.sml --workers=4 --jit=off --gc low-pause --gc-stress 1 --gc-stress-cycles --gc-verify	the other half is thunk-wait-shade: the owner whose name a waiter's replaces; whom a socket wakes, and nobody runs before the cycle ends: in 20 runs of 20, of parked.sml in 8 of 40
 mark-atomic	a collector sets a mark, a bit of a word that others write, by an atomic or, which says whether another was first	killed	Mark plain_or	runtime/gc/together.h	return !(__atomic_fetch_or(word, bit, __ATOMIC_RELAXED) & bit);	uint64_t was = __atomic_load_n(word, __ATOMIC_RELAXED); __atomic_store_n(word, was | bit, __ATOMIC_RELAXED); return !(was & bit);	queues	1	tests/concurrency/genmc/together_harness.c 8	-
 mark-claim	... and what has a number of its own is had by an exchange, which says the same: a global, a function's table, a large object, the stack of a fiber	killed	-	runtime/gc/together.h	&& __atomic_exchange_n((p), (now), __ATOMIC_RELAXED) != (now))	&& (__atomic_store_n((p), (now), __ATOMIC_RELAXED), 1))	queues	1	tests/concurrency/genmc/together_harness.c 11	-
 mark-copy	a copy that a collection of the whole heap makes has its mark before anybody can be told of it	killed	-	runtime/gc/together.h	    begins_mark(word, bit);\n    if (forward_swap(header, was, to)) return 1;	    if (forward_swap(header, was, to)) { begins_mark(word, bit); return 1; }	queues	1	tests/concurrency/genmc/together_harness.c 9	-

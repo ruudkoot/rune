@@ -153,7 +153,10 @@ these unmended, and two tests that did not end within their ten minutes were und
 search for them found a wrong result that no check had shown (`callback-given`), and a suite that does not end says since
 after which of its tests. What came after the merge is a second pull request. CI has no Windows, whose tests were run
 here once more over that: one of 4,059 did not end, by a fault that is as old as several workers on Windows
-(`port-for-one`).
+(`port-for-one`). The owner merged that one the same evening. Master's check and the nightly after it, the first on
+MLton and Poly/ML with this work, showed three faults more, none of them a wrong result of a program
+(`host-constants`, `woken-by-chance`, `guard-gap`, `lang-limit`), and the check that was written for the first an older one
+(`pack-real32`): a third pull request.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -20886,6 +20889,44 @@ Without that option a worker looks in its own port at the end of its quantum at 
 the time until then, or as long as a call of foreign code takes that computes. No result was wrong. **Mended**: the
 ports are made for 65,536, and the program of the test ended in each of 1,355 runs. The test `looked-and-busy` of `tests/runtime/io_test.c` holds it, and the mutant
 `io-port-owner` is the old way.
+
+**`host-constants`: another compiler has no `BinIO`, `Unix`, `Windows` nor `WideTextIO` of Rune's library** (found
+2026-12-31 by the first nightly after the merge, on Poly/ML; ours, since M14). A constant of a type that the library
+makes is Rune's own to read, by the library's `_overload`; another compiler refuses it, leaves the file out and then
+all that uses it. `BinIO.input1` had `0w0` for an element of `Word8`, and `WideTextIO.input1` a character for one of
+`WideChar`, since `9bcd9b4ce1`, a day after `87596cc906` had taken such a constant out of the same file. Three checks
+of the library's signatures and one of `Posix.FileSys` failed, and fourteen suites were skipped, which said more. MLton's
+job showed the same, and that a deviation written down for it is one no longer: a stream keeps there what is not written
+yet, as on the VM. What Rune
+compiles was right. **Mended**, and a check without a host holds it (`low-level/hygiene-basis-constants`, 2.5 s): a
+copy of the library without the `_overload` lines, at which Rune refuses what a host does.
+
+**`pack-real32`: another compiler has no `PackReal32Big` nor `PackReal32Little`** (found 2026-12-31 by that check;
+master's, older than this work). Seven constants of `Word32` in the file, for which Poly/ML had always left it out, as the
+nightly's report says of the two and nobody asked why. **Mended** in a commit of its own: they are
+made by `Word32.fromLarge`.
+
+**`woken-by-chance`: a mutant that is caught in one run of five** (found 2026-12-31 in master's check after the merge;
+the test's, since M18). `shade-woken`, by which a fiber that is made ready is not named to the cycle that marks, was
+not killed in 25 runs of `tests/fibers/parked.sml` on GitHub, after four checks in which it was. Here it is killed in 8
+runs of 40 `[counted]`. The fiber has to be ready still when the cycle ends, and there each is run almost at once.
+**Mended**: it runs `tests/fibers/passed.sml`, whose fibers a socket wakes, and is killed in the first run, 20 times of
+20; the VM with the rule is right in 20 of 20.
+Then `monitor-told` was not killed in its 40 runs by the nightly started on this branch, though 39 runs of 40 do it here
+and the seven checks and nightlies before it that gave it 40 had all seen it `[counted]`. How often a fault of timing
+shows is the machine's: a survey of all 106 such mutants on this one, each of which was caught, had not told.
+**Mended** for all of them: a mutant whose row has ten runs or more is tried on past those, for up to five minutes. One
+that is caught costs what it did.
+
+**`guard-gap`: `make check` does not reach what the campaign does** (found 2026-12-31 by the nightly's coverage guard
+after the merge; ours). 124 lines and 124 arcs of the runtime were reached by the campaign's runs of `tests/lang`
+alone, where the baseline allows 5 and 5: `make guard` had not been run on this branch. **Mended**: 22 pairs of a program and a way
+more in the level milestone, 4 s of CPU in all, found as `docs/testing.md` says (*The coverage guard*).
+
+**`lang-limit`: a job of the nightly had no time left** (found 2027-01-01 by the nightly started on this branch by hand;
+ours). `lang-1` was cut off at its 120 minutes with 22,185 of 22,199 tests done and none failed, and `lang-2` ended in its
+119th: GitHub's runners differ, and the same tests took 12 % more CPU in one of the five jobs than the night before and
+21 % less in another. **Mended**: 180 minutes for the jobs `rune`, as those of the hosts have.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17
