@@ -164,6 +164,7 @@ handler:
   INT 1 1
   INT 2 0
   PRIM int_div 3 1 2
+  POPHANDLER
   JUMP @bad
 handler2:
   CATCH 4
