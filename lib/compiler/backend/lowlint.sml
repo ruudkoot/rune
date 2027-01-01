@@ -36,7 +36,8 @@
      that takes it (Prims.repsOf, from the primitive's type), a field of a
      tuple or a constructor made in the function, a block's or a known
      function's parameter it is passed to, what a closure's function reads
-     of a value it captures, and an exception. A value goes from where it
+     of a value it captures, an exception, and of a unit what was cast to
+     it. A value goes from where it
      is made to where it is taken, under the order x <= x, x <= any,
      con0 <= con, ptr <= con: what is below is right; what is above, a
      downcast -- any into a typed representation, con into con0 or ptr --
@@ -405,7 +406,14 @@ struct
                    Prim (name, xs) =>
                      (case Prims.repsOf name of
                         SOME (rs, _) => args (here, xs, List.map repOfCode rs, fn k => "argument " ^ Int.toString k ^ " of " ^ name)
-                      | NONE => ())
+                      | NONE => ();
+                      (* a cast takes anything and gives anything, but gives no unit of what is known for none *)
+                      case (name, xs) of
+                        ("unsafe_cast", [y]) =>
+                          if repOf x = RUnit andalso not (below (RUnit, repOf y))
+                          then bug (here ^ ": v" ^ Int.toString x ^ " is unit where what is cast, v" ^ Int.toString y ^ ", is " ^ repName (repOf y))
+                          else ()
+                      | _ => ())
                  | Select (k, v) => (case StampTable.find (made, v) of SOME (Tuple parts) => field (here, x, v, parts, k) | _ => ())
                  | Field (tag, k, v) =>
                      (case StampTable.find (made, v) of SOME (Con (tag', parts)) => if tag = tag' then field (here, x, v, parts, k) else () | _ => ())

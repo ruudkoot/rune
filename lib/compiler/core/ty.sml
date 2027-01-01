@@ -657,15 +657,18 @@ struct
      seen whatever its datatype, through which a functor's body builds and
      takes apart a constructor whose layout its parameter leaves open, by
      the descriptor its argument gives (Translate): `flatN` has a
-     constructor of each tag below flatTags, whose argument is N units, a
-     tuple of them laid out flat for N >= 2, and one boxed for N = 1. A
-     type name of the basis, below the elaborator's first (Types), which no
+     constructor of each tag below flatTags, whose argument is N values of
+     the erased type, any (Types.anyTycon), for what each holds is not known
+     there: a tuple of them laid out flat for N >= 2, and one boxed for
+     N = 1. A type name of the basis, below the elaborator's first (Types), which no
      declaration makes and no table holds *)
   val flatTags = 256
   val maxFlat = 8
   fun flatStamp (n : int) : int = 20 + n
   fun flatOf (stamp : int) : int option = if stamp > 20 andalso stamp <= 20 + maxFlat then SOME (stamp - 20) else NONE
-  fun flatArg (n : int) : ty = tuple (if n = 1 then [] else List.tabulate (n, fn _ => tuple []))
+  fun flatArg (n : int) : ty =
+    let val any = con (#stamp Types.anyTycon, #name Types.anyTycon, [])
+    in if n = 1 then any else tuple (List.tabulate (n, fn _ => any)) end
   fun flat (n : int) : ty = con (flatStamp n, "flat" ^ Int.toString n, [])
 
   (* A datatype's information, its parameters with its extra ones after

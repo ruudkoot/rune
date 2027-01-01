@@ -1716,7 +1716,7 @@ struct
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+         ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither any nor flat"),
          ("names", "is wanted"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
@@ -1726,7 +1726,7 @@ struct
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is set, which no Do before lists"), ("do-unset", unset),
-           ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+           ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither any nor flat"),
            ("names", "is wanted")]
       @ at "midcanon"
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
@@ -1736,7 +1736,7 @@ struct
            ("names", "a list of another length")]
       @ at "expand"
           [("scope", notInScope), ("mkexn-copy", payload), ("functor-view", "the primitive functor_view of type string -> int"),
-           ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
+           ("open-cast", "neither any nor flat"), poly, ("do-unset", unset)]
       @ at "shake" [("scope", notInScope), poly]
       @ at "lift" [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
       @ at "workers" [("nary", "used as a value"), ("tyargs", "abstracts over")]

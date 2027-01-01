@@ -925,8 +925,8 @@ records for it only at 2.
     `exception E of 'a` in a function is checked at `'a` in the function
     and at the types of each copy made of it;
   - the cast the compiler makes, an `open_cast` (*Functors compiled once*,
-    below), is to or from a flat type (`unit`, a tuple of units, `Ty.flat
-    n`); the program's own `unsafe_cast` is anything;
+    below), is to or from a flat type (`any`, a tuple of them, `Ty.flat
+    n`) and never to or from `unit`; the program's own `unsafe_cast` is anything;
   - a value of type `any` is made only by a cast and used only by one: a
     primitive that is no cast gives one only as what it takes out of what
     holds it (a `ref`, an array, a vector, a suspension: its description's
@@ -1144,8 +1144,9 @@ gives one is refused as for any option it does not know.
   test is `open_fits`, a primitive of its own), and otherwise calls the
   body's functions for it (`Translate.openFuns`), which see the object
   through `Ty.flat n`, a datatype of the basis whose constructors have `n`
-  fields, by a cast of their own (`open_cast`, which Lower makes an
-  `unsafe_cast`, and the lints hold to a flat side). A polymorphic one is
+  fields, each of the erased type (below), since what one holds is not known
+  there, by a cast of their own (`open_cast`, which Lower makes an
+  `unsafe_cast`, and the lints hold to a flat side and to no unit). A polymorphic one is
   made so each way at its forall's type, a join point's parameter.
   Simplify's equality functions leave such a datatype to
   `poly_eq`. Only the constructors the body uses get the functions.
@@ -2857,8 +2858,10 @@ plans/correctness/linting.md, M2):
   `src/isa/prims.sml`, which `runeisa` reads as an SML type: `PrimTys`),
   a field of a tuple or a constructor made in the
   function, a block's or a known function's parameter it is passed to,
-  what a closure's function reads of a value it captures, and an
-  exception. A value goes from where it is made to where it is taken,
+  what a closure's function reads of a value it captures, an
+  exception, and of a unit what was cast to it (`unsafe_cast`, which says of
+  no other what it is given): native code stores a unit with no write barrier.
+  A value goes from where it is made to where it is taken,
   under the order x <= x, x <= any, con0 <= con, ptr <= con: what is
   below is right; what is above is a downcast -- any into a typed
   representation, con into con0 or ptr -- which only ML's types justify,
