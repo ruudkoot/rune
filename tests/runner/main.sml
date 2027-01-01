@@ -454,8 +454,9 @@ struct
       (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   (* a filtered run makes what its tests need and no more (testing-time's
      M8): what a dry run of heap/* and of one program of tests/lang on the
-     VM of gcbits would make; and the frozen Basis, for those that count on
-     its units *)
+     VM of gcbits would make; the VM that a program runs on in an oracle and
+     in a way of rhc's; and the frozen Basis, for those that count on its
+     units *)
   val dryRunNeeds =
     Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
       [Test.it "dry-run-needs"
@@ -468,6 +469,10 @@ struct
                  ^ "case \" $h\" in *' bin/rhc '*) echo \"FAIL heap/* would make bin/rhc: $h\";; esac\n"
                  ^ "g=$(\"$t\" run --dry-run 'lang/register-gcbits/basis.array_ops' | made) || exit 1\n"
                  ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"
+                 ^ "l=$(\"$t\" run --dry-run levels/tak | made) || exit 1\n"
+                 ^ "case \" $l\" in *' bin/rune-stack '*'bin/runevm-stack '*) ;; *) echo \"FAIL levels/tak would not make the stack's compiler and VM: $l\";; esac\n"
+                 ^ "s=$(\"$t\" run --dry-run hs/lang/test/cls.fixity.inclass | made) || exit 1\n"
+                 ^ "case \" $s\" in *' bin/runevm-stack '*) ;; *) echo \"FAIL hs/lang/test/cls.fixity.inclass would not make the stack VM: $s\";; esac\n"
                  ^ "set -- incremental/S1 cache-random/compiler compiler-mutants/cache-C8 scenarios/dist/frozen\n"
                  ^ "c=$(\"$t\" run --dry-run \"$@\") || exit 1\n"
                  ^ "for f; do echo \"$c\" | grep \"^run $f .* lib/cache/indexes[ )]\" > /dev/null || echo \"FAIL $f does not need lib/cache/indexes\"; done\n"],

@@ -2553,7 +2553,7 @@ struct
         | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
         | "exe-one" :: "--aarch64" :: _ => [#vm forA64, "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
-                    else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
+                    else if starts ["levels", "positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
                     else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
                     then ["bin/rune-boot", "bin/rune.rbc", "bin/rune.stack.rbc"] @ stack
                     else []
