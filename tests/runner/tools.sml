@@ -1599,6 +1599,27 @@ struct
                 ("with-only", "valfun", true), ("with-only", "simplify", false)]
     end
 
+  (* ---- what the Basis Library says in SML though there is a primitive of
+     it, since compiled code calls that in C: no code of a program that uses
+     it has the primitive *)
+  fun basisPrims () =
+    let
+      val dir = run ^ "/compiler/basis-prims"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun ran (cmd, out) = exec {cmd = cmd, dir = NONE, stdin = "", stdout = f out, stderr = f "err", timeout = 300} = 0
+    in
+      if not (ran (["bin/rune", "--dump-after=lower", "-o", f "p.rbc", "tests/compiler/basis-prims.sml"], "low"))
+      then fail ("compiler.basis-prims: does not compile: " ^ firstLine (f "err"))
+      else if not (contains (f "low", "real_lt")) then fail "compiler.basis-prims: --dump-after=lower printed no code"
+      else
+        List.app (fn p => if contains (f "low", p) then fail ("compiler.basis-prims: the code has the primitive " ^ p) else ())
+                 ["int_abs", "int64_abs", "real_is_nan"];
+      if not (ran (["bin/runevm", f "p.rbc"], "out")) then fail ("compiler.basis-prims: the program fails: " ^ firstLine (f "err"))
+      else if lines (read (f "out")) = List.tabulate (7, fn _ => "true") then ()
+      else fail ("compiler.basis-prims: the program printed " ^ read (f "out"))
+    end
+
   (* ---- a client of the compiler from Mid on (the haskell98 roadmap's M4):
      built from the layer alone (lib/compiler/mid.build), where a name of
      the elaborator does not compile; Mid's text through its list of passes,
@@ -2490,6 +2511,7 @@ struct
     | ["compiler", rune] => SOME (fn () => compilerProtection rune)
     | ["compiler-lint-rules"] => SOME lintRules
     | ["compiler-pass-names"] => SOME passNames
+    | ["compiler-basis-prims"] => SOME basisPrims
     | ["compiler-mid-client"] => SOME midClient
     | ["compiler-mid-readback"] => SOME midReadback
     | ["fault-one", spec] => SOME (fn () => faultOne spec)
@@ -2987,6 +3009,7 @@ struct
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))
              :: tagged ["test"] (job ("lint-rules", ["compiler-lint-rules"], [], 800, 900))
              :: tagged ["test"] (job ("pass-names", ["compiler-pass-names"], [], 500, 600))
+             :: tagged ["test"] (job ("basis-prims", ["compiler-basis-prims"], [], 500, 600))
              :: tagged ["test"] (job ("mid-client", ["compiler-mid-client"], [], 800, 900))
              :: tagged ["test"] (job ("mid-readback", ["compiler-mid-readback"], [], 1500, 900))
              :: [tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))])),

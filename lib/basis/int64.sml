@@ -39,11 +39,11 @@ struct
   val quot = _prim "int64_quot" : int * int -> int
   val rem = _prim "int64_rem" : int * int -> int
   val ~ = _prim "int64_neg" : int -> int
-  val abs = _prim "int64_abs" : int -> int
   val op < = _prim "int64_lt" : int * int -> bool
   val op <= = _prim "int64_le" : int * int -> bool
   val op > = _prim "int64_gt" : int * int -> bool
   val op >= = _prim "int64_ge" : int * int -> bool
+  fun abs (a : int) = if a < 0 then ~ a else a   (* in SML, as Int's is *)
 
   (* one that every Int.int holds at once, and any other through its pieces of
      24 bits, the first signed, the others not *)
