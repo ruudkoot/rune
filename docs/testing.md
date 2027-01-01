@@ -3995,8 +3995,10 @@ of its input, as the options of a `.vmargs` file are.
 `fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
-here; of those that wait it holds what they print, on Windows' backend and,
-under qemu, on a Linux that cannot read without waiting (`preadv2`). It runs
+here, on Windows to those of the first way there, where a fiber waits for the
+write of each `print`, some steps more than here; of those that wait it holds
+what they print, on Windows' backend and, under qemu, on a Linux that cannot
+read without waiting (`preadv2`). It runs
 `engines` on those of 32 bits, of the other byte order and of the stack
 bytecode. A park inside a callback of foreign code is in `ffi/runtime`
 (`tests/ffi/callback-fibers.sml`), and so are the foreign calls that are
@@ -4015,7 +4017,10 @@ Windows. The builds are those at `-O1`, whole and by halves, with no slice, at
 those of 2, 7 and 50 and by the clock, and the collector's stress collects a
 seventh as often as here. `suite/NAME` under each is a program of
 `fibers/suite`, on its three profiles, with half of its functions native too;
-on Windows what it prints alone is held, and not its counts. There a test's
+on Windows what it prints alone is held, and not its counts, as of `rings` and
+`lazyrings`, where a fiber is busy while another's write goes on; nor how often
+any program there switches, which a fiber does for a write that is not over at
+once. There a test's
 output is a pipe, for which the fiber that prints waits, and `sieve-fibers`
 ends while its other fibers still run: how far they get meanwhile is the
 machine's. With the output in a file its counts are the same each time.
