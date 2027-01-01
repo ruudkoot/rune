@@ -420,9 +420,11 @@ in the code when its callee returns (`RESUME_NATIVE` in `RET`), a
 handler pushed by the interpreter runs its code when raised into
 (`RESUME_NATIVE` in `RAISED`), and the driver enters the code of any
 frame it is handed at such a place -- the top level's at its first
-instruction, an image's at its resume point. There is no OSR exit:
-tier 1's frame is the interpreter's, so there is nothing to
+instruction, an image's at its resume point. Tier 1 has no OSR exit:
+its frame is the interpreter's, so there is nothing to
 reconstruct; leaving code for the interpreter is handing the VM back.
+Tier 2, which keeps values in machine registers, has one
+(*Deoptimisation*, below).
 
 **Invalidation.** `jit_invalidate` marks what dies, the function and
 every one whose code jumps straight into code that does (`dies`), then walks

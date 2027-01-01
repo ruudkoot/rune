@@ -788,7 +788,10 @@ what `Runtime.stats` says is live.
   is in a card the barrier marked, and that no slot of the stack below its
   watermark holds one (and in `runevm` that the return barrier is at the
   watermark); a failure is a message naming the
-  collection and status 2. `make test-heap` runs the language's tests so,
+  collection and status 2. It walks the whole heap each time, a minor
+  collection's too, so a run takes the longer the smaller the nursery is
+  beside the heap: most under `--gc low-pause`, whose nursery stays as it
+  is. `make test-heap` runs the language's tests so,
   with a heap of 64 KiB and a nursery of 8 KiB. Under it, as in the
   sanitiser builds, a primitive of rhc's raw-address family that would
   read or write the heap's chunks, the value stack or the frames is a

@@ -210,7 +210,8 @@ typedef struct Handler {
 /* The --jit options of runtime/register (runtime/register/jit.h, docs/plans/jit.md): the mode;
    --jit-stats; --jit-only=SPEC, which functions alone get code; the
    thresholds of --jit=baseline, in calls of a function and in its work,
-   the iterations of its loops and the calls it makes (0: the defaults);
+   the iterations of its loops and its calls a second time (0: the
+   defaults);
    --jit-stress=N, every Nth call into compiled code invalidating it
    instead. */
 typedef struct JitOptions {
@@ -2114,7 +2115,7 @@ int vm_loop(VM *vm);                         /* the dispatch loop alone, from vm
 int vm_jit_arg(const char *arg, JitOptions *jit, int *check);
 int vm_jit_check(void);
 /* RUNEVM_JIT in the environment, the mode where no --jit= is given: taken
-   by runtime/register, ignored by runevm-stack (the compiler runs on it); 0 for a mode
+   by runtime/register, ignored by runevm-stack; 0 for a mode
    that is none. */
 int vm_jit_env(const char *mode, int *out);
 

@@ -455,9 +455,6 @@ struct
                       | (i, Op {clobAll = true, defs, ...}) =>
                           List.app (fn v => if List.exists (fn d => d = v) defs then () else spill v) (#outOf lo i)
                       | _ => ()) its0
-      (* the variant of the -O0 allocator (D25 C, measured in M14 and not
-         taken): every value live into a block spilled, the scan left with
-         the blocks' own *)
       val () = fits ()
       (* what a scan that gives up starts again from, without reloads kept
          for later uses *)

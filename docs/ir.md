@@ -3129,8 +3129,8 @@ function, in turn:
 
 * **Selection** (`select.sml`) makes items, each a sequence of
   instructions over virtual registers (`items.sml`: what it reads, writes and
-  clobbers, its jumps), of a class each, G for values and F for unboxed
-  reals; the runtime's sequences and fast paths are `NativeSequences`,
+  clobbers, its jumps), of a class each, G for values and F for the bits of
+  reals and of 64-bit numbers; the runtime's sequences and fast paths are `NativeSequences`,
   (`NativeSequencesA64`) generated from the JIT's macro-assembler (`make
   templates`), the rest written here. An array of up to 64 elements that has
   just been made is filled as a new object is, with no index to check and no
@@ -3138,8 +3138,8 @@ function, in turn:
   front ends of the other languages emit (`MidBuilder.emitVector`), a quarter
   of the code of a large Scheme program before (`tests/aot/newarray.sml`).
 * **Allocation** (`alloc.sml`): liveness once, from which come what is
-  spilled -- whatever lives across a call or into a handler, to its slot
-  of the frame, a real encoded -- the masks of the collector at each
+  spilled -- whatever lives across a call or into a handler, a value to its slot
+  of the frame, the bits of a number to a raw slot beside the stack -- the masks of the collector at each
   landing and sync, and the check; what a handler needs is live at the
   items it is the innermost installed at alone; a linear scan without splitting, with
   hints, run again with what found no register spilled.

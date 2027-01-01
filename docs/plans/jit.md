@@ -1804,7 +1804,9 @@ M8 to M12 about 6,000, and are planned again after M7.
     the iterations of its loops (`BACKWARD`, a `JUMP` back) and the calls
     it makes, so that a function called once that runs long -- the
     compiler's top level -- is compiled too, and entered when its next
-    callee returns. `--jit=baseline` compiles at the threshold
+    callee returns. (What is counted in `HANDOVER` is the function called, a
+    second time, not the one that calls it: `runtime/register/README.md`,
+    *Tiering*.) `--jit=baseline` compiles at the threshold
     (`--jit-calls=N`, `--jit-work=N`). Without the two additions the
     bootstrap crossed the driver 13 million times (callees compiled only
     when the interpreter called them; the top level never): with them,

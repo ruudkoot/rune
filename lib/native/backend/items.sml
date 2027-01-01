@@ -16,7 +16,7 @@ struct
   exception TooLarge of string
 
   (* ---- virtual registers: G (a general register: a value, tagged) or F
-     (a floating-point one: a real's bits) ---- *)
+     (a floating-point one: the bits of a real or of a 64-bit number) ---- *)
   datatype cls = G | F
   val clsA : cls array ref = ref (Array.array (0, G))
   val originA : int array ref = ref (Array.array (0, 0))
