@@ -31,7 +31,7 @@ struct
       {name = "f", items = items, nslots = 0, nraw = 0, handlers = handlers, nparams = 0, codeRange = (0, 100), maxFrame = 4000, oddLandings = true,
        out = {fid = 0, code = code, fixups = [] : unit list, regEntry = 0, frame = 1, need = 73, lands = [], syncs = [], sets = [], told = [], rows = [], depths = [],
               size = 48, tables = tables, blocks = blocks}}
-  fun table (at, entries) = {item = 0, at = at, entries = entries}
+  fun table (at, entries) = {item = 0, at = at, entries = entries, jumps = []}
   val asMade = {code = codeOf (good, 0), tables = [table (48, 4)], handlers = []}
   fun accepts (what, f) = say ((verify f; true) handle Error.Bug _ => false, what)
   fun refuses (what, f, why) =
@@ -45,11 +45,24 @@ struct
   val () = refuses ("an entry past the code", withStarts [64, 32, 24, 16], "its entry 0 at offset 64")
   val () = refuses ("an entry before the code", withStarts [16, 32, 24, ~8], "its entry 3 at offset ~8")
   val () = refuses ("a case that no entry names", withStarts [16, 32, 16, 16], "without its case at offset 24")
+  (* of a match on a datatype, whose constants and objects are told apart
+     each by a table or by comparisons *)
+  fun jumping (starts, jumps) = {code = codeOf (starts, 0), tables = [{item = 0, at = 48, entries = List.length starts, jumps = jumps}], handlers = []}
+  val () = accepts ("a case told apart outside the table", jumping ([16, 32, 16, 16], [2]))
+  val () = refuses ("a case that neither an entry names nor a comparison", jumping ([16, 32, 16, 16], [1]), "without its case at offset 24")
+  fun two (first, second) =
+    {code = codeOf (first @ second, 0), handlers = [],
+     tables = [{item = 0, at = 48, entries = List.length first, jumps = []},
+               {item = 0, at = 48 + 4 * List.length first, entries = List.length second, jumps = []}]}
+  (* an entry says how far its block is from its own table *)
+  val () = accepts ("two tables, each of some of the cases", two ([16, 32], [24 - 8, 32 - 8]))
+  val () = refuses ("two tables, a case in neither", two ([16, 32], [16 - 8, 32 - 8]), "without its case at offset 24")
+  val () = refuses ("two tables, an entry of the second to no block", two ([16, 32], [40 - 8, 32 - 8]), "its entry 0 at offset 40")
   val () = refuses ("a block that a handler begins", {code = #code asMade, tables = #tables asMade, handlers = [2]}, "of a handler's block")
   val () = refuses ("a table within the code", {code = #code asMade, tables = [table (44, 5)], handlers = []}, "at offset 44")
   val () = refuses ("a table past the end", {code = #code asMade, tables = [table (48, 5)], handlers = []}, "at offset 48 of 64")
   val () = refuses ("a table not at a multiple of 4", {code = codeOf (good, 2), tables = [table (50, 4)], handlers = []}, "at offset 50")
   val () = refuses ("bytes that are of no table", {code = codeOf (good, 4), tables = #tables asMade, handlers = []}, "bytes after its tables")
-  val () = refuses ("a table of an item that does not jump", {code = #code asMade, tables = [{item = 1, at = 48, entries = 4}], handlers = []}, "of no jump")
+  val () = refuses ("a table of an item that does not jump", {code = #code asMade, tables = [{item = 1, at = 48, entries = 4, jumps = []}], handlers = []}, "of no jump")
   val () = OS.Process.exit (if !failed then OS.Process.failure else OS.Process.success)
 end

@@ -2636,7 +2636,18 @@ leaves implicit is explicit.
   ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
   decision D5 B). A `Case` with
   no default is where the value has its last arm's tag, where the others
-  are not. A `Case` of an int, a char or a word (its variable's type, as
+  are not. An `IfTag` and a `Switch` say what the value's datatype has
+  (`Low.constructors`: which constructors are constants, and how many are
+  and how many are objects) where the value's type names it
+  (`Lower.tested`), by which native code leaves out what the datatype
+  answers ([native.md](native.md), *Tests of constructors*): a captured
+  value's type is the one its closure's maker knows, and a part of a sum
+  that holds more than one type (`defAny`), and a global, has its binder's.
+  None is said of a value tested to build a sum's parts again, nor of a
+  datatype of constants alone, whose values are immediates whatever is
+  asked. In Low's text `c` stands after a constant's tag, and the line
+  ends with the two numbers: `iftag v1 0c b1 b2 (1c, 1)` tests a list for
+  `nil`. A `Case` of an int, a char or a word (its variable's type, as
   `Lower` meets its binder, or a global's) is a `SwitchInt` (a word's: a
   `SwitchWord`) where three values or more span less than about four times
   their number from the lowest, from -2^30 (a char's and a word's from 0)
@@ -2880,6 +2891,9 @@ makes it says:
   constructor made in the function passes with where it goes;
 * a `Select` is of a tuple of more fields than its index, a `Call` of a
   closure, `ConTag`, `IfTag` and `Switch` of a datatype's value;
+* what an `IfTag` or a `Switch` says of its datatype's constructors is what
+  the datatype's table says, and the datatype is the value's: native code
+  told that a constant is an object would read the constant as an address;
 * a `Field` and a `Decon` are of a datatype's value; every `Con` of one
   constructor in the program has one number of fields, which every
   `Field` of it is below, two or more, and every `Decon` is 1 of: the

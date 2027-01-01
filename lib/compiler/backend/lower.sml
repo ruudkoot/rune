@@ -93,11 +93,48 @@ struct
     | _ => NONE
   (* What a variable a function captures holds, by its Mid stamp: what the
      function that makes the closure says of it there, as RegVerify holds
-     the closure's slot to. *)
+     the closure's slot to; and its type, where that function knows it. *)
   val capturedReps : L.rep StampTable.table ref = ref (StampTable.table 1)
   val () = CompilerState.refRoot ("Lower.capturedReps", capturedReps, StampTable.copy)
+  val capturedTys : Ty.ty StampTable.table ref = ref (StampTable.table 1)
+  val () = CompilerState.refRoot ("Lower.capturedTys", capturedTys, StampTable.copy)
   val closureSites : (int * L.var option list) IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.closureSites", closureSites)
+
+  (* What a datatype says of its constructors (Low.constructors), by its
+     stamp, made once for all tests of its values; NONE of what is no
+     datatype, and of a constructor's object seen whatever its datatype
+     (Ty.flatOf), which may have constants that this type does not name. *)
+  val datatypes : L.constructors option StampTable.table ref = ref (StampTable.table 1)
+  val () = CompilerState.refRoot ("Lower.datatypes", datatypes, StampTable.copy)
+  fun constructorsOf (t : Ty.ty) : L.constructors option =
+    case Ty.view t of
+      Ty.Con (stamp, _, _) =>
+        (case StampTable.find (!datatypes, stamp) of
+           SOME cs => cs
+         | NONE =>
+             let
+               val cs =
+                 case (Ty.flatOf stamp, Ty.datatypeOf stamp) of
+                   (NONE, SOME {cons, ...}) =>
+                     let
+                       val constant = Vector.map (fn (_, arg) => not (isSome arg)) cons
+                       val constants = Vector.foldl (fn (c, n) => if c then n + 1 else n) 0 constant
+                     in SOME {stamp = stamp, constant = constant, constants = constants, objects = Vector.length constant - constants} end
+                 | _ => NONE
+             in StampTable.insert (!datatypes, stamp, cs); cs end)
+    | _ => NONE
+  (* The same of a variable of Mid that names a part of a sum, whose
+     variable of Low is of more than one type (defAny), by its binder's; and
+     of a global, whose read has no type, by the one it is bound at. *)
+  val valueConstructors : L.constructors StampTable.table ref = ref (StampTable.table 1)
+  val () = CompilerState.refRoot ("Lower.valueConstructors", valueConstructors, StampTable.copy)
+  fun noteConstructors (x : int, t : Ty.ty) : unit =
+    case constructorsOf t of SOME cs => StampTable.insert (!valueConstructors, x, cs) | NONE => ()
+  val globalConstructors : L.constructors IntMap.map ref = ref IntMap.empty
+  val () = CompilerState.cellRoot ("Lower.globalConstructors", globalConstructors)
+  fun noteGlobal (g : int, t : Ty.ty) : unit =
+    case constructorsOf t of SOME cs => globalConstructors := IntMap.insert (!globalConstructors, g, cs) | NONE => ()
 
   (* A variable whose value is not made where it is bound (M11): a tuple
      used once, whose parts a constructor made of its fields, or a field
@@ -274,13 +311,13 @@ struct
                   open' : bool ref, nextLabel : int ref, nvars : int ref, env : int StampTable.table, self : int option,
                   span : Source.span option ref, head : L.label option ref,
                   reps : L.rep StampTable.table,   (* what each variable holds, where known (RAny otherwise) *)
-                  tys : Ty.ty option array ref}  (* each variable's Mid type, where kept and known (keepTys) *)
+                  tys : Ty.ty option array ref}  (* each variable's Mid type, where known *)
 
   (* The Mid type of each Low variable where Lower knows it, by function id,
      of the program last lowered, for the check of shapes (LowShapes; the
-     linting roadmap's D14 and M6): kept where that check runs, from level 1
-     of the lint (keepTys, which Lower.program sets), so that a compile
-     that does not check pays nothing for them. A variable defAny made, of
+     linting roadmap's D14 and M6): a function's is known while it is made
+     (tested reads it), and kept where that check runs, from level 1 of the
+     lint (keepTys, which Lower.program sets). A variable defAny made, of
      more than one type on purpose, has none; nor has one whose first type
      another gave (setTy), as with its representation. *)
   val lastTys : Ty.ty option array ref StampTable.table ref = ref (StampTable.table 1)
@@ -355,10 +392,10 @@ struct
     case StampTable.find (#reps b, x) of
       SOME _ => ()   (* the first word stands: a variable that is another's has the other's *)
     | NONE => StampTable.insert (#reps b, x, r)
-  (* its type, where kept: the first word stands, and a variable defAny
-     made, which holds each constructor's field of a datatype, has none *)
+  (* its type: the first word stands, and a variable defAny made, which
+     holds each constructor's field of a datatype, has none *)
   fun setTy (b : builder, x : L.var, t : Ty.ty) =
-    if not (!keepTys) orelse x < 0 then ()
+    if x < 0 then ()
     else
       let
         val a = !(#tys b)
@@ -370,6 +407,25 @@ struct
           SOME _ => ()
         | NONE => (case StampTable.find (#reps b, x) of SOME L.RAny => () | _ => Array.update (a, x, SOME t))
       end
+  fun tyOf (b : builder, x : L.var) : Ty.ty option =
+    let val a = !(#tys b) in if x >= 0 andalso x < Array.length a then Array.sub (a, x) else NONE end
+
+  (* What a test of v's tag is told of its datatype's constructors, where v
+     is the atom a's value: none of a value that is an immediate whatever its
+     type says, as its representation has it -- of a datatype of constants,
+     or the tag alone of one returned in globals *)
+  fun tested (b : builder, a : M.atom, v : L.var) : L.constructors option =
+    case StampTable.find (#reps b, v) of
+      SOME L.RCon0 => NONE
+    | _ =>
+        case (tyOf (b, v), a) of
+          (SOME t, _) => constructorsOf t
+        | (NONE, M.Var (x, _)) => StampTable.find (!valueConstructors, x)
+        | (NONE, M.Global (g, _)) =>
+            (case IntMap.find (!globalConstructors, g) of
+               NONE => (case !MidLint.importedScheme g of SOME (_, t) => constructorsOf t | NONE => NONE)
+             | cs => cs)
+        | _ => NONE
 
   (* to what from is, its representation and its type, where known: a
      loop's parameter for a value it carries (joinRecOf) *)
@@ -378,9 +434,7 @@ struct
         SOME L.RAny => StampTable.insert (#reps b, to, L.RAny)
       | SOME r => setRep (b, to, r)
       | NONE => ());
-     if !keepTys andalso from >= 0 andalso from < Array.length (!(#tys b)) then
-       (case Array.sub (!(#tys b), from) of SOME t => setTy (b, to, t) | NONE => ())
-     else ())
+     case tyOf (b, from) of SOME t => setTy (b, to, t) | NONE => ())
 
   fun newLabel (b : builder) = let val l = !(#nextLabel b) in #nextLabel b := l + 1; l end
   (* a variable of Low: numbered from 0 in each function, so that a target
@@ -548,7 +602,7 @@ struct
                          env = let val t = StampTable.table 16
                                in ignore (List.foldl (fn (x, i) => (StampTable.insert (t, x, i); i + 1)) 0 cs); t end,
                          self = SOME (#name f), span = ref pos, head = ref NONE, reps = StampTable.table 64,
-                         tys = ref (Array.array (if !keepTys then 64 else 0, NONE))}
+                         tys = ref (Array.array (64, NONE))}
       val () = if !keepTys then StampTable.insert (!lastTys, id, #tys b) else ()
       val ps = List.map (fn (x, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); (x, v) end) (#params f)
       val () = start (b, newLabel b, [])
@@ -623,7 +677,9 @@ struct
       SOME y => y
     | NONE =>
         case StampTable.find (#env b, x) of
-          SOME i => defAs (b, L.Env i, getOpt (StampTable.find (!capturedReps, x), L.RAny))
+          SOME i =>
+            let val v = defAs (b, L.Env i, getOpt (StampTable.find (!capturedReps, x), L.RAny))
+            in case StampTable.find (!capturedTys, x) of SOME t => setTy (b, v, t) | NONE => (); v end
         | NONE =>
             if #self b = SOME x then def (b, L.Self)
             else
@@ -881,7 +937,7 @@ struct
                    | (NONE, SOME k) =>
                        if usesOf x = selectsOf x then (setVirtual (b, x, Parts (List.take (vs, k))); exp (b, body, cx))
                        else exp (b, body, bindAs (cx, x, defAs (b, L.Tuple (List.take (vs, k)), L.RPtr)))
-                   | (NONE, NONE) => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs))))
+                   | (NONE, NONE) => (noteKind (x, #2 scheme); noteConstructors (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs))))
               | _ => letRest (b, cx, x, scheme, r, body))
          | _ => letRest (b, cx, x, scheme, r, body))
     | M.Fun (fs, body) => exp (b, body, closures (b, cx, fs))
@@ -901,7 +957,7 @@ struct
              in
                case kindOfAtom (#reps b, a, v) of
                  SOME kind => valueCaseOf (b, cx, kind, v, arms, d)
-               | NONE => caseOf (b, cx, v, arms, d)
+               | NONE => caseOf (b, cx, v, tested (b, a, v), arms, d)
              end)
 
   and unreachable (b : builder) : unit =
@@ -970,15 +1026,15 @@ struct
           end
     end
 
-  and caseOf (b, cx, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+  and caseOf (b, cx, v : L.var, known : L.constructors option, arms : (int * M.exp) list, d : M.exp option) =
     let
       (* the largest tag of each rest of the arms, 0 at least, found once
          for the chain of tests, as is how many arms are left *)
       val tops = List.foldr (fn ((t, _), []) => [Int.max (t, 0)]
                               | ((t, _), tops as m :: _) => Int.max (t, m) :: tops) [] arms
-    in caseFrom (b, cx, v, arms, List.length arms, tops, d) end
+    in caseFrom (b, cx, v, known, arms, List.length arms, tops, d) end
 
-  and caseFrom (b, cx, v : L.var, arms : (int * M.exp) list, n : int, tops : int list, d : M.exp option) =
+  and caseFrom (b, cx, v : L.var, known, arms : (int * M.exp) list, n : int, tops : int list, d : M.exp option) =
     case (arms, d) of
       ([], SOME e) => exp (b, e, cx)
     | ([(_, e)], NONE) => exp (b, e, cx)
@@ -996,19 +1052,19 @@ struct
               val ls = List.map (fn arm => (arm, newLabel b)) tested
               val ld = newLabel b
             in
-              finish (b, L.Switch (v, List.map (fn ((tag, _), l) => (tag, l)) ls, ld));
+              finish (b, L.Switch (v, known, List.map (fn ((tag, _), l) => (tag, l)) ls, ld));
               List.app (fn ((_, e), l) => (start (b, l, []); exp (b, e, cx))) ls;
               start (b, ld, []); exp (b, default, cx)
             end
-          else if n >= caseTableMin then searchOf (b, cx, v, arms, n, d)
+          else if n >= caseTableMin then searchOf (b, cx, v, known, arms, n, d)
           else
             let
               val lt = newLabel b
               val lf = newLabel b
             in
-              finish (b, L.IfTag (v, tag, lt, lf));
+              finish (b, L.IfTag (v, tag, known, lt, lf));
               start (b, lt, []); exp (b, e, cx);
-              start (b, lf, []); caseFrom (b, cx, v, rest, n - 1, tl tops, d)
+              start (b, lf, []); caseFrom (b, cx, v, known, rest, n - 1, tl tops, d)
             end
         end
 
@@ -1017,7 +1073,7 @@ struct
      each tested then (IfTag); the default once, in a block each leaf goes
      to. With no default every tag is an arm's: a leaf's last arm is where
      its others are not, since the halving has left it no other tag. *)
-  and searchOf (b, cx, v : L.var, arms : (int * M.exp) list, n : int, d : M.exp option) =
+  and searchOf (b, cx, v : L.var, known, arms : (int * M.exp) list, n : int, d : M.exp option) =
     let
       val sorted = Types.sortBy (fn ((s, _), (t, _)) => s < t) arms
       val tag = defAs (b, L.ConTag v, L.RInt)
@@ -1031,7 +1087,7 @@ struct
               val lt = newLabel b
               val lf = newLabel b
             in
-              finish (b, L.IfTag (v, t, lt, lf));
+              finish (b, L.IfTag (v, t, known, lt, lf));
               start (b, lt, []); exp (b, e, cx);
               start (b, lf, []); leaf rest
             end
@@ -1159,8 +1215,8 @@ struct
               val ld = newLabel b
             in
               (case ls of
-                 [((tag, _), l)] => finish (b, L.IfTag (v0, tag, l, ld))
-               | _ => finish (b, L.Switch (v0, List.map (fn ((tag, _), l) => (tag, l)) ls, ld)));
+                 [((tag, _), l)] => finish (b, L.IfTag (v0, tag, NONE, l, ld))
+               | _ => finish (b, L.Switch (v0, NONE, List.map (fn ((tag, _), l) => (tag, l)) ls, ld)));
               List.app (fn (arm, l) => (start (b, l, []); make arm)) ls;
               start (b, ld, []); make (List.last arms)
             end
@@ -1192,6 +1248,7 @@ struct
                  (* a part of a sum, which is of anything (defAny) *)
                  (case (kindOfRep rep, StampTable.find (#reps b, v)) of
                     (SOME _, SOME L.RAny) => noteKind (x, #2 scheme)
+                  | (NONE, SOME L.RAny) => noteConstructors (x, #2 scheme)
                   | _ => ());
                  exp (b, body, bindAs (cx, x, v))
                end
@@ -1419,7 +1476,8 @@ struct
       fun noteCaptured c =
         let
           fun note r = StampTable.insert (!capturedReps, c, r)
-          fun as' v = case StampTable.find (#reps b, v) of SOME L.RAny => () | SOME r => note r | NONE => ()
+          fun as' v = (case tyOf (b, v) of SOME t => StampTable.insert (!capturedTys, c, t) | NONE => ();
+                       case StampTable.find (#reps b, v) of SOME L.RAny => () | SOME r => note r | NONE => ())
         in
           case StampTable.find (#subst cx, c) of
             SOME v => as' v
@@ -1489,8 +1547,8 @@ struct
         let val sp = List.foldl instr sp instrs
         in
           (case transfer of
-             L.IfTag (_, t, _, _) => tag (sp, t)
-           | L.Switch (_, cases, _) =>
+             L.IfTag (_, t, _, _, _) => tag (sp, t)
+           | L.Switch (_, _, cases, _) =>
                List.app (fn (t, _) =>
                            if t < maxSwitch then ()
                            else refuse (sp, "a case on constructor tag " ^ Int.toString t ^ " is past the bytecode's table of "
@@ -1551,8 +1609,8 @@ struct
          transfer = case transfer of
                       L.Goto (l, xs as _ :: _) => L.Goto (l, given (Array.sub (paramsOf, l), xs))
                     | L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
-                    | t as L.IfTag (_, k, _, _) => (tag k; t)
-                    | t as L.Switch (_, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
+                    | t as L.IfTag (_, k, _, _, _) => (tag k; t)
+                    | t as L.Switch (_, _, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
                     | t => t}
       val {id, name, params, ncaptured, nvars, blocks, pos, reps, result, captures} = f
       val f' = {id = id, name = name, params = params, ncaptured = ncaptured, nvars = nvars, blocks = List.map block blocks,
@@ -1632,7 +1690,8 @@ struct
       useCounts := table 4096; selectUses := table 1024; selectFields := table 1024;
       sumUses := table 1024; sumRead := table 1024; deconOf := table 1024;
       binderFn := table 4096; lazyCalls := table 64; rebuildCalls := table 1;
-      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; capturedReps := table 64; closureSites := IntMap.empty;
+      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; capturedReps := table 64;
+      capturedTys := table 64; datatypes := table 64; valueConstructors := table 64; globalConstructors := IntMap.empty; closureSites := IntMap.empty;
       virtuals := table 1024; loopCarries := table 16; sumCalls := table 64;
       funcs := []; knownFuns := IntMap.empty; binds := []
     end
@@ -1644,7 +1703,7 @@ struct
       val naryAsValues = naryValues p
       val () = resultsOn := (results andalso not (!debugInfo))
       val () = areaOn := (area andalso !resultsOn)
-      (* the types of the variables, kept where their shapes are checked *)
+      (* the types of the variables, kept past their function where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := StampTable.table (if !keepTys then 256 else 1))
       val () = reset ()
       val () = (globalReps :=
@@ -1655,6 +1714,9 @@ struct
                                                             | _ => if IntMap.member (naryAsValues, #name f) then IntMap.insert (m, #name f, L.RPtr) else m) m fs
                                | (M.Do (gs, _), m) => List.foldl (fn ((g, (_, t)), m) => IntMap.insert (m, g, repOfTy t)) m gs)
                              IntMap.empty p;
+                List.app (fn M.Val (g, (_, t), _) => noteGlobal (g, t)
+                           | M.Funs _ => ()
+                           | M.Do (gs, _) => List.app (fn (g, (_, t)) => noteGlobal (g, t)) gs) p;
                 nextFn := 0; nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
                 debugVars := [];
                 knownFuns := List.foldl (fn (M.Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, ())) m fs
@@ -1671,7 +1733,7 @@ struct
       val () = nextFuncId := id + 1
       val b : builder = {fid = id, blocks = ref [], label = ref 0, params = ref [], instrs = ref [], open' = ref false,
                          nextLabel = ref 0, nvars = ref 0, env = StampTable.table 1, self = NONE, span = ref NONE,
-                         head = ref NONE, reps = StampTable.table 64, tys = ref (Array.array (if !keepTys then 64 else 0, NONE))}
+                         head = ref NONE, reps = StampTable.table 64, tys = ref (Array.array (64, NONE))}
       val () = if !keepTys then StampTable.insert (!lastTys, id, #tys b) else ()
       val param = newVar b
       val () = start (b, newLabel b, [])

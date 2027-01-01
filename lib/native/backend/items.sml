@@ -254,10 +254,11 @@ struct
      offset; depths: from where the code has how many bytes on the machine
      stack below what it was entered with (none at its start); size: of
      the code, which the tables follow, no instruction of theirs, each with
-     its item and where it is, and blocks where the labels they name are *)
+     its item, where it is, and the labels that the item's instructions jump
+     to beside it; and blocks where the labels are that the tables name *)
   type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
                        lands : NativeImage.landing list, syncs : NativeImage.sync list, sets : NativeImage.set list,
                        told : (int * told * live) list,
                        rows : (int * Low.pos option) list, depths : (int * int) list,
-                       size : int, tables : {item : int, at : int, entries : int} list, blocks : (int * int) list}
+                       size : int, tables : {item : int, at : int, entries : int, jumps : int list} list, blocks : (int * int) list}
 end

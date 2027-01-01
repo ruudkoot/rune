@@ -286,6 +286,7 @@ slow	compiler-mutants/built-L07	16.0
 slow	compiler-mutants/built-L08	14.3
 slow	compiler-mutants/built-L09	16.4
 slow	compiler-mutants/built-L10	14.8
+slow	compiler-mutants/built-L11	14.8
 slow	compiler-mutants/built-M01	15.8
 slow	compiler-mutants/built-M02	13.9
 slow	compiler-mutants/built-M03	15.5

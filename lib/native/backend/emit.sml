@@ -61,6 +61,10 @@ struct
       val shares : (string * int) list ref = ref []
       (* the tables, each with its item, its label and those of its entries *)
       val tables : (int * int * int vector) list ref = ref []
+      (* the labels that the item being emitted has jumped to, and those of
+         each item that has tables *)
+      val jumps : int list ref = ref []
+      val jumpsOf : int list IntMap.map ref = ref IntMap.empty
       (* the pcs the frame has where it waits or runs: within the
          bytecode's code of the item's position, so that a trace names its
          line; a landing's its own, which the collector's table of the
@@ -170,8 +174,8 @@ struct
          | M.Leaves =>
              if !dead orelse !depth = 0 then dead := true
              else raise Error.Bug ("native: function " ^ Int.toString fid ^ " leaves " ^ Int.toString (!depth) ^ " bytes on the machine stack"))
-      fun jcc (c, l) = (flush (); jumped l; N.jcc (b, c, l))
-      fun jmp l = (flush (); jumped l; dead := true; pending := SOME l)
+      fun jcc (c, l) = (flush (); jumped l; jumps := l :: !jumps; N.jcc (b, c, l))
+      fun jmp l = (flush (); jumped l; jumps := l :: !jumps; dead := true; pending := SOME l)
       fun bind l = (flush (); if l = ~2 then regEntry := SOME (here ()) else (N.bind (b, l); reached l))
       fun lab () = N.label b
       fun seq () = (flush (); b)
@@ -332,7 +336,11 @@ struct
          case it of
            Lab l => (rawsMade := false; bind l)
          | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, kind, ...} =>
-             (at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+             (jumps := [];
+              at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+              (case !tables of
+                 (i', _, _) :: _ => if i' = i then jumpsOf := IntMap.insert (!jumpsOf, i, !jumps) else ()
+               | [] => ());
               (* (the spills' own code but for this writes no s1) *)
               case kind of Load _ => () | Store _ => () | Copy _ => () | _ => rawsMade := false;
               (* a jump to the next item's label, the item's last, left out *)
@@ -383,7 +391,7 @@ struct
        frame = frame, need = need, lands = landings,
        syncs = syncs, sets = List.rev (!sets), told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
        size = case codeEnd of SOME l => offsetOf l | NONE => Word8Vector.length code,
-       tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls}) tables,
+       tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls, jumps = getOpt (IntMap.find (!jumpsOf, i), [])}) tables,
        blocks = Array.foldri (fn (l, k, bs) => if k < 0 then bs else (l, k) :: bs) [] blocks}
     end
 

@@ -149,6 +149,11 @@ struct
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native", "component:runtime/jit"]
        (Test.requires ["qemu", "aarch64-binutils"]
           (Test.needs ["bin/runevm-aarch64"] (exeJobA64 ("switches-jit-aarch64", "native-switches-jit", [], 300)))),
+     (* no test that a datatype answers, on either machine *)
+     tagged ["check", "test-register-native", "component:native"]
+       (Test.requires ["objdump"] (exeJob ("constructors", ["native-constructors"], 300))),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
+       (Test.requires ["qemu", "aarch64-binutils"] (exeJobA64 ("constructors-aarch64", "native-constructors", [], 300))),
      (* no division left by a constant, on either machine *)
      tagged ["check", "test-register-native", "component:native"]
        (Test.requires ["objdump"] (exeJob ("divisions", ["native-divisions"], 300))),
