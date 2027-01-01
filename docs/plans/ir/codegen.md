@@ -17,10 +17,14 @@ and need no IR of LLVM's kind for it (E1, E7, E16) [counted; x86-64, one tree at
 - *Dropping the stack bytecode:* yes, after five checks have taken its place (D20, E13).
 - *Raw reals in records and arrays:* yes, in three steps; arrays have them (D14, E10).
 
-**What it plans,** in 19 milestones:
-- **Right first** (M1, M3, M4). Eight faults of master, one of them a crash, and five gaps in its tests. Then a check of
-  what the allocator made, and an interpreter of `Low` fed with random programs, before the passes that they judge: the
-  prototypes made wrong code at least twelve times, and four of those passed all of `tests/lang`.
+**What it plans,** in 20 milestones:
+- **Right first** (M1, M3, M4). The faults of master, and five gaps in its tests. Then a check of what the allocator
+  made, and an interpreter of `Low` fed with random programs, before the passes that they judge: the prototypes made
+  wrong code at least twelve times, and four of those passed all of `tests/lang`.
+- **Native code for all of a native program** (M20, by D29, the owner's). No function of an SML program is left to the
+  JIT or the interpreter because the back end cannot make it, nor is one run there because of how it is entered. Today
+  loops with many reals are, the top level of large programs, callbacks from C, closures given more arguments than they
+  take, and the first step of each fiber.
 - **Cheaper compiles** (M2): the native stage at 0.79 of its VM instructions, for the same code (E4).
 - **Selection by rules, layout, one allocator with all its parts** (M5 to M8): 16% of the instructions of MLton's
   programs, 18% with what a datatype says at a test (E8, E7).
@@ -44,27 +48,30 @@ two IRs below `Low` are not what is missing; most of LLVM's passes have little t
 it is worth in either language; C's benchmarks mislead as a measure of this back end; and nothing in the brief says how
 anyone will know that the code is right.
 
-**It starts** when `concurrent-runtime` is complete (the owner, D27), on the tree that it leaves. Every figure here is
-of the tree before it.
+**It started** on 2027-01-01, with `concurrent-runtime` merged (D27), on master `15237642c4`. Every figure of an
+experiment here is of the tree before it, the pin; what was looked at again since says so.
 
 ## Status
 
-Written 2026-12-25 and 2026-12-26 against master `f384075dac` (the pin), on branch `native-codegen`. Every `path:line`
-is at the pin. What is cited of `concurrent-runtime` is of its branch at `31eae724cc`; at the pin the file of that name
-holds the owner's brief alone. No milestone is begun and no code of Rune's is changed: what the experiments built is
-kept as patches.
+Written 2026-12-25 and 2026-12-26 against master `f384075dac` (the pin), on branch `native-codegen`. Moved on 2027-01-01
+onto master `15237642c4`, *the base*, 1,149 commits later, in which `concurrent-runtime` (its pull requests 136, 142 and
+143) and `audit1` (144) are complete. Every `path:line` is at the pin unless it says *at the base*. What is cited of
+`concurrent-runtime` is of its branch at `31eae724cc`. What the experiments built is kept as patches against the pin.
 
-**Decided by the owner,** 2026-12-25 and 2026-12-26:
+**All decisions are taken.** The owner on 2027-01-01: D1 to D26 as recommended, D29 new. D27 and D28 were taken on
+2026-12-26. Four of them say more than yes:
+- D17 and D16: no third tier, and no 64-bit numbers raw in objects, although both were in the scope;
+- D4 relaxes a rule of `AGENTS.md` (the sequences of opened operations are written in SML), from the day M13 lands;
+- D20 changes `concurrent-runtime`'s D62 (the stack VM as a reference) and lowers what the coverage guard counts: its
+  baseline is taken again in M16.
+
+**Decided before,** 2026-12-25 and 2026-12-26:
 - the scope: beside the core, a tier 3 for the JIT, dropping the stack bytecode, and raw reals and 64-bit numbers in
   records and arrays; not a portable bytecode, which is a follow-on (N2);
 - C reaches the back end through a reader of LLVM's IR, as a tool of tests; `rcc` is a later roadmap (N1);
-- every fault found on master is listed here with a planned fix (D28), and the crash A1 is mended here and not before;
-- `concurrent-runtime` is complete before this roadmap starts (D27).
+- every fault found on master is listed here with a planned fix (D28).
 
-**To be decided:** all else, as *Decisions* puts it. Four need more than a yes. D17 and D16 recommend against things
-that the owner put in scope: a third tier, and 64-bit numbers kept raw in objects. D4 relaxes a rule of `AGENTS.md`. D20
-changes a decision that the owner took for `concurrent-runtime` (its D62, the stack VM as a reference), and lowers what
-the coverage guard counts, for which `AGENTS.md` asks the owner's word.
+**State of the milestones.** None is done. M1, M20, M2 and M5 are the first.
 
 `docs/plans/codegen.md` is another file: the roadmap of `runeopt`, which this one's predecessor retired.
 
@@ -73,11 +80,13 @@ the coverage guard counts, for which `AGENTS.md` asks the owner's word.
 - **Eight faults of master and five gaps in its tests,** in *Defects of master* with their fixes: a crash of native code
   when an interrupt waits behind a mask (A1), a callback from C that fails without a word under the debugger (A2), loops
   with many reals or `Word64`s that fall back to bytecode without a word (A3), and five smaller. Thirteen things that
-  are slow and need not be, and fourteen places where a document or a comment says what is no longer so.
+  are slow and need not be, and fourteen places where a document or a comment says what is no longer so. By the base two
+  of the eight are mended (A1, A4).
 - **`-O1`'s native stage spends 7,545 VM instructions for an operation of `Low`,** not the 8,039 that the last roadmap
   measured at its M18; sources and compiler have both changed since (E4).
-- **F1's brief in the last roadmap is out of date:** no function is refused for want of a feature any more, reals are
-  spilled raw, and allocation is 35% of the stage.
+- **F1's brief in the last roadmap is out of date:** no function of MLton's programs, of the compiler or of `tests/perf`
+  is refused any more, reals are spilled raw, and allocation is 35% of the stage. That none is refused *anywhere* was
+  wrong, as the libraries' programs show (D29).
 - **`perf stat` exits 0 for a program that a signal killed.** The runs behind every figure here were gone over for it;
   the judges that the figures rest on read messages, bytes and objects (*Measuring*).
 
@@ -110,6 +119,14 @@ On the same day the owner was asked four things before the work began, and answe
 
 And on 2026-12-26: every fault found on master is listed here with a planned fix, unless the owner decides otherwise for
 one (D28).
+
+On 2027-01-01, before the work began, word for word:
+
+> * master has moved since last time. move onto it before we start
+> * i take all the decisions as you recommended
+> * we found several instanced where native code is falling back to the jit. these need to be fixed in this roadmap as well. in native code the jit is for dynamically loaded code, not a fallback for cased the native code generator cannot handle
+
+and, a little later: "sorry just rune/sml97, we can leave the other front-end for other roadmap". Both are D29.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -5618,9 +5635,10 @@ and machines.
 ## Decisions
 
 Each says what is asked, what the options are with their size, which one this roadmap recommends and by what evidence,
-the strongest argument against it, and what would open it again. **Bold** in the table: the owner has decided.
+the strongest argument against it, and what would open it again. **The owner has taken all of them:** D1 to D26 as
+recommended, on 2027-01-01. **Bold** in the table: those that the owner gave.
 
-| # | About | Recommended | Lands in |
+| # | About | Decided | Lands in |
 |---|---|---|---|
 | D1 | IRs below `Low` | none: first all on today's `Low`, then `Low` opened before selection, at `-O2` | M13, M18 |
 | D2 | what the opened dialect has | lengths, tags, tests and accesses as operations; no pointer into an object is a value | M13 |
@@ -5647,9 +5665,10 @@ the strongest argument against it, and what would open it again. **Bold** in the
 | D23 | the reader of LLVM's IR | a small tool of tests, late, never a gate | M17 |
 | D24 | operations shared with C | five families, each for a program of SML's | M13 |
 | D25 | levels and budgets | the budget as it is, and a second one for the whole compile | M2 on |
-| D26 | verification | seven layers: lints, the allocation's check, a count of refusals, random programs, the interpreter, mutants, z3 on rules | M3, M4 |
+| D26 | verification | seven layers: lints, the allocation's check, no refusals, random programs, the interpreter, mutants, z3 on rules | M3, M4, M20 |
 | D27 | order with `concurrent-runtime` | **it is complete first** | |
 | D28 | faults of master | **all planned here** | M1 |
+| D29 | functions without native code | **none in a program of `rune`'s; the JIT runs what is loaded while the program runs** | M20, M14 |
 
 ### D1. How many IRs below `Low`
 
@@ -6235,7 +6254,8 @@ these steps also serves whoever compiles by units and wants native code (the las
 
 **What would reopen it.** A's start staying slower than today's.
 
-A lands in M14, B and C in M15.
+A lands in M14, B and C in M15. D29 adds to A: a unit that a store holds has its native code there too, and an image of
+a native program's own goes on in native code.
 
 ### D19. Tier 2
 
@@ -6453,7 +6473,7 @@ Lands in M2 (the second budget's test) and in each milestone.
   2. The allocation's check, with what a handler finds at its entry proved, and the tables of what an item does to a
      scratch register held to the assembler's output (M3); then an option of the tests that hands those registers out
      first, under which a wrong table makes a wrong program (M8).
-  3. A count of the functions that native code refuses: none, or listed (M1).
+  3. No function that native code refuses: a refusal ends the compile (D29, M20).
   4. Random programs, native code against bytecode, every fourth with an interrupt that waits behind the mask (M4).
   5. The interpreter of `Low` over those programs and `tests/lang` (M4).
   6. For each rule that a pass could break a mutant, and in the generator a program that shows it (the pass's own
@@ -6478,7 +6498,7 @@ gone (D20, D21), and the one that says where.
 
 **What would reopen it.** A fault that reaches a campaign and that none of the seven sees.
 
-Lands in M1 (3), M3 and M8 (2), M4 (4, 5), M6 and M13 (7), and with each pass (1, 6).
+Lands in M20 (3), M3 and M8 (2), M4 (4, 5), M6 and M13 (7), and with each pass (1, 6).
 
 ### D27. The order with `concurrent-runtime`
 
@@ -6502,8 +6522,12 @@ begins on the tree that it leaves, and no file has two owners.
 **The strongest argument against.** The first gains for a program (M5 needs nothing of the other roadmap) wait too. M1,
 M2 and M5 could land earlier if that roadmap takes longer than expected.
 
-**What would reopen it.** `concurrent-runtime` stopping at one of its gates with M23 not begun: then M6 to M8 come
-before it.
+**How it came out** (at the base). That roadmap is merged, its M23 as well. It left what was agreed: the header's four
+high bits of the first byte are zero in every object and kept for D15 (`runtime/value.h:376-381`), scans ask
+`obj_scanned_fields` (`runtime/value.h:570`), and a primitive that may switch has the effect `Switches` in
+`src/isa/prims.sml`. It mended A1, with a test. It put more into the files of M6 to M10: landings at polls and at
+switching primitives, a log that every store into an old object asks for, code made for fibers and code that is not.
+`AGENTS.md` has its rules (*Fibers*, *Several workers*), and every milestone here keeps them.
 
 Holds for the whole roadmap.
 
@@ -6519,6 +6543,74 @@ Holds for the whole roadmap.
 one. The fix of the segmentation fault (*Defects*, A1) lands here too and not ahead of the roadmap.
 
 Lands in M1, and where *Defects of master* names a later milestone.
+
+### D29. Functions without native code
+
+**Question.** A function that the back end cannot make stays bytecode, and the JIT or the interpreter runs it, without a
+word (`docs/native.md`, *Another engine*). Is that how a native program should be?
+
+**Decided (the owner, 2027-01-01):** no. In a native program the JIT is for code that is loaded while the program runs.
+It is no fallback for what the native code generator cannot handle. This holds for `rune` and SML here; the other front
+ends are left to other roadmaps (N10).
+
+**What falls back today,** at the base [counted; `results/F1`]. `--count` and `--jit-stats` of a native run say what was
+interpreted and what the JIT compiled; `RUNE_NATIVE_STATS=2` says what the back end refused.
+
+| | What | Cause | Seen in |
+|---|---|---|---|
+| a | a loop, or a jump, that passes more values in registers than there are | a jump's item wants all its temporaries in registers at once (`lib/native/backend/alloc.sml:582` at the base) | 85 functions in 74 of the libraries' 284 programs; in 62 of these it is one loop of `lib/tensor` (`TensorInternal.loop`). One program of `tests/lang` (`rt.int64_homes`), one of `tests/fibers` (`numbers`) |
+| b | a function with more than 4,000 slots, above all the top level of a large program | the word that tells the collector where a frame ends has 12 bits for it (`syncTopBits`), and slots are never shared | the top level of 14 of the libraries' programs |
+| c | a closure given more arguments than it takes | the runtime makes `<apply K R>` and `<apply return>` as bytecode when it loads the program (`runtime/register/isa_regs.c:1262`) | 4 programs of `tests/lang`, 124,440 instructions in one; knuth-bendix and model-elimination of MLton's |
+| d | the first step of every fiber | `<fiber start>`, made in the same way | 480,004 instructions in `tests/fibers/born.sml`, two for each fiber, and a change of engine for each |
+| e | a callback from C | it runs in the plain interpreter by design (`docs/ffi/callbacks.md`) | 4 programs of `tests/lang`; 7.5 million instructions in `tests/fibers/callbacks.sml` |
+| f | what runs after an uncaught exception | entered as a callback is (`vm_last_words`, `runtime/callback.c:47`) | 1 program of `tests/lang` |
+| g | units from a store | `rune --units --native` is refused, and a link has no native code of a unit (`src/driver/main.sml:2022`) | by reading |
+| h | an image read at the start (`--restore`), even of the program itself, if its code returns results in registers | `runtime/register/jit/aot.c:584` | by reading |
+
+**In all:** of the 284 programs that the libraries' examples and tests build at `-O1`, 79 have a function without native
+code, 99 functions of 745,796 [counted]. MLton's 48 programs, the 17 of `tests/perf` and the compiler (12,740
+functions at `-O1`, 11,517 at `-O2`) have none that the back end refuses; nor does `tests/lang` at `-O0`, and at `-O1`
+to `-O3` it has one.
+
+**What stays with the JIT or the interpreter,** since it is not the native program's own code: units and images of
+other programs that a running program loads (until M15 for units that bring native code), what is typed into the REPL
+(until M15), and a program under Rune's debugger.
+
+- **A. Medium: every cause is mended, and then a refusal is an error of the compile.** Nothing can come back unseen.
+  **Taken.**
+- **B. Small: the causes are mended, and refusals are counted by a test.** What M1 planned before. A program that no
+  test has goes on falling back without a word.
+- **C. Small: a refusal becomes an error at once, and the causes are mended as they are met.** Large programs would stop
+  compiling natively on the first day.
+
+**How each is mended.**
+- *a:* the values that a jump moves may be in their slots, on both sides. What holds for words has to hold for raw reals
+  and 64-bit numbers. Then no item's count of temporaries depends on the program, and the largest of any item is held
+  against the machine's registers by a test.
+- *b:* a frame of any size. Past 4,000 slots a sync writes the frame's end and the function in two words, and AArch64
+  makes a far slot's address in a scratch register. Sharing slots (M8) makes such frames rare; it does not replace this.
+- *c, d:* the compiler puts these functions into the program itself, as `Low`, under the names that the runtime looks
+  for. The loader makes only those that it does not find (`vm_isa_after_load`), which is already so for images.
+- *e, f:* the callback's loop enters a function's native code where it has some. It still compiles nothing and takes no
+  code back. *No engine calls another* (`AGENTS.md`) stays true of the JIT: a callback is a new delimiter on C's stack
+  as it is now.
+- *g, h:* in M14, with the store's native code and with the frames of images.
+- *The rest* of the back end's refusals are read one by one. Each is either mended too, or cannot happen and becomes an
+  internal error that names itself.
+
+**Judged.** *SML '97 first:* the kernel of matrix products and the top level of every large program are what falls back
+now. *Speed:* a loop of (a) runs at tier 2, where native code takes 0.7 of the instructions [inferred, from E12];
+d and c cost a change of engine at each entry. *Compile time:* nothing for a program with none of these; c and d add a
+few small functions. *Correctness:* one engine fewer in a native run, so fewer pairs to test. *The future:* an
+executable without the JIT in it becomes possible, which nobody asks for yet.
+
+**The strongest argument against A.** A fault in the back end that today costs speed will stop a compile. That is the
+point, and random programs (M4) and the libraries' programs are there to find it first. Until M20 is complete the
+refusal stays a fallback.
+
+**What would reopen it.** A machine on which some function cannot be made at all.
+
+Lands in M20, and g and h in M14.
 
 ## Milestones
 
@@ -6537,13 +6629,15 @@ the back end and an `int` of 31 bits has to do. Each milestone that adds a rule 
 a program that shows it.
 
 Paths that begin with `results/` are under `~/.cache/claude-rune-drafts/native-codegen/`. *The base* of a threshold is
-the tree on which M1 begins, measured again there.
+master `15237642c4`, on which M1 begins, measured again there. M20 came last and keeps its number; it is among the
+first.
 
 | # | Title | After | Gain expected | Size, lines [estimate] |
 |---|---|---|---|---|
-| M1 | Defects of master | at once | right results | 600 |
+| M1 | Defects of master | at once | right results | 500 |
+| M20 | Native code for all of a native program | at once; its *b* beside M2 | nothing falls back: loops of (a) 0.7 of tier 2 [inferred] | 1,000 |
 | M2 | The back end's compile time | at once | -11% of a native compile | 900 |
-| M3 | The allocation's check, and planted faults | M1 | none: a check | 600 |
+| M3 | The allocation's check, and planted faults | M1, M20 | none: a check | 600 |
 | M4 | An interpreter of `Low`, and random programs | M1 | none: a check | 1,100, and 900 generated |
 | M5 | Datatype facts at tests | at once | 2 points; the compiler 2.7 at `-O1` | 120 |
 | M6 | Selection by rules | M2, M3 | 6 to 7 points | 1,300 |
@@ -6554,7 +6648,7 @@ the tree on which M1 begins, measured again there.
 | M11 | Raw arguments and results | M10 | 2 points; 10 to 19% on six programs that compute with reals | 450 |
 | M12 | Raw fields | M11, M16 | with M11 a quarter of the cycles of five such programs; beyond it 7 to 24% on the three timed | 1,200 |
 | M13 | `Low` opened, at `-O2` | M4, M6 to M8, M9's steps | 3 points; loops 6 | 1,500 |
-| M14 | Native units and a native REPL | M8 | a session's work in 0.7 of the time, its start no slower | 900 |
+| M14 | Native units and a native REPL | M8, M20 | a session's work in 0.7 of the time, its start no slower | 900 |
 | M15 | Native code into a running program | M14 | units linked at run time 0.8 of tier 2 on the same units | 700 |
 | M16 | The stack bytecode goes | M4; before M12 | 4,540 lines less; 12% of `make check` | less 4,500 |
 | M17 | The reader of LLVM's IR | M13 | a yardstick | 1,100 |
@@ -6563,45 +6657,74 @@ the tree on which M1 begins, measured again there.
 
 The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and M13 measured together, 0.818 and 0.787.
 
-### M1. Defects of master (D28; about 600 lines with their tests [estimate]; at once)
+### M1. Defects of master (D28; about 500 lines with their tests [estimate]; at once)
 
 * **What:** every line of groups A, B and D of *Defects of master*, and the causes of C8 to C10. In this order, each
   with a test that fails before its fix:
-  1. **A1,** the segmentation fault when an interrupt waits behind a mask in a native loop:
-     `results/E7/patches/poll.patch`, on AArch64 too, and a test with an interrupt at a masked poll. Random programs
-     with a waiting interrupt come in M4.
+  1. **A1** is mended at the base, by `concurrent-runtime` (`4a8b86fd29`, `tests/aot/maskedpoll.sml`), and A4 is gone:
+     nothing to do but to keep the reproducer of A4 as a test. Random programs with a waiting interrupt come in M4.
   2. **A2,** callbacks from C in debug mode: the callback's own loop has to go on when the debugger's bit makes a poll
-     return, and `runtime/callback.c:75-77` may not take that return for a failure. Two ways to try: the callback's loop
-     serves the bit itself, or it is masked while a callback runs and the debugger stops behind it. The first is wanted,
-     since a breakpoint in a callback then works.
-  3. **A3,** loops with more raw variables than registers: words after the model of E9's mend, reals by the same. This
-     is no corner case: it takes the main kernel of `lib/tensor` (`lib/tensor/tensor_storage.sml:1974`), in every
-     program that multiplies matrices (E11).
-  4. **A4 to A8.**
-  5. **A count of functions that the native back end refused,** printed by `RUNE_NATIVE_STATS` today, becomes a figure
-     that a test holds: none for the compiler, `tests/lang` and MLton's programs, but for suspensions.
-  6. **B1 to B5:** the tests that do not say what they run, conversions out of 64-bit numbers, what `RegVerify` asks of
+     return. At the base the program ends there with a fatal error, where it went on with a wrong result before. Two
+     ways to try: the callback's loop serves the bit itself, or it is masked while a callback runs and the debugger
+     stops behind it. The first is wanted, since a breakpoint in a callback then works.
+  3. **A3 and A5** are M20's: the first is one of its causes, and the second cannot happen once no function is refused.
+  4. **A6 to A8,** and the count by which M20 is judged: a test that holds the functions refused, by program, to a list
+     that may only get shorter.
+  5. **B1 to B5:** the tests that do not say what they run, conversions out of 64-bit numbers, what `RegVerify` asks of
      a register, and the kinds that `Low` gives to parts of open datatypes.
-  7. **D,** the documents and comments, in one commit.
-  8. **C11 to C13,** three small changes of libraries that need nothing of the compiler: `Int.abs`, `Real.isNan` and
+  6. **D,** the documents and comments, in one commit.
+  7. **C11 to C13,** three small changes of libraries that need nothing of the compiler: `Int.abs`, `Real.isNan` and
      `Real.isFinite` in SML (0.88 of the cycles of six numeric workloads), the kernel of `lib/tensor` two rows at a time
      (0.70 of its benchmark's), and the hook that `lib/fft/stft.sml` never asks.
-* **And one look:** whether `concurrent-runtime` left what it agreed to (D15): the four bits free, its writer of images
-  with room for a raw word.
+* **And one look:** whether the writer of images has room for a raw word. The four bits are free (D27).
 * **What does not land:** the rest of what is slow and not wrong (group C goes to the milestone that it names).
-* **Starts from:** `results/E7/patches/poll.patch`; `results/E9/patches/e9-own.patch` (six lines in `regalloc.sml` and
-  `select.sml`, for E7's allocator: a model only; today's place is `lib/native/backend/alloc.sml:325`, and the mend
-  there is to be written); `results/E6/tests/alias.sml`; `results/E11/patches/`; the reproducers that *Defects of
+* **Starts from:** `results/E6/tests/alias.sml`; `results/E11/patches/`; the reproducers that *Defects of
   master* names.
 * **Rests on:** D28, D15.
-* **Done when:** each reproducer is a test of the tree (A5, which nothing reaches, by a refusal forced through a
-  variable of the tests) and passes on every engine and machine it applies to; the count of refused functions is held;
-  `make check-docs` is green.
-* **Touches:** `lib/native/backend/select.sml`, `alloc.sml`, `native.sml`, `items.sml`; `runtime/debug.c`,
+* **Done when:** each reproducer is a test of the tree and passes on every engine and machine it applies to; the count
+  of refused functions is held; `make check-docs` is green.
+* **Touches:** `lib/native/backend/items.sml`; `runtime/debug.c`,
   `runtime/callback.c`, `runtime/register/interp.c`; `lib/compiler/driver/storepolicy.sml`,
   `lib/compiler/util/literal.sml`; `lib/compiler/backend/lower.sml`, `lowlint.sml`, `regverify.sml`;
   `lib/basis/int.sml`, `real.sml`, `lib/tensor/tensor_storage.sml`, `lib/fft/stft.sml`; `Makefile`,
   `tests/runner/oracles.sml`, `tests/opt/prims.sml`; `docs/`.
+
+### M20. Native code for all of a native program (D29; about 1,000 lines [estimate]; at once, its step 2 beside M2)
+
+* **What:** in this order; each step takes its programs off the list of M1 that says what is refused or interpreted.
+  1. **Moves of any number of values** (D29 a): in a jump, a jump back and a call of the function itself, sources and
+     targets may be slots, of words and of raw values alike, and the order of the moves is worked out over registers and
+     slots together. Then each kind of item says how many temporaries it wants at most, and a test holds that against
+     the machine's registers.
+  2. **Frames of any size** (D29 b), on x86-64 and on AArch64: the sync in two words past 4,000 slots, far slots, the
+     room that such a function claims at its entry, the collector's sets of live slots past the 64th, and the
+     verifier's own limit.
+  3. **The functions that the runtime makes** (D29 c, d): `<apply K R>`, `<apply return>` and `<fiber start>` made by
+     the compiler as `Low`, in the program, for the arities that it has, and compiled as any others. A unit that is
+     loaded later and needs more of them gets them as now.
+  4. **Callbacks from C, and what runs after an uncaught exception** (D29 e, f): the callback's loop enters native code.
+     What a callback may not do stays as it is: no compiling, no code taken back, no wait.
+  5. **What is left of the refusals,** each of the back end's places read: mended, or an internal error.
+  6. **A refusal ends the compile,** with the function's name and the reason, in a program of `rune`'s. A front end
+     that has functions which the back end cannot make says so, and keeps today's way (N10).
+  7. **The test:** a native run interprets nothing and compiles nothing, over the programs that *Testing* names.
+* **What does not land:** suspensions and the support layers (N10); units from a store and images (M14); code for what
+  is typed (M15); a VM without the JIT.
+* **Variants to build and tune:** for (a) slots as operands of the jump's item, or the values past the registers moved
+  by items of their own before it: by the instructions of the loops that fall back, and on a tie the first. For (b) two
+  words always, or past the limit alone: the second unless the first costs under 0.1% on MLton's programs.
+* **Starts from:** `results/F1` (the programs and the two scripts that count); `results/E9/patches/e9-own.patch`, six
+  lines for E7's allocator and words alone, as a model; `results/E9/tests/many64.sml`, `manyreal.sml`,
+  `results/E11/tests/micro.sml`.
+* **Rests on:** D29.
+* **Done when:** no function of SML is refused at `-O0` to `-O3` in `tests/lang`, `tests/fibers`, `tests/perf`, MLton's
+  programs, the compiler, and the tests and examples of every library, on x86-64 and AArch64; native runs of them
+  interpret no instruction and compile no function, but for the list; MLton's programs and the compiler take no more
+  instructions than at the base; a mutant puts one refusal back and the test sees it.
+* **Touches:** `lib/native/backend/alloc.sml`, `select.sml`, `emit.sml`, `native.sml`, `verify.sml`, `x64_machine.sml`,
+  `a64_machine.sml`; `lib/compiler/backend/lower.sml`, `lib/compiler/driver/midpipeline.sml`; `runtime/callback.c`,
+  `runtime/register/interp.c`, `isa_regs.c`, `jit/aot.c`; `docs/native.md`, `docs/ir.md`, `docs/ffi/callbacks.md`,
+  `AGENTS.md`; `tests/runner/oracles.sml`, `tests/concurrency/mutants.tsv`.
 
 ### M2. The back end's compile time (D25, D19; about 900 lines changed [estimate]; at once)
 
@@ -6901,7 +7024,7 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
   `hoist.sml` deleted; `lib/native/backend/select.sml` and its rules; `src/isa/prims.sml`; `docs/ir.md`; `AGENTS.md`
   (D4).
 
-### M14. Native units and a native REPL (D18 A; about 900 lines [estimate]; after M8)
+### M14. Native units and a native REPL (D18 A, D29; about 1,100 lines [estimate]; after M8 and M20)
 
 * **What:**
   1. **`rune --units --native`:** a unit's native code is made with its bytecode and kept beside it in the store, under
@@ -6912,6 +7035,9 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
      is read.
   4. **Images:** `:save-image` from a native REPL, by turning native frames into the interpreter's before the save, and
      with the test that refuses a save in every process with native code (`runtime/image.c:440`) narrowed to match.
+  5. **An image of the program's own** goes on natively (D29 h). The frames in it finish in the interpreter, and
+     whatever they call is native code, with results in registers too, given to such a frame by a landing that puts them
+     where the bytecode reads them.
 * **What does not land:** small functions in line across units (a follow-on); results in registers over a unit's edge,
   unless both sides say so in their interface.
 * **Variants to build and tune:** native code for all units, or for those that the profile of a session shows: by the
@@ -6920,7 +7046,8 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
 * **Rests on:** D18, D19.
 * **Done when:** ten declarations typed take at most 0.75 of today's time and none typed no more than today's; a warm
   compile by units with native code makes only what changed; `make check-units` with native code; the cache's checks
-  (`tests/runner/cacheflags.sml`, `make test-cache-random`) know the new part of the key; `:save-image` works.
+  (`tests/runner/cacheflags.sml`, `make test-cache-random`) know the new part of the key; `:save-image` works; a program
+  linked of units interprets nothing, and one restored from its own image only what the frames in it had left.
 * **Touches:** `src/driver/main.sml`, `lib/compiler/driver/midnative.sml`, the store's keys,
   `lib/native/native_object.sml`, `src/repl`, `rune-repl.build`, `runtime/image.c`, `scripts/install.sh`.
 
@@ -7021,6 +7148,7 @@ campaign and the two hosts' suites run once, at the close.
 | When | What |
 |---|---|
 | every milestone in `lib/native` | `make test-register-native`; the allocation's check at lint level 2 over `tests/lang`, MLton's programs, the libraries and the compiler; the fault that the milestone plants |
+| M20 on | a native run of `tests/lang`, `tests/fibers`, MLton's programs and the libraries' tests interprets no instruction and compiles no function, but for a list with reasons (units and images loaded, the debugger) |
 | M4 on | the interpreter over `tests/lang`, and random programs over night, seeds kept |
 | every milestone in native code, the JIT or the runtime | AArch64 and Windows, before it is done (D13); builds of the compiler by MLton and Poly/ML |
 | M10 to M12 | `--gc-stress`, `--gc-verify`, `make test-heap`, `make test-stress`; deep recursion on a small stack |
@@ -7033,7 +7161,7 @@ the lints and the allocation's check see eleven, random programs twelve, both si
 fifteen in the allocator its check sees fourteen and random programs ten. Three wrong entries in the tables of scratch
 registers show once a test hands those registers out first. The interpreter sees nothing below `Low`. Readers of the
 heap that miss a raw field are seen by `--gc-verify`, by equality at `-O0` and by a test for `Runtime.share`; a function
-that falls back to bytecode, by a count.
+that falls back to bytecode, by the compile, which ends there from M20 on, and by what a native run interprets.
 
 ## Follow-on roadmaps
 
@@ -7048,6 +7176,7 @@ Each is a brief for a roadmap of its own, with what this one leaves ready for it
 | N5 | Unboxed records and sums, by the programmer's word | as OxCaml's layouts | M12's raw fields | ray, tsp (E10) |
 | N6 | Profile guidance | block order and inlining by counts | E3's counters; M7's pass | not measured |
 | N7 | The collector's cost for the compiler | with allocation in C 42% of what the compiler executes; the collector alone 38 (E2) | nothing here | `docs/performance.md:1290` |
+| N10 | No fallback in the other front ends | suspensions in native code, for `rhc`; the support layers of `rprolog`, `rscheme` and `rlisp` with native code of their own. Left out of D29 by the owner (2027-01-01) | M20's rule and its test; M14's units with native code, which the layers are | a suspension leaves most functions of a Haskell program to the JIT (`docs/rhc.md:232` at the base); with the layers native three programs take 0.67 to 0.80 of tier 2 where now they take 0.81 to 0.99 (`docs/performance.md:1209` at the base) |
 | N9 | Loops | what D5 leaves out: partial redundancy, unrolling, checks of a whole range before a loop | M9's clones, M13's dialect | nothing on today's programs (E1); `lib/tensor` keeps 156 loops with a test of overflow (E11) |
 | N8 | A kernel in C for `lib/tensor` | the product of one packed block, 150 to 300 lines with GCC's vector types, behind the hook that `Blas` has; results held to SML's bits; then a `RealArray` lent through the FFI. Vector types in the language only when a user asks | the hooks of `lib/tensor`, `lib/fft`, `lib/sparse`; E11's kernels and digests | 21% of the cycles left on `lib/tensor`'s benchmark; four to six times on large products (E11) |
 
@@ -7060,7 +7189,7 @@ motion land in M9 and M13; partial redundancy and unrolling stay with it.
 
 | Plan | Relation |
 |---|---|
-| `docs/plans/concurrent-runtime/concurrent-runtime.md` | complete before this one starts (D27). Agreed with it on 2026-12-26: the header's four bits, scans that ask `obj_scanned_fields`, the header in forwarding, the poll of M23 with A1's test, the effect of a switch in one table, nothing new on the stack VM. Its D62 changes with D20 |
+| `docs/plans/concurrent-runtime/concurrent-runtime.md` | complete and merged before this one started (D27). Agreed with it on 2026-12-26: the header's four bits, scans that ask `obj_scanned_fields`, the header in forwarding, the poll of M23 with A1's test, the effect of a switch in one table, nothing new on the stack VM. Its D62 changes with D20 |
 | `docs/plans/performance/ir-and-optimization.md` | closed; this is its F2, and parts of F1, F11 and F14. Its D24 (the budget) holds; its D25 and D26 are taken further by D11 and D9 |
 | `docs/plans/codegen.md` | the old roadmap of `runeopt`, another thing under the same name |
 | `docs/plans/jit.md` | the JIT's roadmap; as built it is in `runtime/register/README.md`. D19 leaves tier 2, with its repair |
@@ -7074,7 +7203,8 @@ motion land in M9 and M13; partial redundancy and unrolling stay with it.
 | Risk | How likely, how bad | What is done |
 |---|---|---|
 | An allocator or a selector that makes wrong code which no test shows | happened at least twelve times in prototypes; four passed `tests/lang` | the check before the allocator (M3), the interpreter and random programs before the dialect (M4), a mutant for each pass, each step switchable for one milestone |
-| `concurrent-runtime` leaves frames, polls and landings other than read here | certain | every milestone opens its citations again and measures its base first (D27) |
+| `concurrent-runtime` left frames, polls and landings other than read here | happened | every milestone opens its citations again and measures its base first (D27) |
+| A function that the back end cannot make stops a compile, once a refusal is an error | a user's program does not compile natively | the error comes last in M20, after every cause is mended; the libraries' programs at every level and random programs are compiled first; `rune` without `--native` still compiles it |
 | AArch64 or Windows differs | no prototype ran there | D13: each milestone runs on both before it is done |
 | The gains do not hold in cycles | instructions were counted for nearly all, cycles for some | each milestone states cycles for the programs that E0's protocol can resolve; one layout a side claims nothing under 3.5% |
 | Raw fields break a reader of the heap | silent corruption | the runtime's part lands with no raw field in any program; two tests first; tuples last (M12) |
@@ -7093,9 +7223,9 @@ If time or patience runs short, in this order; what is left stands by itself.
 6. **M14,** native units and the REPL.
 7. **M10,** tests of the stack and closure calls: 2 points, 2.3% of the compiler. M11 stands without it.
 
-What is not cut without the owner's word: M1; M3 and M4 before what they judge. M9, M11 and M13 are where the gains of
-loops, reals and arrays lie, and M16 is needed by M12; each can be left out without harm to the others. The shortest
-roadmap worth having is M1 to M8.
+What is not cut without the owner's word: M1; M20; M3 and M4 before what they judge. M9, M11 and M13 are where the gains
+of loops, reals and arrays lie, and M16 is needed by M12; each can be left out without harm to the others. The shortest
+roadmap worth having is M1 to M8 and M20.
 
 ## Measuring
 
@@ -7123,7 +7253,8 @@ Raw data, prototypes and scripts: `~/.cache/claude-rune-drafts/native-codegen/`.
 
 Each experiment ends with its own list. What matters for the decisions:
 
-- **How anything here behaves on what `concurrent-runtime` will leave.** All was measured on the pin (D27).
+- **How anything here behaves on what `concurrent-runtime` left.** All was measured on the pin (D27); at the base only
+  what falls back was looked at (D29).
 - **AArch64 and Windows:** compiled in some experiments, run in none.
 - **Cycles of the whole:** instructions were counted for every program, cycles for five to ten. One layout a side;
   under 3.5% nothing is claimed.
@@ -7283,20 +7414,22 @@ Dart, Erlang/OTP, Swift, Julia and PyPy.
 ## Defects of master
 
 Every fault of Rune that was found while this roadmap was prepared, with its planned fix (D28). *Confirmed* means that
-it was seen again on an unmodified tree at the pin; *read* means seen in the source alone. Reproducers are under
-`~/.cache/claude-rune-drafts/native-codegen/results/`.
+it was seen again on an unmodified tree at the pin; *read* means seen in the source alone. Group A was run again at the
+base on 2027-01-01, and its column *State* says what came of it. The others are opened again by M1. Reproducers are
+under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 
 ### A. Wrong results, crashes, silent loss
 | # | What | Where | Reproducer | State | Planned fix |
 |---|---|---|---|---|---|
-| A1 | native loop loses values, segfault, when an interrupt waits behind Runtime.maskInterrupt | lib/native/backend/select.sml:1855 | E7/repro/masked-poll.sml (`runevm --native`) | confirmed, -O1 and -O2 | M1: E7/patches/poll.patch; AArch64 the same code; a test with an interrupt at a masked poll |
-| A2 | with debug mode on, a callback from C that polls fails silently, C gets the default | runtime/debug.c:60, runtime/register/interp.c:84-90, runtime/callback.c:75-77 | E12/repro/debug-callback.sml | confirmed, with and without JIT | M1: design needed: a callback's loop goes on past the debugger's bit (or serves it), and never takes status 2 for a failure; the stack VM looked at too |
-| A3 | loop with 18 Word64 or real variables refused natively, falls back to bytecode without a word; `lib/tensor`'s matrix kernel is one | lib/native/backend/alloc.sml:325, 535; lib/tensor/tensor_storage.sml:1974 | E9/tests/many64.sml, manyreal.sml; E11/tests/micro.sml with 44 | confirmed | M1: words after the model of E9's mend; reals the same way; the new allocator keeps the test; a count of refused functions that a test reads |
-| A4 | sum of two constants refused at -O0, function falls back to bytecode | lib/native/backend/select.sml:1233 | E4/repro/int-add-constants.sml | confirmed | M1 |
-| A5 | a function refused at emission in a group with results in registers makes the choice of who returns in registers (`settle`) go round without end | lib/native/backend/native.sml:459-476 | none; nothing on the pin known to reach it | read, twice | M1: a bound on the rounds; a test through a forced refusal |
-| A6 | with --units, `--cache-dir ""` writes the store into the current directory (an empty RUNE_CACHE means none) | lib/compiler/driver/storepolicy.sml:31 | one-line program, E5 | confirmed | M1; docs and tests/runner/cacheflags.sml looked at |
-| A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed; harmless today | M1: made stable; code changes in ties, so bytes are compared once |
+| A1 | native loop loses values, segfault, when an interrupt waits behind Runtime.maskInterrupt | lib/native/backend/select.sml:1855 | E7/repro/masked-poll.sml (`runevm --native`) | confirmed, -O1 and -O2; **mended at the base** by `4a8b86fd29`, with `tests/aot/maskedpoll.sml`; the reproducer is right there | none left |
+| A2 | with debug mode on, a callback from C that polls fails silently, C gets the default | runtime/debug.c:60, runtime/register/interp.c:84-90, runtime/callback.c:75-77 | E12/repro/debug-callback.sml | confirmed, with and without JIT; at the base a fatal error, "a callback that ended otherwise than by its return (1)" | M1: design needed: a callback's loop goes on past the debugger's bit (or serves it), and never takes status 2 for a failure; the stack VM looked at too |
+| A3 | loop with 18 Word64 or real variables refused natively, falls back to bytecode without a word; `lib/tensor`'s matrix kernel is one | lib/native/backend/alloc.sml:325, 535; lib/tensor/tensor_storage.sml:1974 | E9/tests/many64.sml, manyreal.sml; E11/tests/micro.sml with 44 | confirmed; the same at the base, where it also takes a program of `tests/lang` (`rt.int64_homes`) and functions of the libraries (D29 a) | M20: the values of a jump may be in their slots; the new allocator keeps the test |
+| A4 | sum of two constants refused at -O0, function falls back to bytecode | lib/native/backend/select.sml:1233 | E4/repro/int-add-constants.sml | confirmed; **gone at the base**: all 44 functions are native | M1: the reproducer kept as a test |
+| A5 | a function refused at emission in a group with results in registers makes the choice of who returns in registers (`settle`) go round without end | lib/native/backend/native.sml:459-476 | none; nothing on the pin known to reach it | read, twice | M20: no function is refused, so the rounds go; until then a bound on them |
+| A6 | with --units, `--cache-dir ""` writes the store into the current directory (an empty RUNE_CACHE means none) | lib/compiler/driver/storepolicy.sml:31 | one-line program, E5 | confirmed, at the base too | M1; docs and tests/runner/cacheflags.sml looked at |
+| A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed, in the source at the base too; harmless today | M1: made stable; code changes in ties, so bytes are compared once |
 | A8 | an Int64 constant prints as an int, a dump of Low cannot be read back | lib/compiler/util/literal.sml:18 | E5 | read | M1 (the interpreter of Low and its tests need it) |
+| A9 | a native function with a large frame (some 70 slots and more) leaves the slots between the stack's clean part and the frame's end as an earlier frame had them: a collection follows pointers to what an earlier one moved | lib/native/backend/emit.sml:319-322; runtime/register/jit/aot.c, `nat_h_growp`, `nat_h_growf` | `tests/aot/claimed.sml`, `claimedfiber.sml` (`runevm --gc-verify`) | found 2027-01-01 by M20's step 2; confirmed at the base, at every level | M20, in a commit of its own: the entry says that the stack ends at the arguments, and the claim cleans the rest of the frame |
 
 ### B. Tests that do not declare what they run, gaps in tests
 | # | What | Where | State | Planned fix |
