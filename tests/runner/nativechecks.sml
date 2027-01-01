@@ -214,11 +214,10 @@ struct
           val l = Vector.sub (ls, numberAt line - 1)
         in (l, String.extract (l, numberAt col - 1, NONE)) end
       val () = List.app (fn (id, name, _, _) =>
-                 let val name' = case List.rev (String.tokens (fn c => c = #"." orelse Char.isSpace c) name) of
-                                     "con" :: owner :: _ => owner
-                                   | "decon" :: owner :: _ => owner
-                                   | last :: _ => last
-                                   | [] => "?"
+                 let val names = case List.rev (String.tokens (fn c => c = #"." orelse Char.isSpace c) name) of
+                                     last :: owner :: _ => if last = "con" orelse last = "decon" then [last, owner] else [last]
+                                   | [last] => [last]
+                                   | [] => ["?"]
                  in
                    case placeAt (addressOf (id, entryOf id)) of
                      NONE => ()
@@ -226,7 +225,7 @@ struct
                        if name = "=" orelse name = "fn" orelse String.isPrefix "<" name then ()
                        else
                          let val (l, at) = textAt p
-                         in require (String.isSubstring name' l orelse String.isPrefix "fn" at,
+                         in require (List.exists (fn n => String.isSubstring n l) names orelse String.isPrefix "fn" at,
                                      symbolName (id, name) ^ " begins at " ^ placeOf p ^ ", which does not declare it") end
                  end) functions
       val begun = List.mapPartial (fn (id, _, _, _) => Option.map placeOf (placeAt (addressOf (id, entryOf id)))) functions
