@@ -588,7 +588,7 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
 `lib/compiler/driver/unitcache.sml`; the incremental roadmap's D14):
 
 * the cache is a directory, the workspace's store (*The store*, below):
-  `--cache-dir DIR`, else `$RUNE_CACHE` (empty: none), else `.rune` in the
+  `--cache-dir DIR`, else `$RUNE_CACHE` (either empty: none), else `.rune` in the
   workspace, beside its `rune.workspace`, or with no workspace beside the
   build file or the first input; `--no-cache` compiles every
   unit; `--explain-rebuild` says of each unit whether it was taken from the
@@ -969,7 +969,7 @@ store that has them, the overlay first. A compile that writes a layer --
 `make basis-cache`, `--cache-dir lib/cache` -- keeps no memo of its build
 there and never trims it.
 
-**Where it is.** `--cache-dir DIR`, else `$RUNE_CACHE` (empty: none), which
+**Where it is.** `--cache-dir DIR`, else `$RUNE_CACHE` (either empty: none), which
 is how worktrees share one, else `.rune` in the workspace: the directory of
 the nearest `rune.workspace` above the build file, or above the first input
 for files given by themselves (*Names*; [build.md](build.md), *The

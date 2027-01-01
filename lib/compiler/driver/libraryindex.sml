@@ -793,7 +793,7 @@ struct
      read; a compile with --no-cache reads them and writes none *)
   fun storeDir () : string option =
     case !CompilerSettings.cacheDir of
-      SOME d => SOME d
+      SOME d => if d = "" then NONE else SOME d
     | NONE =>
         case OS.Process.getEnv "RUNE_CACHE" of
           SOME d => if d = "" then NONE else SOME d
