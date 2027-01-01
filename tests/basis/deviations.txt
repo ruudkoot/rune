@@ -1125,12 +1125,14 @@ native:polyml@* | Date.fmt/a-NUL-in-the-format | HOST-BUG | what follows a NUL i
 native:mlton@* | Date.scan/not-as-toString-writes-it | SPEC-AMBIGUOUS | takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 native:mlton@* | Date.toTime/fields-out-of-range | HOST-BUG | toTime of a date that scan gave with fields that no calendar has raises an exception, where C's mktime carries them
 native:mlton@* | Date.*/local-last-second-of-1969 | HOST-BUG | takes the answer -1 of C's mktime, which is the second before 1970, for a failure
+xc1:mlton@* | Date.*/local-last-second-of-1969 | HOST-BUG | the shim's date_seconds is the host's Date.toTime, which takes the answer -1 of C's mktime for a failure
 native:mlton@* | OS.Path.mkRelative/an-empty-arc-first | HOST-BUG | mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
 native:polyml@* | OS.Path.mkRelative/an-empty-arc-first | HOST-BUG | mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
 native:polyml@* | String.extract/NONE-Subscript-minInt | HOST-BUG | extract (s, i, NONE) raises Overflow instead of Subscript for the smallest int (|s| - i overflows)
 native:polyml@* | Real*.fromLargeInt/TO_*INF-negative-beyond | HOST-BUG | a negative number beyond the largest real is rounded as its absolute value is, so towards the wrong infinity in the modes TO_POSINF and TO_NEGINF
 native:mlton@* | Real*.fromDecimal/least-exponent* | HOST-BUG | fromDecimal raises Overflow for the smallest int as the exponent
 native:mlton@* | Real.fmt/*-TO_*INF-negative | SPEC-AMBIGUOUS | the digits of a negative number are rounded as those of its absolute value; the test takes the rounding mode to be of the number with its sign (Real.fmt/in-the-rounding-mode)
+xc1:mlton@* | Real.fmt/*-TO_*INF-negative | SPEC-AMBIGUOUS | the shim's real_fmt_e and real_fmt_f are the host's Real.fmt, which rounds the digits of a negative number as those of its absolute value
 native:polyml@* | OS.IO.poll/negative-SysErr | SPEC-AMBIGUOUS | poll takes a negative time as no wait; the specification says nothing of one (OS.IO.poll/negative-SysErr)
 native:mlton@* | OS.IO.poll/writer-gone | SPEC-AMBIGUOUS | poll says of a descriptor whose other end is closed only what the system's poll says; the test takes it to be ready for what is asked, since neither a read nor a write waits (OS.IO.poll/at-the-end)
 native:polyml@* | OS.IO.poll/writer-gone | SPEC-AMBIGUOUS | poll says of a descriptor whose other end is closed only what the system's poll says; the test takes it to be ready for what is asked, since neither a read nor a write waits (OS.IO.poll/at-the-end)
