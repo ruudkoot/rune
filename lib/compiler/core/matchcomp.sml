@@ -632,14 +632,17 @@ struct
     in all pats end
 
   (* A tree too big for the rules raises TooBig, for them to be matched
-     rule by rule instead: one of too many rows (a rule with or-patterns is
-     a row for each choice of their alternatives, which all jump to its
-     body), or of too many tests for its rows. *)
-  val mostRows = 1024
+     rule by rule instead: one whose or-patterns add too many rows to one
+     for each rule (a rule with or-patterns is a row for each choice of
+     their alternatives, which all jump to its body), or one of too many
+     tests for its rows. *)
+  val mostAdded = 1024
   fun trees (vars : int list, rules : (pat list * lexp) list, failure : lexp) : lexp =
     let
-      val nrows = List.foldl (fn ((pats, _), n) => if n > mostRows then n else n + rowsIn (mostRows + 1) pats) 0 rules
-      val () = if nrows > mostRows andalso nrows > List.length rules then raise TooBig else ()
+      val most = List.length rules + mostAdded
+      (* (a rule of mostAdded + 2 rows is past most whatever the others are) *)
+      val nrows = List.foldl (fn ((pats, _), n) => if n > most then n else n + rowsIn (mostAdded + 2) pats) 0 rules
+      val () = if nrows > most then raise TooBig else ()
       (* A rule's join: its label, parameters and body, the stamps whose
          values a jump to it passes, and whether the leaf sets the rule's
          globals. A rule with an or-pattern has a leaf for each alternative,

@@ -478,6 +478,51 @@ struct
   (* the expectations parse, and each names a shape and path there are *)
   fun check () = (ignore (expected ()); say "ok   expected.tsv\n") handle Stop msg => fail msg
 
+  (* A match of very many rules is one jump on what it matches, and stays
+     one where a rule of it has an or-pattern: pair at 17,000, and at 1,023
+     with two alternatives in one rule (1,025 rows, past the 1,024 that
+     or-patterns may add, though this one adds one), run their two matches
+     in fewer instructions than a tenth of their rules, which trying the
+     rules in turn cannot *)
+  fun jumps () =
+    let
+      val dir = run ^ "/scale/jumps"
+      val () = (rmTree dir; mkdirs dir)
+      fun holds (what, n, options, change) =
+        let
+          val prog = generate (dir, "pair", n)
+          val stem = dir ^ "/" ^ what
+          val () = write (stem ^ ".sml", change (read prog))
+          val status = exec {cmd = [vm, "--heap-limit", heapLimit, "bin/rune.rbc", "--lib", "lib"] @ options
+                                   @ ["-o", stem ^ ".rbc", stem ^ ".sml"],
+                             dir = NONE, stdin = "", stdout = stem ^ ".out", stderr = stem ^ ".err", timeout = 600}
+          val () = if status = 0 then () else raise Stop (what ^ ": does not compile: " ^ firstLine (stem ^ ".err"))
+          val () = runs {dir = dir, shape = "pair", n = n, rbc = stem ^ ".rbc", stack = NONE}
+          val _ = exec {cmd = [vm, "--count", stem ^ ".rbc"], dir = NONE, stdin = "", stdout = stem ^ ".run", stderr = stem ^ ".count",
+                        timeout = 600}
+          val count =
+            case String.tokens (fn c => c = #" ") (firstLine (stem ^ ".count")) of
+              "runevm:" :: "count:" :: i :: "instructions," :: _ => valOf (Int.fromString i)
+            | _ => raise Stop (what ^ ": no count: " ^ firstLine (stem ^ ".count"))
+        in
+          if count < n div 10 then say ("ok   " ^ what ^ " at " ^ Int.toString n ^ ": " ^ Int.toString count ^ " instructions\n")
+          else fail (what ^ " at " ^ Int.toString n ^ ": " ^ Int.toString count ^ " instructions, as if its rules were tried in turn")
+        end
+        handle Stop msg => fail msg
+      (* the program with (C1, (C1 | C0)) for the pattern (C1, C1) *)
+      fun orPattern text =
+        let
+          val rule = "(C1, C1) =>"
+          val (first, rest) = Substring.position rule (Substring.full text)
+        in
+          if Substring.isEmpty rest then raise Stop ("pair has no rule " ^ rule)
+          else Substring.concat [first, Substring.full "(C1, (C1 | C0)) =>", Substring.triml (size rule) rest]
+        end
+    in
+      holds ("pair", 17000, [], fn text => text);
+      holds ("pair-or", 1023, ["--or-patterns"], orPattern)
+    end
+
   (* big-adts, defect 1 and D10: fn at 70,001, at -O0, names nullary
      constructors' tags past 65,535, which an immediate holds and the
      loaders take to 2^30 - 1: it compiles and runs. args at 70,001 has
@@ -598,6 +643,7 @@ struct
     | ["scale-smoke", shape] => SOME (fn () => smoke shape)
     | ["scale-expected"] => SOME check
     | ["scale-tags"] => SOME tags
+    | ["scale-jumps"] => SOME jumps
     | ["scale-hs-bools"] => SOME hsBools
     | _ => NONE
 
@@ -629,6 +675,7 @@ struct
         (Test.describe "scale"
            ([job ("expected", ["scale-expected"], 100, 60, checkTags),
              job ("tags", ["scale-tags"], 2000, 1800, checkTags),
+             job ("jumps", ["scale-jumps"], 1000, 1800, checkTags),
              job ("hs-bools", ["scale-hs-bools"], 2000, 1800, checkTags)]
             @ List.map (fn shape =>
                           Test.describe shape

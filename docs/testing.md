@@ -3633,7 +3633,10 @@ datatype is declared, where the loaders would refuse the program
 and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
 constructor at position 65,536 has a field, more than rhc's tags of 16
 bits tell apart, is refused by rhc once, at that constructor (the
-haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+haskell2010 roadmap's D42). `scale/jumps` runs two matches of a pair at
+17,000 rules, and at 1,023 of which one has an or-pattern, in fewer
+instructions than a tenth of the rules: each is a jump on what it matches,
+never the rules tried in turn. `scale/hs-bools` holds rhc's bytecode linear
 in the `Bool`s a program evaluates and asks nothing of, each such case of
 which Core to Mid once made an `if` with the rest in both arms, nested
 k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k

@@ -129,7 +129,7 @@ SML rejects, or reject some that SML accepts.
 | pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43), and stands without parentheses. |
 | pat.annot | Typed patterns `p : ty` | Supported | |
 | pat.ref | `ref p` patterns | Supported | |
-| pat.or | Or-patterns `(p1 \| ... \| pn)`, an extension (Successor ML, SML/NJ): only with `--or-patterns` | Supported | A parenthesized pattern of alternatives, nested anywhere a pattern is, matches what one of them matches, trying them in order. Every alternative binds the same variables, at the same types. A match with one is compiled as a decision tree at every level, each alternative a way to the rule's body, which is not copied; one with more than 1,024 choices of its alternatives rule by rule (`pat.or_in-turn`). |
+| pat.or | Or-patterns `(p1 \| ... \| pn)`, an extension (Successor ML, SML/NJ): only with `--or-patterns` | Supported | A parenthesized pattern of alternatives, nested anywhere a pattern is, matches what one of them matches, trying them in order. Every alternative binds the same variables, at the same types. A match with one is compiled as a decision tree at every level, each alternative a way to the rule's body, which is not copied; one whose alternatives make more than 1,024 choices beyond one for each rule is matched rule by rule (`pat.or_in-turn`). |
 
 ## Types and inference
 
