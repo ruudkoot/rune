@@ -579,8 +579,8 @@ struct
       val srcs = List.map source (List.filter (not o String.isSubstring "lib/basis/") (lines (read (fromRoot "bin/rune-repl.units/sources"))))
       fun remove n = rmTree (bin ^ "/" ^ n)
       val () = List.app remove ["rune-repl", "rune-repl.img"]
-      val code = execute (900, compiler good @ ["--units", "--basis", "all", "--cache-dir", d ^ "/cache", "--emit-units", units,
-                                                "-o", bin ^ "/rune-repl.rbc"] @ srcs,
+      val code = execute (900, compiler good @ ["--allow-prim", "--units", "--basis", "all", "--cache-dir", d ^ "/cache",
+                                                "--emit-units", units, "-o", bin ^ "/rune-repl.rbc"] @ srcs,
                           root, "", err, err)
       val () = need (code = 0, "the mutant's REPL does not build: " ^ errLine (read err))
       val code = execute (300, [vm, "--heap-size", "67108864", fromRoot "bin/rune-repl.load.rbc", units ^ "/units", "--make-image",
