@@ -3299,6 +3299,11 @@ debug loop is a loop of its own.
   in (`Debugger.step_of`): the others go on where that one gives the worker
   away, and a step does not stop in them. A breakpoint, a pause and a raise
   stop whichever fiber comes there.
+* **Callbacks.** A callback from C, which has an interpreter of its own
+  ([ffi/callbacks.md](ffi/callbacks.md)), runs in the debug loop while debug
+  mode is on: what stops elsewhere stops in it, and a step out of it stops in
+  what called C. No unit is loaded there, so that the REPL says no variable
+  and evaluates nothing at such a stop (`vm-files/callback`).
 
 `tests/repl/debug.in` stops a program at every mode of the JIT and wants the
 same frames and values; `tests/terminal/repl-debug.script` pauses a loop

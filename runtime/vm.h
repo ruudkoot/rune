@@ -2093,7 +2093,7 @@ int vm_run(VM *vm);                          /* vm_start, then the loop */
 typedef struct NativeSafepoints { size_t top, verify; int has_top, has_verify; } NativeSafepoints;
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved);
 void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
-int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
+int vm_callback_loop(VM *vm); /* the interpreter, or the debug loop, alone; never enters a driver or JIT */
 void vm_last_words(VM *vm);                  /* the closure of rt_uncaught run, the program's frames given up */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how

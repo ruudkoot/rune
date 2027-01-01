@@ -3744,7 +3744,8 @@ of a world that `Runtime.restore` carries on, the same in every engine
 (`options`); a world that a program with native code carries on, which may be
 saved again (`native`); memory that the system refuses, a long time zone
 and the log of the collections (`surroundings`); a stack of so many bytes, whose
-end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
+end the program catches (`limit`); the debugger's hook (`hook`), and a callback
+from C that it stops in (`callback`); foreign memory of more bytes than the heap has
 room for (`foreign`); and the census VM (`census`).
 
 They hold, too, what the VM refuses of a file that no compiler makes
