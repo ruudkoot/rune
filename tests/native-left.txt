@@ -1,0 +1,54 @@
+# What of a native program runs without native code: for each program that the
+# oracles aot and levels make native and run, and that has any, how many of its
+# functions the back end leaves, how many instructions a run interprets and how
+# many functions the JIT compiles in it (docs/native.md, What is left).
+#
+#   PROGRAM LEVELS REFUSED INTERPRETED COMPILED CAUSES
+#
+# PROGRAM is the path below tests without .sml, LEVELS the levels that the line
+# is of, and CAUSES why:
+#
+#   moves       an item whose moves want more registers than are left
+#   suspension  the code of a lazy or memo binding in a program with fibers
+#   apply       a closure applied to more or to fewer arguments than it takes,
+#               by the runtime
+#   fiber       the first instructions of a fiber and those that end it
+#   callback    a function that C calls
+#   uncaught    the handlers that run after an exception that none catches
+#
+# The list gets shorter only: a program that has more than its line says fails,
+# and so does one that has none of what its line says. A program that is not
+# here has nothing left.
+
+# ---- tests/lang
+lang/rt.int64_homes	O1,O2,O3,U2	1	72869	1	moves
+lang/rt.closure_apply-paths	O1,O2,O3,U2	0	41000	2	apply
+lang/rt.closure_apply-stack-end	O1,O2,O3,U2	0	124440	1	apply
+lang/rt.trace_applied	O1,O2,O3,U2	0	9	0	apply
+lang/dec.fun_alias-more-arguments	O1	0	12	0	apply
+lang/basis.runeforeign_blocking	O0,U0	0	560	0	callback
+lang/basis.runeforeign_blocking	O1,O2,O3,U2	0	348	0	callback
+lang/basis.runeforeign_callback-mask	O0,U0	0	2311	0	callback
+lang/basis.runeforeign_callback-mask	O1,O2,O3,U2	0	1418	0	callback
+lang/basis.runeforeign_callbacks	O0,U0	0	5730	0	callback
+lang/basis.runeforeign_callbacks	O1,O2,O3,U2	0	3693	0	callback
+lang/basis.runeforeign_namespace	O0,U0	0	505	0	callback
+lang/basis.runeforeign_namespace	O1,O2,O3,U2	0	326	0	callback
+lang/rt.exn.uncaught_flushes	O0,U0	0	575	0	uncaught
+lang/rt.exn.uncaught_flushes	O1,O2,O3,U2	0	307	0	uncaught
+
+# ---- tests/aot
+aot/callback	O0	0	242664	0	callback
+aot/callback	O1,O2,O3,U1	0	196662	0	callback
+aot/callbacklarge	O0	0	150087	0	callback
+aot/callbacklarge	O1,O2,O3,U1	0	97965	0	callback
+aot/deepapply	O0,O1,O2,O3,U1	3	1200187	1	suspension,apply
+aot/fillregs	O1,O2,O3,U1	0	240	1	apply
+aot/frameglobals	O0,O1,O2,O3,U1	2	225	0	suspension
+aot/rawslots	O0	0	708486	0	callback
+aot/rawslots	O1,O2,O3,U1	0	568458	0	callback
+
+# ---- tests/fibers, those that say what the VM is to be given (.vmargs)
+fibers/caught	O0,O1,O2,O3,U1	0	40	0	fiber
+fibers/full	O0,O1,O2,O3,U1	0	2	0	fiber
+fibers/numbers	O0,O1,O2,O3,U1	2	37143	2	moves,suspension,fiber

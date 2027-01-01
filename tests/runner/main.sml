@@ -375,9 +375,10 @@ struct
      the way it names: tests/lang/gc-nightly.txt those of tests/lang
      (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
      tests/lang and tests/perf in levels, units or units-stack, compiles or
-     nightly (tests/runner/oracles.sml); and tests/lib/quick.txt, the
-     tier quick's smoke test of each library, tests of lib, one a library
-     (tests/runner/tools.sml) *)
+     nightly (tests/runner/oracles.sml); tests/native-left.txt programs that
+     aot or levels makes native (tests/runner/nativeleft.sml); and
+     tests/lib/quick.txt, the tier quick's smoke test of each library, tests
+     of lib, one a library (tests/runner/tools.sml) *)
   fun listed (name, file, components, stale) =
     Test.tag "check"
       (Components.tag components
@@ -398,6 +399,15 @@ struct
                          then SOME ("not a program of tests/lang or tests/perf: " ^ n)
                          else NONE)
                       Oracles.heavy)
+  val nativeLeft =
+    listed ("native-left", NativeLeft.file, ["compiler"], fn () =>
+      let val programs = List.map NativeLeft.nameOf ("tests/register/dead-roots.sml" :: Oracles.langPerf @ Oracles.aotSrcs @ Oracles.fiberSrcs)
+      in
+        List.mapPartial (fn {program = n, ...} : NativeLeft.line =>
+                           if List.exists (fn p => p = n) programs then NONE else SOME ("not a program of levels or aot: " ^ n))
+                        (NativeLeft.lines ())
+      end
+      handle NativeLeft.Bad why => [why])
   val libQuick =
     listed ("lib-quick", "tests/lib/quick.txt", ["build"], fn () =>
       let
@@ -416,7 +426,7 @@ struct
 
   val expected =
     Test.describe "expectations"
-      [gcNightly, levelsNightly, libQuick,
+      [gcNightly, levelsNightly, nativeLeft, libQuick,
        expectations ("native-skip", "tests/native-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),

@@ -137,7 +137,9 @@ the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
 a unit's files and their bases too (its builds at `-O0` and `-O3` are
-held to the same output, not bytes); `with-passes/*`, which the level
+held to the same output, not bytes), and, where a program runs more without
+native code than `tests/native-left.txt` says ([native.md](native.md), *What
+is left*); `with-passes/*`, which the level
 campaign has and the milestone has not, compiles each at `-O2` with every
 pass that no level runs besides ([ir.md](ir.md), *Passes that no level
 runs*), and holds it to what `-O2`'s build prints, so that such a pass
@@ -1196,7 +1198,8 @@ The files stay where they are: `tests/native-skip.txt`, `tests/windows-skip.txt`
 `tests/portability-skip.txt`, `tests/escape-skip.txt`, `tests/external/mlton-skip.txt`,
 `tests/lib/deviations.txt` and `tests/cross/deviations.txt` are in this
 format, and `make check` holds each to parse and to name programs that
-exist (`expectations/*`). `tests/cross/deviations.txt` is check-cross's
+exist (`expectations/*`), as it does `tests/native-left.txt`, which has a
+format of its own: how much each program runs without native code. `tests/cross/deviations.txt` is check-cross's
 (`crossCheck` of `tests/runner/oracles.sml`): `HOST | CHECK | HOST-FLAKY |
 reason`, a build of check-cross and the name of a check of `cross/*`, for a
 host compiler's fault that comes and goes (SML/NJ's 32-bit collector), since

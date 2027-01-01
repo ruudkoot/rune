@@ -129,6 +129,33 @@ it does under `runevm`.
 * **Not with some options** of the JIT's, which native code refuses:
   `--jit=off`, `--jit-stress` and `--jit-returns=call`.
 
+## What is left
+
+Nearly every program runs in its native code alone. What of one does not, the
+register VM runs (*Another engine*):
+
+* **A function that the back end leaves.** There are three reasons: in a
+  program that can have more than one fiber, code that makes, evaluates or
+  ends a suspension of lazy ML, or a top-level value that is made when it is
+  first asked for; and, in any program, an instruction whose moves want more
+  registers than are free, as the jump back to the head of a loop may that
+  changes many 64-bit numbers, and a frame of more than 4,000 slots, which
+  the top level of a large program may have.
+* **Code that the runtime makes for itself,** a few instructions of bytecode
+  between functions that are native: what begins a fiber and what ends it,
+  what calls a function from C, and what applies a closure to more or to
+  fewer arguments than it takes; and the handlers that run after an exception
+  that nothing catches.
+
+`RUNE_NATIVE_STATS=2` has the compiler say how many functions it made, and why
+it left each of the others; `--count` has a run with native code say how many
+instructions it interpreted, and `--jit-stats` how many functions the JIT
+compiled. `tests/native-left.txt` has the three numbers, and why, of each
+program of `tests/lang`, `tests/perf` and `tests/aot` that has one of them
+above nought; the oracles `aot` and `levels` ask each program for them, and fail
+where a program has more than the list says, or nothing where the list says
+something. So the list gets shorter only.
+
 ## Interrupts and limits
 
 Native code looks at the user's interrupt (`Runtime.catchInterrupt`) and at
@@ -413,7 +440,9 @@ a part):
   too) and `exe` (an executable) on `tests/aot`, whose programs take the
   paths native code has of its own, `tests/perf`, the primitives' edge cases
   (`tests/opt/prims.sml`) and, in the level campaign, `tests/lang`; the
-  oracle `levels`, at every level; the Basis Library suite (`rune:native`);
+  oracle `levels`, at every level, both of which also hold what runs without
+  native code to `tests/native-left.txt` (*What is left*); the Basis Library
+  suite (`rune:native`);
   and the limits of `tests/runtime` that native code has a part in (`tags`,
   `heap-stack`, `sizes`, `gc-log`).
 * **Calls both ways:** `exe` runs each program of `tests/aot` again with
