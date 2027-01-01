@@ -75,20 +75,19 @@ struct
      leaves them, by their globals, for its basis (UnitBasis); and those of
      the units before it, which a unit that names one copies (withInlined).
      Most are never copied, and a session keeps them all: so each is the
-     bytes its basis gave it in until the first unit that copies it, which
-     keeps it as read (toCopy) *)
+     bytes its basis gave it in, and read once by each unit that copies it
+     (toCopy), whose types it is of (Ty.forget) *)
   val declaredValues : fundef StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, StampTable.copy)
-  datatype kept = Bytes of unit -> fundef | Read of fundef
-  val importedValues : kept StampTable.table ref = ref (StampTable.table 16)
+  val importedValues : (unit -> fundef) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.importedValues", importedValues, StampTable.copy)
-  fun read (Bytes f) = f ()
-    | read (Read f) = f
+  val readValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.readValues", readValues, StampTable.copy)
   fun toCopy (g : int) : fundef =
-    case StampTable.find (!importedValues, g) of
-      SOME (Read f) => f
-    | SOME (Bytes f) => let val f = f () in StampTable.insert (!importedValues, g, Read f); f end
-    | NONE => bug "a function to copy that the session has not"
+    case (StampTable.find (!readValues, g), StampTable.find (!importedValues, g)) of
+      (SOME f, _) => f
+    | (NONE, SOME read) => let val f = read () in StampTable.insert (!readValues, g, f); f end
+    | (NONE, NONE) => bug "a function to copy that the session has not"
   (* whether the session has one: a unit that has none to copy is not walked *)
   val anyImported = ref false
   val () = CompilerState.cellRoot ("Expand.anyImported", anyImported)
@@ -1095,10 +1094,12 @@ struct
      no other way (ToMid.importedSchemes) *)
   val declaredSchemes : (int * scheme) list ref = ref []
   val () = CompilerState.cellRoot ("Expand.declaredSchemes", declaredSchemes)
-  (* what a unit declares for its basis, once that is written: nothing reads
-     it again, and a session would keep it, unit after unit *)
+  (* what a unit declares for its basis, once that is written, and what it
+     read of other units': nothing reads it again, and a session would keep
+     it, unit after unit *)
   fun forget () : unit =
-    (declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
+    (readValues := StampTable.table 1;
+     declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
   val groupSize = 400
   fun keepValues ({bodySize, calleeSize} : options) (p : program) : unit =
     let

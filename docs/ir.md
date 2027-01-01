@@ -992,7 +992,12 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
   Every walk over a type that could meet a big one is memoised on the
   numbers of its nodes (`Ty.subst`, `Ty.match`, MidCanon's renaming,
   MidText's printing), and walks one of at most `Ty.smallType` nodes as a
-  tree. Simplify's key of a type is its number. The translation of each
+  tree. Simplify's key of a type is its number. Once a unit is compiled the
+  types it made go from the table (`Ty.forget`, by `UnitBasis.undo`, which
+  takes its names out of the others), so that a session keeps those of the
+  bases it loaded alone: what outlives a unit's compile may hold none of
+  them, which at the lint's level 2 is looked at wherever a type is made of
+  another or compared with one. The translation of each
   top-level declaration's types still spends `--type-work`, a step for a
   node converted, a big type's shared node once
   ([plans/type-checker.md](plans/type-checker.md)).

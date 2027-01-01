@@ -1955,7 +1955,7 @@ struct
                 primAliases : string IntMap.map, knownBefore : unit IntMap.map}
 
   fun begin (env : Env.env, fixity : Fixity.env) : start =
-    (Elaborate.insertedSigs := []; Elaborate.insertedFuns := []; position (env, fixity);
+    (Elaborate.insertedSigs := []; Elaborate.insertedFuns := []; position (env, fixity); Ty.mark (Pass.linting' 2);
      {counters = counters (), env = env, fixity = fixity, snapshot = Elaborate.snapshot (),
       primAliases = !Translate.primAliases, knownBefore = !Lower.knownBefore})
 
@@ -1964,7 +1964,9 @@ struct
      stamps it made, which no unit names again: its names are loaded after
      them (load, base) -- so what it bound there is taken out, which in a
      session that compiles declaration after declaration (the REPL) would
-     otherwise be the type of every variable it ever compiled. *)
+     otherwise be the type of every variable it ever compiled; and with it
+     the types it made (Ty.forget), but where a unit was loaded late under
+     names it keeps, whose types are of them (materialise). *)
   fun undo (s : start) =
     let
       val now = counters ()
@@ -1976,7 +1978,7 @@ struct
       fun withoutRange m = IntMap.foldRange (fn (stamp, _, kept) => IntMap.remove (kept, stamp)) m (t0, t1) m
     in
       Elaborate.restore (#snapshot s); Translate.primAliases := #primAliases s; Lower.knownBefore := #knownBefore s;
-      Expand.forget ();
+      Expand.forget (); Ty.forget ();
       clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
@@ -4720,7 +4722,7 @@ struct
           in
             List.app (fn (s, at, places) =>
                         StampTable.insert (!Expand.importedValues, s,
-                                           Expand.Bytes (fn () => readValue ({s = bytes, pos = ref at}, ref places)))) found;
+                                           fn () => readValue ({s = bytes, pos = ref at}, ref places))) found;
             Expand.anyImported := true
           end
       val hashes = if only then [] else P.rlist P.rstring a
@@ -4943,7 +4945,7 @@ struct
                 val keptFuns = !Elaborate.funs
                 fun back () = (lateLoading := false; Elaborate.sigs := keptSigs; Elaborate.funs := keptFuns; setCounters saved)
               in
-                lateLoading := true;
+                lateLoading := true; Ty.keep ();
                 lateCount := !lateCount + 1;
                 ignore (loadKnown ({pickle = pickle, sidecar = sidecar, file = file, at = at}, SOME i, [])) handle e => (back (); raise e);
                 back ()
@@ -5232,7 +5234,7 @@ struct
       val next = !privateNext
     in
       write ({sigs = #sigs l, funs = #funs l,
-              values = List.map (fn s => (s, Expand.read (valOf (StampTable.find (!Expand.importedValues, s))))) (#values l),
+              values = List.map (fn s => (s, valOf (StampTable.find (!Expand.importedValues, s)) ())) (#values l),
               schemes = List.map (fn g => (g, valOf (StampTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
               body = fn g => StampTable.find (!Expand.imported, g), again = true},
              {start = start, name = name, file = file, text = fn () => "", mode = mode, delta = #delta l,

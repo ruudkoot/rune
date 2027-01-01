@@ -221,7 +221,7 @@ functors-units' M10):
 With them go the schemes of the unit's globals they name that nothing else
 types (a copy's own), and their positions in another unit's source by that
 unit's name. A session that loads the basis keeps each as those bytes
-(`Expand.importedValues`) until the first unit that copies it: in HOL4's
+(`Expand.importedValues`), and each unit that copies one reads it: in HOL4's
 session one in eight is ever copied, and as Mid, with the types they name,
 they were 22 MB of the 127 MB of its saved image. In a body, a function that
 is this unit's copy of an earlier unit's is that unit's, which a later unit

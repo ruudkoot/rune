@@ -81,6 +81,21 @@ struct
        two nodes. For what is read once and dropped (UnitBasis.load'), whose
        types the table would keep for as long as the session lasts *)
     val apart : (unit -> 'a) -> 'a
+    (* What a unit is compiled through is of its own names, which no unit
+       after it has, and the table would keep it for as long as a session
+       lasts: forget () takes out the nodes made since mark (), where the
+       tables hold none of them any more (UnitBasis.begin, undo), and not
+       one where keep () was called between, as where a table has one for
+       good. A node taken out is another than the one its type is made
+       again as, so none may be a part of a type made later, or be compared
+       with one: mark says whether that is looked at (the lint's level 2) *)
+    val mark : bool -> unit
+    val forget : unit -> unit
+    val keep : unit -> unit
+    (* the number of the nodes in the table *)
+    val nodes : unit -> int
+    (* whether two nodes are the same type's, which are one *)
+    val same : ty * ty -> bool
     val view : ty -> view
     (* whether a type has a forall in it, and an application: what no type
        of SML's has, so that a walk that asks the other forms alone can
@@ -170,11 +185,41 @@ struct
 
     fun bucket h = let val a = !buckets in Array.sub (a, h mod Array.length a) end
 
+    (* the nodes made since mark, the newest first; NONE: none is to go *)
+    val recent : ty list option ref = ref NONE
+    val () = CompilerState.cellRoot ("Ty.Node.recent", recent)
+    (* whether a node made, or compared, is looked at: a unit's compile at
+       the lint's level 2 *)
+    val looking = ref false
+    val () = CompilerState.cellRoot ("Ty.Node.looking", looking)
+    fun mark look = (recent := SOME []; looking := look)
+    fun keep () = recent := NONE
+    fun nodes () = !count
+    fun look (t : ty) =
+      if List.exists (fn t' => id t' = id t) (bucket (hashOf t)) then ()
+      else Error.bug ("type " ^ Int.toString (id t) ^ " is one of an earlier unit's compile, which the table has no more")
+    fun parts v =
+      case v of
+        Con (_, _, ts) => ts
+      | Tuple ts => ts
+      | Arrow (a, b) => [a, b]
+      | App (h, ts) => h :: ts
+      | Forall (_, b) => [b]
+      | _ => []
+    fun same (a, b) = id a = id b orelse (if !looking then (look a; look b) else (); false)
+    fun forget () =
+      let
+        val a = !buckets
+        fun out t =
+          let val i = hashOf t mod Array.length a
+          in Array.update (a, i, List.filter (fn t' => id t' <> id t) (Array.sub (a, i))); count := !count - 1 end
+      in Option.app (List.app out) (!recent); recent := NONE end
+
     fun apart f =
       let
-        val (b, n) = (!buckets, !count)
-        fun back () = (buckets := b; count := n)
-        val () = (buckets := Array.array (256, []); count := 0)
+        val (b, n, r, l) = (!buckets, !count, !recent, !looking)
+        fun back () = (buckets := b; count := n; recent := r; looking := l)
+        val () = (buckets := Array.array (256, []); count := 0; recent := NONE; looking := false)
       in (f () before back ()) handle e => (back (); raise e) end
 
     (* a node not made yet, of its hash, its size, its variables, its
@@ -185,8 +230,10 @@ struct
         val i = h mod Array.length a
         val t = T (!next, h, n, g, f, v)
       in
+        if !looking then List.app look (parts v) else ();
         next := !next + 1;
         Array.update (a, i, t :: Array.sub (a, i));
+        case !recent of SOME ts => recent := SOME (t :: ts) | NONE => ();
         count := !count + 1;
         if !count > Array.length a then grow () else ();
         t
@@ -795,7 +842,7 @@ struct
       and all (ra, rb, n, seen, xs, ys) =
         List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, seen, x, y)) (xs, ys)
     in go (IntMap.empty, IntMap.empty, 0, pairs (), a, b) end
-  fun equal (a : ty, b : ty) : bool = id a = id b orelse (hasForall a andalso hasForall b andalso alpha (a, b))
+  fun equal (a : ty, b : ty) : bool = same (a, b) orelse (hasForall a andalso hasForall b andalso alpha (a, b))
 
   (* Generic variables no type of a program names, for a forall's own made
      anew where a substitution would capture them (subst): half of the
