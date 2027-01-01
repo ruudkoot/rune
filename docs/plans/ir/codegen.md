@@ -7429,6 +7429,7 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | A6 | with --units, `--cache-dir ""` writes the store into the current directory (an empty RUNE_CACHE means none) | lib/compiler/driver/storepolicy.sml:31 | one-line program, E5 | confirmed, at the base too | M1; docs and tests/runner/cacheflags.sml looked at |
 | A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed, in the source at the base too; harmless today | M1: made stable; code changes in ties, so bytes are compared once |
 | A8 | an Int64 constant prints as an int, a dump of Low cannot be read back | lib/compiler/util/literal.sml:18 | E5 | read | M1 (the interpreter of Low and its tests need it) |
+| A9 | a native function with a large frame (some 70 slots and more) leaves the slots between the stack's clean part and the frame's end as an earlier frame had them: a collection follows pointers to what an earlier one moved | lib/native/backend/emit.sml:319-322; runtime/register/jit/aot.c, `nat_h_growp`, `nat_h_growf` | `tests/aot/claimed.sml`, `claimedfiber.sml` (`runevm --gc-verify`) | found 2027-01-01 by M20's step 2; confirmed at the base, at every level | M20, in a commit of its own: the entry says that the stack ends at the arguments, and the claim cleans the rest of the frame |
 
 ### B. Tests that do not declare what they run, gaps in tests
 | # | What | Where | State | Planned fix |
