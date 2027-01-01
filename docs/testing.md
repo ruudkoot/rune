@@ -312,7 +312,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
 | `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 13,000 s of CPU, about 16 minutes with this machine to itself |
-| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 330,000 s of CPU, 11 h here at `-j 8`; less than two hours in CI, in twelve jobs at once |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
 `bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`

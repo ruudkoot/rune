@@ -46,6 +46,7 @@
 # their CPU. NOT from it: any test that the level milestone has, whose costs are as they were. Among those are 213 tests of fibers, which
 # it takes for the mean of the base, 157 s, and which take 11,019 s in the file's units: with that it would pass its budget, and what to
 # do about it is for the roadmap that balances it anew, which comes after the concurrent-runtime one (the owner, 2026-12-27).
+# repl's five slow lines: 2026-12-31 and 2027-01-01, -j 8 on the machine shared, the median of each one's runs, as measured.
 budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -2333,11 +2334,11 @@ slow	positions/examples/xsd/validate	10.3
 slow	positions/examples/xslt/stream_transform	6.5
 slow	register/@bootstrap	170.5
 slow	repl-protocol/@faults	8.6
-slow	repl/all	90.6
-slow	repl/default	36.7
-slow	repl/off/1of2	30.6
-slow	repl/off/2of2	30.5
-slow	repl/tier2	102.7
+slow	repl/all	624.5
+slow	repl/default	365.5
+slow	repl/off/1of2	1214.8
+slow	repl/off/2of2	1229.3
+slow	repl/tier2	423.3
 slow	reproducible/@compare	1.0
 slow	reproducible/units-cold	13.2
 slow	reproducible/units-cold-j	6.1
