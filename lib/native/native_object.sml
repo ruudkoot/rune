@@ -314,7 +314,8 @@ struct
   val entered = {name = "rune_native_entered", symbol = "__morestack", size = 16}
 
   (* a debugger's name for the bytecode that the runtime adds to a program's
-     at its end (<apply K R>, isa_regs.c), and more bytes than that has *)
+     at its end as it loads a unit (the unit's, and the <apply K R> that it
+     needs, isa_regs.c), and more bytes than that has *)
   val added = {name = "rune_apply", size = 1048576}
   (* where the functions' code ends, which the stubs come after *)
   fun functionsEnd (pieces : piece list, slotBase) =

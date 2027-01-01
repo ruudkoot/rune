@@ -1104,6 +1104,9 @@ static uint32_t fiber_start_code(uint8_t *out, uint32_t *nlocals) {
     *nlocals = 3;
     return n;
 }
+/* the slots of a frame of it: as many as the registers of its bytecode, and
+   as its native code has, where it has some */
+static uint32_t start_slots(const Function *fn) { return fn->native_slots > fn->nlocals ? fn->native_slots : fn->nlocals; }
 uint32_t isa_fiber_start(VM *vm, size_t *need) {
     const Program *p = &vm->prog;
     uint32_t f = vm->shared->sched.start;
@@ -1113,17 +1116,18 @@ uint32_t isa_fiber_start(VM *vm, size_t *need) {
         if (!f) return UINT32_MAX;
         vm->shared->sched.start = f;
     }
-    *need = REG_HEADER + (size_t)p->funcs[f].nlocals + p->funcs[f].maxstack + 1;
+    *need = REG_HEADER + (size_t)start_slots(&p->funcs[f]) + p->funcs[f].maxstack + 1;
     return f;
 }
 void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
     const Function *fn = &vm->prog.funcs[start];
+    uint32_t slots = start_slots(fn);
     f->stack[0] = reg_info(0, 0, REG_INFO_BOTTOM);
     f->stack[1] = mk_unit();
     f->stack[2] = ret_word(vm);
-    for (uint32_t i = 0; i < fn->nlocals; i++) f->stack[REG_HEADER + i] = mk_unit();
+    for (uint32_t i = 0; i < slots; i++) f->stack[REG_HEADER + i] = mk_unit();
     f->stack[REG_HEADER] = closure;
-    f->sp = f->stack_clean = REG_HEADER + fn->nlocals;   /* nothing above it claimed (vm.h, M6) */
+    f->sp = f->stack_clean = REG_HEADER + slots;   /* nothing above it claimed (vm.h, M6) */
     f->fp = REG_HEADER;
     f->fp_low = 0;
     f->func = start;
@@ -1259,7 +1263,10 @@ static void apply_table(VM *vm) {
    arguments a call of it gives, those it has not already -- an image's
    program has them, and a unit loaded later (loader.c) may need more, as
    the REPL's code does; and <fiber start>, to one that says fiber_spawn
-   and has it not. 1, or 0 and why. */
+   and has it not. The compiler puts all of them into a program that it makes
+   native code of (lib/compiler/backend/vmfuncs.sml), by the same names and
+   the same counts, so that they have native code too: what is asked for
+   here is asked for there. 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen) {
     Program *p = &vm->prog;
     size_t need;

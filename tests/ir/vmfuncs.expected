@@ -1,0 +1,26 @@
+(* after vmfuncs *)
+function f4 <fiber start> (v1 v2, 0 captured)
+  b0:
+    v3 = call v1 v2
+    v4 = prim fiber_end v3
+    return v4
+  reps v4:unit
+function f5 <apply return> (v1, 0 captured)
+  b0:
+    return v1
+function f6 <apply 1 1> (v1 v2 v3, 0 captured)
+  b0:
+    v4 = call v1 v2
+    tailcall v4 v3
+function f7 <apply 1 2> (v1 v2 v3 v4, 0 captured)
+  b0:
+    v5 = call v1 v2
+    tailcalln v5 v3 v4
+function f8 <apply 2 1> (v1 v2 v3 v4, 0 captured)
+  b0:
+    v5 = calln v1 v2 v3
+    tailcall v5 v4
+function f9 <apply 2 2> (v1 v2 v3 v4 v5, 0 captured)
+  b0:
+    v6 = calln v1 v2 v3
+    tailcalln v6 v4 v5
