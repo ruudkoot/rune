@@ -29,6 +29,9 @@ fun parent pid =
     val a = read () val () = next ()
     val b = read () val () = next ()
     val c = read () val () = next ()
+    (* the child is over before the rest is read, so that the program does the
+       same however the pipe had it (its counts are compared) *)
+    val _ = P.waitpid (P.W_CHILD pid, [])
     val d = rest ()
-  in ignore (P.waitpid (P.W_CHILD pid, [])); List.app (fn s => print (String.toString s ^ "\n")) [a, b, c, d] end
+  in List.app (fn s => print (String.toString s ^ "\n")) [a, b, c, d] end
 val () = case P.fork () of NONE => child () | SOME pid => parent pid

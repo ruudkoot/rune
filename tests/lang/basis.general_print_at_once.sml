@@ -27,8 +27,11 @@ fun parent (toChild, fromChild, pid) =
     fun rest () = case read () of "" => "" | s => s ^ rest ()
     val first = read ()
     val () = ignore (IO.writeVec (#outfd toChild, Word8VectorSlice.full (Byte.stringToBytes "x")))
+    (* the child is over before the rest is read, so that the program does the
+       same however the pipe had it (its counts are compared) *)
+    val _ = P.waitpid (P.W_CHILD pid, [])
     val last = rest ()
-  in ignore (P.waitpid (P.W_CHILD pid, [])); print first; print last end
+  in print first; print last end
 
 val () =
   let val toChild = IO.pipe () and fromChild = IO.pipe ()
