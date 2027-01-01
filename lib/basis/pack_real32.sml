@@ -9,14 +9,15 @@ struct
   val isBigEndian = isBigEndian
   local
     structure W = RunePackWordFn (val bytesPerElem = 4 val isBigEndian = isBigEndian)
-    val signMask : Word32.word = Word32.<< (0w1, 0w31)
+    val bits = Word32.fromLarge   (* no constant of Word32.word: another compiler refuses one *)
+    val signMask : Word32.word = Word32.<< (bits 0w1, 0w31)
     fun toBits (r : real) : Word32.word =
       let
         val x = Real32.toLarge r
         val body : Word32.word =
-          if Real.isNan x then 0wx7FC00000
-          else if not (Real.isFinite x) then 0wx7F800000
-          else if Real.== (x, 0.0) then 0w0
+          if Real.isNan x then bits 0wx7FC00000
+          else if not (Real.isFinite x) then bits 0wx7F800000
+          else if Real.== (x, 0.0) then bits 0w0
           else
             let val {man, exp} = Real.toManExp (Real.abs x)   (* 1/2 <= man < 1 *)
             in
@@ -28,13 +29,13 @@ struct
       in if Real.signBit x then Word32.orb (signMask, body) else body end
     fun fromBits (w : Word32.word) : real =
       let
-        val e = Word32.toInt (Word32.andb (Word32.>> (w, 0w23), 0wxFF))
-        val f = Word32.toInt (Word32.andb (w, 0wx7FFFFF))
+        val e = Word32.toInt (Word32.andb (Word32.>> (w, 0w23), bits 0wxFF))
+        val f = Word32.toInt (Word32.andb (w, bits 0wx7FFFFF))
         val a =
           if e = 255 then (if f = 0 then Real.posInf else Real.- (Real.posInf, Real.posInf))   (* a NaN of either sign *)
           else if e = 0 then Real.fromManExp {man = Real.fromInt f, exp = ~149}
           else Real.fromManExp {man = Real.fromInt (f + 8388608), exp = e - 150}
-        val x = Real.copySign (a, if Word32.andb (w, signMask) = (0w0 : Word32.word) then 1.0 else ~1.0)
+        val x = Real.copySign (a, if Word32.andb (w, signMask) = bits 0w0 then 1.0 else ~1.0)
       in Real32.fromLarge IEEEReal.TO_NEAREST x end   (* exact *)
   in
     fun toBytes r =
