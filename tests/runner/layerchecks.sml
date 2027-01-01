@@ -51,8 +51,8 @@ struct
       val () = List.app one a
       (* a unit of the build that one names and the other does not is not
          compared at all: the two must name the same, all but the Basis's,
-         which each loads its own of *)
-      fun own (d : (string * unitDump) list) = List.filter (fn f => not (String.isPrefix "basis:" f)) (List.map #1 d)
+         which each loads its own of ("basis:" is "basis%" in a dump's name) *)
+      fun own (d : (string * unitDump) list) = List.filter (fn f => not (String.isPrefix "basis%" f)) (List.map #1 d)
       fun missing (x, y) = List.filter (fn f => not (List.exists (fn g => g = f) (own y))) (own x)
       val () = need (null (missing (a, b)) andalso null (missing (b, a)),
                      what ^ ": units one names and the other does not: "
