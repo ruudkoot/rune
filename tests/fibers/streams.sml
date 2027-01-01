@@ -98,6 +98,9 @@ val () =
    run meanwhile, and the file is never more than a buffer behind it *)
 val () =
   let
+    (* the primitive, which waits at the poll after it where TextIO.print
+       waits before it returns *)
+    val print = _prim "print" : string -> unit
     val out = IO.pipe () and told = IO.pipe ()
     (* (few and made before, so that a collection at each allocation is not the test) *)
     val n = 300
