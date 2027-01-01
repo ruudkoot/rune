@@ -1199,7 +1199,11 @@ static char *affinity_list(void) {
     if (list) {
         *list = 0;
         for (size_t i = 0; i < n * width; i++)
-            if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
+            if (mask[i / width] >> i % width & 1) {
+                int put = snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
+                if (put < 0 || (size_t)put >= room - at) break;    /* (never: the room is for all) */
+                at += (size_t)put;
+            }
     }
     free(mask);
     return list;
