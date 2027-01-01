@@ -1489,7 +1489,11 @@ does not move that one, the JIT makes none in a run with native code.
   slow path claims the room or makes the object once it has polled
   (`nat_h_growp`, `nat_h_allocp`; `nat_h_applyp` before the general path
   of a call), and the code goes on past the check it came from: the
-  room's limit stays 0 while an interrupt waits that the poll leaves. A
+  room's limit stays 0 while an interrupt waits that the poll leaves. At
+  an entry the code says that the stack ends at the arguments, so that
+  the claim makes every slot of the frame past the clean part `unit`, and
+  `nat_claim` has it end past the frame before the poll
+  (`tests/aot/claimed.sml`). A
   jump back -- a branch's to an earlier block too -- and a self tail call
   test `VM.interrupt` only where the loop could go round without either:
   where the block that jumps does neither and some way from the block it

@@ -316,10 +316,11 @@ struct
           fun arguments nargs : live =
             let fun args add = let fun go s = if s < nargs then (add s; go (s + 1)) else () in go 64 end
             in (IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1), setOf (frame, args)) end
+          (* the frame ends at its arguments there, past which its room is yet to be claimed (nat_claim, aot.c) *)
           fun sync nargs =
             let val live as (mask, set) = arguments nargs
-            in told := (i, Entry, live) :: !told; syncCode (frame, mask, syncPc (orig, set)) end
-          fun entered {nargs, helper, arg, post} = leaving (Entry, frame, arguments nargs, helper, arg, post)
+            in told := (i, Entry, live) :: !told; syncCode (nargs, mask, syncPc (orig, set)) end
+          fun entered {nargs, helper, arg, post} = leaving (Entry, nargs, arguments nargs, helper, arg, post)
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,

@@ -152,15 +152,27 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
     return r ? r : JIT_LEAVE;
 }
 
-/* the room of a call claimed as jit_h_grow claims it, at a function's
-   entry and where a frame is made for the VM's protocol, then the call's
-   poll, as tier 2's room check takes it (compile.c, SLOW_GROW): the
-   answer nat_h_poll's. The code goes on past its check, never back to it:
-   the room's limit stays 0 while an interrupt waits that the poll leaves
-   (vm_poll_soon). The address is native code's, its slack (vm_slack)
-   before what it wants. */
-static const void *nat_h_growp(VM *vm, const Value *at) {
+/* The room that native code asks for, claimed as jit_h_grow claims it. At
+   a function's entry the code says that the stack ends at the arguments,
+   so that every slot of the frame past the clean part is made unit, which
+   would be left as an earlier frame left it were the stack's end past it;
+   then it ends past the frame, as it does wherever its code syncs. Where
+   nothing was claimed (a limit that waits) it is left at the arguments,
+   and the poll raises. */
+static void nat_claim(VM *vm, const Value *at) {
     jit_h_grow(vm, at);
+    size_t top = vm->fp + vm_compiled_slots(&vm->prog.funcs[vm->func]);
+    if (vm->sp < top && top <= vm->stack_clean) vm->sp = top;
+}
+
+/* the room of a call claimed, at a function's entry and where a frame is
+   made for the VM's protocol, then the call's poll, as tier 2's room check
+   takes it (compile.c, SLOW_GROW): the answer nat_h_poll's. The code goes
+   on past its check, never back to it: the room's limit stays 0 while an
+   interrupt waits that the poll leaves (vm_poll_soon). The address is
+   native code's, its slack (vm_slack) before what it wants. */
+static const void *nat_h_growp(VM *vm, const Value *at) {
+    nat_claim(vm, at);
     return vm_asked(vm) ? nat_h_poll(vm, 1) : JIT_BACK;
 }
 
@@ -220,7 +232,7 @@ static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t p
 }
 static const void *nat_h_growf(VM *vm, const Value *want, const void *at, uint32_t pc) {
     int why = sys_errno();
-    jit_h_grow(vm, want);
+    nat_claim(vm, want);
     sys_set_errno(why);
     return vm_asked(vm) ? nat_h_pollf(vm, 1, at, pc) : JIT_BACK;
 }
