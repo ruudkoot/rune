@@ -20912,6 +20912,11 @@ not killed in 25 runs of `tests/fibers/parked.sml` on GitHub, after four checks 
 runs of 40 `[counted]`. The fiber has to be ready still when the cycle ends, and there each is run almost at once.
 **Mended**: it runs `tests/fibers/passed.sml`, whose fibers a socket wakes, and is killed in the first run, 20 times of
 20; the VM with the rule is right in 20 of 20.
+Then `monitor-told` was not killed in its 40 runs by the nightly started on this branch, though 39 runs of 40 do it here
+and the seven checks and nightlies before it that gave it 40 had all seen it `[counted]`. How often a fault of timing
+shows is the machine's: a survey of all 106 such mutants on this one, each of which was caught, had not told.
+**Mended** for all of them: a mutant whose row has ten runs or more is tried on past those, for up to five minutes. One
+that is caught costs what it did.
 
 **`guard-gap`: `make check` does not reach what the campaign does** (found 2026-12-31 by the nightly's coverage guard
 after the merge; ours). 124 lines and 124 arcs of the runtime were reached by the campaign's runs of `tests/lang`
