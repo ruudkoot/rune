@@ -1192,7 +1192,8 @@ struct
                           else SOME (List.filter structure' (String.tokens Char.isSpace provides))
                       | _ => NONE) (lines index))
         val () = write (dir ^ "/all.sml", String.concat (List.map (fn n => "structure X = " ^ n ^ "\n") named))
-        fun judged label = rune (label, ["--lib", dir ^ "/lib", "--no-cache", "--no-warnings", "--typecheck-only", dir ^ "/all.sml"])
+        (* --allow-prim: some of the structures are the library's own *)
+        fun judged label = rune (label, ["--lib", dir ^ "/lib", "--no-cache", "--no-warnings", "--allow-prim", "--typecheck-only", dir ^ "/all.sml"])
         val (status, _, _) = judged "library"
         val () = if length named < 100 then say ("FAIL hygiene-basis-constants: only " ^ Int.toString (length named) ^ " structures are known\n")
                  else if status <> 0 then say ("FAIL hygiene-basis-constants: another compiler refuses a constant: " ^ firstNonEmpty (dir ^ "/library.err") ^ "\n")
