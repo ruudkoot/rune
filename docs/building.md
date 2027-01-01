@@ -1021,6 +1021,14 @@ compiler other than Rune:
    the language described in `docs/language.md`: in particular no literal or
    operator overloading at `IntInf.int` (write `IntInf.fromInt n` and
    `IntInf.+ (a, b)`), and only the Basis subset Rune provides.
+7. A file of `lib/basis` that the hosts are given (the third column of
+   `rune --basis-index lib/basis`) has no constant of a type that the
+   library makes, but for `Word64` and `SysWord`: Rune reads one there by
+   the library's own `_overload`, which a host has not. Write
+   `Word8.fromInt 0`, `WideChar.chr 0` or `Word32.fromLarge 0wxFF`. A host
+   leaves out a file that it refuses, and all that uses it;
+   `low-level/hygiene-basis-constants` finds one without a host, by a copy
+   of the library that has none of those lines.
 
 ## Using the compiler
 

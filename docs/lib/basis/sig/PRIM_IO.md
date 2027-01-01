@@ -339,7 +339,7 @@ waits for nothing.
 <details><summary>Other implementations (2)</summary>
 
 - **MLton, MLKit** &mdash; another reading of the specification: a read of a negative number raises no Size (nullRd) or another exception (openVector); the page only recommends Size, and the test takes it, as Rune and Poly/ML do
-- **Poly/ML** &mdash; setPos takes a position past the end of the vector
+- **MLton, Poly/ML** &mdash; setPos takes a position past the end of the vector
 
 </details>
 

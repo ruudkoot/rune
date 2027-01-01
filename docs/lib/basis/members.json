@@ -2610,7 +2610,7 @@
      "kind": "exception",
      "name": "Io",
      "spec": "exception Io of {name : string, function : string, cause : exn}",
-     "doc": "The exception of every I/O operation, which says where it happened and why.\n\n`name` names the stream, the file or the reader the operation was on;\n`function` is the operation that raised; `cause` is the exception behind\nit.\n\n> **Reading** `IO.Io/function-is-unqualified`. \"The name of the function\nraising the exception\" is taken unqualified: `\"openIn\"`, not\n`\"TextIO.openIn\"`, as MLton and SML/NJ take it. Poly/ML writes the\nqualified name.\n\n**Example** `((TextIO.openIn \"no such file\"; \"\") handle Io {function, ...} => function) = \"openIn\"`\n\n",
+     "doc": "The exception of every I/O operation, which says where it happened and why.\n\n`name` names the stream, the file or the reader the operation was on;\n`function` is the operation that raised; `cause` is the exception behind\nit.\n\n> **Reading** `IO.Io/function-is-unqualified`. \"The name of the function\nraising the exception\" is taken unqualified: `\"openIn\"`, not\n`\"TextIO.openIn\"`, as MLton and SML/NJ take it. Poly/ML writes the\nqualified name.\n\n> **Reading** `IO.Io/function-is-the-one-called`. An operation that is made of\nothers gives its own name: `inputAll` gives `\"inputAll\"` and not\n`\"input\"`, by which the specification defines it, as SML/NJ has it. The\nimperative `lookahead` gives `\"input1\"`, as MLton and SML/NJ do.\n\n**Example** `((TextIO.openIn \"no such file\"; \"\") handle Io {function, ...} => function) = \"openIn\"`\n\n",
      "page": "sig/IO.md#exn-io"
     },
     {

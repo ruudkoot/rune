@@ -73,6 +73,11 @@ it.
 > `"TextIO.openIn"`, as MLton and SML/NJ take it. Poly/ML writes the
 > qualified name.
 
+> **Reading** `IO.Io/function-is-the-one-called`. An operation that is made of
+> others gives its own name: `inputAll` gives `"inputAll"` and not
+> `"input"`, by which the specification defines it, as SML/NJ has it. The
+> imperative `lookahead` gives `"input1"`, as MLton and SML/NJ do.
+
 **Example** `((TextIO.openIn "no such file"; "") handle Io {function, ...} => function) = "openIn"`
 
 | Field | Type | Description |

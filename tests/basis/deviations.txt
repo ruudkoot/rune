@@ -356,6 +356,7 @@ xc1:* | OS.IO.poll/empty-pipe | XC1-NA | os_poll of tests/basis/host/rune-prim.s
 xc1:* | OS.IO.poll/only-the-ready-ones-in-order | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: the read end of an empty pipe is among the ready ones
 xc1:* | OS.IO.poll/times-out | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: poll of an empty pipe with a timeout neither waits nor gives [] (on SML/NJ 110.79 the check's Time.now raises Overflow first: microseconds since 1970 in a 31-bit int)
 xc1:* | OS.IO.poll/zero-does-not-block | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: poll of an empty pipe with a zero timeout gives it as ready (on SML/NJ 110.79 the check's Time.now raises Overflow first: microseconds since 1970 in a 31-bit int)
+xc1:* | OS.IO.poll/nothing-asked | XC1-NA | os_poll of tests/basis/host/rune-prim.sml answers at once that every descriptor is ready for every event asked: the read end of an empty pipe is ready, where the check waits for it
 xc1:* | OS.IO.Kind.socket/tcp | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to ask the kind of
 native:mlkit@* | OS.IO.poll/closed-SysErr | HOST-BUG | poll of a descriptor that has been closed returns a poll_info with no condition instead of raising OS.SysErr: the runtime ignores POLLNVAL
 native:mlkit@* | OS.IO.Kind.*/dev-null | HOST-BUG | kind gives tty for every character device: /dev/null, which is no terminal ("tty: A terminal console"), is not device
@@ -425,7 +426,7 @@ native:smlnj*@* | Date.toTime/offset-* | HOST-BUG | toTime ignores the offset of
 native:smlnj*@* | Date.date/offset-of-the-local-zone | HOST-BUG | toTime ignores the offset of a date
 native:smlnj*@* | Date.fromTimeUniv/* | HOST-BUG | fromTimeUniv is off by twice the local offset, the wrong way: 23:59:59 UTC comes back as 4:59:59 the next day in summer time (2:30 west) and 6:59:59 in winter (3:30 west)
 native:polyml@* | Date.toTime/Date-or-a-year-far-away | HOST-BUG | toTime of a date of year 10^8 raises Time, not Date ("It raises Date if the date date cannot be represented as a Time.time value")
-*:polyml@* | Date.fmt/empty | HOST-BUG | fmt "" raises Date instead of giving ""
+native:polyml@* | Date.fmt/empty | HOST-BUG | fmt "" raises Date instead of giving ""
 native:mlton@* | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
 native:smlnj-legacy@110.99.9 | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
 native:smlnj-dev@2026.2 | Date.fmt/%Z-UTC | HOST-BUG | fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
@@ -452,7 +453,7 @@ native:mlton@* | Posix.Process.W.allSet/inclusion | HOST-BUG | W.allSet (fl1, fl
 native:mlton@* | Posix.Process.fromStatus/failure | HOST-BUG | fromStatus OS.Process.failure is W_SIGNALED, not W_EXITSTATUS of a non-zero value (docs/bugreport/mlton/OS.Process.status/two-representations)
 native:polyml@* | Posix.Process.fromStatus/failure | HOST-BUG | fromStatus OS.Process.failure is W_SIGNALED, not W_EXITSTATUS of a non-zero value
 native:polyml@* | Posix.Process.W.toWord/of-fromWord | HOST-BUG | W.fromWord keeps the bits that are not in W.all
-xc1:* | Posix.Process.exit/no-flush | XC1-NA | the file handles of tests/basis/host/rune-prim.sml write through (file_write), where the VM's keep the block that TextIO leaves them to buffer: what the child wrote before Posix.Process.exit is in the file already (and on SML/NJ 110.79 the check raises Overflow first, at the Time.now of C.waitBounded: microseconds since 1970 in a 31-bit int; on Poly/ML the child's exit fails too, as in Posix.Process.exit/status)
+xc1:smlnj32@* | Posix.Process.exit/no-flush | WIDTH | the check waits for the child with a deadline (C.waitBounded), and Time.now gives microseconds since 1970 in an int, and the int of the host has 31 bits: Overflow
 *:polyml@* | Posix.Process.pause/until-* | HOST-BUG | a forked child that pauses is not ended by the signal (alrm, usr1) that ends the same pause in the main process
 # HOST-HANG below: each check would wait 5 s for the child (PosixChild.waitBounded), so the section exit of
 # posix_process is not run on this host.
@@ -649,8 +650,16 @@ native:mlton@* | *StreamIO.canInput/determined-stream-does-not-block | HOST-BUG 
 native:mlton@* | *StreamIO.closeIn/truncated-stream-closes-the-reader | HOST-BUG | closeIn of a stream that getReader truncated does not close the reader ("one can close a truncated or terminated string")
 native:mlton@* | *StreamIO.closeOut/terminated-closes-the-writer | HOST-BUG | closeOut of a stream that getWriter terminated does not close the writer ("one can close a truncated or terminated string")
 native:mlton@* | *IO.StreamIO.filePosIn/Io-truncated | HOST-BUG | filePosIn of a truncated stream raises nothing
+native:mlton@* | *IO.input/Io-function | HOST-BUG | inputAll and endOfStream raise Io with the function "input"
 native:mlton@* | *StreamIO.output1/Io-when-the-writer-fails | HOST-BUG | output1 lets the exception of the writer through instead of raising Io with it as the cause (output raises Io)
 native:mlton@* | ImperativeIO.input1/passes-an-end-of-stream | HOST-BUG | the input1 of a stream of the functor ImperativeIO does not move past an end-of-stream: after NONE the next input1 gives NONE again, not what follows ("the input stream should be positioned after the end-of-stream")
+native:mlton@* | ImperativeIO.input1/passes-two-ends-of-stream | HOST-BUG | the same, of two that follow each other
+native:mlton@* | ImperativeIO.input1/then-* | HOST-BUG | the same: what follows an input1 that gave NONE finds the stream before the end-of-stream
+native:mlton@* | StreamIO.filePosIn/with-short-reads | HOST-BUG | filePosIn, which reads again up to the stream from where the chunk begins, takes the position after the first of these reads, though it gave fewer elements
+native:mlton@* | StreamIO.filePosIn/of-elements-gone | HOST-BUG | filePosIn gives the position where the chunk begins when its reader, set back there, does not give the elements before the stream again
+native:mlton@* | StreamIO.canInput/with-much-available | HOST-BUG | canInput on a stream whose elements inputN has already read answers SOME 0, which means end-of-stream
+native:mlton@* | PrimIO.augmentReader/of-a-reader-that-gives-more | SPEC-AMBIGUOUS | what the reader gives beyond what it was asked for, which it may not, is written past the slice; the test wants Subscript and nothing written
+native:mlton@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector
 native:mlton@* | OS.Process.exit/[ks]* | HOST-BUG | exit of the status of a command raises (the exit code must be below 256), where the specification's implementation note asks that the command's exit code be passed on, and failure for a command that a signal ended (docs/bugreport/mlton/OS.Process.status/two-representations)
 # SML/NJ
 native:smlnj*@* | @load/io_primio* | HOST-BUG | the avail field of TextPrimIO.RD and BinPrimIO.RD has the type unit -> Position.int option, not unit -> int option, so that neither structure matches PRIM_IO
@@ -685,6 +694,12 @@ native:polyml@* | *StreamIO.inputAll/is-input-to-end-of-stream | HOST-BUG | inpu
 native:polyml@* | *StreamIO.inputN/allAndN-random-* | HOST-BUG | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it, so that inputN and inputAll disagree (allAndN)
 native:polyml@* | *StreamIO.inputN/exactly-n-before-end-of-stream | HOST-BUG | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it
 native:polyml@* | StreamIO.input/Io-* | HOST-BUG | the stream of the functor StreamIO lets the exception of its reader through, instead of raising Io with it as the cause
+native:polyml@* | *IO.input/Io-function | HOST-BUG | the functions that read let the exception of the reader through instead of raising Io with it as the cause
+native:polyml@* | *IO.StreamIO.inputLine/Io-function | HOST-BUG | inputLine lets the exception of the reader through instead of raising Io with it as the cause
+native:polyml@* | PrimIO.augmentReader/of-a-reader-that-gives-more | SPEC-AMBIGUOUS | what the reader gives beyond what it was asked for, which it may not, is written past the slice; the test wants Subscript and nothing written
+native:polyml@* | StreamIO.filePosIn/of-elements-gone | HOST-BUG | filePosIn gives the position where the chunk begins when its reader, set back there, does not give the elements before the stream again
+native:polyml@* | StreamIO.canInput/with-much-available | HOST-BUG | canInput raises an exception where avail gives Int.maxInt
+native:polyml@5.9.2 | StreamIO.output/to-a-writer-that-takes-nothing | HOST-HANG | output to a writer that takes nothing tries it for ever
 xc2:polyml@* | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-BUG | exit passes C's exit the status that OS.Process.system gives, the status of waitpid (768 for `exit 3`, whose low byte is 0), so that the child ends with 0; native Poly/ML's child does not end (the line below) (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 xc2:polyml@* | OS.Process.exit/signal-status-is-failure | HOST-BUG | exit passes C's exit the status of waitpid, the signal (15) for a command that SIGTERM ends, which is not failure (1); native Poly/ML passes the check only because neither child ends (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 native:polyml@* | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-BUG | a child that calls exit with the status of a command has not ended after 5 seconds, when the check kills it (docs/bugreport/polyml/OS.Process.exit/status-of-system)
@@ -1124,6 +1139,7 @@ native:polyml@* | OS.IO.poll/reader-gone | SPEC-AMBIGUOUS | the same, of a pipe 
 native:mlton@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
 native:polyml@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
 native:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+xc1:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | os_mod_time of tests/basis/host/rune-prim.sml takes the host's time of the file, which raises Time for one from before 1970 (OS.FileSys.modTime/below-zero)
 native:mlton@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 native:polyml@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
 native:polyml@* | Posix.IO.mkBinReader/getPos-after-close | HOST-BUG | getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
@@ -1140,5 +1156,7 @@ native:polyml@* | Unix.binInstreamOf/asked-twice | HOST-BUG | the second stream 
 native:polyml@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector
 native:mlton@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
 native:polyml@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:mlton@* | ImperativeIO.closeIn/that-raises | SPEC-AMBIGUOUS | after a closeIn that raises the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:polyml@* | ImperativeIO.closeIn/that-raises | SPEC-AMBIGUOUS | after a closeIn that raises the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
 native:polyml@* | *IO.input1/reader-that-raises | HOST-BUG | the exception of the reader comes through, not as the cause of an Io
 native:polyml@* | TextIO.input1/then-inputLine | SPEC-AMBIGUOUS | inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM_IO model (TextIO.inputLine/*end-of-stream)

@@ -77,6 +77,18 @@ struct
     let val (w, log) = R.writer "memory" in (S.mkOutstream (w, mode), log) end
 
   (* ==== inputLine ==== *)
+  (* "the name of the function raising the exception" (io.html), which is
+     inputLine, whatever it is made of *)
+  val () = T.eq (T.list T.string) ("TextIO.StreamIO.inputLine/Io-function", ["inputLine", "inputLine"],
+                 fn () => let
+                            fun broken () =
+                              TextIO.StreamIO.mkInstream
+                                (#1 (R.scripted {name = "broken", chunkSize = 1000, pieces = ["ab"], broken = ref true,
+                                                 blocked = ref false, nonBlocking = false}), "")
+                          in
+                            [R.ioFunction (fn () => ignore (TextIO.StreamIO.inputLine (broken ()))),
+                             R.ioFunction (fn () => ignore (TextIO.inputLine (TextIO.mkInstream (broken ()))))]
+                          end)
   (* "ln returns all characters from the current position up to and
      including the next newline (#"\n") character. If it detects an
      end-of-stream before the next newline, it returns the characters read

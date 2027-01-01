@@ -144,14 +144,16 @@ struct
   fun rest (v, offset) = if offset = 0 then v else VS.vector (VS.slice (v, offset, NONE))
 
   (* input: the rest of the chunk, or "" at the end of the stream, which it
-     passes: "the stream f' is immediately past the next end-of-stream". *)
-  fun input (strm as In {segment, offset, state}) =
-    case force (segment, state, "input") of
+     passes: "the stream f' is immediately past the next end-of-stream".
+     inputFor is it for an operation made of it, whose name an Io gives. *)
+  fun inputFor (strm as In {segment, offset, state}, function) =
+    case force (segment, state, function) of
       Chunk (v, _, next) =>
-        if offset >= V.length v then input (In {segment = next, offset = 0, state = state})
+        if offset >= V.length v then inputFor (In {segment = next, offset = 0, state = state}, function)
         else (rest (v, offset), In {segment = next, offset = 0, state = state})
     | Eos (_, next) => (V.fromList [], In {segment = next, offset = 0, state = state})
     | Unread => (V.fromList [], strm)
+  fun input strm = inputFor (strm, "input")
 
   fun input1 (In {segment, offset, state}) =
     case force (segment, state, "input1") of
@@ -160,13 +162,15 @@ struct
         else SOME (V.sub (v, offset), In {segment = segment, offset = offset + 1, state = state})
     | _ => NONE
 
-  (* For the imperative streams (RuneImperativeIOFn), not in STREAM_IO: the
-     chunk that has the next element, where that is in it, and the stream
-     there; and that stream offset elements into its chunk. *)
-  fun chunk (strm as In {segment, offset, state}) =
-    case force (segment, state, "input1") of
+  (* For the imperative streams (RuneImperativeIOFn) and inputLine, not in
+     STREAM_IO: the chunk that has the next element, where that is in it, and
+     the stream there, for the operation named; and that stream offset
+     elements into its chunk. *)
+  fun chunk (strm as In {segment, offset, state}, function) =
+    case force (segment, state, function) of
       Chunk (v, _, next) =>
-        if offset >= V.length v then chunk (In {segment = next, offset = 0, state = state}) else SOME (v, offset, strm)
+        if offset >= V.length v then chunk (In {segment = next, offset = 0, state = state}, function)
+        else SOME (v, offset, strm)
     | _ => NONE
   fun past (In {segment, state, ...}, offset) = In {segment = segment, offset = offset, state = state}
 
@@ -200,7 +204,7 @@ struct
   fun inputAll strm =
     let
       fun go (strm, acc) =
-        let val (v, strm') = input strm
+        let val (v, strm') = inputFor (strm, "inputAll")
         in if V.length v = 0 then (V.concat (List.rev acc), strm') else go (strm', v :: acc) end
     in go (strm, []) end
 

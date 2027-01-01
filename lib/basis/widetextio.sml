@@ -95,7 +95,7 @@ struct
             else if WideCharVector.sub (v, i) = newline then SOME i
             else index (v, Int.+ (i, 1))
           fun go (strm, acc) =
-            let val (v, strm') = input strm
+            let val (v, strm') = inputFor (strm, "inputLine")
             in
               if WideCharVector.length v = 0 then
                 case acc of
@@ -125,7 +125,8 @@ struct
   type outstream = Imperative.outstream
 
   val input = Imperative.input
-  fun input1 strm = Imperative.input1With (WideChar.chr 0, strm)
+  val any = WideChar.chr 0   (* no constant of WideChar.char: another compiler refuses one *)
+  fun input1 strm = Imperative.input1With (any, strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput

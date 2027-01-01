@@ -56,4 +56,17 @@ struct
                                  val arraySliceVector = WideCharArraySlice.vector
                                  val copyIntoSlice = fn (v, sl) => let val (a, i, _) = WideCharArraySlice.base sl
                                                                    in WideCharArray.copyVec {src = v, dst = a, di = i} end)
+  structure R = IOScriptFn (WideRW)
+  (* "the name of the function raising the exception" (io.html), which is
+     inputLine, whatever it is made of *)
+  val () = T.eq (T.list T.string) ("WideTextIO.StreamIO.inputLine/Io-function", ["inputLine", "inputLine"],
+                 fn () => let
+                            fun broken () =
+                              WideTextIO.StreamIO.mkInstream
+                                (#1 (R.scripted {name = "broken", chunkSize = 1000, pieces = ["ab"], broken = ref true,
+                                                 blocked = ref false, nonBlocking = false}), widen "")
+                          in
+                            [R.ioFunction (fn () => ignore (WideTextIO.StreamIO.inputLine (broken ()))),
+                             R.ioFunction (fn () => ignore (WideTextIO.inputLine (WideTextIO.mkInstream (broken ()))))]
+                          end)
 end

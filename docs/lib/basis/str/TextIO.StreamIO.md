@@ -7,7 +7,7 @@
 | Signatures | [`TEXT_STREAM_IO`](../sig/TEXT_STREAM_IO.md), [`STREAM_IO`](../sig/STREAM_IO.md) |
 | Status | required |
 | Members | 32 |
-| Tests | 145 checks |
+| Tests | 147 checks |
 | Source | [lib/basis/textio.sml](../../../../lib/basis/textio.sml) |
 
 ## Synopsis
@@ -68,7 +68,7 @@ What each means is on [`TEXT_STREAM_IO`](../sig/TEXT_STREAM_IO.md) and [`STREAM_
 > every line returned ends in one, and the stream returned is past that
 > end of stream. At an end of stream itself it is `NONE`.
 
-<details><summary>Other implementations (21)</summary>
+<details><summary>Other implementations (24)</summary>
 
 - **MLton** &mdash; canInput on a stream whose elements input has already read answers SOME 0, which means end-of-stream (the noBlock predicate of stream-io.html)
 - **SML/NJ** &mdash; canInput on a stream whose reader would block answers SOME 0 (end-of-stream), not NONE, and the elements it reads ahead are lost to the stream
@@ -78,9 +78,12 @@ What each means is on [`TEXT_STREAM_IO`](../sig/TEXT_STREAM_IO.md) and [`STREAM_
 - **SML/NJ** &mdash; openAppend makes an unbuffered stream ("When opening a stream for writing, the stream will be block buffered by default")
 - **SML/NJ** &mdash; getReader of a closed or truncated stream raises nothing
 - **SML/NJ** &mdash; getWriter of a closed stream raises nothing
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
 - **Poly/ML** &mdash; input lets the exception of the reader through instead of raising Io with it as the cause
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 - **Poly/ML** &mdash; inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it: the example of stream-io.html ("abc", end-of-stream, "defg") gives "abc" and then "" for good
 - **Poly/ML** &mdash; inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it as the definition by input does
+- **Poly/ML** &mdash; inputLine lets the exception of the reader through instead of raising Io with it as the cause
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **SML/NJ** &mdash; inputN (strm, \~1) raises Subscript, not Size
 - **SML/NJ** &mdash; inputN that finds fewer than n elements before an end-of-stream leaves the stream before it, where inputAll leaves it past it (allAndN)

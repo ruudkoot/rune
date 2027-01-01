@@ -295,7 +295,7 @@ struct
      the top level's. Its lines are named below. *)
   val framesProgram =
     ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)",
-     "fun say n = print (Int.toString n ^ \"\\n\")",
+     "fun say n = (print (Int.toString n); print \"\\n\")",   (* (the first no tail call, which leaves no frame of say's) *)
      "fun leaf (0, x) = (say x; x)",
      "  | leaf (n, x) = leaf (n - 1, x + n) + 1",
      "fun middle (0, x) = leaf (1, x)",
@@ -355,7 +355,7 @@ struct
       if debugger = "gdb" then
         let
           val () = require (call dir "gdb" [path, "-nx", "-batch", "-ex", "break nqueens.sml:5", "-ex", "run", "-ex", "info line *$pc",
-                                            "-ex", "bt", "-ex", "delete", "-ex", "break p_print", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
+                                            "-ex", "bt", "-ex", "delete", "-ex", "break p_file_write", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
           (* a breakpoint on a function's name, one place, and on its first line, reached by a call from native code *)
           fun named (exe, name) =
             let val () = require (call dir "nm" ["nm", exe] = 0, "nm failed")
@@ -371,7 +371,7 @@ struct
           val out = read (dir ^ "/gdb.out")
           val () = inOrder (out, ["Line 5 of \"examples/nqueens.sml\"", "#0", "go#", " () at examples/nqueens.sml:5", "in jit_run ", "in vm_loop ", "in main "],
                             "where SML code stops")
-          val () = inOrder (out, ["Breakpoint 2", "#0", "p_print ", "#1", "in <toplevel>#0 () at examples/nqueens.sml:19", "in jit_run ", "in main "],
+          val () = inOrder (out, ["Breakpoint 2", "#0", "p_file_write ", "#1", "/pervasive.sml:", "#2", "in <toplevel>#0 () at examples/nqueens.sml:19", "in jit_run ", "in main "],
                             "where the runtime's C stops")
           (* and from the C that the JIT's region calls, the top level's return *)
           val () = require (call dir "region" [path, "-nx", "-batch", "-ex", "break jit_h_return", "-ex", "run", "-ex", "bt", exe] = 0,
@@ -395,11 +395,11 @@ struct
       else
         let
           val () = require (call dir "lldb" [path, "-b", "-o", "breakpoint set -f nqueens.sml -l 5", "-o", "run", "-o", "bt", "-o", "breakpoint delete 1",
-                                             "-o", "breakpoint set -n p_print", "-o", "continue", "-o", "bt", exe] = 0, "lldb failed")
+                                             "-o", "breakpoint set -n p_file_write", "-o", "continue", "-o", "bt", exe] = 0, "lldb failed")
           val out = read (dir ^ "/lldb.out")
         in
           inOrder (out, ["stop reason = breakpoint 1", "(lldb) bt", "frame #0", "`go#", " at nqueens.sml:5", "`jit_run", "`vm_loop", "`main"], "where SML code stops");
-          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_print", "frame #1", "`<toplevel>#0 at nqueens.sml:19", "`jit_run", "`main"],
+          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_file_write", "frame #1", " at pervasive.sml:", "frame #2", "`<toplevel>#0 at nqueens.sml:19", "`jit_run", "`main"],
                    "where the runtime's C stops")
         end
     end
@@ -470,8 +470,8 @@ struct
         | (AArch64, true) => ["process connect --plugin gdb-remote unix-connect://" ^ socket, "continue"]
         | (AArch64, false) => ["set sysroot " ^ root', "target remote " ^ socket, "continue"]
       val (line, function, clear) =
-        if lldb then ("breakpoint set -f frames.sml -l 2", "breakpoint set -n p_print", "breakpoint delete 1")
-        else ("break frames.sml:2", "break p_print", "delete")
+        if lldb then ("breakpoint set -f frames.sml -l 2", "breakpoint set -n p_file_write", "breakpoint delete 1")
+        else ("break frames.sml:2", "break p_file_write", "delete")
       val steps =
         List.take (start, List.length start - 1)
         @ (if atLine then [line, List.last start] @ backtrace @ [clear, function, "continue"] else [function, List.last start])
@@ -504,14 +504,16 @@ struct
           fun one (frames, (wanted, place)) =
             let
               val n = Int.min (List.length wanted, List.length frames)
-              val (got, rest) = (List.take (frames, n), List.drop (frames, n))
+              (* (print's own frame, at whatever line of the library) *)
+              fun there f = if String.isPrefix "fn pervasive.sml:" f then "fn pervasive.sml" else f
+              val (got, rest) = (List.map there (List.take (frames, n)), List.drop (frames, n))
               fun list fs = String.concatWith ", " fs
             in
               require (got = wanted, debugger ^ " shows " ^ list got ^ " " ^ place ^ " " ^ how ^ ", not " ^ list wanted);
               require (List.exists (fn f => f = "jit_run") rest andalso List.exists (fn f => f = "main") rest,
                        debugger ^ " shows no jit_run and main " ^ place ^ " " ^ how ^ ", but " ^ list rest)
             end
-          val wanted = (if atLine then [(sml, "at a line")] else []) @ [("p_print" :: sml, "in C")]
+          val wanted = (if atLine then [(sml, "at a line")] else []) @ [("p_file_write" :: "fn pervasive.sml" :: sml, "in C")]
           val got = shown (exe, options)
         in
           require (List.length got = List.length wanted, debugger ^ " stopped another number of times " ^ how);

@@ -993,14 +993,15 @@ struct
     | hostNameOf name =
       if String.size name < 2 orelse String.sub (name, 0) <> #"E" then NONE
       else SOME (String.map Char.toLower (String.extract (name, 1, NONE)))
-  fun sys_error_name e =
-    case Posix.Error.errorName (errorOf e) of
-      "" => ""
-    | name => cNameOf name
   fun sys_error_of_name name =
     case Option.mapPartial Posix.Error.syserror (hostNameOf name) of
       SOME e => SysWord.toInt (Posix.Error.toWord e)
     | NONE => ~1
+  (* "" for a number without a name, for which MLton and Poly/ML make one up
+     that is not read back; ~1 is what reading none back gives. *)
+  fun sys_error_name e =
+    let val name = cNameOf (Posix.Error.errorName (errorOf e))
+    in if e <> ~1 andalso sys_error_of_name name = e then name else "" end
 
   fun time_now () = Int.fromLarge (Time.toMicroseconds (Time.now ()))
   (* The processor times count from the start of the process, so they are
@@ -1078,7 +1079,14 @@ struct
     in difference * 60 end
     handle _ => raise Domain
 
-  fun date_format (format, parts, local') = Date.fmt format (dateOf (parts, local'))
+  (* Piece by piece between the NULs, at which the host's strftime stops, and
+     an empty one is itself: Poly/ML's Date.fmt "" raises Date. *)
+  fun date_format (format, parts, local') =
+    let
+      val date = dateOf (parts, local')
+      fun piece "" = ""
+        | piece format = Date.fmt format date
+    in String.concatWith "\000" (List.map piece (String.fields (fn c => c = #"\000") format)) end
 
   (* The status of the host's OS.Process.system is abstract; Posix.Process
      opens it, which is cheaper and safer than running the command here. *)
@@ -1392,7 +1400,10 @@ struct
      0)
     handle OS.SysErr (_, e) => (noteError e; ~1)
 
-  fun posix_alarm n = Int.fromLarge (Time.toSeconds (Posix.Process.alarm (Time.fromSeconds (Int.toLarge n))))
+  (* what is left of the alarm in whole seconds, a part of one as one, as the
+     system counts them: 0 would be no alarm *)
+  fun posix_alarm n =
+    Int.fromLarge ((Time.toMicroseconds (Posix.Process.alarm (Time.fromSeconds (Int.toLarge n))) + 999999) div 1000000)
   fun posix_pause () = (Posix.Process.pause (); 0)
   fun posix_getpid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
   fun posix_getppid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getppid ()))

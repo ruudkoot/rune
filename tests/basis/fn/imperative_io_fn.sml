@@ -205,6 +205,20 @@ struct
                             val () = broken := false
                             val e = one ()
                           in [a, b, c, d, e, one ()] end)
+  (* "the name of the function raising the exception" (io.html): the one that
+     is called, also where it is made of another. *)
+  val () = eqSL (lab "input/Io-function", ["input", "input1", "inputN", "inputAll", "endOfStream"],
+                 fn () => let
+                            fun called g =
+                              let
+                                val (rd, _) = R.scripted {name = "broken", chunkSize = 1000, pieces = ["ab"], broken = ref true,
+                                                          blocked = ref false, nonBlocking = false}
+                                val i = I.mkInstream (S.mkInstream (rd, empty))
+                              in R.ioFunction (fn () => g i) end
+                          in
+                            [called (ignore o I.input), called (ignore o I.input1), called (fn i => ignore (I.inputN (i, 2))),
+                             called (ignore o I.inputAll), called (ignore o I.endOfStream)]
+                          end)
 
   (* ==== closeIn ==== *)
   (* "Two imperative streams may share an underlying functional stream or

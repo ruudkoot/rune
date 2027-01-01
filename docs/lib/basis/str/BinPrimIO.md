@@ -43,7 +43,7 @@ What each means is on [`PRIM_IO`](../sig/PRIM_IO.md); the types are this structu
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **MLton, MLKit** &mdash; another reading of the specification: a read of a negative number raises no Size (nullRd) or another exception (openVector); the page only recommends Size, and the test takes it, as Rune and Poly/ML do
-- **Poly/ML** &mdash; setPos takes a position past the end of the vector
+- **MLton, Poly/ML** &mdash; setPos takes a position past the end of the vector
 
 </details>
 

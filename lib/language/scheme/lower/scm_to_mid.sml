@@ -507,6 +507,14 @@ struct
           g
         end
 
+  (* The value of a Scheme global of this program at this place: it is
+     uninitialized till its definition has run, so it is read where the
+     program reads it, not named as the constant that it is not. One of a
+     library before has its last value by now. *)
+  fun readGlobal (cx : ctx, (g, imported) : int * bool, k : M.atom -> M.exp) : M.exp =
+    let val scmTy = #scmTy (#st cx)
+    in if imported then k (aGlob g) else let1 (scmTy, prim1 ("global_read", scmTy, scmTy, aGlob g), k) end
+
   fun getMvBufGlobal (cx : ctx) : int =
     case !(#mvBufRef cx) of
       SOME g => g
@@ -3187,7 +3195,7 @@ struct
       | C.Global (lib, slot) =>
           let
             val gk = globalKey (lib, slot)
-            val (gStamp, _) =
+            val global =
               case StringMap.find (#schemeGlobals cx, gk) of
                 SOME x => x
               | NONE => raise LowerError ("undeclared global " ^ gk)
@@ -3195,11 +3203,12 @@ struct
             val rv = fresh ()
           in
             M.Join (j, [(rv, scmTy)], cont (env, aVar rv),
-              M.Case (aGlob gStamp, [
-                (tagUninit,
-                 letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
-                   #bail cx ()))
-              ], SOME (M.Jump (j, [aGlob gStamp]))))
+              readGlobal (cx, global, fn v =>
+                M.Case (v, [
+                  (tagUninit,
+                   letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
+                     #bail cx ()))
+                ], SOME (M.Jump (j, [v])))))
           end
       | C.SetGlobal (lib, slot, rhs) =>
           let
@@ -3584,16 +3593,17 @@ struct
       | C.Global (lib, slot) =>
           let
             val gk = globalKey (lib, slot)
-            val (gStamp, _) =
+            val global =
               case StringMap.find (#schemeGlobals cx, gk) of
                 SOME x => x
               | NONE => raise LowerError ("undeclared global " ^ gk)
           in
-            M.Case (aGlob gStamp, [
-              (tagUninit,
-               letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
-                 emitCpsRaisePendingErr (cx, kAtom)))
-            ], SOME (retK (aGlob gStamp)))
+            readGlobal (cx, global, fn v =>
+              M.Case (v, [
+                (tagUninit,
+                 letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
+                   emitCpsRaisePendingErr (cx, kAtom)))
+              ], SOME (retK v)))
           end
       | C.SetGlobal (lib, slot, rhs) =>
           let

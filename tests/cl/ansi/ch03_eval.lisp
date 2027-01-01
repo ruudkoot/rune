@@ -87,6 +87,19 @@
          120 12 15 (:cleaned :side :ew))
        (ch03-run-25-special-ops))
 
+;;; Many load-time values in one file: each is evaluated once, before the code
+;;; that has it runs, and keeps its identity.
+(defun ch03-many-ltvs ()
+  (macrolet ((many ()
+               (cons 'list
+                     (loop for i from 1 to 40
+                           collect (list 'load-time-value (list 'list i))))))
+    (many)))
+(check "many-load-time-values"
+       '(40 820 t)
+       (let ((a (ch03-many-ltvs)) (b (ch03-many-ltvs)))
+         (list (length a) (reduce #'+ (mapcar #'car a)) (every #'eq a b))))
+
 ;;; 2. LAMBDA-LIST-KEYWORDS, LAMBDA-PARAMETERS-LIMIT, & macro/compile constants
 (check "lambda-limits" '(t t)
        (list (>= lambda-parameters-limit 50)
