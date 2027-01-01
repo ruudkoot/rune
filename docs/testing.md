@@ -4123,8 +4123,11 @@ compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
 without the edit, in the same runs or in the first five. A mutant that is
-seen where the processors fall one way has 25 runs or more, since how often
-that is differs from machine to machine. By hand it is `bin/rune-test concurrency-mutant ID`.
+seen where the processors fall one way has 10 runs or more, most of them 25,
+and is tried on for up to five minutes where those do not do, since how often
+that is differs from machine to machine: `monitor-told`, which 39 runs of 40
+showed on the machine it was written on, was not seen in 40 on GitHub. By
+hand it is `bin/rune-test concurrency-mutant ID`.
 
 A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an

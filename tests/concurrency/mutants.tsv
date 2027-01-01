@@ -17,8 +17,9 @@
 #                tests/runtime/io_test.c under the address sanitizer, windows, the same test on Windows, or library, a suite of
 #                lib/concurrent compiled over the edited library, whose fibers give way as its --slice says, or repl, a
 #                transcript typed to the REPL built with the edit
-#   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, after the level to
-#                compile it at (-O0) where that is not the default, and the options of runevm
+#   runs, run    how many runs may be needed, of which ten or more say that the fault shows by the processors' timing alone: it is
+#                tried on then, up to five minutes, where a machine has it seldom; the program, whose .args and .expected are
+#                beside it, after the level to compile it at (-O0) where that is not the default, and the options of runevm
 #                (--native is the compiler's too). A library's and the REPL's runs after the first
 #                have a --slice of one more each
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
