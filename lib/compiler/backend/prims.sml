@@ -731,11 +731,9 @@ struct
     "int_asr",
     "ticket_value",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
-    "functor_cast",
-    "functor_marker",
+    "functor_view",
     "open_fits",
     "open_layout",
-    "dynamic_cast",
     "open_cast",
     "eq_walk",
     "global_read"

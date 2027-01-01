@@ -3210,13 +3210,6 @@ struct
       (owner, tail)
     end
 
-  (* a functor's function (Translate.functorFun
-     names it so), which is not put where it is called: that is the
-     expansion's (functors-units.md, M6), with its budget, and M5's
-     applications are calls *)
-  fun functorFun ({label, ...} : fundef) : bool =
-    case label of SOME n => String.isPrefix "functor " n | NONE => false
-
   (* The members of a group of functions, fs, that are put where they are
      called as a function alone in its group is (inline-once over groups;
      ir-and-optimization M1, D12 B): each called once, by calledOnce, not
@@ -3464,7 +3457,7 @@ struct
                   andalso not (functorFun f')
           then (case calledParams f' of [] => () | is => StampTable.insert (!takers, name, (f', is)))
           else ();
-          if specialise andalso size (#body f') <= !specialiseSize then
+          if specialise andalso size (#body f') <= !specialiseSize andalso not (functorFun f') then
             (case staticParams f' of
                [] => ()
              | is => StampTable.insert (!specialisable, name, (f', is, names (name, #body f'))))

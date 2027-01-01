@@ -1697,13 +1697,11 @@ struct
      the renaming (after midcanon), LowLint and LowShapes (after lower) that a fault
      reaches; the others, and the results', are compiler/lint-rules', and
      RegVerify's register/@regverify-*. E10's faults are among them. *)
-  val faultPrograms =
-    [("faults", (["-O2"], "tests/compiler/faults.sml")),
-     ("dynamic", (["--units", "-O2"], "tests/compiler/faults-dynamic.sml"))]
-  (* the stage and kind, the program, what the refusal says *)
-  val faults : (string * string * string) list =
+  val faultProgram = "tests/compiler/faults.sml"
+  (* the stage and kind, what the refusal says *)
+  val faults : (string * string) list =
     let
-      fun at (stage, prog) = List.map (fn (kind, msg) => (stage ^ ":" ^ kind, prog, msg))
+      fun at stage = List.map (fn (kind, msg) => (stage ^ ":" ^ kind, msg))
       val notInScope = "variable v999999937 is not in scope"
       val payload = "an exception's payload has type"
       val word = "which is no instance of its description"
@@ -1713,42 +1711,42 @@ struct
       val poly = ("poly", "which no binder around it binds")
       val rebind = ("rebind", "again, where it is in scope")
     in
-      at ("translate", "faults")
+      at "translate"
         [("scope", notInScope), ("twice", "is bound twice"), ("jump", "arguments"),
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-cast", "a functor_cast from string to int, neither any"), ("open-cast", "neither unit nor flat"),
+         ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+         ("names", "is wanted"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
-      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
-      @ at ("mid", "faults")
+      @ at "mid"
           [("scope", notInScope), ("twice", "is bound twice"), ("jump", "arguments"),
            ("jump-out", "join point j999999937 is not in scope"), ("type", "where string is wanted"),
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is set, which no Do before lists"), ("do-unset", unset),
-           ("functor-cast", "neither any"), ("open-cast", "neither unit nor flat")]
-      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
-      @ at ("midcanon", "faults")
+           ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+           ("names", "is wanted")]
+      @ at "midcanon"
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
            ("type", "renamed two ways"), ("select", "a field changed"), ("con", "a tag changed"),
            ("mkexn", "an atom of another kind"), ("prim-name", "a primitive changed"), ("const-kind", "a constant changed"),
-           ("do-unset", "a right-hand side of another kind"), ("functor-cast", "renamed two ways")]
-      @ at ("expand", "faults")
-          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither any"),
+           ("do-unset", "a right-hand side of another kind"), ("functor-view", "renamed two ways"),
+           ("names", "a list of another length")]
+      @ at "expand"
+          [("scope", notInScope), ("mkexn-copy", payload), ("functor-view", "the primitive functor_view of type string -> int"),
            ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
-      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
-      @ at ("shake", "faults") [("scope", notInScope), poly]
-      @ at ("lift", "faults") [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
-      @ at ("workers", "faults") [("nary", "used as a value"), ("tyargs", "abstracts over")]
-      @ at ("simplify", "faults")
+      @ at "shake" [("scope", notInScope), poly]
+      @ at "lift" [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
+      @ at "workers" [("nary", "used as a value"), ("tyargs", "abstracts over")]
+      @ at "simplify"
           [("scope", notInScope), ("type", "where string is wanted"), ("jump", "arguments"), ("mkexn", payload),
            ("mkexn-copy", payload), ("const-kind", "a constant 0w"), ("const-range", range), ("nary", "used as a value"),
            poly, rebind, ("tyargs", "abstracts over"), ("do-unset", unset),
            ("select", "of a tuple of"), ("con", "has no constructor"), ("prim-name", word)]
-      @ at ("refs", "faults") [("scope", notInScope), ("type", "where string is wanted")]
-      @ at ("lower", "faults")
+      @ at "refs" [("scope", notInScope), ("type", "where string is wanted")]
+      @ at "lower"
           [("twice", "is defined twice"), ("undef", "is used where it is not defined on every way"), ("jump", "arguments"),
            ("nojump", "a jump to no block b999999937"), ("pop", "a pop with no handler"),
            ("push", "a return with a handler pushed"), ("callk", "parameters given"), ("closure", "values, given"),
@@ -1760,17 +1758,16 @@ struct
      Select past its tuple's arity is LowShapes', after lower (M6) *)
   val faultChecks = [("lower:select", "shapes")]
   fun faultOne spec =
-    case (List.find (fn (s, _, _) => s = spec) faults) of
+    case List.find (fn (s, _) => s = spec) faults of
       NONE => fail ("faults." ^ spec ^ ": no such fault")
-    | SOME (_, prog, msg) =>
+    | SOME (_, msg) =>
         let
-          val (flags, src) = valOf (Option.map #2 (List.find (fn (p, _) => p = prog) faultPrograms))
           val out = run ^ "/faults"
           val () = mkdirs out
           val name = String.map (fn #":" => #"." | c => c) spec
           val err = out ^ "/" ^ name ^ ".err"
           val status = execEnv (setEnv ("RUNE_FAULT", spec))
-                               {cmd = ["bin/rune", "--lint=2"] @ flags @ [src, "-o", out ^ "/" ^ name ^ ".rbc"], dir = NONE,
+                               {cmd = ["bin/rune", "--lint=2", "-O2", faultProgram, "-o", out ^ "/" ^ name ^ ".rbc"], dir = NONE,
                                 stdin = "", stdout = err, stderr = err, timeout = 0}
           val text = read err
           val stage = case List.find (fn (s, _) => s = spec) faultChecks of
@@ -1780,7 +1777,7 @@ struct
                                    (lines text)
           val refusal = case List.filter (String.isSubstring "error") (lines text) of l :: _ => l | [] => firstNonEmpty err
         in
-          if not placed then fail ("faults." ^ spec ^ ": no place to corrupt in " ^ src)
+          if not placed then fail ("faults." ^ spec ^ ": no place to corrupt in " ^ faultProgram)
           else if status = 0 then fail ("faults." ^ spec ^ ": not refused")
           else if String.isSubstring ("lint after " ^ stage ^ ": internal compiler error: ") text andalso String.isSubstring msg text then ()
           else fail ("faults." ^ spec ^ ": refused otherwise: " ^ refusal)
@@ -2984,7 +2981,7 @@ struct
                          ("free-tyvars", "later", "f_ref_after_semicolon"), ("free-tyvars", "monotype", "f_ref_alone")]
              @ [job ("cache", ["overloading-cache"], [], 500, 600)])),
        tagged ["check", "test-ir", "component:compiler"]
-         (Test.describe "faults" (List.map (fn (spec, _, _) => job (spec, ["fault-one", spec], [], 600, 600)) faults)),
+         (Test.describe "faults" (List.map (fn (spec, _) => job (spec, ["fault-one", spec], [], 600, 600)) faults)),
        tagged ["check", "component:compiler"]
          (Test.describe "compiler"
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))

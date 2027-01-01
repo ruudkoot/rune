@@ -2,8 +2,9 @@
    lib/compiler/backend/fault.sml; tests/runner/tools.sml, compiler/faults):
    a place of each kind of fault, after each stage -- constructors and
    their tags, an exception's payload, primitives, constants, handlers,
-   closures and known calls, a functor's slots and its parameter's
-   constructor of an abstract type (functor_cast, open_cast), an exception
+   closures and known calls, a functor's application, its parameter's
+   constructor of an abstract type (open_cast) and a record in reach given
+   as one of less general slots (functor_view), an exception
    of a function's type variable (type-checker.md's open case), a
    declaration of the top level that sets two globals (a Do), and a field
    of a tuple a function is given (a Select in Low). *)
@@ -33,12 +34,17 @@ structure Flat = struct
   fun show (a, b) = Int.toString a ^ "," ^ Int.toString b
 end
 structure A = F (Flat)
+signature ID = sig val id : 'a -> 'a val n : int end
+signature INT = sig val id : int -> int val n : int end
+functor AtInt (X : INT) = struct val n = X.id X.n end
+functor AtAll (X : ID) = struct structure I = AtInt (X) val s = X.id "s" val n = I.n end
+structure All = AtAll (struct fun id x = x val n = 7 end)
 
 val (lo, hi) = if safe 150 > 0 then (first 1, 2) else (3, first 4)
 val shapes = [Circle 2, Rect (3, 4), Tri (1, 2, 3), Dot, Circle 5]
 val total = List.foldl (fn (s, acc) => area s + acc) 0 shapes
 val () = print (Int.toString total ^ " " ^ Int.toString (safe 150) ^ " " ^ Int.toString (sum (adder 10, [lo, hi, 3]))
-                ^ " " ^ first "a" ^ " " ^ A.look (A.build 0) ^ " " ^ A.look (A.build 5) ^ "\n")
+                ^ " " ^ first "a" ^ " " ^ A.look (A.build 0) ^ " " ^ A.look (A.build 5) ^ " " ^ All.s ^ Int.toString All.n ^ "\n")
 val fs = List.map adder [1, 2, 3]
 val () = print (String.concatWith "," (List.map (fn f => Int.toString (f 5)) fs) ^ "\n")
 val pairs = [(1, "a"), (2, "bb")]

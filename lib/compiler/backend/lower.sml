@@ -641,13 +641,10 @@ struct
       | M.App (M.Global (g, _), xs) => if isKnown g then L.CallK (g, List.map at xs) else unknown (b, cx, r)
       | M.App _ => unknown (b, cx, r)
       (* the primitives of the functors' code (docs/ir.md, Functors compiled once), which
-         only the compiler makes: a record's slot cast, an application's
-         marker, an open constructor's descriptor tested for 0 and worked
-         out from its datatype's layout, as it is now *)
-      | M.Prim ("functor_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("dynamic_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
+         only the compiler makes: an open constructor's descriptor tested
+         for 0 and worked out from its datatype's layout, as it is now
+         (functor_view is no operation: value) *)
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("open_fits", _, xs) => L.Prim ("imm_eq", List.map at xs)
       (* a global that is set again, read here: a value of its own, since a
          target may read a global anew where its value is used (Low.idle) *)
@@ -721,6 +718,8 @@ struct
   and value (b, cx, r : M.rhs) : L.var =
     case r of
       M.Atom a => atom (b, cx, a)
+    (* a record as one of less general slots, which lies as it does *)
+    | M.Prim ("functor_view", _, [a]) => atom (b, cx, a)
     (* a cast into a suspension is no instruction: its value, under another
        name (docs/ir.md, Suspensions), of the representation of the type it
        is cast from where it has none yet, so that a force of it is the

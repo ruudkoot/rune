@@ -1232,12 +1232,14 @@ struct
           doc = "The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
-     functors, of dynamic modules' slots and of open constructors, and
-     Lower makes others of (unsafe_cast, imm_eq, a constant): no VM has
-     them, so they have no number and are in no fingerprint; they have no
-     effect, and Simplify and Shake may drop one nothing uses
-     (Prims.removable). A cast of its own, each by its origin, is checked
-     by its origin's rule (IrRules.cast), the program's unsafe_cast not.
+     functors and of open constructors, and Lower makes others of
+     (unsafe_cast, imm_eq, a constant): no VM has them, so they have no
+     number and are in no fingerprint; they have no effect, and Simplify and
+     Shake may drop one nothing uses (Prims.removable). Its own cast,
+     open_cast, is checked by a rule (IrRules.cast), the program's
+     unsafe_cast not. functor_view is a structure's record, its argument,
+     as one whose slots are less general (IrRules.marker), which Lower makes
+     no instruction for.
      unreachable, of no argument and of any result, is a branch a front end
      knows cannot happen, which Lower makes the raise of Match a failed
      match is (D12 of the mid-proposals roadmap): it raises, so it is not
@@ -1248,7 +1250,7 @@ struct
      every poly_eq at the type, and of no eq_walk. global_read is the value
      a global holds that is set again (a dynamic module's slot,
      Ty.setAgain), which Lower makes a read of the global *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_fits", "open_layout", "dynamic_cast", "open_cast", "unreachable",
+  val compilerOwn = ["functor_view", "open_fits", "open_layout", "open_cast", "unreachable",
                      "eq_walk", "global_read"]
   val compilerOwnRaises = ["unreachable"]
 end

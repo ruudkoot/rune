@@ -46,7 +46,13 @@ struct
           SOME t => Ty.fromTypes t
         | NONE =>
             if isSome (StampTable.find (Ty.exnArgs, g)) then Ty.exnCon
-            else Error.bug ("global g" ^ Int.toString g ^ " has no type")
+            else case StampTable.find (Ty.records, g) of
+                   SOME t => t
+                 | NONE => Error.bug ("global g" ^ Int.toString g ^ " has no type")
+      fun isFunctor a =
+        case a of
+          Global g => (case StampTable.find (Ty.records, g) of SOME t => (case Ty.view t of Ty.Arrow _ => true | _ => false) | NONE => false)
+        | _ => false
       (* the argument of a constructor of the datatype t: SOME NONE for a
          nullary one *)
       fun conArg (what, t, tag) =
@@ -94,15 +100,22 @@ struct
                        else Error.bug ("variable v" ^ Int.toString x ^ " is not in scope"))
         | Global g => T (globalTy g)
         | Inst (a, t) =>
-            (case go ((case a of
-                         Var _ => a
-                       | Global _ => a
-                       | _ => Error.bug ("an instance, at " ^ Ty.toString t ^ ", of what is no variable")), scope, no) of
-               T s =>
-                 (case Ty.match (s, t) of
-                    SOME sigma => ((case a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
-                  | NONE => Error.bug ("a use at " ^ Ty.toString t ^ " of what has type " ^ Ty.toString s))
-             | Never => T t)
+            (case (a, go ((case a of
+                             Var _ => a
+                           | Global _ => a
+                           | _ => Error.bug ("an instance, at " ^ Ty.toString t ^ ", of what is no variable")), scope, no)) of
+               (_, Never) => T t
+             | (_, T s) =>
+                 if isFunctor a then
+                   (* a functor's function, at the names of an application *)
+                   if Ty.isNames t then T (Ty.realise t s)
+                   else Error.bug ("a functor's function used at " ^ Ty.toString t ^ ", no names of an application")
+                 else
+                   (* or at a forall, a slot of a record: the polymorphic
+                      value itself, or a less general one *)
+                   case Ty.match (s, case Ty.view t of Ty.Forall (_, b) => b | _ => t) of
+                     SOME sigma => ((case a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
+                   | NONE => Error.bug ("a use at " ^ Ty.toString t ^ " of what has type " ^ Ty.toString s))
         | Const (c, t) => (Option.app Error.bug (IrRules.const (c, t)); T t)
         | Unit => T Ty.unit
         | Fn (x, t, b) =>
@@ -149,7 +162,22 @@ struct
               go (b, scope', tail)
             end
         | Seq (a, b) => (ignore (go (a, scope, no)); go (b, scope, tail))
-        | SetGlobal (g, a) => (expect ("the value of global g" ^ Int.toString g, go (a, scope, no), globalTy g); T Ty.unit)
+        | SetGlobal (g, a) =>
+            let
+              val found = go (a, scope, no)
+              val want = globalTy g
+              (* a polymorphic slot of a record, at the variables of its
+                 forall, which are not the global's *)
+              fun isSlot (Select _) = true
+                | isSlot (Mark (_, a)) = isSlot a
+                | isSlot _ = false
+              fun closed t = Ty.forall (Ty.gens t, t)
+            in
+              case found of
+                T t => if isSlot a andalso Ty.equal (closed t, closed want) then () else expect ("the value of global g" ^ Int.toString g, found, want)
+              | Never => ();
+              T Ty.unit
+            end
         | Tuple es =>
             let val found = List.map (fn e => go (e, scope, no)) es
             in
@@ -161,7 +189,9 @@ struct
                T t =>
                  (case Ty.view t of
                     Ty.Tuple ts =>
-                      if i >= 0 andalso i < List.length ts then T (List.nth (ts, i))
+                      if i >= 0 andalso i < List.length ts then
+                        (* a polymorphic one at its variables themselves *)
+                        T (case Ty.view (List.nth (ts, i)) of Ty.Forall (_, b) => b | _ => List.nth (ts, i))
                       else Error.bug ("field " ^ Int.toString i ^ " of a tuple of " ^ Int.toString (List.length ts))
                   | _ => Error.bug ("a field of what has type " ^ Ty.toString t))
              | Never => Never)

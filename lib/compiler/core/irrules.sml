@@ -15,15 +15,13 @@
    * an exception's payload (MkExn) has the type of its argument (Ty.exnArgOf:
      the elaborator's, or a copy's that the pass which made it registered
      at the copy's types, or one's a pass put where it was at other types);
-   * a cast the compiler makes is of its origin's kind: functor_cast, a
-     record slot's, to or from any (the erased type, Ty.any: D12 of the
-     mid-proposals roadmap); dynamic_cast, a dynamic module's slot, to or
-     from any; open_cast, an open constructor's, to or from unit, a tuple of
-     units (Ty.flatArg) or a flat datatype (Ty.flat); the program's own
-     unsafe_cast is anything but a cast of a suspension to what is none,
-     which is a force forgotten (docs/ir.md, Suspensions; the haskell98
-     roadmap's D4);
-   * a value of the erased type is made only by a cast and used only by
+   * the cast the compiler makes, open_cast, an open constructor's, is to
+     or from unit, a tuple of units (Ty.flatArg) or a flat datatype
+     (Ty.flat); the program's own unsafe_cast is anything but a cast of a
+     suspension to what is none, which is a force forgotten (docs/ir.md,
+     Suspensions; the haskell98 roadmap's D4);
+   * a value of the erased type (Ty.any: D12 of the mid-proposals
+     roadmap) is made only by a cast and used only by
      one (anyUse): a primitive that is no cast gives one only as what it
      takes out of what holds it (a ref, an array, a vector, a suspension:
      its description's result a variable that a parameter has inside a
@@ -33,8 +31,8 @@
    * unreachable, the compiler's primitive of a branch that cannot happen,
      takes no argument and gives any type;
    * open_fits tests two ints, open_layout is given a datatype's constant
-     and gives an int, and functor_marker gives the types of a call of a
-     functor, a pair of tuples, of no argument; global_read gives a value
+     and gives an int; functor_view gives a structure's record as one whose
+     slots are instances of its own (Ty.views); global_read gives a value
      of its argument's type. *)
 structure IrRules =
 struct
@@ -76,9 +74,8 @@ struct
     end
 
   (* the compiler's own primitives, whose rules are their own *)
-  val casts = ["functor_cast", "dynamic_cast", "open_cast"]
   fun own (name : string) =
-    List.exists (fn p => p = name) ("functor_marker" :: "open_fits" :: "open_layout" :: "unreachable" :: "eq_walk" :: "global_read" :: casts)
+    List.exists (fn p => p = name) ["functor_view", "open_fits", "open_layout", "open_cast", "unreachable", "eq_walk", "global_read"]
   (* the primitive whose rules one of the compiler's own keeps: eq_walk,
      the runtime's walk that Simplify's equality gives a comparison to,
      is poly_eq (Lower makes it one), which Simplify does not make a call
@@ -151,7 +148,7 @@ struct
           else SOME ("an exception's payload has type " ^ Ty.toString got ^ " where its argument is " ^ Ty.toString want)
         end
 
-  (* a cast the compiler makes, by its primitive, from d to c: what is
+  (* the cast the compiler makes, an open constructor's, at type t: what is
      wrong *)
   fun isUnit t = Ty.equal (t, Ty.unit)
   val isAny = Ty.isAny
@@ -161,20 +158,13 @@ struct
     | Ty.Tuple ts => List.all isUnit ts
     | _ => false
   fun cast (name : string, t : Ty.ty) : string option =
-    if not (List.exists (fn c => c = name) casts) then NONE
+    if name <> "open_cast" then NONE
     else
-    case Ty.view t of
-      Ty.Arrow (d, c) =>
-        let
-          fun need ok what = if ok then NONE else SOME ("a " ^ name ^ " from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", " ^ what)
-        in
-          case name of
-            "functor_cast" => need (isAny d orelse isAny c) "neither any"
-          | "dynamic_cast" => need (isAny d orelse isAny c) "neither any"
-          | "open_cast" => need (isFlat d orelse isFlat c) "neither unit nor flat"
-          | _ => NONE
-        end
-    | _ => SOME ("a " ^ name ^ " of type " ^ Ty.toString t)
+      case Ty.view t of
+        Ty.Arrow (d, c) =>
+          if isFlat d orelse isFlat c then NONE
+          else SOME ("an open_cast from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", neither unit nor flat")
+      | _ => SOME ("an open_cast of type " ^ Ty.toString t)
 
   (* unreachable at type t: of no argument, so of unit, and of any result *)
   fun unreachable (name : string, t : Ty.ty) : string option =
@@ -194,12 +184,8 @@ struct
       | ("open_layout", Ty.Arrow (d, c)) =>
           need (Ty.equal (c, Ty.int) andalso (case Ty.view d of Ty.Con (s, _, _) => isSome (Ty.datatypeOf s) | _ => false))
       | ("open_layout", _) => need false
-      | ("functor_marker", Ty.Arrow (d, c)) =>
-          need (isUnit d
-                andalso (case Ty.view c of
-                           Ty.Tuple (ts as [_, _]) => List.all (fn t => case Ty.view t of Ty.Tuple _ => true | _ => false) ts
-                         | _ => false))
-      | ("functor_marker", _) => need false
+      | ("functor_view", Ty.Arrow (d, c)) => need (Ty.views (d, c))
+      | ("functor_view", _) => need false
       | ("global_read", Ty.Arrow (d, c)) => need (Ty.equal (d, c))
       | ("global_read", _) => need false
       | _ => NONE
@@ -210,7 +196,7 @@ struct
      unreachable may; another, as its description says *)
   fun anyUse (name : string, t : Ty.ty) : string option =
     if described name <> name then anyUse (described name, t)
-    else if name = "unsafe_cast" orelse name = "unreachable" orelse List.exists (fn c => c = name) casts then NONE
+    else if name = "unsafe_cast" orelse name = "unreachable" orelse name = "open_cast" then NONE
     else
       case Ty.view t of
         Ty.Arrow (d, c) =>
@@ -266,11 +252,10 @@ struct
       | _ => NONE
 
   (* a primitive's use at type t: what is wrong with it, by its description
-     (prim), for a cast the compiler makes by its origin's rule (cast), for
-     the program's by leavesSusp, for unreachable by its own rule, for the
+     (prim), for the cast the compiler makes by its rule (cast), for the
+     program's by leavesSusp, for unreachable by its own rule, for the
      functors' code by marker, and for every one by the erased type's
-     (anyUse).
-     What was found right once is not looked at again: a primitive is used
+     (anyUse). What was found right once is not looked at again: a primitive is used
      at few types, again and again, and a type is one node (Ty is
      hash-consed), whose id keys the uses found right *)
   val checked : string list StampTable.table = StampTable.table 256

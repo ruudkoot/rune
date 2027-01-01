@@ -221,7 +221,7 @@ functors-units' M10):
 With them go the schemes of the unit's globals they name that nothing else
 types (a copy's own), and their positions in another unit's source by that
 unit's name. A session that loads the basis keeps each as those bytes
-(`Expand.importedValues`) until the first unit that copies it: in HOL4's
+(`Expand.importedValues`), and each unit that copies one reads it: in HOL4's
 session one in eight is ever copied, and as Mid, with the types they name,
 they were 22 MB of the 127 MB of its saved image. In a body, a function that
 is this unit's copy of an earlier unit's is that unit's, which a later unit
@@ -280,7 +280,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value, a structure's record (`Ty.records`) or a functor's function has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static

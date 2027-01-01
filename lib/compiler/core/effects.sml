@@ -54,8 +54,8 @@ struct
      its number among the VM's (Prims.find), or one below 0 of the
      compiler's own. fx, reads and writes are its effects and the kinds it
      reads and writes: the VM's from its description (Prims.effectsOf),
-     and the compiler's own (IrRules.own) none -- casts, markers, a test of
-     a layout, eq_walk, the runtime's walk, and unreachable, which nothing
+     and the compiler's own (IrRules.own) none -- a cast, a view of
+     a record, a test of a layout, eq_walk, the runtime's walk, and unreachable, which nothing
      reaches. poly_eq may loop: Simplify's equality makes it a call of a
      function of the type's equality, which calls itself where the type
      recurses. A primitive neither knows has every effect. vm is the
