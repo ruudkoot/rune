@@ -26,8 +26,11 @@ extern int census_prim;
 extern int census_runtime;
 /* the object allocated last, whose fields are written at the next NEXT */
 extern Obj *census_pending;
-/* executions per code byte, or NULL when off */
+/* executions per code byte, of the census_pcs_n bytes the program had when
+   census_program looked last: a program grows (Runtime.load, a stub) */
 extern uint64_t *census_pcs;
+extern size_t census_pcs_n;
+void census_program(void);
 extern uint64_t census_next_id;
 /* the number of the collection running or last run: the birth sample of
    the objects allocated now, kept in the id word above CENSUS_ID_BITS */
@@ -49,7 +52,7 @@ void census_gc_begin(VM *vm);
 void census_gc_end(VM *vm);
 void census_survive(Obj *o, size_t size);
 void census_collect_begin(void);   /* a pass of collect_into begins: its survivors counted afresh */
-void census_store(Obj *o, uint32_t field, Value v, int site, int rep);
+void census_store(Obj *o, uint64_t field, Value v, int site, int rep);
 void census_prim_result(int prim, Value v);
 void census_call(int op, Value v, int rep);
 void census_exit(VM *vm);
@@ -62,7 +65,7 @@ void census_unwind(VM *vm);
 void census_static(const Program *p, const char *path, FILE *out);
 
 #define CENSUS_FLUSH() do { if (census_pending) census_flush(); } while (0)
-#define CENSUS_NEXT(pc) do { if (census_pcs) census_pcs[(pc)]++; if (census_pending) census_flush(); } while (0)
+#define CENSUS_NEXT(pc) do { if (census_on) { if ((pc) >= census_pcs_n) census_program(); census_pcs[(pc)]++; } if (census_pending) census_flush(); } while (0)
 #define CENSUS_SITE(at, f) (census_site = (at), census_func = (f), census_prim = -1)
 #define CENSUS_PRIM(at, f, prim) (census_site = (at), census_func = (f), census_prim = (prim))
 #define CENSUS_ALLOC(vm, o, size) do { (o)->id = ++census_next_id | ((uint64_t)census_sample_no << CENSUS_ID_BITS); if (census_on) census_alloc((vm), (o), (size)); } while (0)
@@ -72,7 +75,7 @@ void census_static(const Program *p, const char *path, FILE *out);
 #define CENSUS_SURVIVE(o, size) do { if (census_on) census_survive((o), (size)); } while (0)
 /* the representation of register reg of function f, 15 where the file says nothing */
 #define CENSUS_REP(p, f, reg) ((p)->funcs[(f)].has_meta && (uint32_t)(reg) < (p)->funcs[(f)].nlocals ? (p)->funcs[(f)].reps[(reg)] : 15)
-#define CENSUS_STORE(o, i, v, site, rep) do { if (census_on) census_store((o), (uint32_t)(i), (v), (site), (rep)); } while (0)
+#define CENSUS_STORE(o, i, v, site, rep) do { if (census_on) census_store((o), (uint64_t)(i), (v), (site), (rep)); } while (0)
 #define CENSUS_PRIM_RESULT(prim, v) do { if (census_on) census_prim_result((prim), (v)); } while (0)
 #define CENSUS_CALL(op, v, rep) do { if (census_on) census_call((op), (v), (rep)); } while (0)
 #define CENSUS_EXIT(vm) do { if (census_on) census_exit(vm); } while (0)

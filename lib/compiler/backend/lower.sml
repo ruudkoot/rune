@@ -61,8 +61,9 @@ struct
      Word64.word's constants are tested by halving in MatchComp, never by a
      Case). A variable's Low
      representation says, where its binder in the function gave it one (a
-     Let, a parameter); one the function captures, a join point's parameter
-     and the part of a sum it names have none, and are kept here, by their
+     Let, a parameter) or the function that captured it had one of it
+     (capturedReps); a join point's parameter and the part of a sum it names
+     have none, or that of anything (defAny), and are kept here, by their
      Mid stamps, where Lower binds them (valueKinds); a global's type says
      too, by its representation, or an earlier unit's by its scheme
      (MidLint.importedScheme). *)
@@ -82,15 +83,19 @@ struct
   fun kindOfAtom (reps : L.rep StampTable.table, a : M.atom, v : L.var) : int option =
     case a of
       M.Var (x, _) =>
-        (case StampTable.find (reps, v) of
-           SOME r => kindOfRep r
-         | NONE => StampTable.find (!valueKinds, x))
+        (case Option.mapPartial kindOfRep (StampTable.find (reps, v)) of
+           NONE => StampTable.find (!valueKinds, x)
+         | kind => kind)
     | M.Global (g, _) =>
         (case IntMap.find (!globalReps, g) of
            SOME r => kindOfRep r
          | NONE => (case !MidLint.importedScheme g of SOME (_, t) => kindOfTy t | NONE => NONE))
-    | M.Const (_, t) => kindOfTy t
     | _ => NONE
+  (* What a variable a function captures holds, by its Mid stamp: what the
+     function that makes the closure says of it there, as RegVerify holds
+     the closure's slot to. *)
+  val capturedReps : L.rep StampTable.table ref = ref (StampTable.table 1)
+  val () = CompilerState.refRoot ("Lower.capturedReps", capturedReps, StampTable.copy)
   val closureSites : (int * L.var option list) IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.closureSites", closureSites)
 
@@ -142,7 +147,31 @@ struct
   val caseTableMin = 32
   val caseHoles = 8
   val caseLeafMax = 4
+  val maxSwitch = 1000000   (* the entries of a Switch's table: Isa.Count *)
   val int32Min : IntInf.int = IntInf.fromInt ~1073741824
+
+  (* The arm that a Case of a constant takes, which -O0 has not folded: a
+     constant constructor's by its tag, an int's, a char's or a word's by
+     its value; NONE of anything else. The other arms are dead, make no
+     code, and would take the constant apart as a constructor it is not
+     (LowShapes). *)
+  fun constantArm (a : M.atom, arms : (int * M.exp) list, d : M.exp option) : M.exp option =
+    let fun arm is = case List.find (fn (k, _) => is k) arms of SOME (_, e) => SOME e | NONE => d
+    in
+      case a of
+        M.Con0 (tag, _) =>
+          (case arm (fn t => t = tag) of
+             NONE => bug ("a case of constant constructor " ^ Int.toString tag ^ " with no arm of its tag")
+           | e => e)
+      | M.Const (c, t) =>
+          (case (kindOfTy t, c) of
+             (NONE, _) => NONE
+           | (_, Literal.CInt i) => arm (fn k => IntInf.fromInt k = i)
+           | (_, Literal.CChar i) => arm (fn k => k = i)
+           | (_, Literal.CWord w) => arm (fn k => IntInf.fromInt k = w)
+           | _ => d)
+      | _ => NONE
+    end
 
   (* The free variables of e, those in bound left out, added to acc; each
      function's are worked out once (captures). They are those of the code
@@ -184,7 +213,10 @@ struct
         | M.Raise a => atom (a, acc)
         | M.Return r => rhs (r, acc)
         | M.Mark (_, a) => go (a, acc)
-        | M.Case (a, arms, d) => List.foldl go (atom (a, acc)) (M.caseExps (arms, d))
+        | M.Case (a, arms, d) =>
+            (case constantArm (a, arms, d) of
+               SOME e => go (e, acc)
+             | NONE => List.foldl go (atom (a, acc)) (M.caseExps (arms, d)))
     in
       go (e, acc)
     end
@@ -276,9 +308,7 @@ struct
         (case Ty.view d of
            Ty.Con (s, _, _) =>
              (case List.find (fn (t', _) => t' = tag) (Ty.layoutOf s) of
-                SOME (_, SOME n) =>
-                  if n > Ty.maxFlat then bug ("open_layout: " ^ Int.toString n ^ " fields, more than a descriptor gives")
-                  else n
+                SOME (_, SOME n) => n
               | _ => 0)
          | _ => bug "open_layout of what is no datatype")
     | _ => bug "open_layout of no function type"
@@ -357,7 +387,28 @@ struct
      keeps what it knows of them in arrays *)
   fun newVar (b : builder) = let val v = !(#nvars b) in #nvars b := v + 1; v end
   fun emit (b : builder, i) = if !(#open' b) then #instrs b := i :: !(#instrs b) else ()
-  fun def (b : builder, oper) = let val x = newVar b in emit (b, L.Def (x, oper)); x end
+  (* What a global holds: as its type says, or an earlier unit's by its
+     scheme. No code reads it before it is set: the top level names none
+     before its definition, nor may a function that it calls (MidLint). *)
+  fun repOfGlobal (g : int) : L.rep =
+    case IntMap.find (!globalReps, g) of
+      SOME r => r
+    | NONE => (case !MidLint.importedScheme g of SOME (_, t) => repOfTy t | NONE => L.RAny)
+  (* A variable defined by an operation, with the representation that the
+     operation alone tells: where nothing names the value (a tuple made
+     again), or what names it is of a variable type *)
+  fun def (b : builder, oper) =
+    let val x = newVar b
+    in
+      emit (b, L.Def (x, oper));
+      case oper of
+        L.Tuple (_ :: _) => setRep (b, x, L.RPtr)
+      | L.Closure _ => setRep (b, x, L.RPtr)
+      | L.Self => setRep (b, x, L.RPtr)
+      | L.Global g => setRep (b, x, repOfGlobal g)
+      | _ => ();
+      x
+    end
   (* a variable defined by an operation whose representation is known *)
   fun defAs (b : builder, oper, r : L.rep) = let val x = def (b, oper) in setRep (b, x, r); x end
   (* one whose value is of more than one representation, whatever a later
@@ -463,6 +514,15 @@ struct
         | M.Return _ => false
     in tail (#body f) end
 
+  (* Whether f is a suspension's code (Low.suspensionCode), by what its own
+     code says; one that captures nothing has nothing to read at its entry. *)
+  fun suspension (f : M.fundef) : bool =
+    not (List.null (capturesOf f))
+    andalso M.fold {rhs = fn (M.Prim (p, _, _), acc) => acc orelse p = "thunk_blackhole" orelse p = "thunk_self_update"
+                           | (_, acc) => acc,
+                    atom = fn (_, acc) => acc, jump = fn (_, acc) => acc, fundef = fn (_, acc) => acc}
+                   false (#body f)
+
   (* ---- lowering ---- *)
 
   (* Where the code of f before the first position of its body came from:
@@ -492,10 +552,21 @@ struct
       val () = if !keepTys then StampTable.insert (!lastTys, id, #tys b) else ()
       val ps = List.map (fn (x, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); (x, v) end) (#params f)
       val () = start (b, newLabel b, [])
+      (* A suspension's code reads what it captured here, before it goes
+         under evaluation, after which the collector follows none of its
+         closure's fields (BLACKHOLE), or before a lazy ML one's closure may
+         have become an indirection, of which it follows the first alone:
+         each is a variable of it from here on, which a loop carries round
+         as it does any other (joinRecOf). *)
+      val cx = {ret = FunRet, depth = 0, labels = IntMap.empty, subst = StampTable.table 64}
+      fun bindTo (x, v) = StampTable.insert (#subst cx, x, v)
+      val lazy = suspension f
+      val () = if lazy then List.app (fn x => bindTo (x, var (b, cx, x))) cs else ()
       (* a loop: the entry jumps to the head, whose parameters the body
-         reads, and which the calls of the loop jump back to *)
+         reads, and which the calls of the loop jump back to; not of a
+         suspension's code, which nothing calls (MidLint) *)
       val bound =
-        if loops f then
+        if not lazy andalso loops f then
           let
             val l = newLabel b
             val hs = List.map (fn (x, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); (x, v) end) (#params f)
@@ -511,9 +582,8 @@ struct
       val () = currentSlots := IntMap.find (!slotFuns, #name f)
       val () = currentSum := IntMap.find (!sumFuns, #name f)
       val () = currentResult := #result f
-      val () = exp (b, #body f, {ret = FunRet, depth = 0, labels = IntMap.empty,
-                                 subst = let val t = StampTable.table 64
-                                         in List.app (fn (x, v) => StampTable.insert (t, x, v)) bound; t end})
+      val () = List.app bindTo bound
+      val () = exp (b, #body f, cx)
       val () = (currentSlots := outerSlots; currentSum := outerSum; currentResult := outerResult)
       (* what it returns: a datatype's tag where it returns the datatype in
          globals, the first field where it returns a tuple so *)
@@ -530,11 +600,10 @@ struct
         else ()
       val () = binds := outer
     in
-      (* a suspension's code reads what it captured where it begins (Low.hoistEnv) *)
-      funcs := L.hoistEnv {id = id, name = name, params = List.map #2 ps, ncaptured = List.length cs, nvars = !(#nvars b),
-                           blocks = List.rev (!(#blocks b)), pos = pos,
-                           reps = Vector.tabulate (!(#nvars b), fn x => case StampTable.find (#reps b, x) of SOME r => r | NONE => L.RAny),
-                           result = result, captures = []}
+      funcs := {id = id, name = name, params = List.map #2 ps, ncaptured = List.length cs, nvars = !(#nvars b),
+                blocks = List.rev (!(#blocks b)), pos = pos,
+                reps = Vector.tabulate (!(#nvars b), fn x => case StampTable.find (#reps b, x) of SOME r => r | NONE => L.RAny),
+                result = result, captures = []}
                :: !funcs;
       id
     end
@@ -554,7 +623,7 @@ struct
       SOME y => y
     | NONE =>
         case StampTable.find (#env b, x) of
-          SOME i => def (b, L.Env i)
+          SOME i => defAs (b, L.Env i, getOpt (StampTable.find (!capturedReps, x), L.RAny))
         | NONE =>
             if #self b = SOME x then def (b, L.Self)
             else
@@ -572,14 +641,14 @@ struct
       | M.App (M.Global (g, _), xs) => if isKnown g then L.CallK (g, List.map at xs) else unknown (b, cx, r)
       | M.App _ => unknown (b, cx, r)
       (* the primitives of the functors' code (docs/ir.md, Functors compiled once), which
-         only the compiler makes: a record's slot cast, an application's
-         marker, an open constructor's descriptor tested for 0 and worked
-         out from its datatype's layout, as it is now *)
-      | M.Prim ("functor_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("dynamic_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
+         only the compiler makes: an open constructor's descriptor tested
+         for 0 and worked out from its datatype's layout, as it is now
+         (functor_view is no operation: value) *)
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
-      | M.Prim ("open_boxed", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      | M.Prim ("open_fits", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      (* a global that is set again, read here: a value of its own, since a
+         target may read a global anew where its value is used (Low.idle) *)
+      | M.Prim ("global_read", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       (* the runtime's walk, which an equality function of Simplify gives a
          comparison whose budget ran out *)
       | M.Prim ("eq_walk", _, xs) => L.Prim ("poly_eq", List.map at xs)
@@ -649,10 +718,12 @@ struct
   and value (b, cx, r : M.rhs) : L.var =
     case r of
       M.Atom a => atom (b, cx, a)
+    (* a record as one of less general slots, which lies as it does *)
+    | M.Prim ("functor_view", _, [a]) => atom (b, cx, a)
     (* a cast into a suspension is no instruction: its value, under another
        name (docs/ir.md, Suspensions), of the representation of the type it
-       is cast from where it has none yet -- a value the function captured,
-       read here -- so that a force of it is the value itself. So is a cast
+       is cast from where it has none yet, so that a force of it is the
+       value itself. So is a cast
        into the erased type, any (The erased type; D12 of the mid-proposals
        roadmap), which costs nothing: a value of every representation is
        held where any is as it is (Low's order, x <= any), its variable
@@ -822,21 +893,16 @@ struct
     | M.Raise a => let val v = atom (b, cx, a) in finish (b, L.Raise v) end
     | M.Return r => returnSum (b, cx, r)
     | M.Mark (sp, a) => (emit (b, L.At sp); #span b := SOME (#1 sp); exp (b, a, cx))
-    (* a Case of a constant constructor (which -O0 has not folded): its
-       arm, or the default; the other arms are dead, and would take the
-       constant apart as a constructor it is not (LowShapes) *)
-    | M.Case (M.Con0 (tag, _), arms, d) =>
-        (case (List.find (fn (t, _) => t = tag) arms, d) of
-           (SOME (_, e), _) => exp (b, e, cx)
-         | (NONE, SOME e) => exp (b, e, cx)
-         | (NONE, NONE) => bug ("a case of constant constructor " ^ Int.toString tag ^ " with no arm of its tag"))
     | M.Case (a, arms, d) =>
-        let val v = atom (b, cx, a)
-        in
-          case kindOfAtom (#reps b, a, v) of
-            SOME kind => valueCaseOf (b, cx, kind, a, v, arms, d)
-          | NONE => caseOf (b, cx, v, arms, d)
-        end
+        (case constantArm (a, arms, d) of
+           SOME e => exp (b, e, cx)
+         | NONE =>
+             let val v = atom (b, cx, a)
+             in
+               case kindOfAtom (#reps b, a, v) of
+                 SOME kind => valueCaseOf (b, cx, kind, v, arms, d)
+               | NONE => caseOf (b, cx, v, arms, d)
+             end)
 
   and unreachable (b : builder) : unit =
     let
@@ -855,7 +921,7 @@ struct
      the lowest, of fewer than 1,000,000 entries (a count the opcode takes)
      and of keys from -2^30 to 2^30 - 1 (a word's from 0), which an
      immediate operand holds on every host; else a test of each in turn. *)
-  and valueCaseOf (b, cx, kind : int, a : M.atom, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+  and valueCaseOf (b, cx, kind : int, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
     let
       val default = case d of SOME e => e | NONE => bug "a case of a value with no default"
       fun constOf k =
@@ -867,29 +933,16 @@ struct
       val keyMin = if kind = 1 then ~1073741824 else 0
       val keyMax = 1073741823
     in
-      case (a, arms) of
-        (M.Const (c, _), _) =>
-          let
-            val value =
-              case c of
-                Literal.CInt i => SOME i
-              | Literal.CChar k => SOME (IntInf.fromInt k)
-              | Literal.CWord w => SOME w
-              | _ => NONE
-          in
-            case List.find (fn (k, _) => SOME (IntInf.fromInt k) = value) arms of
-              SOME (_, e) => exp (b, e, cx)
-            | NONE => exp (b, default, cx)
-          end
-      | (_, []) => exp (b, default, cx)
-      | (_, (k0, _) :: _) =>
+      case arms of
+        [] => exp (b, default, cx)
+      | (k0, _) :: _ =>
           let
             val n = List.length arms
             val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) k0 arms
             val hi = List.foldl (fn ((k, _), m) => Int.max (k, m)) k0 arms
             val span = IntInf.- (IntInf.fromInt hi, IntInf.fromInt lo)
           in
-            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt 1000000)
+            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt maxSwitch)
                andalso lo >= keyMin andalso hi <= keyMax then
               let
                 val ls = List.map (fn arm => (arm, newLabel b)) arms
@@ -934,7 +987,7 @@ struct
         let
           val top = hd tops
         in
-          if n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8 then
+          if top < maxSwitch andalso (n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8) then
             let
               val (tested, default) =
                 case d of
@@ -1131,8 +1184,17 @@ struct
              if usesOf x = 0 andalso (case r of M.Tuple (_ :: _) => true | M.Con _ => true | _ => false) then exp (b, body, cx)
              else if virtualised (b, cx, x, r) then exp (b, body, cx)
              else
-               let val v = value (b, cx, r)
-               in setRep (b, v, repOfTy (#2 scheme)); setTy (b, v, #2 scheme); exp (b, body, bindAs (cx, x, v)) end
+               let
+                 val v = value (b, cx, r)
+                 val rep = repOfTy (#2 scheme)
+               in
+                 setRep (b, v, rep); setTy (b, v, #2 scheme);
+                 (* a part of a sum, which is of anything (defAny) *)
+                 (case (kindOfRep rep, StampTable.find (#reps b, v)) of
+                    (SOME _, SOME L.RAny) => noteKind (x, #2 scheme)
+                  | _ => ());
+                 exp (b, body, bindAs (cx, x, v))
+               end
 
   and joinOf (b, cx, j, ps, jbody, scope) =
         let val l = newLabel b
@@ -1161,7 +1223,8 @@ struct
      is (one not made, a tuple some use needs whole, made at each way in),
      or the parts of one not made (virt), which the body takes as its own. A
      captured value, a global and the function itself are read again where
-     they are used.
+     they are used, but that a suspension's code reads what it captured once
+     (function), and carries it as the rest.
      The head's parameters are of their types' representations, as a join
      point's are, and a carried one of what it carries. *)
   and joinRecOf (b, cx, j, ps, jbody, scope) =
@@ -1269,7 +1332,7 @@ struct
           emit (b, L.Push lh);
           exp (b, a, {ret = #ret cx, depth = #depth cx + 1, labels = #labels cx, subst = #subst cx});
           let val v = newVar b
-          in start (b, lh, [v]); exp (b, h, bindAs (cx, x, v)) end
+          in setRep (b, v, L.RPtr); start (b, lh, [v]); exp (b, h, bindAs (cx, x, v)) end
         end
 
   (* a return of a function that returns its tuple in globals: the first
@@ -1350,15 +1413,22 @@ struct
      once all are made; the context with their names bound to them. *)
   and closures (b : builder, cx : cx, fs : M.fundef list) : cx =
     let
-      (* what a captured int or char is, for the Cases of it in the
-         function's body (valueKinds), by its representation here; one this
-         function captured itself was kept when its closure was made *)
+      (* what a captured variable is in the function's body, by its
+         representation here, as var gives it; one this function captured
+         itself was kept when its closure was made *)
       fun noteCaptured c =
-        case StampTable.find (#subst cx, c) of
-          SOME v => (case Option.mapPartial kindOfRep (StampTable.find (#reps b, v)) of
-                       SOME k => StampTable.insert (!valueKinds, c, k)
-                     | NONE => ())
-        | NONE => ()
+        let
+          fun note r = StampTable.insert (!capturedReps, c, r)
+          fun as' v = case StampTable.find (#reps b, v) of SOME L.RAny => () | SOME r => note r | NONE => ()
+        in
+          case StampTable.find (#subst cx, c) of
+            SOME v => as' v
+          | NONE =>
+              if isSome (StampTable.find (#env b, c)) then ()
+              else case virtualVar (b, c) of
+                     SOME (Sum (v, _)) => as' v
+                   | _ => note L.RPtr   (* a tuple made whole, or a function: this one, or one of the group made after *)
+        end
       fun go ([], cx, patches) = (cx, patches)
         | go (f :: rest, cx, patches) =
             let
@@ -1393,7 +1463,6 @@ struct
      place that names it. CON0 and a test of a tag (JUMPIFNOTTAG) may name a
      nullary constructor; CON, DECON and FIELD name one with an argument,
      which elaboration and Mid's reader hold below 65,536 already *)
-  val maxSwitch = 1000000
   fun checkTags (f : L.func) : L.func =
     let
       fun refuse (sp, msg) = Error.error (getOpt (sp, Source.noSpan), msg)
@@ -1513,7 +1582,13 @@ struct
   (* The global functions of other than one parameter the program uses as
      values -- the n-ary functions Uncurry makes of curried ones, whose
      closures a call of as many arguments enters (D15 C) -- which get a
-     closure in their global, as a function of one does. *)
+     closure in their global, as a function of one does. A unit's (not
+     Pass.whole) too are those of its own uses: a unit after it knows such a
+     function as a worker, which it calls (Workers.tell), or as one of
+     Mid's own that a front end imports to call (MidBuilder.registerImport),
+     and names none as a value. Were one named so, its global would be set
+     by no unit, which the linker says (Link.linkUnit) and Runtime.load
+     does. *)
   fun naryValues (p : M.program) : unit IntMap.map =
     let
       val acc = ref IntMap.empty
@@ -1557,7 +1632,7 @@ struct
       useCounts := table 4096; selectUses := table 1024; selectFields := table 1024;
       sumUses := table 1024; sumRead := table 1024; deconOf := table 1024;
       binderFn := table 4096; lazyCalls := table 64; rebuildCalls := table 1;
-      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; closureSites := IntMap.empty;
+      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; capturedReps := table 64; closureSites := IntMap.empty;
       virtuals := table 1024; loopCarries := table 16; sumCalls := table 64;
       funcs := []; knownFuns := IntMap.empty; binds := []
     end

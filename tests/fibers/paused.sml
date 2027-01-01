@@ -7,8 +7,7 @@
    changes, the user's interrupt -- and by no other. Signals for the process go
    to its first thread, so the pauses are made there; but the user's interrupt
    ends the wait of the fiber that it is for on any thread. A build without the
-   foreign functions has nothing to show. Named libc.so.6, so for this system
-   alone. *)
+   foreign functions, or without a libc.so.6, has nothing to show. *)
 structure R = RuneForeign
 structure P = Posix
 fun milliseconds k = Time.fromMilliseconds (Int.toLarge k)
@@ -101,7 +100,7 @@ fun pause (library, place, what, prepares, signal) =
   end
 
 val () =
-  if Fiber.workers () > 1 andalso R.available () then
+  if Fiber.workers () > 1 andalso R.available () andalso ((ignore (R.openLibrary "libc.so.6"); true) handle R.Error _ => false) then
     let
       val library = R.openLibrary "libc.so.6"
       (* abs is a function that does nothing for whoever does not ask what it gives *)

@@ -206,22 +206,22 @@ struct
             | NONE => (c, k))
 
       (* UTS #55's lookalike of a comment's end (D13): the character at i,
-         of k bytes, and the one before or after it, where their skeleton
-         is a star and a closing parenthesis, as the end of a comment is *)
+         of k bytes, and the one before it, or after it where that is ASCII
+         (another is looked at itself, with this one before it), where their
+         skeleton is a star and a closing parenthesis, as the end of a
+         comment is *)
       and endLookalike (i, cp, k) =
         let
           fun startBefore j = if j > 0 andalso Char.ord (ch (j - 1)) >= 128 andalso Char.ord (ch (j - 1)) < 0xC0
                               then startBefore (j - 1) else j - 1
           val p = startBefore i
           val q = i + k
-          val nextLen = if q < n andalso Char.ord (ch q) >= 128
-                        then (case Utf8.decode (text, q) of SOME (_, m) => m | NONE => 1) else 1
           fun has (a, b) = a >= 0 andalso b <= n
                            andalso String.isSubstring "*)" (UnicodeSecurity.skeleton (String.substring (text, a, b - a)))
         in
           if has (p, q) then found := (span (p, q), "a lookalike of *) in a comment, which does not end it") :: !found
-          else if has (i, q + nextLen) then
-            found := (span (i, q + nextLen), "a lookalike of *) in a comment, which does not end it") :: !found
+          else if q < n andalso Char.ord (ch q) < 128 andalso has (i, q + 1) then
+            found := (span (i, q + 1), "a lookalike of *) in a comment, which does not end it") :: !found
           else ()
         end
 
@@ -321,7 +321,8 @@ struct
          which the caller resets. *)
       val rawMark : int option ref = ref NONE
       fun lexStringBody (start, i, acc) =
-        if i >= n orelse ch i = #"\n" then err (start, i, "unterminated string literal")
+        if i >= n orelse ch i = #"\n" orelse ch i = #"\r" andalso ch (i + 1) = #"\n" then
+          err (start, i, "unterminated string literal")
         else
           case ch i of
             #"\"" => (List.rev acc, i + 1)
@@ -375,9 +376,13 @@ struct
           | #"U" =>
             if mode = Source.Ascii then err (i - 1, i + 1, "the escape \\U needs --unicode")
             else if List.all (fn k => isHex (ch (i + k))) [1, 2, 3, 4, 5, 6, 7, 8] then
-              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 8), 16))
-              in if v > 1114111 then err (i - 1, i + 9, "\\U escape out of range (the largest code point is 0x10FFFF)")
-                 else if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 9, surrogate v)
+              (* eight digits are more than a host's int may hold *)
+              let
+                val big = parseInt (String.substring (text, i + 1, 8), 16)
+                val v = if IntInf.> (big, IntInf.fromInt 1114111)
+                        then err (i - 1, i + 9, "\\U escape out of range (the largest code point is 0x10FFFF)")
+                        else IntInf.toInt big
+              in if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 9, surrogate v)
                  else lexStringBody (start, i + 9, v :: acc)
               end
             else err (i - 1, i + 1, "invalid \\U escape")
@@ -511,9 +516,8 @@ struct
             else if c = #"\r" andalso ch (i + 1) = #"\n" then next (i + 2)
             else if c = #"(" andalso ch (i + 1) = #"*" then next (skipComment i)
             else if Char.isDigit c then lexNumber (i, i, false)
-            else if c = #"~" andalso Char.isDigit (ch (i + 1))
-                    andalso not (ch (i + 1) = #"0" andalso ch (i + 2) = #"w") then
-              lexNumber (i, i + 1, true)
+            (* the longest item: `~0w` is ~0 and w, a word having no sign *)
+            else if c = #"~" andalso Char.isDigit (ch (i + 1)) then lexNumber (i, i + 1, true)
             else if isIdentStart c then lexAlpha i
             else if c = #"'" then
               (* Section 2.4: a type variable is an alphanumeric identifier starting with a prime *)
@@ -594,7 +598,8 @@ struct
       fun add (s, sp) =
         if s = "" orelse not (Ident.isStartByte (String.sub (s, 0))) orelse StringMap.member (!firstAt, s) then ()
         else firstAt := StringMap.insert (!firstAt, s, sp)
-      fun unprimed s = Substring.string (Substring.dropl (fn c => c = #"'") (Substring.full s))
+      (* a type variable's name, without what comes before its first letter *)
+      fun unprimed s = Substring.string (Substring.dropl (fn c => c = #"'" orelse c = #"_") (Substring.full s))
       val () = Vector.app (fn (ID s, sp) => add (s, sp)
                             | (LONGID (path, s), sp) => (List.app (fn q => add (q, sp)) path; add (s, sp))
                             | (TYVAR s, sp) => add (unprimed s, sp)
@@ -726,10 +731,13 @@ struct
         | STRING _ => Text
         | WIDESTRING _ => Text
         | CHAR _ => Text
+        | UNDERSCORE => Other
         | _ => if Char.isAlpha (ch i) orelse ch i = #"_" andalso Char.isAlpha (ch (i + 1)) then Keyword else Other
+      (* a literal of one line whole, from start: Bad where the lexer refuses it *)
+      fun literal start = (ignore (next start); Text) handle Error.CompileError _ => Bad
       fun string (start, from, acc) =
         case body (from, false) of
-          (SOME j, _, _) => go (j, (start, j, Text) :: acc)
+          (SOME j, _, _) => go (j, (start, j, literal start) :: acc)
         | (NONE, j, true) => (List.rev ((start, j, Text) :: acc), InGap)
         | (NONE, j, false) => go (j, (start, j, Bad) :: acc)
       and go (i, acc) =

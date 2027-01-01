@@ -6,27 +6,13 @@ struct
   fun q text="\"" ^ String.toString text ^ "\""
   fun join values=String.concatWith ", " values
   fun list values="[" ^ join values ^ "]"
-  fun emit {policy:ForeignPolicy.policy,profile:ForeignTarget.profile,declarations} =
+  fun emit {policy:ForeignPolicy.policy,profile:ForeignTarget.profile,declarations,macros} =
     let
       val module= #structureName policy val raw=module ^ "Raw" val signatureName=String.map Char.toUpper module
       val source= #source policy
       fun fail at message=raise Error(at,message)
       val analysis=CAnalysis.create{target= #analysis profile,declarations=declarations}
       val model=ForeignModel.index(ForeignModel.fromC declarations)
-      val callWords=["cdecl","__cdecl","stdcall","__stdcall","WINAPI","CALLBACK","__fastcall","fastcall",
-        "__vectorcall","vectorcall","__thiscall","thiscall","__regcall","regcall","ms_abi","sysv_abi",
-        "regparm","__regparm__","pcs","__pcs__","aarch64_vector_pcs","preserve_most","preserve_all"]
-      fun stripCallAttributes(CParse.Attributed(ty,attributes))=
-            let fun calling (tokens:CLex.token list)=let val words=List.filter(fn token=> #kind token=CLex.Identifier)tokens
-                  in List.exists(fn token=>List.exists(fn word=>word= #text token)callWords)words andalso
-                    List.all(fn token=>List.exists(fn word=>word= #text token)(callWords @ ["__attribute__","__attribute","__declspec"]))words end
-                val retained=List.filter(fn tokens=>not(calling tokens))attributes
-                val base=stripCallAttributes ty
-            in if null retained then base else CParse.Attributed(base,retained) end
-        | stripCallAttributes ty=ty
-      fun callFunction {result,parameters,variadic,prototype}=
-        {result=stripCallAttributes result,parameters=List.map(fn CParse.Parameter{name,ctype}=>
-          CParse.Parameter{name=name,ctype=stripCallAttributes ctype})parameters,variadic=variadic,prototype=prototype}
       fun resolve ty=CAnalysis.resolve analysis ty
       fun integer ty=CAnalysis.integer analysis ty
       fun native foreign =
@@ -37,7 +23,7 @@ struct
                   (case resolve ctype of CParse.Function _=>true | _=>false)
               | matches _=false
         in case List.find matches declarations of
-          SOME(CParse.Declaration{ctype,...})=>(case resolve ctype of CParse.Function f=>callFunction f | _=>fail source "expected C function")
+          SOME(CParse.Declaration{ctype,...})=>(case resolve ctype of CParse.Function f=>ForeignConvention.strip f | _=>fail source "expected C function")
         | _=>fail source("missing public C function: " ^ foreign) end
       fun scalar ty=case resolve ty of
           CParse.Builtin "void"=>"Void" | CParse.Builtin "_Bool"=>"UInt8"
@@ -65,15 +51,29 @@ struct
               | _=>if scalar c="Pointer" then ForeignPolicy.Resource "native_pointer" else scalarType(scalar c)
             val arguments=List.map(fn CParse.Parameter{ctype,...}=>callbackType ctype)(#parameters function)
             val input=case arguments of []=>ForeignPolicy.Scalar "unit" | [ty]=>ty | tys=>ForeignPolicy.Tuple tys
-            fun attrs(CParse.Attributed(ty,attributes))=String.concat(List.map CLex.spelling attributes) ^ attrs ty
-              | attrs(CParse.Pointer{target,...})=attrs target | attrs _=""
-            val attributes=attrs original
-            val ()=if List.exists(fn name=>String.isSubstring name attributes)
-              ["fastcall","vectorcall","thiscall","regcall","ms_abi","sysv_abi","regparm","aarch64_vector_pcs","preserve_most","preserve_all"]
+            val convention=ForeignConvention.convention{profile=profile,analysis=analysis,ty=original}
+            val ()=if convention=ForeignConvention.Special
               then fail (#source cbPolicy) "callback calling convention requires a typed adapter" else ()
         in {policy=cbPolicy,function=function,input=input,output=callbackType(#result function),
-          abi=if #abi profile="win32" andalso String.isSubstring "stdcall" attributes then 1 else 0,
+          abi=if convention=ForeignConvention.Stdcall then 1 else 0,
           name="callback_" ^ ForeignPolicy.rawName name} end
+      (* the value of an expression of the policy, with the macros of the headers that it reaches: `WM_CREATE` is one *)
+      fun evaluate at text=
+        let fun known name (m:CPreprocess.macro)= #name m=name
+            fun reach [] reached=reached
+              | reach ((token:CLex.token)::rest) reached=
+                  if #kind token<>CLex.Identifier orelse List.exists(known(#text token))reached then reach rest reached
+                  else case List.find(known(#text token))macros of NONE=>reach rest reached | SOME m=>reach(#body m @ rest)(m::reached)
+            fun definition (m:CPreprocess.macro)=
+              (#name m ^ (case #parameters m of NONE=>"" | SOME names=>"(" ^ join(names @ (if #variadic m then ["..."] else [])) ^ ")"),
+               CLex.spelling(#body m))
+            val source={file= #file(at:ForeignModel.source),text=text}
+            fun refused message=fail at ("C expression " ^ q text ^ ": " ^ message)
+            val tokens= #tokens(CPreprocess.run{source=source,predefined=List.map definition (reach(CLex.scan source)[]),
+              resolve=fn _=>NONE,width=64,maxDepth=1,maxExpansions=100000})
+              handle CLex.Error(_,message)=>refused message | CPreprocess.Error(_,message)=>refused message
+        in CAnalysis.expression analysis(List.filter(fn token:CLex.token=> #kind token<>CLex.Newline)tokens)
+           handle CAnalysis.Error(_,message)=>refused message end
       fun annotation (p:ForeignPolicy.functionPolicy) name=List.find(fn a:ForeignPolicy.valuePolicy=> #name a=SOME name)(#parameters p)
       fun pointee ty=case resolve ty of CParse.Pointer{target,...}=>target | CParse.Array{element,...}=>element
         | _=>fail source "output projection requires a native pointer"
@@ -149,11 +149,12 @@ struct
       fun encoding NONE="ForeignText.Bytes" | encoding(SOME ForeignPolicy.Bytes)="ForeignText.Bytes"
         | encoding(SOME ForeignPolicy.Utf8)="ForeignText.Utf8" | encoding(SOME ForeignPolicy.Wtf8)="ForeignText.Wtf8"
         | encoding(SOME ForeignPolicy.Utf16)="ForeignText.Utf16"
-      fun countExpr values (SOME(ForeignPolicy.FixedLength n))="IntInf.toInt(" ^ IntInf.toString n ^ ")"
-        | countExpr values (SOME(ForeignPolicy.ParameterLength name))=
-            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"IntInf.toInt (" ^ number ty (variable name) ^ ")"
+      (* the elements of an extent; place names the SML value that has a length parameter's *)
+      fun countExpr _ _ (SOME(ForeignPolicy.FixedLength n))="checkedExtent(" ^ IntInf.toString n ^ ")"
+        | countExpr place values (SOME(ForeignPolicy.ParameterLength name))=
+            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"checkedExtent (" ^ number ty (place name) ^ ")"
               | NONE=>fail source "unknown projected buffer extent")
-        | countExpr _ NONE=fail source "buffer requires a checked explicit extent"
+        | countExpr _ _ NONE=fail source "buffer requires a checked explicit extent"
       fun resourceType (ForeignPolicy.Resource name)=SOME(name,false)
         | resourceType(ForeignPolicy.Option(ForeignPolicy.Resource name))=SOME(name,true) | resourceType _=NONE
       fun stringType(ForeignPolicy.Scalar "string")=SOME false
@@ -243,8 +244,12 @@ struct
             fun policyFor n=case annotation p n of SOME a=>a | NONE=>fail (#source p)("missing pointer policy: " ^ n)
             fun elementBytes n=case resolve(pointee(nativeType n)) of CParse.Builtin "void"=>IntInf.fromInt 1
               | ty=>CLayout.size(CAnalysis.layout analysis{ty=ty,source= #source(policyFor n)})
-            fun byteCount n=let val count=countExpr values (#extent(policyFor n)) val factor=elementBytes n
-              in if factor=1 then count else "IntInf.toInt(IntInf.*(IntInf.fromInt(" ^ count ^ ")," ^ IntInf.toString factor ^ "))" end
+            (* a length before the call is what was given; after it, where the function may write it, what it wrote *)
+            fun given n=if List.exists(fn other=>other=n)inputNames then variable n else
+              fail (#source p)("buffer length is known only after the call: " ^ n)
+            fun written n=if List.exists(fn other=>other=n)outputs then "output_" ^ ForeignPolicy.rawName n else variable n
+            fun byteCount n=let val count=countExpr given values (#extent(policyFor n)) val factor=elementBytes n
+              in if factor=1 then count else "checkedExtent(IntInf.*(IntInf.fromInt(" ^ count ^ ")," ^ IntInf.toString factor ^ "))" end
             val projectedInput=inputTree p inputNames
             fun leaves ForeignPolicy.Unit=[] | leaves(ForeignPolicy.Value n)=[n]
               | leaves(ForeignPolicy.Product values)=List.concat(List.map leaves values)
@@ -319,8 +324,7 @@ struct
                             val selected=index(0,cn)
                             val selector=case List.nth(#parameters function,selected) of CParse.Parameter{ctype,...}=>
                               (case integer ctype of SOME ty=>ty | NONE=>fail (#source cb) "callback failure selector must be an integer")
-                            fun value expression= #integer(CInteger.convert selector
-                              (CAnalysis.expression analysis(CLex.scan{file= #file(#source cb),text=expression})))
+                            fun value expression= #integer(CInteger.convert selector(evaluate (#source cb) expression))
                             val cases=List.map(fn(expression,result)=>(value expression,result))cases
                             fun distinct []=() | distinct((key,_)::rest)=
                               if List.exists(fn(other,_)=>key=other)rest then fail (#source cb) "duplicate callback failure selectors after native conversion" else distinct rest
@@ -357,13 +361,17 @@ struct
                       else "SOME(" ^ build ^ " " ^ id ^ ")") ^ "\n" end
                   | NONE=>if retained then fail (#source a) "registered retained memory requires a typed resource handle" else
                     (case stringType ty of SOME optional=>
-                      let val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
+                      let val ()=if #direction a=SOME ForeignPolicy.In then () else
+                            fail (#source a) "string outputs are unsupported: project an array of word8"
+                          val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
                           val ()=if elementBytes n=IntInf.fromInt unitBytes then () else
                             fail (#source a) "string encoding disagrees with native element width"
-                          val extent=case #extent a of NONE=>"NONE" | value=>"SOME(" ^ countExpr values value ^ ")"
+                          val extent=case #extent a of NONE=>"NONE" | value=>"SOME(" ^ countExpr given values value ^ ")"
                       in "        val pointer_" ^ key ^ " = inputText scope " ^ encoding(#encoding a) ^ " " ^ Bool.toString(getOpt(#terminator a,false)) ^ " (" ^ extent ^ ") " ^
                         (if optional then id else "(SOME " ^ id ^ ")") ^ "\n" end
-                    | NONE=>if #direction a=SOME ForeignPolicy.Out orelse #direction a=SOME ForeignPolicy.InOut then
+                    | NONE=>if ty=ForeignPolicy.Scalar "bytes" then
+                        fail (#source a) "bytes arguments are unsupported: project a string with encoding bytes, or an array of word8"
+                      else if #direction a=SOME ForeignPolicy.Out orelse #direction a=SOME ForeignPolicy.InOut then
                         let val ()=case #extent a of NONE=>() | SOME(ForeignPolicy.FixedLength 1)=>()
                               | _=>fail (#source a) "single output value requires a one-element extent"
                             val c=pointee ctype val size=IntInf.toString(CLayout.size(CAnalysis.layout analysis {ty=c,source= #source a}))
@@ -381,6 +389,17 @@ struct
             val resultBuffer=if resultScalar="Aggregate" then "        val aggregateResult = scopedBuffer scope " ^ objectSize(#result f) ^ "\n" else ""
             val args=list((if resultScalar="Aggregate" then ["RuneForeign.Address(SOME(ForeignMemory.raw aggregateResult))"] else []) @ List.map nativeArgument ns)
             val consumed=List.filter(fn n=>case annotation p n of SOME a=> #consumes a | NONE=>false)ns
+            (* closing the handle calls the destructor that it was made with, so a consuming function has to be that one *)
+            fun destroys resource=
+              let fun release (f:ForeignPolicy.functionPolicy)=case (Option.mapPartial resourceType (#projection(#result f)),#ownership(#result f)) of
+                        (SOME(made,_),SOME(ForeignPolicy.Owned release))=>if made=resource then SOME release else NONE
+                      | _=>NONE
+              in case List.mapPartial release (#functions policy) of
+                  []=>false | releases=>List.all(fn release=>release= #foreign p)releases end
+            val ()=List.app(fn n=>case resourceType(valueType n) of
+                SOME(resource,_)=>if destroys resource then () else
+                  fail (#source p) ("a consuming function must be the destructor of every owned " ^ resource)
+              | NONE=>())consumed
             val consumedBody=case consumed of []=>NONE | [n]=>
                   if resultType=ForeignPolicy.Scalar "unit" andalso length ns=1 then SOME
                     ("        val ()=" ^ (case resourceType(valueType n) of SOME(resource,true)=>"Option.app (closeHandle o unpack_" ^ resource ^ ") " ^ variable n
@@ -416,7 +435,7 @@ struct
             val errorText=case #getter(#errors p) of NONE=>"NONE" | SOME getter=>
               "ForeignScope.withScope(fn cleanup=>let val captured=" ^ raw ^ ".call native " ^ q getter ^ " [] " ^
                 "val _=Option.map(fn pointer=>ForeignScope.defer(cleanup,fn()=>RuneForeign.release pointer))(#pointer captured) " ^
-                "in Option.map (fn pointer=>readText ForeignText.Utf8 true pointer NONE) (#pointer captured) end)"
+                "in Option.map failureText (#pointer captured) end)"
             val errorCheck="        val failed = " ^ failed ^ "\n" ^
               "        val ()=case #callbackException deferred of SOME error=>raise error | NONE=>()\n" ^
               "        val nativeText = if failed then " ^ errorText ^ " else NONE\n" ^
@@ -436,7 +455,7 @@ struct
                           else "NONE"
                         | _=>"NONE"
                     val retained=if null registered then parent else
-                      "(SOME(fn()=>List.app(fn(_,release)=>release())(!retainedResult)))"
+                      "(SOME(fn()=>releaseRetained(!retainedResult)))"
                     val build="(fn pointer=>Handle_" ^ resource ^ " (makeHandle session pointer owner (" ^ retained ^ ")))"
                 in if optional then "Option.map " ^ build ^ " (#pointer result)" else
                   build ^ " (case #pointer result of SOME pointer=>pointer | NONE=>raise Fail \"unexpected native null\")" end
@@ -445,7 +464,7 @@ struct
                       val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
                       val element=CLayout.size(CAnalysis.layout analysis{ty=pointee(#result f),source= #source a})
                       val ()=if element=IntInf.fromInt unitBytes then () else fail (#source a) "string encoding disagrees with native element width"
-                      val limit=case #extent a of NONE=>"NONE" | extent=>"SOME(" ^ countExpr values extent ^ ")"
+                      val limit=case #extent a of NONE=>"NONE" | extent=>"SOME(" ^ countExpr written values extent ^ ")"
                       val build="(fn pointer=>readText " ^ encoding(#encoding a) ^ " " ^ Bool.toString(getOpt(#terminator a,false)) ^ " pointer (" ^ limit ^ "))"
                   in if optional then "Option.map " ^ build ^ " (#pointer result)" else
                     build ^ " (case #pointer result of SOME pointer=>pointer | NONE=>raise Fail \"unexpected native null\")" end
@@ -512,24 +531,27 @@ struct
         "    let val ()=if !active>0 orelse List.exists(fn value=>not(retired value))(!owned) then raise ForeignOwner.Busy else ()\n" ^
         "        fun close []=borrowed:=[] | close(value::rest)=(if retired value then () else closeHandle value;borrowed:=rest;close rest)\n" ^
         "    in close(!borrowed);" ^ raw ^ ".closeSession native;owned:=[];borrowed:=[] end\n" ^
+        "  fun releaseRetained []=() | releaseRetained((_,release)::rest)=((release():unit)handle error=>((releaseRetained rest handle _=>());raise error);releaseRetained rest)\n" ^
+        "  (* the length that a caller or a call gives *)\n" ^
+        "  fun checkedExtent count=if IntInf.<(count,0) then raise ForeignMemory.Bounds else IntInf.toInt count handle Overflow=>raise ForeignMemory.Bounds\n" ^
         "  fun scopedBuffer scope length=let val buffer=ForeignMemory.allocate length val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer) in buffer end\n" ^
         "  fun inputText scope encoding terminated extent NONE=NONE\n" ^
         "    | inputText scope encoding terminated extent(SOME text)=\n" ^
         "      let val bytes=ForeignText.encode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,text=text}\n" ^
         "          val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1\n" ^
-        "          val capacity=case extent of NONE=>size bytes | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
+        "          val capacity=case extent of NONE=>size bytes | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
         "          val ()=if capacity<size bytes then raise ForeignMemory.Bounds else ()\n" ^
         "          val padded=bytes ^ CharVector.tabulate(capacity-size bytes,fn _=>Char.chr 0)\n" ^
         "          val buffer=ForeignMemory.fromBytes padded val _=ForeignScope.defer(scope,fn()=>ForeignMemory.release buffer)\n" ^
         "      in SOME(ForeignMemory.raw buffer) end\n" ^
         "  fun readText encoding terminated pointer extent=\n" ^
         "    let val unitBytes=case encoding of ForeignText.Utf16=>2 | _=>1\n" ^
-        "        val limit=case extent of NONE=>16777216 | SOME count=>IntInf.toInt(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
-        "        fun loop(offset,parts)=if offset>limit-unitBytes then raise ForeignMemory.Bounds else\n" ^
-        "          let val bytes=RuneForeign.read(pointer,Word64.fromInt offset,unitBytes)\n" ^
-        "          in if CharVector.all(fn c=>c=Char.chr 0)bytes then String.concat(List.rev(bytes::parts)) else loop(offset+unitBytes,bytes::parts) end\n" ^
-        "        val bytes=if terminated then loop(0,[]) else case extent of SOME _=>RuneForeign.read(pointer,0w0,limit) | NONE=>raise ForeignMemory.Bounds\n" ^
-        "    in ForeignText.decode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,bytes=bytes} end\n"
+        "        val limit=case extent of NONE=>16777216 | SOME count=>checkedExtent(IntInf.*(IntInf.fromInt count,IntInf.fromInt unitBytes))\n" ^
+        "        val found=if terminated then RuneForeign.terminated(pointer,0w0,limit,unitBytes) else Option.map(fn _=>RuneForeign.read(pointer,0w0,limit))extent\n" ^
+        "        val bytes=case found of SOME bytes=>bytes | NONE=>raise ForeignMemory.Bounds\n" ^
+        "    in ForeignText.decode{encoding=encoding,littleEndian=" ^ little ^ ",terminated=terminated,bytes=bytes} end\n" ^
+        "  (* a failure is told with the bytes of its text where they are no UTF-8 *)\n" ^
+        "  fun failureText pointer=readText ForeignText.Utf8 true pointer NONE handle ForeignText.Error _=>readText ForeignText.Bytes true pointer NONE\n"
       val signatureText="(* Generated checked public foreign projection.\n\n   Area: Foreign interfaces *)\nsignature " ^ signatureName ^ " =\nsig\n" ^
         "  (* An explicit native session. *)\n  type session\n" ^ resourceSpecs ^ callbackSpecs ^
         "  (* A native failure retains its raw status, captured error and optional immediate text. *)\n" ^

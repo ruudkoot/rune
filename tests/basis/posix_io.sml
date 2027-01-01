@@ -68,6 +68,8 @@ struct
   (* ---- close ---- *)
   val () = T.raises ("Posix.IO.close/then-read", isSysErr,
                      fn () => withPipe (fn {infd, outfd} => (ignore (writeS (outfd, "x")); PIO.close infd; readS (infd, 1))))
+  val () = T.raises ("Posix.IO.close/then-read-nothing", isSysErr,
+                     fn () => withPipe (fn {infd, ...} => (PIO.close infd; readS (infd, 0))))
   val () = T.raises ("Posix.IO.close/then-write", isSysErr,
                      fn () => withPipe (fn {outfd, ...} => (PIO.close outfd; writeS (outfd, "x"))))
   val () = eqS ("Posix.IO.close/other-end-sees-end-of-stream", "",
@@ -451,6 +453,47 @@ struct
                                                                                initBlkMode = true, chunkSize = 64},
                                                               IO.NO_BUF))
                            in TextIO.output (out, "piped"); TextIO.closeOut out; readS (infd, 100) end))
+
+  (* "A reader is required to raise IO.Io if any of its functions, except
+     close or getPos, is invoked after a call to close. A writer is required
+     to raise IO.Io if any of its functions, except close, is invoked after a
+     call to close. In both cases, the cause field of the exception should be
+     IO.ClosedStream." The descriptor's number is another file's as soon as
+     that is opened, which a second close must leave open. *)
+  fun closed (IO.Io {cause = IO.ClosedStream, ...}) = true | closed _ = false
+  fun afterClose (name, close, use) =
+    T.eq (T.pair (T.bool, T.string)) (name, (true, "other"), fn () =>
+      withFd ("pio-closed", "0123456789", FS.O_RDWR, FS.O.flags [], fn fd =>
+        let
+          val d = PIO.dup fd
+          val () = ignore (PIO.lseek (d, pos 4, PIO.SEEK_SET))
+          val (first, second, get) = close d
+          val () = first ()
+          val () = write ("pio-other", "other")
+          val other = FS.openf ("pio-other", FS.O_RDONLY, FS.O.flags [])   (* the lowest number, so d *)
+          val () = if other = d then () else (PIO.dup2 {old = other, new = d}; PIO.close other)
+          val () = second ()
+          val raised = (get (); false) handle e => closed e
+        in (raised, readS (d, 100) before (PIO.close d; remove "pio-other")) end))
+  val () = afterClose ("Posix.IO.mkBinReader/closed", fn d =>
+             case PIO.mkBinReader {fd = d, name = "r", initBlkMode = true} of
+               BinPrimIO.RD {close, readVec, ...} => (close, close, fn () => ignore (valOf readVec 1)), ())
+  val () = afterClose ("Posix.IO.mkTextReader/closed", fn d =>
+             case PIO.mkTextReader {fd = d, name = "r", initBlkMode = true} of
+               TextPrimIO.RD {close, readVec, ...} => (close, close, fn () => ignore (valOf readVec 1)), ())
+  val () = afterClose ("Posix.IO.mkBinWriter/closed", fn d =>
+             case PIO.mkBinWriter {fd = d, name = "w", appendMode = false, initBlkMode = true, chunkSize = 64} of
+               BinPrimIO.WR {close, writeVec, ...} =>
+                 (close, close, fn () => ignore (valOf writeVec (Word8VectorSlice.full (bytes "x")))), ())
+  val () = afterClose ("Posix.IO.mkTextWriter/closed", fn d =>
+             case PIO.mkTextWriter {fd = d, name = "w", appendMode = false, initBlkMode = true, chunkSize = 64} of
+               TextPrimIO.WR {close, writeVec, ...} =>
+                 (close, close, fn () => ignore (valOf writeVec (CharVectorSlice.full "x"))), ())
+  val () = T.eq T.int ("Posix.IO.mkBinReader/getPos-after-close", 4, fn () =>
+             withFd ("pio-closed", "0123456789", FS.O_RDONLY, FS.O.flags [], fn fd =>
+               case PIO.mkBinReader {fd = PIO.dup fd, name = "r", initBlkMode = true} of
+                 BinPrimIO.RD {readVec, getPos, close, ...} =>
+                   (ignore (valOf readVec 4); close (); Position.toInt (valOf getPos ()))))
 
   (*<< flock *)
   (* "flock {ltype, whence, start, len, pid} creates a flock value described

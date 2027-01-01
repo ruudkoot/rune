@@ -26,7 +26,7 @@ What each means is on [`NET_ERROR`](../sig/NET_ERROR.md); the types are this str
 | datatype | [`kind`](../sig/NET_ERROR.md#type-kind) | `Refused` &#124; `Reset` &#124; `Aborted` &#124; `TimedOut` &#124; `HostUnreachable` &#124; `NetworkUnreachable` &#124; `NetworkDown` &#124; `AddressInUse` &#124; `AddressNotAvailable` &#124; `NotConnected` &#124; `Closed` &#124; `Cancelled` &#124; `MessageTooLong` &#124; `PermissionDenied` &#124; `TooManyOpen` &#124; `NoBufferSpace` &#124; `Unsupported` &#124; `NameNotFound` &#124; `NameTemporary` &#124; `NameFailure` &#124; `UnexpectedEnd` &#124; `LimitExceeded` &#124; `Other` |
 | datatype | [`outcome`](../sig/NET_ERROR.md#type-outcome) | `Done` &#124; `Failed` |
 | exception | [`Error`](../sig/NET_ERROR.md#exn-error) | `of error` |
-| val | [`fromSysError`](../sig/NET_ERROR.md#val-fromsyserror) | `RuneError.syserror -> kind` |
+| val | [`fromSysError`](../sig/NET_ERROR.md#val-fromsyserror) | `RuneFailure.syserror -> kind` |
 | val | [`isTransient`](../sig/NET_ERROR.md#val-istransient) | `kind -> bool` |
 | val | [`kindToString`](../sig/NET_ERROR.md#val-kindtostring) | `kind -> string` |
 | val | [`raiseKind`](../sig/NET_ERROR.md#val-raisekind) | `kind * string * SockAddr.t option -> 'a` |

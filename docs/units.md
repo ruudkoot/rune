@@ -78,7 +78,9 @@ calls it directly, whichever unit `List` is in. Every other function of another
 unit is called, by its worker (`Workers.across`): one that takes a tuple apart
 is given the fields, and a curried one every argument its worker takes, with no
 tuple and no closure made for the call. A global of an earlier unit that is an
-int, word, char or nullary constructor is that constant.
+int, word, char or nullary constructor is that constant; a slot of a dynamic
+module, which a reload sets again, is read where it is used (`Ty.setAgain`;
+[ir.md](ir.md), *What a `Mid` keeps*).
 
 ### What a build in units goes without
 
@@ -219,7 +221,7 @@ functors-units' M10):
 With them go the schemes of the unit's globals they name that nothing else
 types (a copy's own), and their positions in another unit's source by that
 unit's name. A session that loads the basis keeps each as those bytes
-(`Expand.importedValues`) until the first unit that copies it: in HOL4's
+(`Expand.importedValues`), and each unit that copies one reads it: in HOL4's
 session one in eight is ever copied, and as Mid, with the types they name,
 they were 22 MB of the 127 MB of its saved image. In a body, a function that
 is this unit's copy of an earlier unit's is that unit's, which a later unit
@@ -261,7 +263,9 @@ identity while introducing a distinct lexical name. Origins are written
 to a sidecar, apart from the basis and from every hash: `UnitBasis.export`
 gives it beside the bytes, `UnitBasis.load` reads it beside them in the
 order the basis meets them, and a comment that moves a span moves no
-identity. A batch compile records none, so its sidecar is empty. The one
+identity. So a unit stands while the text of another moves, and what it
+declares by a definition of that one (`structure S = A`) has as its origin a
+reference to it, by its key there, with the place it had (`Env.Held`). A batch compile records none, so its sidecar is empty. The one
 position a basis keeps is that of a body kept for a later unit to copy,
 whose line table the copy's code holds: its hash is in the usage `inl` and in
 the value's fingerprint (*The cache*), so a line more above such a function is
@@ -276,7 +280,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value, a structure's record (`Ty.records`) or a functor's function has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static
@@ -319,7 +323,8 @@ fields, and each field has its marks: the layer it is written to (static, ABI
 or the sidecar: the marks are the layers), its codec, and, for a binding's
 types, which of its fields its fingerprint holds, by what canonical bytes and
 in which layers' (an anchor and a fact of the tables are the full
-fingerprint's), and which its sameness compares (`envDelta`). From it
+fingerprint's), and which its sameness compares, that `RUNE_FP_ORACLE` holds
+the fingerprints to. From it
 `bin/rune-codecs` writes each type's writer, reader, sameness and fingerprint,
 the key a value written once is kept by (a key of the value's text, or, for
 a constructor's list of siblings, the stamp of its datatype that another
@@ -353,8 +358,8 @@ the strongly connected group of its definition (`fpTycon`, `definition`); an
 environment written as a reference to a signature's structure (`env`'s other
 branch, `renamedEnv`, `fpChild`), which is a renaming, not a field list; the
 reads of the compiler's tables -- a fingerprint's facts of a value
-(`valFacts`), a type name's definition, an import's (`importStamp`), and a
-basis's tables of its own names (`staticTables`, `abiTables` and their
+(`valFacts`), a type name's definition, an import's and those of a global that
+a kept body names (`globalFacts`), and a basis's tables of its own names (`staticTables`, `abiTables` and their
 readers in `load`), which a description of fields cannot say where to find;
 the header and the identities; a functor's fingerprint (`fpFunctor`,
 `Elaborate.functorFingerprint`), of its parameter's and its result's
@@ -372,12 +377,11 @@ in the layers the description marks the field in and no other, and the
 sameness say another where the description has it compare the field and the
 same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
-what a call of it does, the global it is, its primitive function, how its
+whether it is set again, what a call of it does, the global it is, its primitive function, how its
 worker takes its arguments, the constant it is, the body a client copies --
-which must
-move the full fingerprint
-and not the static one, and of a type name the unit declares its equality,
-its constructors and its realisation. `FILE` gets a line for each check, and
+which must move the full fingerprint and not the static one, and the hash that
+a unit naming the value has of it in its identity (`importStamp`); and of a type
+name the unit declares its equality, its constructors and its realisation. `FILE` gets a line for each check, and
 the scenario `fp-oracle` of `make test-incremental` wants every check to hold
 and each kind of change made at least once.
 
@@ -661,6 +665,10 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   units before. An entry serves a compile where every one of its usages
   holds: each name is bound by the same unit, whose identity is its
   basis, so the name means the same and the compile would be the same.
+  A name that an import renamed (docs/build.md, *Clashes*) has in its usage
+  what its unit calls it as well (`LibraryScope.renamedBinder`), since a
+  unit binds more than one: a client compiled where `A` was the unit's `A`
+  is another where a rename makes `A` its `B` (S135).
   So a unit is compiled again where a unit whose basis it used changed, or
   a name it used is bound by another unit -- one inserted before it that
   shadows it -- and not where a unit it did not use changed, was inserted,
@@ -997,7 +1005,9 @@ which a unit compiled against it reads only once it changes. Trimming removes fr
 has taken for longer than `--cache-max-age DAYS` (7 unless given), then, the
 least recently taken first, what makes it larger than `--cache-max-size
 SIZE` (4G unless given), then the directories that leaves empty, and a
-`.tmp-` file a compile that died left (`UnitStore.trim`). A compile in units
+`.tmp-` file a compile that died left (`UnitStore.trim`). What says what a
+configuration is made of (`about`), which no compile takes, goes with the
+last of the configuration's other files. A compile in units
 trims its store after its work is done, where it was last trimmed a day ago
 or more (one stat where it was not), never during a build, and never in a
 child of `-j`, whose parent is still building; `rune --cache-trim` trims it

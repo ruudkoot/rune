@@ -4,12 +4,11 @@
    static interpretation makes, as far as a budget allows (D13).
 
    An application is a definition of the top level whose value is a call
-   of a functor's function, after the place the type names its body
-   substitutes (Translate.callExp: a cast of () to the type of the pairs
-   name -> type, the parameter's type names realised by the argument and
-   the body's datatypes by the application's instances). It is expanded
-   where the function is defined in the program (in a build in units, the
-   unit: D2 A):
+   of a functor's function at the application's names (Translate.callExp,
+   Ty.namesOf: the parameter's type names realised by the argument and the
+   body's by the application's instances). It is expanded where the
+   function is defined in the program (in a build in units, the unit: D2
+   A):
    * the body is copied, its variables fresh, each type name the
      application substitutes made what it says, and each datatype the body
      declares over them made a fresh one (laid out from its realised
@@ -19,10 +18,10 @@
      application's are where static interpretation makes them: each
      binding, each group of functions, the value a join point gives the
      rest; what does not fit stays one definition of the record;
-   * a slot read from a record whose value is known is that value, and a
-     cast of it back through any is the value cast from (at an instance of
-     its scheme, for a polymorphic one): the casts the substitution made
-     trivial go, in the copy and in what reads the application's result.
+   * a slot read from a record whose value is known is that value, at an
+     instance of its type where the record is taken for one of less general
+     slots (functor_view), in the copy and in what reads the application's
+     result.
    The copies' applications are expanded in turn, all of them within
    --functor-budget Mid nodes a top-level application (0 expands nothing);
    past it, an application stays a call. An instance of a body's datatype
@@ -76,20 +75,19 @@ struct
      leaves them, by their globals, for its basis (UnitBasis); and those of
      the units before it, which a unit that names one copies (withInlined).
      Most are never copied, and a session keeps them all: so each is the
-     bytes its basis gave it in until the first unit that copies it, which
-     keeps it as read (toCopy) *)
+     bytes its basis gave it in, and read once by each unit that copies it
+     (toCopy), whose types it is of (Ty.forget) *)
   val declaredValues : fundef StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, StampTable.copy)
-  datatype kept = Bytes of unit -> fundef | Read of fundef
-  val importedValues : kept StampTable.table ref = ref (StampTable.table 16)
+  val importedValues : (unit -> fundef) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.importedValues", importedValues, StampTable.copy)
-  fun read (Bytes f) = f ()
-    | read (Read f) = f
+  val readValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.readValues", readValues, StampTable.copy)
   fun toCopy (g : int) : fundef =
-    case StampTable.find (!importedValues, g) of
-      SOME (Read f) => f
-    | SOME (Bytes f) => let val f = f () in StampTable.insert (!importedValues, g, Read f); f end
-    | NONE => bug "a function to copy that the session has not"
+    case (StampTable.find (!readValues, g), StampTable.find (!importedValues, g)) of
+      (SOME f, _) => f
+    | (NONE, SOME read) => let val f = read () in StampTable.insert (!readValues, g, f); f end
+    | (NONE, NONE) => bug "a function to copy that the session has not"
   (* whether the session has one: a unit that has none to copy is not walked *)
   val anyImported = ref false
   val () = CompilerState.cellRoot ("Expand.anyImported", anyImported)
@@ -195,92 +193,29 @@ struct
     if !Pass.whole then let val s = !MidCanon.nextTycon in MidCanon.nextTycon := s + 1; s end
     else #stamp (Types.freshTycon ("", 0, false))
 
-  fun isFunctor ({label, ...} : fundef) : bool =
-    case label of SOME n => String.isPrefix "functor " n | NONE => false
-
   (* ---- the types an application substitutes ---- *)
 
   (* What a type name becomes: a type of the variables (Ty.Var) that stand
      for its arguments, or another name *)
-  datatype image = Body of int list * Ty.ty | Name of int
+  datatype image = Body of Ty.image | Name of int
 
-  (* the type t with each variable of m made what m says *)
-  fun replaceVars (m : Ty.ty IntMap.map) (t : Ty.ty) : Ty.ty =
-    if IntMap.isEmpty m then t
-    else
-      let
-        fun go t =
-          case Ty.view t of
-            Ty.Var i => (case IntMap.find (m, i) of SOME u => u | NONE => t)
-          | Ty.Con (s, n, args) => Ty.con (s, n, List.map go args)
-          | Ty.Tuple ts => Ty.tuple (List.map go ts)
-          | Ty.Arrow (a, b) => Ty.arrow (go a, go b)
-          | Ty.App (h, args) => Ty.app (go h, List.map go args)
-          | Ty.Forall (vs, b) => Ty.forall (vs, go b)
-          | Ty.Gen _ => t
-          | Ty.ExnCon => t
-      in go t end
-
-  (* The marker of an application (Translate.callExp): the pairs of its
-     parameter's type names and its body's datatypes, each the name applied
-     to variables and what it becomes *)
-  fun markerType (r : rhs) : Ty.ty option =
-    case r of
-      Prim ("functor_marker", t, [Unit]) =>
-        (case Ty.view t of
-           Ty.Arrow (d, enc) =>
-             if Ty.equal (d, Ty.unit) then
-               (case Ty.view enc of
-                  Ty.Tuple [bs, gs] =>
-                    (case (Ty.view bs, Ty.view gs) of
-                       (Ty.Tuple _, Ty.Tuple _) => SOME enc
-                     | _ => NONE)
-                | _ => NONE)
-             else NONE
-         | _ => NONE)
-    | _ => NONE
-
-  fun entries (enc : Ty.ty) : (int * image) list * (int * image) list =
-    let
-      fun entry t =
-        case Ty.view t of
-          Ty.Arrow (from, to) =>
-            (case Ty.view from of
-               Ty.Con (s, _, args) =>
-                 (s, Body (List.map (fn a => case Ty.view a of Ty.Var i => i | _ => bug "a marker's argument") args, to))
-             | _ => bug "a marker's name")
-        | _ => bug "a marker's pair"
-      fun list t = case Ty.view t of Ty.Tuple ts => List.map entry ts | _ => bug "a marker's pairs"
-    in
-      case Ty.view enc of
-        Ty.Tuple [bs, gs] => (list bs, list gs)
-      | _ => bug "a marker"
-    end
-
-  (* The datatypes a type names, after Ty.view: what a marker's images
-     name *)
-  fun namesIn (t : Ty.ty, acc : unit IntMap.map) : unit IntMap.map =
-    case Ty.view t of
-      Ty.Con (s, _, args) => List.foldl namesIn (IntMap.insert (acc, s, ())) args
-    | Ty.Tuple ts => List.foldl namesIn acc ts
-    | Ty.Arrow (a, b) => namesIn (b, namesIn (a, acc))
-    | Ty.App (h, args) => List.foldl namesIn (namesIn (h, acc)) args
-    | Ty.Forall (_, b) => namesIn (b, acc)
-    | Ty.Gen _ => acc
-    | Ty.Var _ => acc
-    | Ty.ExnCon => acc
+  (* the type name an instance of one of a body's is *)
+  fun instanceName ((_, to) : Ty.image) : int option = case Ty.view to of Ty.Con (c, _, _) => SOME c | _ => NONE
 
   (* ---- the program's state through the pass ---- *)
 
   type state =
-    {(* the locals of copies made globals *)
+    {(* the functors' functions the program defines *)
+     functors : fundef StampTable.table,
+     (* the locals of copies made globals *)
      globalized : unit StampTable.table,
-     (* what a variable dropped is, at the types it is used at *)
-     alias : (Ty.ty list -> atom) StampTable.table,
-     (* a global known to be a tuple of these, or a cast to any of this
-        atom of this type *)
+     (* what a variable is, at the types it is used at: NONE at none, for a
+        polymorphic one that is no global so *)
+     alias : (Ty.ty list -> atom option) StampTable.table,
+     (* a global known to be a tuple of these; or the record this atom is,
+        of the first type, as one of the second (functor_view) *)
      tuples : atom vector StampTable.table,
-     casts : (atom * Ty.ty) StampTable.table,
+     views : (atom * Ty.ty * Ty.ty) StampTable.table,
      (* every global's scheme *)
      schemes : scheme StampTable.table,
      (* the datatypes the copies declared, each by the one it copies, and
@@ -294,9 +229,31 @@ struct
      dcopies : int StringMap.map ref}
 
   fun newState () : state =
-    {globalized = StampTable.table 1024, alias = StampTable.table 1024, tuples = StampTable.table 256,
-     casts = StampTable.table 1024, schemes = StampTable.table 4096, copied = ref [], instances = ref [], rebound = ref [],
-     dcopies = ref StringMap.empty}
+    {functors = StampTable.table 64, globalized = StampTable.table 1024, alias = StampTable.table 1024,
+     tuples = StampTable.table 256, views = StampTable.table 64, schemes = StampTable.table 4096, copied = ref [],
+     instances = ref [], rebound = ref [], dcopies = ref StringMap.empty}
+
+  (* the functor's function g names, where the pass has it: one of the
+     program's, or of a unit before it (imported) *)
+  fun functorOf (st : state) (g : int) : fundef option =
+    case StampTable.find (#functors st, g) of
+      SOME f => SOME f
+    | NONE => StampTable.find (!imported, g)
+  fun schemeOf (st : state) (g : int) : scheme option =
+    case StampTable.find (#schemes st, g) of
+      SOME s => SOME s
+      (* a global of a unit before this one, by the scheme its basis gives *)
+    | NONE => (SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE)
+
+  (* the names of an application (Ty.namesOf) that a step is: a global that
+     abstracts over no variable and is given a type is a functor's function
+     (MidLint), one that a dynamic or a virtual functor's global holds too *)
+  fun namesIn (st : state) (r : rhs) : Ty.ty option =
+    case r of
+      App (Global (g, [names]), _) =>
+        if isSome (functorOf st g) then SOME names
+        else (case schemeOf st g of SOME ([], _) => SOME names | _ => NONE)
+    | _ => NONE
 
   (* ---- copying a body ---- *)
 
@@ -312,7 +269,7 @@ struct
           val l = case Ty.datatypeOf s of
                     NONE => []
                   | SOME {cons, ...} =>
-                      IntMap.keys (Vector.foldl (fn ((_, SOME a), acc) => namesIn (Ty.argOf a, acc) | (_, acc) => acc)
+                      IntMap.keys (Vector.foldl (fn ((_, SOME a), acc) => Ty.stampsOf (Ty.argOf a, acc) | (_, acc) => acc)
                                                     IntMap.empty cons)
         in StampTable.insert (!datatypeNames, s, l); l end
 
@@ -335,8 +292,8 @@ struct
     let
       val sigma = ref sigma0
       val memo : Ty.ty StampTable.table = StampTable.table 256
-      (* the instances the applications in e0 make (their markers' body
-         datatypes): each copy of a body has instances of its own, as each
+      (* the instances the applications in e0 make of their bodies'
+         datatypes: each copy of a body has instances of its own, as each
          application of a functor makes new ones, whatever its argument
          -- one the outer result does not show would otherwise keep its name
          in every copy and be entered again by each, with the constructors
@@ -346,11 +303,10 @@ struct
       val () =
         let
           fun note r =
-            case markerType r of
-              SOME enc => List.app (fn (_, Body (_, to)) => (case Ty.view to of
-                                                                 Ty.Con (c, _, _) => StampTable.insert (generated, c, ())
-                                                               | _ => ())
-                                     | _ => ()) (#2 (entries enc))
+            case namesIn st r of
+              SOME names => List.app (fn (_, i) => case instanceName i of
+                                                     SOME c => if isSome (Ty.datatypeOf c) then StampTable.insert (generated, c, ()) else ()
+                                                   | NONE => ()) (#2 (Ty.namesOf names))
             | NONE => ()
         in appRhs note e0 end
       fun isGenerated s = isSome (StampTable.find (generated, s)) andalso not (IntMap.member (sigma0, s))
@@ -390,8 +346,7 @@ struct
           Ty.Con (s, n, args) =>
             let
               val args' = List.map ty args
-              fun image (Body (vs, body)) =
-                    replaceVars (ListPair.foldl (fn (v, a, m) => IntMap.insert (m, v, a)) IntMap.empty (vs, args')) body
+              fun image (Body i) = Ty.imageAt (i, args')
                 | image (Name s') = Ty.con (s', n, args')
             in
               case IntMap.find (!sigma, s) of
@@ -444,18 +399,10 @@ struct
           val seen : unit StampTable.table = StampTable.table 16
           val found : (int * string) list ref = ref []
           val own = ref false
-          fun tyKey t =
-            case Ty.view t of
-              Ty.Con (c, _, args) => "c" ^ Int.toString c ^ "(" ^ String.concatWith "," (List.map tyKey args) ^ ")"
-            | Ty.Tuple ts => "t(" ^ String.concatWith "," (List.map tyKey ts) ^ ")"
-            | Ty.Arrow (a, b) => "a(" ^ tyKey a ^ "," ^ tyKey b ^ ")"
-            | Ty.Gen i => "g" ^ Int.toString i
-            | Ty.Var i => "v" ^ Int.toString i
-            | Ty.ExnCon => "e"
-            | Ty.App (h, args) => "p(" ^ tyKey h ^ ";" ^ String.concatWith "," (List.map tyKey args) ^ ")"
-            | Ty.Forall (vs, b) => "f(" ^ String.concatWith "," (List.map Int.toString vs) ^ ";" ^ tyKey b ^ ")"
+          (* a type by its number, which it alone has (Ty.id) *)
           fun imageKey (Name c) = "n" ^ Int.toString c
-            | imageKey (Body (vs, body)) = "b" ^ String.concatWith "," (List.map Int.toString vs) ^ ":" ^ tyKey body
+            | imageKey (Body (vs, body)) =
+                "b" ^ String.concatWith "," (List.map Int.toString vs) ^ ":" ^ Int.toString (Ty.id body)
           fun walk n =
             if isSome (StampTable.find (seen, n)) then ()
             else
@@ -495,7 +442,17 @@ struct
          first branch makes or takes it apart as its datatype *)
       fun openTest (c, r, b) =
         case (r, b) of
-          (Prim ("open_boxed", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
+          (Prim ("open_fits", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
+        | _ => NONE
+      (* the same where the constructor is polymorphic: ToMid gives it to a
+         join point, which has then the one jump, and is the scope of the
+         value instead *)
+      fun openValue (j, ps, sc) =
+        case (ps, sc) of
+          ([(y, _)], Let (c, _, r, b)) =>
+            (case openTest (c, r, b) of
+               SOME (Let (z, s, r, Jump (j', [Var (z', [])]))) => if j = j' andalso z = z' then SOME (y, z, s, r) else NONE
+             | _ => NONE)
         | _ => NONE
       fun exp e =
         case e of
@@ -515,11 +472,18 @@ struct
               val fs' = ListPair.map (fn (g, g') => fundef (g, g')) (fs, names)
             in Fun (fs', exp b) end
         | Join (j, ps, b, sc) =>
-            let
-              val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
-              val b' = exp b
-              val j' = label j
-            in Join (j', ps', b', exp sc) end
+            (case openValue (j, ps, sc) of
+               SOME (y, z, s, r) =>
+                 let
+                   val r' = rhs r
+                   val z' = rename z
+                 in StampTable.insert (vars, y, Var (z', [])); Let (z', scheme s, r', exp b) end
+             | NONE =>
+                 let
+                   val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
+                   val b' = exp b
+                   val j' = label j
+                 in Join (j', ps', b', exp sc) end)
         | JoinRec (j, ps, b, sc) =>
             let
               val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
@@ -568,15 +532,30 @@ struct
       | Con0 (tag, t) => Con0 (tag, Ty.subst m t)
       | Unit => Unit
 
+  (* the global that a, at the variables vs, is one instance of: the
+     polymorphic value a is of them, where it is one *)
+  fun polymorphic (vs : int list, a : atom) : atom option =
+    case a of
+      Global (g, ts) =>
+        let
+          val n = List.length ts - List.length vs
+          fun isVar (t, v) = case Ty.view t of Ty.Gen w => w = v | _ => false
+        in
+          if n >= 0 andalso ListPair.all isVar (List.drop (ts, n), vs)
+             andalso not (List.exists (fn t => List.exists (fn g => List.exists (fn v => v = g) vs) (Ty.gens t)) (List.take (ts, n)))
+          then SOME (Global (g, List.take (ts, n))) else NONE
+        end
+    | _ => NONE
+
   fun rwAtom (st : state) (a : atom) : atom =
     case a of
       Var (x, ts) =>
-        (case StampTable.find (#alias st, x) of
-           SOME f => f ts
+        (case Option.mapPartial (fn f => f ts) (StampTable.find (#alias st, x)) of
+           SOME a => a
          | NONE => if isSome (StampTable.find (#globalized st, x)) then Global (x, ts) else a)
     | Global (g, ts) =>
-        (case StampTable.find (#alias st, g) of
-           SOME f => f ts
+        (case Option.mapPartial (fn f => f ts) (StampTable.find (#alias st, g)) of
+           SOME a => a
          | NONE =>
              (* a unit's: a global of a unit before it that is another *)
              if !Pass.whole then a
@@ -606,116 +585,66 @@ struct
       | SetGlobal (g, a) => SetGlobal (g, atom a)
     end
 
-  (* A step made simpler by what is known, and whether it was: a field of a
-     known tuple; a cast to the same type; a cast back through any of what
-     was cast to any from the type wanted, or from a polymorphic global's
-     instance at it, or of a nullary constructor at another instance *)
-  fun fold (st : state) (r : rhs) : rhs * bool =
+  (* a, a polymorphic value perhaps, at the variables of the scheme it is
+     bound at *)
+  fun atScheme (st : state) (vs : int list, a : atom) : atom =
+    case (vs, a) of
+      (_ :: _, Global (g, us)) =>
+        (case schemeOf st g of
+           SOME (gs, _) => if List.length gs = List.length us + List.length vs then rwAtom st (instAtom (a, List.map Ty.gen vs)) else a
+         | NONE => a)
+    | _ => a
+
+  (* A step made simpler by what is known, bound at the scheme given where
+     it is bound, and whether it was: a field of a known tuple; and of a
+     record that is another's, taken for one of less general slots, that
+     one's, at an instance of its type *)
+  fun fold (st : state) (bound : scheme option, r : rhs) : rhs * bool =
     case r of
-      Select (i, Global (g, [])) =>
-        (case StampTable.find (#tuples st, g) of
-           SOME v => if i < Vector.length v then (Atom (Vector.sub (v, i)), true) else (r, false)
-         | NONE => (r, false))
-    | Prim ("functor_cast", t, [a]) =>
-        (case Ty.view t of
-           Ty.Arrow (d, c) =>
-             if Ty.equal (d, c) then (Atom a, true)
-             else if not (Ty.isAny d) then (r, false)
-             else
-               (case a of
-                  Global (g, _) =>
-                    (case StampTable.find (#casts st, g) of
-                       SOME (z, from) =>
-                         if Ty.equal (from, c) then (Atom z, true)
-                         else
-                           (case z of
-                              (* a nullary constructor, which a polymorphic
-                                 value of the record is at unit for its type
-                                 variables (`val index = NONE`): the same
-                                 constructor at the instance wanted *)
-                              Con0 (tag, _) =>
-                                (case (Ty.view from, Ty.view c) of
-                                   (Ty.Con (s1, _, _), Ty.Con (s2, _, _)) =>
-                                     if s1 = s2 then (Atom (Con0 (tag, c)), true) else (r, false)
-                                 | _ => (r, false))
-                            | Global (f, _) =>
-                                (* a global of a unit before this one, by
-                                   the scheme its basis gives (the
-                                   generator's earlier_unit_arg: an argument
-                                   that names a polymorphic function of an
-                                   earlier unit, at int -> int) *)
-                                (case (case StampTable.find (#schemes st, f) of
-                                         SOME s => SOME s
-                                       | NONE => (SOME (ToMid.globalScheme f) handle Error.Bug _ => NONE)) of
-                                   SOME (vs as _ :: _, tf) =>
-                                     (case Ty.match (tf, c) of
-                                        SOME m => (Atom (Global (f, List.map (fn v => case IntMap.find (m, v) of
-                                                                                         SOME u => u
-                                                                                       | NONE => Ty.unit) vs)), true)
-                                      | NONE => (r, false))
-                                 | _ => (r, false))
-                            | _ => (r, false))
-                     | NONE => (r, false))
-                | _ => (r, false))
+      Atom a => (case bound of SOME (vs, _) => Atom (atScheme st (vs, a)) | NONE => r, false)
+    | Select (i, Global (g, [])) =>
+        (case (StampTable.find (#tuples st, g), StampTable.find (#views st, g)) of
+           (SOME v, _) =>
+             if i < Vector.length v
+             then (Atom (atScheme st (case bound of SOME (vs, _) => vs | NONE => [], Vector.sub (v, i))), true) else (r, false)
+         | (NONE, SOME (a, from, to)) =>
+             (case (fold st (NONE, Select (i, a)), Ty.view from, Ty.view to) of
+                ((Atom z, true), Ty.Tuple ts, Ty.Tuple us) =>
+                  let
+                    val (t, u) = (List.nth (ts, i), List.nth (us, i))
+                    val (vs, want) = case bound of SOME (vs, t) => (vs, Ty.forall (vs, t)) | NONE => ([], u)
+                  in
+                    if Ty.equal (t, u) then (Atom (atScheme st (vs, z)), true)
+                    else
+                      case (Ty.view u, Ty.instanceAt (t, want)) of
+                        (Ty.Tuple _, NONE) => (Prim ("functor_view", Ty.arrow (t, u), [z]), false)
+                      | (_, NONE) => (r, false)
+                      | (_, SOME ts) =>
+                          let val z = rwAtom st (instAtom (z, ts))
+                          in
+                            case (vs, Ty.view want) of
+                              ([], Ty.Forall (ws, _)) =>
+                                (case polymorphic (ws, z) of SOME z => (Atom z, true) | NONE => (r, false))
+                            | _ => (Atom z, true)
+                          end
+                  end
+              | _ => (r, false))
+         | (NONE, NONE) => (r, false))
+    | Prim ("functor_view", t, [Global (g, [])]) =>
+        (case (StampTable.find (#views st, g), Ty.view t) of
+           (SOME (a, from, _), Ty.Arrow (_, to)) =>
+             if Ty.equal (from, to) then (Atom a, true) else (Prim ("functor_view", Ty.arrow (from, to), [a]), false)
          | _ => (r, false))
     | _ => (r, false)
-
-  (* The globals a function of the program sets (SetGlobal in a function's
-     body: a dynamic module's slots, which RuneDynamic.load sets and
-     Dynamic.reload sets again), whose value may change after it is read *)
-  val changing : unit StampTable.table ref = ref (StampTable.table 16)
-  val () = CompilerState.refRoot ("Expand.changing", changing, StampTable.copy)
-  fun noteChanging (p : program) : unit =
-    let
-      val t : unit StampTable.table = StampTable.table 16
-      fun rhs r = case r of SetGlobal (g, _) => StampTable.insert (t, g, ()) | _ => ()
-      (* in a function's body, every step; outside, those of the functions
-         made there *)
-      fun inFun (f : fundef) = appRhs rhs (#body f)
-      fun outside e =
-        case e of
-          Let (_, _, _, b) => outside b
-        | Fun (fs, b) => (List.app inFun fs; outside b)
-        | Join (_, _, b, sc) => (outside b; outside sc)
-        | JoinRec (_, _, b, sc) => (outside b; outside sc)
-        | Jump _ => ()
-        | If (_, t, f) => (outside t; outside f)
-        | Handle (a, _, h) => (outside a; outside h)
-        | Raise _ => ()
-        | Return _ => ()
-        | Mark (_, a) => outside a
-        | Case (_, arms, d) => (List.app (fn (_, a) => outside a) arms; Option.app outside d)
-    in
-      List.app (fn Val (_, _, e) => outside e
-                 | Do (_, e) => outside e
-                 | Funs fs => List.app inFun fs) p;
-      changing := t
-    end
-
-  (* the functions of the units before this one known by name
-     (Lower.knownBefore), which the driver says (Pipeline) *)
-  val knownFunction : (int -> bool) ref = ref (fn _ => false)
-  val () = CompilerState.cellRoot ("Expand.knownFunction", knownFunction)
-  (* whether a global keeps the value it was first given: one the program
-     defines and no function of it sets, or one of a unit before it whose
-     basis says it is a function or another global (a value of another
-     unit may be a dynamic module's slot) *)
-  fun steady (st : state) (g : int) : bool =
-    not (isSome (StampTable.find (!changing, g)))
-    andalso (isSome (StampTable.find (#schemes st, g)) orelse !knownFunction g
-             orelse isSome (StampTable.find (!globalAliases, g)))
 
   (* Whether x of scheme s may be dropped for the atom a: where s abstracts
      over variables, each use's types must reach all a names of them, as
      they do through the types a global of a closed scheme is given; not
      through a function whose own type names them free (ToMid lets one be,
-     a type of its own, and a polymorphic alias abstract over it); and not
-     for a global whose value may change (steady) *)
+     a type of its own, and a polymorphic alias abstract over it). And
+     whether it is then what every use of x is, one at no types too
+     (polymorphic): else its definition stays *)
   fun aliasable (st : state) ((vs, _) : scheme, a : atom) : bool =
-    case (vs, a) of
-      (_, Global (g, _)) => steady st g andalso aliasable' st (vs, a)
-    | _ => aliasable' st (vs, a)
-  and aliasable' (st : state) (vs : int list, a : atom) : bool =
     case (vs, a) of
       ([], _) => true
     | (_, Global (g, ts)) =>
@@ -726,24 +655,24 @@ struct
     | (_, Con0 _) => true
     | (_, Unit) => true
     | _ => false
+  fun droppable (st : state) (s as (vs, _) : scheme, a : atom) : bool =
+    aliasable st (s, a) andalso (null vs orelse isSome (polymorphic (vs, a)))
 
-  (* x of scheme s, which is the atom a, dropped *)
+  (* x of scheme s, which is the atom a, that where it is used *)
   fun setAlias (st : state) (x : int, (vs, _) : scheme, a : atom) : unit =
     StampTable.insert (#alias st, x,
                      case vs of
-                       [] => (fn _ => a)
-                     | _ => (fn ts => substAtom (ListPair.foldl (fn (v, t, m) => IntMap.insert (m, v, t)) IntMap.empty (vs, ts)) a))
+                       [] => (fn ts => SOME (instAtom (a, ts)))
+                     | _ => (fn [] => polymorphic (vs, a)
+                              | ts => SOME (substAtom (ListPair.foldl (fn (v, t, m) => IntMap.insert (m, v, t)) IntMap.empty (vs, ts)) a)))
 
   (* what a global whose value is r is known to be *)
   fun know (st : state) (g : int, s : scheme, r : rhs) : unit =
     (StampTable.insert (#schemes st, g, s);
      case r of
        Tuple xs => StampTable.insert (#tuples st, g, Vector.fromList xs)
-     | Prim ("functor_cast", t, [a]) =>
-         (case Ty.view t of
-            Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
-                               then StampTable.insert (#casts st, g, (a, d)) else ()
-          | _ => ())
+     | Prim ("functor_view", t, [a]) =>
+         (case Ty.view t of Ty.Arrow (d, c) => StampTable.insert (#views st, g, (a, d, c)) | _ => ())
      | _ => ())
 
   (* A call of a global bound to a primitive (Translate.primAliases), which
@@ -763,12 +692,7 @@ struct
                     | NONE => StampTable.find (!primGlobals, h)) of
            NONE => NONE
          | SOME p =>
-             let
-               val sc = case StampTable.find (#schemes st, h) of
-                          SOME s => SOME s
-                        | NONE => (SOME (ToMid.globalScheme h) handle Error.Bug _ => NONE)
-             in
-               case sc of
+               case schemeOf st h of
                  SOME (vs, t) =>
                    if List.length vs <> List.length ts then NONE
                    else
@@ -792,40 +716,43 @@ struct
                               | _ => NONE)
                        | _ => NONE
                      end
-               | NONE => NONE
-             end)
+               | NONE => NONE)
     | _ => NONE
 
   fun withSteps (steps : (int * Ty.ty * rhs) list, e : exp) : exp =
     List.foldr (fn ((x, t, r), e) => Let (x, ([], t), r, e)) e steps
 
-  (* An expression rewritten with what is known *)
-  fun rewrite (st : state) (e : exp) : exp =
+  (* An expression rewritten with what is known, the value of a definition
+     at the scheme given, if it is one's *)
+  fun rewrite (st : state) (bound : scheme option) (e : exp) : exp =
     let
       val atom = rwAtom st
-      fun exp e =
+      fun exp bound e =
         case e of
           Let (x, s, r, b) =>
-            (case fold st (rwRhs st r) of
-               (Atom a, true) => if aliasable st (s, a) then (setAlias st (x, s, a); exp b) else Let (x, s, Atom a, exp b)
+            (case fold st (SOME s, rwRhs st r) of
+               (Atom a, true) =>
+                 (if aliasable st (s, a) then setAlias st (x, s, a) else ();
+                  if droppable st (s, a) then exp bound b else Let (x, s, Atom a, exp bound b))
              | (r', _) =>
                  case primCall st r' of
-                   SOME (steps, r'') => withSteps (steps, Let (x, s, r'', exp b))
-                 | NONE => Let (x, s, r', exp b))
-        | Fun (fs, b) => Fun (List.map fundef fs, exp b)
-        | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
-        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
+                   SOME (steps, r'') => withSteps (steps, Let (x, s, r'', exp bound b))
+                 | NONE => Let (x, s, r', exp bound b))
+        | Fun (fs, b) => Fun (List.map fundef fs, exp bound b)
+        | Join (j, ps, b, sc) => Join (j, ps, exp bound b, exp bound sc)
+        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp bound b, exp bound sc)
         | Jump (j, xs) => Jump (j, List.map atom xs)
-        | If (a, t, f) => If (atom a, exp t, exp f)
-        | Handle (b, x, h) => Handle (exp b, x, exp h)
+        | If (a, t, f) => If (atom a, exp bound t, exp bound f)
+        | Handle (b, x, h) => Handle (exp bound b, x, exp bound h)
         | Raise a => Raise (atom a)
         | Return r =>
-            let val r' = #1 (fold st (rwRhs st r))
+            let val r' = #1 (fold st (bound, rwRhs st r))
             in case primCall st r' of SOME (steps, r'') => withSteps (steps, Return r'') | NONE => Return r' end
-        | Mark (pos, b) => Mark (pos, exp b)
-        | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
-    in exp e end
+        | Mark (pos, b) => Mark (pos, exp bound b)
+        | Case (a, arms, d) =>
+            let val a = atom a val (arms, d) = mapCase (exp bound) (arms, d) in Case (a, arms, d) end
+      and fundef (f : fundef) : fundef = withBody (f, exp NONE (#body f))
+    in exp bound e end
 
   (* ---- the declarations of a copy as definitions ---- *)
 
@@ -865,8 +792,8 @@ struct
 
   (* The type variables a binder's type names and it does not abstract
      over: ToMid lets a local be of such a type, a type of its own (of a
-     lambda a typed pattern binds, or a slot cast from any), which a
-     polymorphic variable is then bound to *)
+     lambda a typed pattern binds), which a polymorphic variable is then
+     bound to *)
   fun freeGens ((tvs, t) : scheme) : int list =
     List.filter (fn g => not (List.exists (fn v => v = g) tvs)) (Ty.gens t)
 
@@ -897,8 +824,8 @@ struct
       val () = StampTable.insert (#schemes st, x, sc')
       val () = case free of
                  [] => ()
-               | _ => StampTable.insert (#alias st, x, fn ts => Global (x, if List.length ts = List.length tvs
-                                                                          then ts @ List.map Ty.gen free else ts))
+               | _ => StampTable.insert (#alias st, x, fn ts => SOME (Global (x, if List.length ts = List.length tvs
+                                                                                then ts @ List.map Ty.gen free else ts)))
     in sc' end
 
   (* The definitions of e, emitted by emit in order: the copy of a body,
@@ -915,8 +842,8 @@ struct
       fun rest (mark, e) =
         (partial := !partial + 1;
          case final of
-           SOME (r, s) => value (mark, r, s, rewrite st e)
-         | NONE => (emit (Do (!sets, place (mark, rewrite st e))); sets := []))
+           SOME (r, s) => value (mark, r, s, rewrite st (SOME s) e)
+         | NONE => (emit (Do (!sets, place (mark, rewrite st NONE e))); sets := []))
       (* a global the Do sets, set: a definition of its own *)
       fun setsOne (mark, g, a) =
         case List.find (fn (h, _) => h = g) (!sets) of
@@ -932,10 +859,11 @@ struct
             if not (isSome final) andalso setsOne (mark, g, a) then (setAlias st (x, sc, Unit); go (mark, b))
             else rest (mark, e)
         | Let (x, sc, rh, b) =>
-            (case fold st (rwRhs st rh) of
+            (case fold st (SOME sc, rwRhs st rh) of
                (Atom a, _) =>
-                 if aliasable st (sc, a) then (setAlias st (x, sc, a); go (mark, b))
-                 else (globalValue (mark, x, sc, Return (Atom a)); go (mark, b))
+                 (if droppable st (sc, a) then () else globalValue (mark, x, sc, Return (Atom a));
+                  if aliasable st (sc, a) then setAlias st (x, sc, a) else ();
+                  go (mark, b))
              | (rh', _) =>
                  let val sc' = globalScheme (x, sc)
                  in know st (x, sc', rh'); value (mark, x, sc', Return rh'); go (mark, b) end)
@@ -945,11 +873,11 @@ struct
             in
               emit (Funs (ListPair.map (fn (f : fundef, (tvs, _)) =>
                                           {name = #name f, label = #label f, place = #place f, tyvars = tvs, params = #params f,
-                                           result = #result f, body = rewrite st (#body f)}) (fs, schemes)));
+                                           result = #result f, body = rewrite st NONE (#body f)}) (fs, schemes)));
               go (mark, b)
             end
         | Return rh =>
-            let val rh' = #1 (fold st (rwRhs st rh))
+            let val rh' = #1 (fold st (Option.map #2 final, rwRhs st rh))
             in
               case final of
                 SOME (r, s) =>
@@ -963,19 +891,23 @@ struct
               if not (isSome final) andalso not (null (!sets)) then (emit (Do (!sets, Return (Atom Unit))); sets := []) else ()
             end
         | Join (j, ps, b, sc) =>
-            if not (returns sc) andalso returns b then
+            (* a parameter of a forall's type, a polymorphic variable of a
+               rule that several rows reach (ToMid.joins), is no global: no
+               global is of one *)
+            if List.exists (fn (_, t) => case Ty.view t of Ty.Forall _ => true | _ => false) ps then rest (mark, e)
+            else if not (returns sc) andalso returns b then
               (case ps of
                  [(x, t)] =>
-                   globalValue (mark, x, ([], t), rewrite st (jumpsTo (j, fn [a] => Return (Atom a)
+                   globalValue (mark, x, ([], t), rewrite st NONE (jumpsTo (j, fn [a] => Return (Atom a)
                                                                             | _ => bug "a jump's arguments") sc))
-               | [] => emit (Do ([], place (mark, rewrite st (jumpsTo (j, fn _ => Return (Atom Unit)) sc))))
+               | [] => emit (Do ([], place (mark, rewrite st NONE (jumpsTo (j, fn _ => Return (Atom Unit)) sc))))
                | _ =>
                    let
                      val tmp = fresh ()
                      val tt = Ty.tuple (List.map #2 ps)
                      val sct = globalScheme (tmp, ([], tt))
                    in
-                     value (mark, tmp, sct, rewrite st (jumpsTo (j, fn xs => Return (Tuple xs)) sc));
+                     value (mark, tmp, sct, rewrite st NONE (jumpsTo (j, fn xs => Return (Tuple xs)) sc));
                      List.foldl (fn ((x, t), i) =>
                                    (globalValue (mark, x, ([], t), Return (Select (i, rwAtom st (Var (tmp, []))))); i + 1))
                                 0 ps;
@@ -988,9 +920,9 @@ struct
         | JoinRec _ => rest (mark, e)
         | If (a, t, f) =>
             if returns t andalso not (returns f) then
-              (emit (Do ([], place (mark, If (rwAtom st a, Return (Atom Unit), rewrite st f)))); go (mark, t))
+              (emit (Do ([], place (mark, If (rwAtom st a, Return (Atom Unit), rewrite st NONE f)))); go (mark, t))
             else if returns f andalso not (returns t) then
-              (emit (Do ([], place (mark, If (rwAtom st a, rewrite st t, Return (Atom Unit))))); go (mark, f))
+              (emit (Do ([], place (mark, If (rwAtom st a, rewrite st NONE t, Return (Atom Unit))))); go (mark, f))
             else rest (mark, e)
         | Jump _ => rest (mark, e)
         | Handle _ => rest (mark, e)
@@ -1002,21 +934,15 @@ struct
 
   (* The application a definition is, where its value is a call of a
      functor's function defined in the program: its steps before the call
-     (with the place of each), the function, the argument, and its marker
-     if it is among the steps *)
-  fun applicationOf (fns : fundef StampTable.table, e : exp) =
+     (with the place of each), the function, the names it is at and the
+     argument *)
+  fun applicationOf (st : state, e : exp) =
     let
       fun go (mark, steps, e) =
         case e of
           Mark (pos, b) => go (SOME pos, steps, b)
         | Let (x, s, r, b) => go (mark, (mark, x, s, r) :: steps, b)
-        | Return (App (Global (g, _), [a])) =>
-            (case StampTable.find (fns, g) of
-               SOME f => SOME (List.rev steps, f, a, mark)
-             | NONE =>
-                 case StampTable.find (!imported, g) of
-                   SOME f => SOME (List.rev steps, f, a, mark)
-                 | NONE => NONE)
+        | Return (App (Global (g, [names]), [a])) => Option.map (fn f => (List.rev steps, f, names, a, mark)) (functorOf st g)
         | _ => NONE
     in go (NONE, [], e) end
 
@@ -1088,12 +1014,10 @@ struct
         end
     end
 
-  (* whether e calls one of the functors' functions fns *)
-  fun calls (fns : fundef StampTable.table, e : exp) : bool =
+  (* whether e calls one of the functors' functions the pass has *)
+  fun calls (st : state, e : exp) : bool =
     let
-      fun app r = case r of
-                    App (Global (g, _), _) => isSome (StampTable.find (fns, g)) orelse isSome (StampTable.find (!imported, g))
-                  | _ => false
+      fun app r = case r of App (Global (g, _), _) => isSome (functorOf st g) | _ => false
     in existsRhs app e end
 
   (* ---- functions inlined across units (functors-units M10) ---- *)
@@ -1170,10 +1094,12 @@ struct
      no other way (ToMid.importedSchemes) *)
   val declaredSchemes : (int * scheme) list ref = ref []
   val () = CompilerState.cellRoot ("Expand.declaredSchemes", declaredSchemes)
-  (* what a unit declares for its basis, once that is written: nothing reads
-     it again, and a session would keep it, unit after unit *)
+  (* what a unit declares for its basis, once that is written, and what it
+     read of other units': nothing reads it again, and a session would keep
+     it, unit after unit *)
   fun forget () : unit =
-    (declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
+    (readValues := StampTable.table 1;
+     declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
   val groupSize = 400
   fun keepValues ({bodySize, calleeSize} : options) (p : program) : unit =
     let
@@ -1192,7 +1118,7 @@ struct
       fun specialisable (f : fundef) : bool =
         let val n = Mid.weightOfExp (#body f)
         in
-          not (isFunctor f)
+          not (functorFun f)
           andalso (n <= calleeSize div 2
                    orelse (n <= bodySize andalso (takesFunction f orelse isSome (StampTable.find (equality, #name f)))))
         end
@@ -1206,6 +1132,7 @@ struct
       val schemes : (int * scheme) list ref = ref []
       (* a global a later unit names: one with a type the basis writes *)
       fun nameable g = isSome (StampTable.find (Ty.binders, g)) orelse isSome (StampTable.find (Ty.exnArgs, g))
+                       orelse isSome (StampTable.find (Ty.records, g))
       fun defOf (g, n) =
         case StampTable.find (defs, g) of
           SOME f => SOME (g, f)
@@ -1334,10 +1261,7 @@ struct
       val () = (expanded := 0; kept := 0; partial := 0; overBudget := 0; most := 0; datatypeNames := StampTable.table 256)
       val st = newState ()
       val p = if !Pass.whole orelse not (!anyImported) then p else withInlined (st, p)
-      val () = noteChanging p
-      (* the functors' functions the program defines *)
-      val fns : fundef StampTable.table = StampTable.table 64
-      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => if isFunctor f then StampTable.insert (fns, #name f, f) else ()) fs
+      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => if functorFun f then StampTable.insert (#functors st, #name f, f) else ()) fs
                           | _ => ()) p
       val sizes : int StampTable.table = StampTable.table 64
       fun sizeOf (f : fundef) =
@@ -1349,9 +1273,6 @@ struct
       val nroots = ref 0
       val out : def list ref = ref []
       fun output d = out := d :: !out
-      (* a marker defined by itself, waiting for its application *)
-      val pending : (def * Ty.ty) option ref = ref NONE
-      fun flush () = case !pending of SOME (d, _) => (output d; pending := NONE) | NONE => ()
       fun knowDef d =
         case d of
           Val (g, s, e) =>
@@ -1368,9 +1289,9 @@ struct
         | Do (gs, _) => List.app (fn (g, s) => StampTable.insert (#schemes st, g, s)) gs
       fun rewriteDef d =
         case d of
-          Val (g, s, e) => Val (g, s, rewrite st e)
-        | Funs fs => Funs (List.map (fn f => withBody (f, rewrite st (#body f))) fs)
-        | Do (gs, e) => Do (gs, rewrite st e)
+          Val (g, s, e) => Val (g, s, rewrite st (SOME s) e)
+        | Funs fs => Funs (List.map (fn f => withBody (f, rewrite st NONE (#body f))) fs)
+        | Do (gs, e) => Do (gs, rewrite st NONE e)
       (* the definitions left, each with its root, its depth and whether it
          is the program's (else a copy's, or a definition's flattened): each
          rewritten with what is known when it is reached, after the
@@ -1381,10 +1302,6 @@ struct
               val d0 = d
               val d = rewriteDef d
               fun plain () = (knowDef d; output d; loop rest)
-              fun markerOf (Val (_, _, e)) =
-                    let fun under (Mark (_, e)) = under e | under (Return r) = markerType r | under _ = NONE
-                    in under e end
-                | markerOf _ = NONE
               (* a definition with an application of a functor's function
                  inside it, not as its value: its steps definitions of their
                  own, so that the application is one *)
@@ -1399,97 +1316,76 @@ struct
                     | Funs _ => ()
                 in loop (List.map (fn d => (d, root, depth, false)) (List.rev (!made)) @ rest) end
             in
-              case markerOf d of
-                SOME enc => (flush (); pending := SOME (d, enc); loop rest)
-              | NONE =>
-                  case d of
-                    Val (r, s, e) =>
-                      (case applicationOf (fns, e) of
-                         NONE => if original andalso calls (fns, e) andalso Pass.spend () then flatten () else plain ()
-                       | SOME (steps, f, a, mark) =>
+              case d of
+                Val (r, s, e) =>
+                  (case applicationOf (st, e) of
+                     NONE => if original andalso calls (st, e) andalso Pass.spend () then flatten () else plain ()
+                   | SOME (steps, f, names, a, mark) =>
+                       let
+                         val (root', left) =
+                           case root of
+                             SOME k => (k, getOpt (StampTable.find (budgets, k), 0))
+                           | NONE => let val k = !nroots in nroots := k + 1; StampTable.insert (budgets, k, !budget); (k, !budget) end
+                         val n = sizeOf f
+                       in
+                         if n > left orelse depth >= maxDepth orelse not (Pass.spend ()) then
+                           (kept := !kept + 1;
+                            if n > left then overBudget := !overBudget + 1 else ();
+                            plain ())
+                         else
                            let
-                             val inSteps = List.find (fn (_, _, _, rh) => isSome (markerType rh)) steps
-                             (* a marker among its steps is its own; else the one
-                                waiting is *)
-                             val () = if isSome inSteps then flush () else ()
-                             val enc = case inSteps of
-                                         SOME (_, _, _, rh) => markerType rh
-                                       | NONE => Option.map #2 (!pending)
-                             val (root', left) =
-                               case root of
-                                 SOME k => (k, getOpt (StampTable.find (budgets, k), 0))
-                               | NONE => let val k = !nroots in nroots := k + 1; StampTable.insert (budgets, k, !budget); (k, !budget) end
-                             val n = sizeOf f
-                           in
-                             if not (isSome enc) orelse n > left orelse depth >= maxDepth orelse not (Pass.spend ()) then
-                               (kept := !kept + 1;
-                                if n > left then overBudget := !overBudget + 1 else ();
-                                flush (); plain ())
-                             else
-                               let
-                                 val () = StampTable.insert (budgets, root', left - n)
-                                 val () = most := Int.max (!most, !budget - (left - n))
-                                 val () = expanded := !expanded + 1
-                                 val () = pending := NONE
-                                 val enc = valOf enc
-                                 val (bs, gs) = entries enc
-                                 val () = List.app (fn (_, Body (_, to)) =>
-                                                         (case Ty.view to of
-                                                            Ty.Con (c', _, _) => #instances st := c' :: !(#instances st)
-                                                          | _ => ())
-                                                     | _ => ()) gs
-                                 val sigma = List.foldl (fn ((s, i), m) => IntMap.insert (m, s, i)) IntMap.empty (bs @ gs)
-                                 val made : def list ref = ref []
-                                 fun emit d = made := d :: !made
-                                 (* the steps before the call: definitions of their own *)
-                                 val () =
-                                   List.app (fn (mk, x, sc, rh) =>
-                                               if isSome (markerType rh) then ()
-                                               else
-                                                 case fold st (rwRhs st rh) of
-                                                   (Atom a, true) =>
-                                                     if aliasable st (sc, a) then setAlias st (x, sc, a)
-                                                     else emit (Val (x, globalize st (x, sc), Return (Atom a)))
-                                                 | (rh', _) =>
-                                                     let val sc' = globalize st (x, sc)
-                                                     in know st (x, sc', rh');
-                                                        emit (Val (x, sc', case mk of SOME pos => Mark (pos, Return rh') | NONE => Return rh'))
-                                                     end)
-                                            steps
-                                 val a' = rwAtom st a
-                                 val named = List.mapPartial (fn (c, Body (_, to)) =>
-                                                                  (case Ty.view to of
-                                                                     Ty.Con (c', _, _) => SOME (c, c')
-                                                                   | _ => NONE)
-                                                              | _ => NONE) gs
-                                 val body = copyBody (st, sigma, named, f, a')
-                                 val body = case mark of SOME pos => Mark (pos, body) | NONE => body
-                                 val nMade = List.length (!made)
-                                 val () = spine (st, emit, SOME (r, s), ref []) body
-                                 (* what the copy's declarations run, in a frame of the
-                                    functor's function called where the application is,
-                                    as at -O0 (the review of M6, finding 4): not the
-                                    steps before the call, nor its functions, which run
-                                    in activations of their own *)
-                                 val name = getOpt (#label f, "functor")
-                                 fun frame d =
-                                   case mark of
-                                     SOME (sp, outer) =>
-                                       (case d of
-                                          Val (x, sc, e) => Val (x, sc, inlinedFrom ({name = name, site = SOME sp}, outer) e)
-                                        | Do (gs, e) => Do (gs, inlinedFrom ({name = name, site = SOME sp}, outer) e)
-                                        | _ => d)
-                                   | NONE => d
-                                 val all = List.rev (!made)
-                                 val made = List.take (all, nMade) @ List.map frame (List.drop (all, nMade))
-                                 val made = List.map (fn d => (d, SOME root', depth + 1, false)) made
-                               in loop (made @ rest) end
-                           end)
-                  | Do (_, e) => if original andalso calls (fns, e) andalso Pass.spend () then flatten () else plain ()
-                  | _ => plain ()
+                             val () = StampTable.insert (budgets, root', left - n)
+                             val () = most := Int.max (!most, !budget - (left - n))
+                             val () = expanded := !expanded + 1
+                             val (bs, gs) = Ty.namesOf names
+                             val named = List.mapPartial (fn (c, i) => Option.map (fn c' => (c, c')) (instanceName i)) gs
+                             val () = List.app (fn (_, c') => #instances st := c' :: !(#instances st)) named
+                             val sigma = List.foldl (fn ((s, i), m) => IntMap.insert (m, s, Body i)) IntMap.empty (bs @ gs)
+                             val made : def list ref = ref []
+                             fun emit d = made := d :: !made
+                             (* the steps before the call: definitions of their own *)
+                             val () =
+                               List.app (fn (mk, x, sc, rh) =>
+                                           case fold st (SOME sc, rwRhs st rh) of
+                                             (Atom a, true) =>
+                                               (if droppable st (sc, a) then () else emit (Val (x, globalize st (x, sc), Return (Atom a)));
+                                                if aliasable st (sc, a) then setAlias st (x, sc, a) else ())
+                                           | (rh', _) =>
+                                               let val sc' = globalize st (x, sc)
+                                               in know st (x, sc', rh');
+                                                  emit (Val (x, sc', case mk of SOME pos => Mark (pos, Return rh') | NONE => Return rh'))
+                                               end)
+                                        steps
+                             val a' = rwAtom st a
+                             val body = copyBody (st, sigma, named, f, a')
+                             (* at the application, what has no mark of its
+                                own; the frames it is in are frame's to add *)
+                             val body = case mark of SOME (sp, _) => Mark ((sp, []), body) | NONE => body
+                             val nMade = List.length (!made)
+                             val () = spine (st, emit, SOME (r, s), ref []) body
+                             (* what the copy's declarations run, in a frame of the
+                                functor's function called where the application is,
+                                as at -O0 (the review of M6, finding 4): not the
+                                steps before the call, nor its functions, which run
+                                in activations of their own *)
+                             val name = getOpt (#label f, "functor")
+                             fun frame d =
+                               case mark of
+                                 SOME (sp, outer) =>
+                                   (case d of
+                                      Val (x, sc, e) => Val (x, sc, inlinedFrom ({name = name, site = SOME sp}, outer) e)
+                                    | Do (gs, e) => Do (gs, inlinedFrom ({name = name, site = SOME sp}, outer) e)
+                                    | _ => d)
+                               | NONE => d
+                             val all = List.rev (!made)
+                             val made = List.take (all, nMade) @ List.map frame (List.drop (all, nMade))
+                             val made = List.map (fn d => (d, SOME root', depth + 1, false)) made
+                           in loop (made @ rest) end
+                       end)
+              | Do (_, e) => if original andalso calls (st, e) andalso Pass.spend () then flatten () else plain ()
+              | _ => plain ()
             end
       val () = loop (List.map (fn d => (d, NONE, 0, true)) p)
-      val () = flush ()
       val p' = renameCopies (st, List.rev (!out))
       (* a unit's globals that are others, at the types they abstract over
          (and as their types say: as a later unit names them) *)
@@ -1499,14 +1395,14 @@ struct
           let
             fun under (Mark (_, e)) = under e
               | under e = e
-            fun schemeOf g = SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE
+            fun declared g = SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE
           in
             List.app (fn Val (g, (gs, _), e) =>
                            (case under e of
                               Return (Atom (Global (h, ts))) =>
-                                if steady st h andalso List.length ts = List.length gs
+                                if List.length ts = List.length gs
                                    andalso ListPair.all (fn (t, v) => Ty.equal (t, Ty.gen v)) (ts, gs)
-                                   andalso (case (schemeOf g, schemeOf h) of
+                                   andalso (case (declared g, declared h) of
                                               (SOME (gv, _), SOME (hv, _)) => gv = gs andalso List.length hv = List.length gs
                                             | _ => false)
                                 then StampTable.insert (!globalAliases, g, h) else ()
@@ -1539,10 +1435,9 @@ struct
          the body's layout, whose descriptors were worked out from it *)
       val taken : unit IntMap.map ref = ref IntMap.empty
       fun scanRhs r =
-        case markerType r of
-          SOME enc =>
-            let val (bs, gs) = entries enc
-            in List.app (fn (_, Body (_, to)) => taken := namesIn (to, !taken) | _ => ()) (bs @ gs) end
+        case namesIn st r of
+          SOME names =>
+            let val (bs, gs) = Ty.namesOf names in List.app (fn (_, (_, to)) => taken := Ty.stampsOf (to, !taken)) (bs @ gs) end
         | NONE => ()
       val scanExp = appRhs scanRhs
       val () = if null copied andalso null (!(#instances st)) then ()

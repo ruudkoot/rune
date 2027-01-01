@@ -9,6 +9,21 @@ struct
                 funs : Elaborate.funinfo StringMap.map}
   type exports = (string * string) list
 
+  (* Whether a name is to a client what it was: the same binding, of the same
+     type, which a signature may have narrowed, and a structure in all it has.
+     Env.sameBinding and Env.sameStr ask only which binding it is. *)
+  fun sameValue (x : Env.valstatus, y : Env.valstatus) : bool =
+    Env.sameBinding (x, y) andalso Env.sameTy' (SigMatch.schemeOf x, SigMatch.schemeOf y)
+  fun sameStructure (x : Env.env, y : Env.env) : bool =
+    let
+      fun each same (m, n) =
+        StringMap.size m = StringMap.size n
+        andalso StringMap.foldli (fn (k, v, ok) => ok andalso (case StringMap.find (n, k) of SOME v' => same (v, v') | NONE => false)) true m
+    in
+      each sameValue (Env.vals x, Env.vals y) andalso each Env.sameTyStr (Env.tys x, Env.tys y)
+      andalso each sameStructure (Env.strs x, Env.strs y)
+    end
+
   (* What of current crosses a boundary: through a filter, what it exports;
      with none, a library with no boundary or what a friend sees, all that
      current has over before', what the library declares (provides) and the
@@ -35,9 +50,9 @@ struct
           val b = #env before'
           val c = #env current
         in
-          {env = Env.make {origins = Env.origins c, vals = fresh Env.sameBinding (Env.vals b, Env.vals c),
+          {env = Env.make {origins = Env.origins c, vals = fresh sameValue (Env.vals b, Env.vals c),
                            tys = fresh Env.sameTyStr (Env.tys b, Env.tys c),
-                           strs = fresh Env.sameStr (Env.strs b, Env.strs c)},
+                           strs = fresh sameStructure (Env.strs b, Env.strs c)},
            sigs = StringMap.filteri (fn (n, _) => declared n) (#sigs current),
            funs = StringMap.filteri (fn (n, _) => declared n) (#funs current)}
         end
@@ -98,6 +113,17 @@ struct
                             | SOME exports => List.filter (fn (n, _) => List.exists (fn e => e = ("fixity", n)) exports) added)
     end
 
+  (* What bound a name that an import renamed (UnitBasis.binders): the unit's
+     identity and the name it bound, where the key has the scope's name. Two
+     names that change places are of one unit, and by its identity alone what
+     used the one would hold for the other. A binder of a name that is what
+     its unit called it is the identity alone, and unit is the unit of either. *)
+  fun renamedBinder (unit : string, name : string) : string = unit ^ "\001" ^ name
+  fun binderParts (binder : string) : {unit : string, renamed : string option} =
+    case String.fields (fn c => c = #"\001") binder of
+      [unit, name] => {unit = unit, renamed = SOME name}
+    | _ => {unit = binder, renamed = NONE}
+
   (* and of what bound each name (UnitBasis.binders), whose key is its kind's
      and its name *)
   fun addBinders (prior : string StringMap.map, (before', current) : string StringMap.map * string StringMap.map,
@@ -113,10 +139,22 @@ struct
                                    | "fix" => "fixity" | _ => ""
             in List.exists (fn e => e = (k, name)) exports end
         | _ => false
+      fun ofUnit prefix ({from, ...} : BasisManifest.rename, m) =
+        case StringMap.find (m, prefix ^ from) of
+          SOME unit => StringMap.insert (m, prefix ^ from, renamedBinder (unit, from))
+        | NONE => m
       fun renamed m =
-        List.foldl (fn ((kind, prefix), m) => renameKeys (renames, kind, fn n => prefix ^ n) m) m
+        List.foldl (fn ((kind, prefix), m) =>
+                      renameKeys (renames, kind, fn n => prefix ^ n)
+                                 (List.foldl (ofUnit prefix) m (List.filter (fn {kind = k, ...} => k = kind) renames))) m
                    [("structure", "s "), ("type", "t "), ("signature", "sig "), ("functor", "fun ")]
     in StringMap.unionWith #2 (prior, renamed (StringMap.filteri (fn (key, _) => exported key) current)) end
+
+  (* The structures and functors of the Basis Library, b, that no program
+     names (Elaborate.kept) *)
+  fun keep ({env, funs, ...} : basis) : unit =
+    let fun own (name, _) = BasisManifest.ownName name
+    in Elaborate.kept := {strs = StringMap.filteri own (Env.strs env), funs = StringMap.filteri own funs} end
 
   (* ---- the walk ---- *)
 
@@ -182,7 +220,7 @@ struct
           val c = (start, get w, List.concat (List.map #provides entries))
         in view := SOME c; set (w, add (chain, c, NONE, [])); result end
       else if dir = #basis scopes then
-        let val result = compile () in base := SOME (get w); result end
+        let val result = compile () val b = get w in base := SOME b; keep (#basis b); result end
       else if List.exists (fn {dir = d, ...} => d = dir) (!finished) then
         (* The rest of a virtual library, after the library that implements
            it (BasisManifest.arrange; D22): in the scope its first files

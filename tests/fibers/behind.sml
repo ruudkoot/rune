@@ -5,6 +5,8 @@
    and at every slice; what it printed goes out once and in order, though it
    is interrupted there. *)
 exception Blocked and Cut
+(* the primitive, which the programs of the other languages use *)
+val print = _prim "print" : string -> unit
 val spawn = fn f => (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
 fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
 val interrupt = fn f => (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, Cut)

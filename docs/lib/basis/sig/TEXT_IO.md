@@ -7,15 +7,15 @@
 | Status | required |
 | Implementations | 2 |
 | Documentation | 37 of 37 entries documented |
-| Tests | 272 checks of 35 entries |
+| Tests | 289 checks of 35 entries |
 | Source | [lib/basis/sig\_text\_io.sml](../../../../lib/basis/sig_text_io.sml) |
 
 ## Synopsis
 
 ```sml
 signature TEXT_IO
-structure TextIO : TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
-structure WideTextIO : TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos  (* optional *)
+structure TextIO :> TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
+structure WideTextIO :> TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos  (* optional *)
 ```
 
 | Implementation |  | Source |
@@ -169,9 +169,9 @@ type instream
 
 The type of the input streams.
 
-<details><summary>Tests (2)</summary>
+<details><summary>Tests (1)</summary>
 
-For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `equal-when-the-same-stream` &middot; `two-on-one-file`
+For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `two-on-one-file`
 
 </details>
 
@@ -201,19 +201,23 @@ val input : instream -> vector
 
 **Example** `input (openString "abc") = "abc"`
 
-<details><summary>Other implementations (1)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 
 </details>
 
-<details><summary>Tests (11)</summary>
+<details><summary>Tests (12)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `at-least-one-character` &middot; `empty-file` &middot; `pieces-make-the-file` &middot; `empty-again-at-end-of-stream` &middot; `large` &middot; `after-inputLine` &middot; `empty-after-input-and-inputAll` &middot; `closed-stream`
 
 For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `what-is-there` &middot; `empty-at-end-of-stream`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `gives-the-characters-then-raises`
+
+In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `WideTextIO`: `Io-function`
 
 </details>
 
@@ -229,23 +233,28 @@ val input1 : instream -> elem option
 
 **Example** `input1 (openString "ab") = SOME #"a"`
 
-<details><summary>Other implementations (3)</summary>
+<details><summary>Other implementations (6)</summary>
 
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **MLton, MLKit** &mdash; the input1 that returns NONE leaves the stream before the end-of-stream; a second one consumes it
 - **SML/NJ** &mdash; input1 never moves past an end-of-stream
+- **MLton, Poly/ML** &mdash; another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+- **Poly/ML** &mdash; the exception of the reader comes through, not as the cause of an Io
+- **Poly/ML** &mdash; another reading of the specification: inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM\_IO model (TextIO.inputLine/\*end-of-stream)
 
 </details>
 
-<details><summary>Tests (15)</summary>
+<details><summary>Tests (30)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `characters-then-NONE` &middot; `empty-file` &middot; `NONE-again-at-end-of-stream` &middot; `newline-NUL-and-high-characters` &middot; `removes-one-character` &middot; `NONE-after-input1-and-inputAll` &middot; `then-inputLine` &middot; `every-character` &middot; `large` &middot; `closed-stream` &middot; `file-grows-after-end-of-stream`
+
+For `TextIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `then-inputLine` &middot; `then-scanStream`
 
 For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `first-character`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `gives-what-comes-before-a-bad-byte` &middot; `gives-what-comes-before-a-sequence-cut-short`
 
-In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `WideTextIO`: `passes-an-end-of-stream`
+In [tests/basis/fn/imperative\_io\_fn.sml](../../../../tests/basis/fn/imperative_io_fn.sml), applied to `TextIO`, `WideTextIO`: `passes-an-end-of-stream` &middot; `then-getInstream` &middot; `then-getInstream-twice` &middot; `then-setInstream-back` &middot; `then-endOfStream` &middot; `then-canInput` &middot; `then-lookahead` &middot; `then-input` &middot; `then-inputN` &middot; `then-inputN-of-0` &middot; `then-inputAll` &middot; `then-closeIn` &middot; `passes-two-ends-of-stream` &middot; `reader-that-raises`
 
 </details>
 
@@ -470,11 +479,11 @@ val output1 : outstream * elem -> unit
 
 </details>
 
-<details><summary>Tests (10)</summary>
+<details><summary>Tests (11)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `in-order` &middot; `mixed-with-output` &middot; `every-character` &middot; `Io-closed-stream` (raises) &middot; `Io-closed-stream-cause` &middot; `Io-closed-stream-function` &middot; `Io-closed-stream-name` &middot; `large`
 
-For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `one-character-at-a-time`
+For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `names-itself` &middot; `one-character-at-a-time`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `refuses-a-surrogate` (raises)
 
@@ -784,11 +793,11 @@ val openOut : string -> outstream
 
 </details>
 
-<details><summary>Tests (10)</summary>
+<details><summary>Tests (11)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `creates-the-file` &middot; `truncates-an-existing-file` &middot; `truncates-at-open` &middot; `nothing-written` &middot; `Io-directory-does-not-exist` (raises) &middot; `Io-name` &middot; `Io-function` &middot; `Io-cause` &middot; `left-open-at-exit`
 
-For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `empties-the-file`
+For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `holds-what-is-written` &middot; `empties-the-file`
 
 </details>
 
@@ -897,8 +906,11 @@ val print : vector -> unit
 
 `print s` writes `s` to [`stdOut`](#val-stdout) and flushes it.
 
-The [`print`](#val-print) of the top-level environment writes to the same block of
-[`stdOut`](#val-stdout), but does not flush it at once (its note `print/kept`).
+So each call is a write of the system's, and slow. A program that prints
+much should use `output (stdOut, s)` and flush once: what it writes waits
+in the stream's block, which is written when it is full, at a flush and
+when the program ends. A buffered print is left for later. The [`print`](#val-print) of
+the top-level environment is this one.
 
 <details><summary>Tests (3)</summary>
 

@@ -46,6 +46,7 @@
 # their CPU. NOT from it: any test that the level milestone has, whose costs are as they were. Among those are 213 tests of fibers, which
 # it takes for the mean of the base, 157 s, and which take 11,019 s in the file's units: with that it would pass its budget, and what to
 # do about it is for the roadmap that balances it anew, which comes after the concurrent-runtime one (the owner, 2026-12-27).
+# repl's five slow lines: 2026-12-31 and 2027-01-01, -j 8 on the machine shared, the median of each one's runs, as measured.
 budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -366,13 +367,15 @@ slow	exe/@bootstrap	100.5
 slow	exe/aot.fastpaths	4.4
 slow	exe/aot.interrupt	4.9
 slow	exe/aot.newarray	5.2
-slow	faults/translate:dynamic-cast	4.1
 slow	ffi/generator/native	7.4
 slow	ffi/generator/safe	35.9
 slow	ffi/headers/sdl-linux	10.9
 slow	ffi/model/native	23.2
 slow	ffi/runtime	84.3
 slow	ffi/shims/native	7.9
+slow	fibers/native/readers	22.0
+slow	fibers/readers	48.0
+slow	fibers/slices/readers	7.8
 slow	functors/@generated-short	35.1
 slow	functors/@regressions	18.5
 slow	heap/gcbench/alloc-test	0.8
@@ -684,6 +687,7 @@ slow	incremental/S127	11.3
 slow	incremental/S128	7.4
 slow	incremental/S129	6.9
 slow	incremental/S130	6.6
+slow	incremental/S135	3.3
 slow	incremental/S24	4.1
 slow	incremental/S25	5.6
 slow	incremental/S26	4.1
@@ -707,8 +711,12 @@ slow	incremental/across-project	7.8
 slow	incremental/blank-functors	39.6
 slow	incremental/blank-marked	22.7
 slow	incremental/blank-project	34.1
+slow	incremental/fact-inlfunctorconstant	2.6
+slow	incremental/fact-reexportopen	1.9
+slow	incremental/fact-reexportworker	1.8
 slow	incremental/flag-O0	7.1
 slow	incremental/flag-O2	7.7
+slow	incremental/flag-alike	4.0
 slow	incremental/flag-basis-all	15.8
 slow	incremental/flag-check-casts	10.6
 slow	incremental/flag-default-word64	5.8
@@ -720,6 +728,7 @@ slow	incremental/flag-functor-budget-1	7.0
 slow	incremental/flag-int-bits-64	6.9
 slow	incremental/flag-lib-default-int64	5.1
 slow	incremental/flag-lib-flex-records	4.7
+slow	incremental/flag-lib-or-patterns-unneeded	2.9
 slow	incremental/flag-match-work-more	6.6
 slow	incremental/flag-no-inline-functors	8.2
 slow	incremental/flag-no-unicode-lints	5.0
@@ -1245,6 +1254,7 @@ slow	lib/exif/props	6.5
 slow	lib/exif/write	5.7
 slow	lib/fd/fd	4.8
 slow	lib/fd/props	5.5
+slow	lib/ffi/model/cases	7.4
 slow	lib/ffi/model/generate	6.3
 slow	lib/ffi/model/policy	4.0
 slow	lib/ffi/model/target	4.2
@@ -2268,6 +2278,7 @@ slow	low-level/migrate	11.4
 slow	low-level/namespaces	60.4
 slow	low-level/plan-round-trip	159.7
 slow	low-level/virtual-libraries	207.8
+slow	lsp-oracle/alias	8.8
 slow	lsp-oracle/walk/cancelled-datatype	120.0
 slow	lsp-oracle/walk/cold	106.4
 slow	lsp-oracle/walk/leaf-add	86.4
@@ -2323,11 +2334,11 @@ slow	positions/examples/xsd/validate	10.3
 slow	positions/examples/xslt/stream_transform	6.5
 slow	register/@bootstrap	170.5
 slow	repl-protocol/@faults	8.6
-slow	repl/all	90.6
-slow	repl/default	36.7
-slow	repl/off/1of2	30.6
-slow	repl/off/2of2	30.5
-slow	repl/tier2	102.7
+slow	repl/all	624.5
+slow	repl/default	365.5
+slow	repl/off/1of2	1214.8
+slow	repl/off/2of2	1229.3
+slow	repl/tier2	423.3
 slow	reproducible/@compare	1.0
 slow	reproducible/units-cold	13.2
 slow	reproducible/units-cold-j	6.1
@@ -2343,7 +2354,7 @@ slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
 slow	runner/cli	4.3
 slow	runner/components	5.4
-slow	runner/dry-run-needs	9.6
+slow	runner/dry-run-needs	14.5
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
@@ -2408,6 +2419,9 @@ slow	scale/wildfirst/lint2	4.1
 slow	scale/wildfirst/lsp	7.8
 slow	scale/wildfirst/repl	4.5
 slow	scale/wildfirst/smoke	5.3
+slow	scenarios/buildfile/dynamic-whole	4.1
+slow	scenarios/buildfile/marks-left-out	2.7
+slow	scenarios/buildfile/no-children	2.1
 slow	scenarios/buildfile/preprocess-up-to-date	7.0
 slow	scenarios/buildfile/selection-by-uses	9.1
 slow	scenarios/buildfile/stale-index	22.2
@@ -2432,6 +2446,9 @@ slow	scenarios/dynamic/nested	7.5
 slow	scenarios/dynamic/plugin	5.6
 slow	scenarios/dynamic/reload	13.0
 slow	scenarios/dynamic/reload-jit	14.4
+slow	scenarios/dynamic/reload-reads	10.4
+slow	scenarios/dynamic/reload-reads-O2	11.8
+slow	scenarios/dynamic/reload-reads-stack	4.2
 slow	scenarios/dynamic/shared-types	12.8
 slow	scenarios/dynamic/spelling	14.0
 slow	scenarios/install/rbc	90.7
@@ -2575,6 +2592,7 @@ slow	thunks/k_outlive	28.1
 slow	thunks/k_outlive_int	23.5
 slow	thunks/k_outlive_raise	23.2
 slow	thunks/k_outlive_three	23.1
+slow	thunks/k_selected	11.4
 slow	thunks/knot	10.0
 slow	thunks/last	10.9
 slow	thunks/leak	11.9

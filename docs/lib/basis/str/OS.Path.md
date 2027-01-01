@@ -7,7 +7,7 @@
 | Signature | [`OS_PATH`](../sig/OS_PATH.md) |
 | Status | required |
 | Members | 27 |
-| Tests | 144 checks |
+| Tests | 145 checks |
 | Source | [lib/basis/os.sml](../../../../lib/basis/os.sml) |
 
 ## Synopsis
@@ -135,7 +135,9 @@ What each means is on [`OS_PATH`](../sig/OS_PATH.md); the types are this structu
 > **Reading** `OS.Path.mkRelative/what-is-kept`. `relativeTo` is
 > canonicalised first, while the arcs of `path` are kept as written, a
 > trailing empty arc included: `"/a/b/"` relative to `"/a/c"` is
-> `"../b/"`. A root alone has no arcs to keep.
+> `"../b/"`. A root alone has no arcs to keep. Where the first arc kept is
+> an empty one, `"."` goes before it, for a path that begins with an empty
+> arc is not relative: `"//a"` relative to `"/"` is `".//a"`.
 
 ### splitBaseExt
 
@@ -149,7 +151,7 @@ What each means is on [`OS_PATH`](../sig/OS_PATH.md); the types are this structu
 > arcs, which no string produces; where it cannot hold, the exception
 > [`Path`](../sig/OS_PATH.md#exn-path) counts as holding too.
 
-<details><summary>Other implementations (12)</summary>
+<details><summary>Other implementations (13)</summary>
 
 - **MLKit** &mdash; concat (p, "") adds an empty arc to p: concat ("a", "") is "a/", not "a" ("the path consisting of path followed by t", the empty path having no arcs)
 - **Poly/ML** &mdash; toString {isAbs = false, vol = "", arcs = \[""\]} returns "" instead of raising Path, and fromString "" has no arcs
@@ -160,6 +162,7 @@ What each means is on [`OS_PATH`](../sig/OS_PATH.md); the types are this structu
 - **SML/NJ** &mdash; mkCanonical raises Fail on the random paths that reduce to no arc but end with an empty one ("./", "a/../")
 - **MLton, SML/NJ, MLKit** &mdash; joinBaseExt o splitBaseExt is not the identity on a path with an empty arc, which splitBaseExt drops from the base ("a//c.d" gives base "a/c")
 - **SML/NJ** &mdash; mkCanonical raises Fail on a relative path that reduces to no arc but ends with an empty one ("./", ".//", "a/../") instead of returning "."
+- **MLton, Poly/ML** &mdash; mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
 - **MLton, SML/NJ, MLKit** &mdash; the base that splitBaseExt returns leaves out empty arcs: splitBaseExt "a//c.d" is {base = "a/c", ext = SOME "d"}, not "a//c" ("everything to the left of the extension except the final "."")
 - **Poly/ML** &mdash; toString {isAbs = false, vol = "", arcs = \[""\]} returns "" instead of raising Path ("if isAbs is false and arcs has an initial empty arc")
 - **Poly/ML** &mdash; toUnixPath "/" is "" instead of "/"

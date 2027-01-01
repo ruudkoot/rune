@@ -192,6 +192,14 @@ struct
   val () = eqS ("Real32.toDecimal/tenth", "NORMAL false [1] 0", fn () => decimal (Real32.toDecimal (s 0.1)))
   val () = eqS ("Real32.toDecimal/maxFinite", "NORMAL false [3, 4, 0, 2, 8, 2, 3, 5] 39",
                 fn () => decimal (Real32.toDecimal Real32.maxFinite))
+  (* 2^~96 = 1.262177448...E~29, whose nearest decimal of 8 digits, ...774, reads
+     as the binary32 below it, half as near as the one above *)
+  val () = eqS ("Real32.toDecimal/power-of-two", "NORMAL false [1, 2, 6, 2, 1, 7, 7, 5] ~28",
+                fn () => decimal (Real32.toDecimal (Real32.fromManExp {man = s 1.0, exp = ~96})))
+  val () = T.check ("Real32.fromDecimal/least-exponent",
+                    fn () => case Int.minInt of
+                               SOME least => Real32.== (valOf (Real32.fromDecimal {class = IEEEReal.NORMAL, sign = false, digits = [1], exp = least}), s 0.0)
+                             | NONE => true)
   val () = eqS ("Real32.toDecimal/minPos", "SUBNORMAL false [1] ~44", fn () => decimal (Real32.toDecimal Real32.minPos))
   val () = eqS ("Real32.toDecimal/negative-zero", "ZERO true [] 0", fn () => decimal (Real32.toDecimal (s ~0.0)))
   val () = eq32 ("Real32.fromDecimal/tenth", tenth,
@@ -275,6 +283,12 @@ struct
     in IEEEReal.setRoundingMode mode; (f () before IEEEReal.setRoundingMode saved)
        handle e => (IEEEReal.setRoundingMode saved; raise e)
     end
+  (* 2^60 + 1 and 2^1030, negative: the number with its sign is rounded *)
+  val () = eq32 ("Real32.fromLargeInt/TO_POSINF-negative", ~1152921504606846976.0,
+                 fn () => inMode IEEEReal.TO_POSINF (fn () =>
+                   Real32.fromLargeInt (IntInf.~ (IntInf.+ (IntInf.pow (IntInf.fromInt 2, 60), IntInf.fromInt 1)))))
+  val () = eq32 ("Real32.fromLargeInt/TO_POSINF-negative-beyond", ~ (Real32.toLarge Real32.maxFinite),
+                 fn () => inMode IEEEReal.TO_POSINF (fn () => Real32.fromLargeInt (IntInf.~ (IntInf.pow (IntInf.fromInt 2, 1030)))))
   val () = eq32 ("Real32.//TO_ZERO", 0.333333313465118408203125,
                  fn () => inMode IEEEReal.TO_ZERO (fn () => Real32./ (s 1.0, s 3.0)))
   val () = eq32 ("Real32.+/TO_POSINF", 1.00000011920928955078125,

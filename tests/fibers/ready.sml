@@ -59,15 +59,16 @@ val () = say (d ())
 val () = say (text (SOME (read 100)))
 val () = List.app IO'.close [infd, outfd]
 
-(* the standard streams on pipes: what is printed is there when a fiber waits
-   to be able to read the answer, by OS.IO.poll or by block *)
+(* the standard streams on pipes: what is written to the stream, which keeps
+   it where print would not, is there when a fiber waits to be able to read the
+   answer, by OS.IO.poll or by block *)
 val itself = IO'.dup FS.stdout
 val () = TextIO.flushOut TextIO.stdOut
 val answers = IO'.pipe () and asked = IO'.pipe ()
 val () = (IO'.dup2 {old = #infd answers, new = FS.stdin}; IO'.dup2 {old = #outfd asked, new = FS.stdout})
 val () = List.app IO'.close [#infd answers, #outfd asked]
 val (_, seen, _, _) = reader (IO'.mkTextReader {fd = #infd asked, name = "asked", initBlkMode = true})
-val () = print "a poll? "
+val () = TextIO.output (TextIO.stdOut, "a poll? ")
 val a = later (fn () => case OS.IO.poll ([OS.IO.pollIn (valOf (OS.IO.pollDesc (FS.fdToIOD FS.stdin)))], NONE) of [_] => "polled" | _ => "WRONG")
 val () = drain ()
 val () = say ("asked: " ^ text (seen 100) ^ count (stat outside))
@@ -89,7 +90,7 @@ val () = drain ()
 val () = put (#outfd answers, "its own")
 val () = say ("ready for another " ^ Bool.toString (can ()))
 val () = say (a ())
-val () = print "block? "
+val () = TextIO.output (TextIO.stdOut, "block? ")
 val a = later (fn () => (block (); "blocked until " ^ Bool.toString (can ())))
 val () = drain ()
 val () = say ("asked: " ^ text (seen 100) ^ ", ready " ^ Bool.toString (can ()) ^ count (stat outside))

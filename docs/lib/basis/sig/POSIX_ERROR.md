@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 49 of 49 entries documented |
-| Tests | 77 checks of 48 entries |
+| Tests | 79 checks of 48 entries |
 | Source | [lib/basis/sig\_posix\_error.sml](../../../../lib/basis/sig_posix_error.sml) |
 
 ## Synopsis
@@ -113,6 +113,12 @@ type syserror = OS.syserror
 
 The type of a condition the system reports: the [`syserror`](#val-syserror) of [`OS`](../sig/OS.md).
 
+<details><summary>Other implementations (1)</summary>
+
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
+
 ### <a name="val-toword"></a>`toWord`
 
 ```sml
@@ -139,7 +145,7 @@ val fromWord : SysWord.word -> syserror
 
 `fromWord w` is the condition whose `errno` value is `w`.
 
-**Law** `fromWord (toWord e) = e` (for every `e : RuneError.syserror`)
+**Law** `fromWord (toWord e) = e` (for every `e : RuneFailure.syserror`)
 
 <details><summary>Tests (2)</summary>
 
@@ -200,13 +206,19 @@ val syserror : string -> syserror option
 `syserror s` is `SOME` of the condition that [`errorName`](#val-errorname) calls `s`, or `NONE`.
 
 **Law** `syserror (errorName e) = SOME e` for every condition, named here
-or not. (for every `e : RuneError.syserror`)
+or not. (for every `e : RuneFailure.syserror`)
 
 **Example** `syserror "noent" = SOME noent`
 
-<details><summary>Tests (4)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `is-OS.syserror`
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `of-errorName-of-any-number` &middot; `not-as-errorName-writes-it` &middot; `is-OS.syserror`
 
 </details>
 

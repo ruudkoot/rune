@@ -98,6 +98,9 @@ val () =
    run meanwhile, and the file is never more than a buffer behind it *)
 val () =
   let
+    (* the primitive, which waits at the poll after it where TextIO.print
+       waits before it returns *)
+    val print = _prim "print" : string -> unit
     val out = IO.pipe () and told = IO.pipe ()
     (* (few and made before, so that a collection at each allocation is not the test) *)
     val n = 300
@@ -195,7 +198,7 @@ val () =
             val _ = write (#outfd p, "Ada\n")
             val r = read (from, 100)
           in say ("asked: " ^ q ^ "/ " ^ String.toString r); ignore (write (#outfd p, "x\nrest")); IO.close (#outfd p) end)
-        val () = print "name? "
+        val () = TextIO.output (TextIO.stdOut, "name? ")   (* (which the stream keeps, as print would not) *)
         val name = TextIO.inputLine TextIO.stdIn
         val () = print ("hello " ^ getOpt (name, "nobody\n"))
         val c = TextIO.input1 TextIO.stdIn
@@ -204,6 +207,13 @@ val () =
     IO.dup2 {old = input, new = FS.stdin};
     IO.close input
   end
+
+(* a read that fails is no end of the file, beside others too *)
+val () =
+  let
+    val _ = Fiber.spawn (fn () => ())
+    val got = later (fn () => TextIO.inputAll (TextIO.openIn ".") handle e => exnName e)
+  in say ("a directory: " ^ got ()) end
 val () = drain ()
 val () = List.app (fn s => print (s ^ "\n")) (List.rev (!said))
 val () = print (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits\n")

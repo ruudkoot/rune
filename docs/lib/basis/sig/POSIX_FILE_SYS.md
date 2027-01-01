@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 91 of 91 entries documented |
-| Tests | 196 checks of 78 entries |
+| Tests | 197 checks of 78 entries |
 | Source | [lib/basis/sig\_posix\_file\_sys.sml](../../../../lib/basis/sig_posix_file_sys.sml) |
 
 ## Synopsis
@@ -1006,9 +1006,9 @@ val mkdir : string * S.mode -> unit
 
 </details>
 
-<details><summary>Tests (7)</summary>
+<details><summary>Tests (8)</summary>
 
-For `Posix.FileSys`, in [tests/basis/posix\_filesys\_dir.sml](../../../../tests/basis/posix_filesys_dir.sml): `makes-a-directory` &middot; `mode` &middot; `mode-less-umask` &middot; `owner-only` &middot; `mask-unchanged` &middot; `existing` (raises) &middot; `missing-parent` (raises)
+For `Posix.FileSys`, in [tests/basis/posix\_filesys\_dir.sml](../../../../tests/basis/posix_filesys_dir.sml): `makes-a-directory` &middot; `mode` &middot; `mode-less-umask` &middot; `owner-only` &middot; `sticky` &middot; `mask-unchanged` &middot; `existing` (raises) &middot; `missing-parent` (raises)
 
 </details>
 

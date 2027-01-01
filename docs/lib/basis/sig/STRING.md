@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 2 |
 | Documentation | 31 of 31 entries documented |
-| Tests | 385 checks of 29 entries |
+| Tests | 387 checks of 29 entries |
 | Source | [lib/basis/sig\_string.sml](../../../../lib/basis/sig_string.sml) |
 
 ## Synopsis
@@ -40,7 +40,7 @@ its own. The strings of the library are compared by their characters'
 codes, and that order is what [`<`](#val-op-lt), [`compare`](#val-compare) and [`Substring.compare`](../sig/SUBSTRING.md#val-compare) use.
 
 > **Erratum** `STRING/string-types`. The specification writes the types of
-> [`toString`](#val-tostring), [`scan`](#val-scan), [`fromString`](#val-fromstring), [`toCString`](#val-tocstring) and [`fromCString`](#val-fromcstring) with
+> [`toString`](#val-tostring), [`fromString`](#val-fromstring), [`toCString`](#val-tocstring) and [`fromCString`](#val-fromcstring) with
 > [`String.string`](#type-string), because the text of an escape is always of 8-bit
 > characters, also for [`WideString`](../str/WideString.md). They are kept as written.
 
@@ -216,9 +216,15 @@ val extract : string * int * int option -> string
 
 **Example** `extract ("hello", 2, NONE) = "llo"`
 
-<details><summary>Tests (30)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `String`, in [tests/basis/string.sml](../../../../tests/basis/string.sml): `NONE-whole` &middot; `NONE-tail` &middot; `NONE-last` &middot; `NONE-at-size` &middot; `NONE-empty-string` &middot; `NONE-Subscript-beyond-size` (raises Subscript) &middot; `NONE-Subscript-negative` (raises Subscript) &middot; `NONE-Subscript-empty-string` (raises Subscript) &middot; `NONE-Subscript-maxInt` (raises Subscript) &middot; `SOME-middle` &middot; `SOME-whole` &middot; `SOME-to-the-end` &middot; `SOME-zero` &middot; `SOME-zero-at-size` &middot; `SOME-empty-string` &middot; `SOME-Subscript-too-long` (raises Subscript) &middot; `SOME-Subscript-end-beyond-size` (raises Subscript) &middot; `SOME-Subscript-start-beyond-size` (raises Subscript) &middot; `SOME-Subscript-negative-start` (raises Subscript) &middot; `SOME-Subscript-negative-start-zero` (raises Subscript) &middot; `SOME-Subscript-negative-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-both` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-start` (raises Subscript) &middot; `SOME-law-*` &middot; `NONE-law-*`
+- **Poly/ML** &mdash; extract (s, i, NONE) raises Overflow instead of Subscript for the smallest int (\|s\| - i overflows)
+
+</details>
+
+<details><summary>Tests (31)</summary>
+
+For `String`, in [tests/basis/string.sml](../../../../tests/basis/string.sml): `NONE-whole` &middot; `NONE-tail` &middot; `NONE-last` &middot; `NONE-at-size` &middot; `NONE-empty-string` &middot; `NONE-Subscript-beyond-size` (raises Subscript) &middot; `NONE-Subscript-minInt` (raises Subscript) &middot; `NONE-Subscript-negative` (raises Subscript) &middot; `NONE-Subscript-empty-string` (raises Subscript) &middot; `NONE-Subscript-maxInt` (raises Subscript) &middot; `SOME-middle` &middot; `SOME-whole` &middot; `SOME-to-the-end` &middot; `SOME-zero` &middot; `SOME-zero-at-size` &middot; `SOME-empty-string` &middot; `SOME-Subscript-too-long` (raises Subscript) &middot; `SOME-Subscript-end-beyond-size` (raises Subscript) &middot; `SOME-Subscript-start-beyond-size` (raises Subscript) &middot; `SOME-Subscript-negative-start` (raises Subscript) &middot; `SOME-Subscript-negative-start-zero` (raises Subscript) &middot; `SOME-Subscript-negative-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-size` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-both` (raises Subscript) &middot; `SOME-Subscript-not-Overflow-start` (raises Subscript) &middot; `SOME-law-*` &middot; `NONE-law-*`
 
 For `WideString`, in [tests/basis/widestring.sml](../../../../tests/basis/widestring.sml): `to-the-end` &middot; `a-length` &middot; `empty-at-the-end` &middot; `Subscript-past-the-end` (raises)
 
@@ -693,11 +699,11 @@ nothing and is passed over, so a stream of one such sequence gives
 
 </details>
 
-<details><summary>Tests (20)</summary>
+<details><summary>Tests (21)</summary>
 
 For `String`, in [tests/basis/string.sml](../../../../tests/basis/string.sml): `printable` &middot; `empty` &middot; `space-is-not-skipped` &middot; `stops-at-control-D` &middot; `stops-at-newline` &middot; `stops-at-illegal-escape` &middot; `stops-at-decimal-256` &middot; `NONE-illegal-escape` &middot; `NONE-control-D` &middot; `NONE-format-unterminated` &middot; `format-only` &middot; `format-then-control-D` &middot; `format-inside-and-last` &middot; `escapes` &middot; `indexed-reader` &middot; `scanString`
 
-For `WideString`, in [tests/basis/widestring.sml](../../../../tests/basis/widestring.sml): `reads-wide-characters` &middot; `stops-at-a-character-it-cannot-read` &middot; `unescaped-double-quote` &middot; `unescaped-double-quote-first`
+For `WideString`, in [tests/basis/widestring.sml](../../../../tests/basis/widestring.sml): `reads-wide-characters` &middot; `stops-at-a-character-it-cannot-read` &middot; `the-characters-of-Latin-1` &middot; `unescaped-double-quote` &middot; `unescaped-double-quote-first`
 
 </details>
 

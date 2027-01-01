@@ -1,0 +1,1 @@
+structure RuneShow is the Basis Library's own: only a file compiled with --allow-prim may name it

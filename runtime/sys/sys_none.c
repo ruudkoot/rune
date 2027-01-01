@@ -31,6 +31,7 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
 
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
     time_t t = (time_t)seconds;
+    if ((int64_t)t != seconds) { errno = ERANGE; return -1; }
     struct tm *tm = local ? localtime(&t) : gmtime(&t);
     if (tm == NULL) return -1;
     parts[0] = tm->tm_sec;  parts[1] = tm->tm_min;   parts[2] = tm->tm_hour;
@@ -38,11 +39,11 @@ int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
     parts[6] = tm->tm_wday; parts[7] = tm->tm_yday;  parts[8] = tm->tm_isdst;
     return 0;
 }
-int64_t sys_date_seconds(int32_t parts[9], int local) { (void)parts; (void)local; return fail(); }
+int64_t sys_date_seconds(int32_t parts[9], int local) { (void)parts; (void)local; fail(); return INT64_MIN; }
 int sys_date_offset(int64_t seconds, int32_t *offset) { (void)seconds; (void)offset; return fail(); }
 int sys_date_format(const char *format, const int32_t parts[9], int local, char *out, size_t n) {
-    (void)format; (void)parts; (void)local; (void)n;
-    out[0] = 0;
+    (void)format; (void)parts; (void)local;
+    if (n > 0) out[0] = 0;
     return fail();
 }
 
@@ -51,18 +52,26 @@ char *sys_getenv(const char *name) { (void)name; errno = 0; return NULL; }
 void sys_unsetenv(const char *name) { (void)name; }
 
 int sys_mkdir(const char *path) { (void)path; return fail(); }
+int sys_mkdir_mode(const char *path, int mode) { (void)path; (void)mode; return fail(); }
 int sys_rmdir(const char *path) { (void)path; return fail(); }
 int sys_chdir(const char *path) { (void)path; return fail(); }
 char *sys_getcwd(void) { fail(); return NULL; }
-int sys_remove(const char *path) { return remove(path) == 0 ? 0 : fail(); }
-int sys_rename(const char *from, const char *to) { return rename(from, to) == 0 ? 0 : fail(); }
+/* ISO C has these two; it need not say in errno why one fails. */
+int sys_remove(const char *path) { errno = 0; return remove(path) == 0 ? 0 : errno != 0 ? -1 : fail(); }
+int sys_rename(const char *from, const char *to) { errno = 0; return rename(from, to) == 0 ? 0 : errno != 0 ? -1 : fail(); }
 int sys_access(const char *path, int read, int write, int exec) {
     (void)path; (void)read; (void)write; (void)exec; return fail();
 }
 int sys_file_kind(const char *path) { (void)path; return fail(); }
 int sys_link_kind(const char *path) { (void)path; return fail(); }
 int64_t sys_file_size(const char *path) { (void)path; return fail(); }
-int64_t sys_mod_time(const char *path) { (void)path; return fail(); }
+int64_t sys_left(FILE *f) {
+    long at = ftell(f), end = -1;
+    if (at < 0) return -1;
+    if (fseek(f, 0, SEEK_END) == 0) end = ftell(f);
+    return fseek(f, at, SEEK_SET) != 0 || end < at ? -1 : (int64_t)(end - at);
+}
+int64_t sys_mod_time(const char *path) { (void)path; fail(); return INT64_MIN; }
 int sys_set_time(const char *path, int64_t seconds, int now) {
     (void)path; (void)seconds; (void)now; return fail();
 }
@@ -93,7 +102,7 @@ static FILE *file_of(int fd) {
     return f;
 }
 int sys_open_file(const char *path, int mode) {
-    static const char *const modes[] = {"rb", "wb", "ab", "r+b", "r+b"};
+    static const char *const modes[] = {"rb", "wb", "ab", "r+b", "r+b", "r+b"};
     int fd = 3;
     while (fd < FILES && files[fd]) fd++;
     if (fd == FILES) { errno = EMFILE; return -1; }
@@ -358,7 +367,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
 void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     (void)hint;
     if (size + align + sizeof(void *) < size) return NULL;
-    char *p = malloc(size + align + sizeof(void *));
+    char *p = calloc(1, size + align + sizeof(void *));      /* zeroed, as the system's pages are */
     if (!p) return NULL;
     char *at = (char *)(((uintptr_t)(p + sizeof(void *)) + align - 1) & ~(uintptr_t)(align - 1));
     memcpy(at - sizeof(void *), &p, sizeof p);

@@ -23,7 +23,13 @@
 
    Implementation: `OS.FileSys/errors-are-SysErr`. Every failure raises
    `OS.SysErr` carrying the reason the system gave; no operation here has an
-   exception of its own. *)
+   exception of its own.
+
+   Implementation: `OS.FileSys/no-name-has-a-NUL`. The system's names end at
+   a NUL, so that no file has one in its name. A path that has one raises
+   `OS.SysErr` with `inval`, and nothing is done; so does every other name
+   that a program gives the system: a file to open, a command and its
+   arguments, an environment, the address of a socket. *)
 signature OS_FILE_SYS =
 sig
   (* The type of an open directory being read. *)
@@ -129,7 +135,12 @@ sig
 
      Implementation: `OS.FileSys.modTime/whole-seconds`. The VM passes on
      the whole seconds of the time that the file system keeps, so the time
-     has no fraction. *)
+     has no fraction.
+
+     Reading: `OS.FileSys.modTime/below-zero`. The time of a file from before
+     1970 is less than `Time.zeroTime`.
+
+     Pinned by: `OS.FileSys.modTime/*before-1970` *)
   val modTime : string -> Time.time
 
   (* `fileSize p` is the size in bytes of what `p` names.

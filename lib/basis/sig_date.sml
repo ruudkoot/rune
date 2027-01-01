@@ -239,6 +239,16 @@ sig
      its own time zone": one at offset `t` west of UTC is the UTC reading of
      its fields plus `t`. A local date is converted by the C library.
 
+     Reading: `Date.toTime/fields-out-of-range`. A date that `scan` gave may
+     have fields no calendar has, as the thirtieth of February. `toTime` is
+     "the analogue of the ISO C function mktime", which carries what is over
+     into the field above, so that this date is the moment of the first or the
+     second of March; the specification has `toTime` raise `Date` for a moment
+     that is no `Time.time` and for nothing else, while `fmt` and `toString`
+     refuse an invalid date.
+
+     Pinned by: `Date.toTime/fields-out-of-range`
+
      Raises: `Date` if the moment does not fit in a `Time.time`.
 
      Example: `Time.toSeconds (toTime (date {year = 1970, month = Jan, day = 2,
@@ -299,6 +309,13 @@ sig
      worked out, and the date it gives is a local one (`offset` and `isDst`
      both `NONE`). So `scan` can give a date that `fmt` and `toString` then
      refuse.
+
+     Reading: `Date.scan/precisely-the-layout`. "The format of the string must
+     be precisely as produced by `toString`": 24 characters, the names with
+     their capital, one space between two fields, two digits for each number
+     and four for the year. Only the whitespace before them may be any.
+
+     Pinned by: `Date.scan/not-as-toString-writes-it`
 
      Example: `Option.map (toString o #1) (scan Substring.getc (Substring.full
      " Wed Mar 08 19:06:45 1995")) = SOME "Wed Mar 08 19:06:45 1995"` *)

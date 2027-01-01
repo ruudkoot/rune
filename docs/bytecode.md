@@ -160,13 +160,78 @@ the next function's offset (or the end of the code). Function 0 is the program
 entry point: the VM calls it with argument `()` and halts when it returns.
 `nlocals ≥ 1` is the frame size; local 0 is the argument.
 
-The loader rejects files with unknown opcodes, truncated instructions, jump
-targets that are not instruction boundaries, and out-of-range constant, global,
-function, local, primitive or builtin-exception operands. A tag operand is
-at most 65,535, what an object's header holds, but `CON0`'s and
-`JUMPIFNOTTAG`'s, which may be a nullary constructor's, an immediate, are
-at most 2^30 - 1 (`TAG_BOXED_MAX`, `TAG_IMM_MAX` in `runtime/value.h`;
-[ir.md](ir.md), *Tags by name*).
+### What is checked
+
+The loader refuses a file, with a message and status 2 and before anything of
+it runs, where its structure is not what the VM relies on without a look
+(`runtime/loader.c`, and `validate_program_from` of each instruction set,
+`runtime/stack/isa_stack.c` and `runtime/register/isa_regs.c`). A count or a
+length that the rest of the file cannot bear out is refused before a table of
+its size is made. Of the code:
+
+* **Instructions.** An unknown opcode, a truncated instruction, a jump to
+  what is no instruction or out of its function, and a constant, global,
+  function, local, primitive or builtin exception that there is none of. A
+  tag operand is at most 65,535, what an object's header holds, but `CON0`'s
+  and `JUMPIFNOTTAG`'s, which may be a nullary constructor's, an immediate,
+  are at most 2^30 - 1 (`TAG_BOXED_MAX`, `TAG_IMM_MAX` in `runtime/value.h`;
+  [ir.md](ir.md), *Tags by name*); `CONN` makes an object of one field or
+  more, and the lowest word of a `SWITCHWORD` is from 0 to 2^30 - 1. A
+  switch's table is `JUMP`s of its function, which nothing else jumps into.
+* **The end of a function.** Every function has code, and none runs off its
+  end.
+* **The stack.** In the stack bytecode the stack is as deep on every way to an
+  instruction, and never less than the instruction takes. In the register
+  bytecode nothing lies above the registers but what a call or a raise
+  leaves: a `RESULT` is right after a call or a `PRIMPUSH`, which nothing
+  else is after, no jump goes to one, and a `CATCH` is where a handler begins
+  and is come to in no other way.
+* **Handlers.** As many of the function are installed on every way to an
+  instruction, one at least where `POPHANDLER` removes one, and none where a
+  `RET`, a `RETN` or a tail call leaves the function: a raise finds no
+  handler of a frame that is gone.
+* **Arguments.** A known call gives no more than its function has locals. A
+  closure that says how many parameters it has (`ARITY`, right after its
+  `CLOSURE`; `CLOSUREN`) has from 2 to 64, and no more than its function has
+  locals; a call that says how many arguments it gives (`CALLN`,
+  `TAILCALLN`) gives from 2 to 64: the VM makes a function for each number
+  of the one with each of the other (*Calls through a closure*), of which
+  the compiler makes no more than 8. A `RETN` returns from 2 to 16 values,
+  and a `RESULTX` takes one that a `RETN` may have left.
+* **The representations**, where the file has them: what is said above. A
+  unit has the section where the program it is linked to has it, since
+  compiled code goes by it.
+
+An image is held to the same (*Resource limits and images*).
+
+### What is trusted
+
+The check is of structure, not of types, and the VM is no sandbox:
+
+* **What a value is.** An instruction that takes a value of another kind than
+  it asks for, a tuple's field that is not there, a call of what is no
+  closure: the loop and tier 1 of the JIT look at every value, and stop the
+  program (`fatal error`, status 2). Tier 2 and native code go by the
+  representations and by the shape of a value that the compiler has seen to,
+  without a look: with a section that is wrong where the loader cannot tell, or
+  code that takes a value for what it is not, they read or write outside an
+  object. The tag of a constructor `DECON` and `FIELD` take for granted
+  everywhere (`--checked` tests it). A check of the types in the VM is
+  planned ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
+* **What a primitive does.** A program may do what its user may: files,
+  processes, foreign functions, and the raw addresses of the `address_`
+  primitives, which read and write where they are told to.
+* **Native code** (`P.nat`, and what an executable holds) is the machine's,
+  and runs as it stands. `nat_load` holds its tables to the file and to the
+  program, so that one that is cut short, another program's or of tables that
+  say what is not there is refused; what the instructions themselves are is
+  not looked at.
+* **An executable's own bytecode** is not checked at all
+  ([native.md](native.md), *Executables*), but with `--check-bytecode`.
+
+So run a program, an image or native code of somebody else's as you would
+any executable of theirs. The check is there for what is damaged, for what
+another version made, and for the compiler's own faults.
 
 ### Units (`.rbu`)
 
@@ -288,7 +353,7 @@ offsets     varint n, n × varint   where in its source, and in the others
                                 their positions name, the functions copied
                                 into the units that name them begin
 magic       3 bytes   "RBI"
-version     varint    32 (UnitBasis.version)
+version     varint    33 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values
@@ -584,10 +649,8 @@ Opcode numbers are assigned in the order of `src/isa/stack.sml`.
 
 ### What the stack target promises
 
-The loader checks that an instruction and its operands are ones there are,
-that a jump lands on an instruction, and how deep each function's stack gets
-(`runtime/loader.c`, `runtime/stack/isa_stack.c`). Of the stack code it makes
-(`--target=stack`), the compiler promises more, and checks it from level 2 of
+The loader checks the structure of the code (*What is checked*). Of the stack
+code it makes (`--target=stack`), the compiler promises more, and checks all of it from level 2 of
 the lint ([ir.md](ir.md), *The check of the stack code*; `RbcCheck`,
 `src/isa/rbccheck.sml`), on the file read back as the loader reads it
 (`Rbc`, `src/isa/rbc.sml`):
@@ -604,7 +667,9 @@ the lint ([ir.md](ir.md), *The check of the stack code*; `RbcCheck`,
   the `ARITY k` that follows that `CLOSURE`), one where it is the top level,
   and all its locals for one of the general path's (`<apply K R>`).
 
-`runevm-stack` itself checks none of it.
+`runevm-stack` itself checks the first three on the ways that lead from a
+function's entry, and neither of the last two but for what a call may give at the
+most (*What is checked*).
 
 ## The register bytecode (runtime/register)
 
@@ -820,6 +885,9 @@ its function takes, and the call tests it.
   a call of more arguments (those it has not, after each unit too, as the
   REPL loads them), `<apply K R>` for each K up to the most parameters
   and each R up to one less than the most arguments, so each has its native code.
+  No trace shows a frame of theirs, nor does the debugger (`is_apply`,
+  `runtime/vm.h`): they are the VM's and not the program's, whose calls go
+  through them at one level of the optimiser and not at another.
   The JIT keeps a partial application made, one entered with what it wants,
   one given fewer, and a closure of one over-applied, in compiled code
   (`runtime/register/README.md`), and so does native code (`nat_h_apply`,
@@ -835,7 +903,7 @@ raised as noted.
 | Group | Primitives |
 |---|---|
 | Polymorphic | `poly_eq` (structural equality; refs/arrays/closures by identity), `ptr_eq` (identity, which the compiler also makes of `poly_eq` where the type is a ref or an array, or one side a nullary constructor), `exn_name` (the constructor name of an exception value), `imm_eq` (the equality of two values never in the heap -- ints, words, chars, nullary constructors of a type that has no other -- by tag and bits, which the compiler makes of `poly_eq` where it knows the type is one of those) |
-| System (`runtime/sys/sys.h`, ISO C99 core plus `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c` or `runtime/sys/sys_none.c`) | `sys_errno sys_error_msg sys_error_name sys_error_of_name` (the last failure, its text and its POSIX name), `time_now time_user time_sys time_sleep` (microseconds; a sleep is the fiber's alone where there are several, as is every wait of `posix_waitpid`, `posix_read` and `posix_write`: [runtime.md](runtime.md), *What fibers wait for outside*), `time_gc_user time_gc_sys` (the processor time the collector has taken, which the VM adds up around every collection, for `Timer.checkCPUTimes` and `checkGCTime`), `date_parts date_seconds date_offset date_format` (broken-down time as a nine-element `int list`: second, minute, hour, day, month 0–11, year − 1900, weekday, day of the year, daylight saving; `date_format` is `strftime` in the C locale, written in the core so that it is the same everywhere, which asks the system only for the name of the local zone), `os_system os_getenv`, the file system (`os_mkdir os_rmdir os_chdir os_getcwd os_remove os_rename os_access os_file_kind os_link_kind os_file_size os_mod_time os_set_time os_read_link os_real_path os_tmp_name os_file_id`), directories (`os_open_dir os_read_dir os_rewind_dir os_close_dir`) and descriptors (`os_desc_kind os_poll`). POSIX itself: `posix_const` gives the value of a named constant (an errno, a signal, a flag of `open`, a bit of a file mode), and the rest are the calls behind `Posix` (`posix_fork posix_exec posix_exece posix_waitpid posix_kill posix_alarm posix_pause posix_exit`, the last ending the process with nothing flushed; where the system has no fork, `posix_fork` starts a second VM and hands it this one's state (`runtime/image.c`); `posix_spawn` starts a program with three descriptors as its standard streams, as fork, dup2 and exec would, without the fork (`Unix.execute`); `posix_lock` is `fcntl` with a `struct flock` (the locks of `Posix.IO`), `posix_pathconf` is `pathconf`/`fpathconf` with the limit named without its `_PC_` prefix, and `posix_utime` sets both times of a file; `posix_tcgetattr`, `posix_tcsetattr` and `posix_tcop` are the calls on a terminal (`Posix.TTY`), the process and user numbers (`posix_getpid posix_getppid posix_getuid posix_geteuid posix_getgid posix_getegid posix_setuid posix_setgid posix_getgroups posix_getlogin posix_getpgrp posix_setsid posix_setpgid`), `posix_uname posix_times posix_environ posix_ctermid posix_ttyname posix_isatty posix_sysconf`, `posix_openf posix_close posix_dup posix_dup2 posix_pipe posix_read posix_write posix_lseek posix_fsync posix_fcntl posix_ftruncate posix_stat posix_chmod posix_chown posix_link posix_symlink posix_mkfifo posix_umask posix_getpw posix_getgr`). Sockets: `socket_create socket_pair socket_bind socket_connect socket_listen socket_accept socket_send socket_sendto socket_recv socket_recvfrom socket_shutdown socket_name socket_peer socket_getopt socket_setopt`, the addresses (`socket_inet_addr socket_unix_addr socket_addr_family socket_inet_parts socket_unix_path`, which keep an address as the bytes of a `sockaddr`, with `socket_inet6_addr` and `socket_inet6_parts` for the `sockaddr_in6` of IPv6 (`INet6Sock`)), the options that are no `int` (`socket_linger`, a `struct linger`; `socket_query`, `FIONREAD` and `sockatmark`) and the databases (`netdb_host_byname netdb_host_byaddr netdb_hostname netdb_proto_byname netdb_proto_bynumber netdb_serv_byname netdb_serv_byport`). A call that fails gives `~1`, or `""` or `[]`, and leaves the reason in `sys_errno` |
+| System (`runtime/sys/sys.h`, ISO C99 core plus `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c` or `runtime/sys/sys_none.c`) | `sys_errno sys_error_msg sys_error_name sys_error_of_name` (the last failure, its text and its POSIX name), `time_now time_user time_sys time_sleep` (microseconds; a sleep is the fiber's alone where there are several, as is every wait of `posix_waitpid`, `posix_read` and `posix_write`: [runtime.md](runtime.md), *What fibers wait for outside*), `time_gc_user time_gc_sys` (the processor time the collector has taken, which the VM adds up around every collection, for `Timer.checkCPUTimes` and `checkGCTime`), `date_parts date_seconds date_offset date_format` (broken-down time as a nine-element `int list`: second, minute, hour, day, month 0–11, year − 1900, weekday, day of the year, daylight saving; `date_format` is `strftime` in the C locale, written in the core so that it is the same everywhere, which asks the system only for the name of the local zone), `os_system os_getenv`, the file system (`os_mkdir os_rmdir os_chdir os_getcwd os_remove os_rename os_access os_file_kind os_link_kind os_file_size os_mod_time os_set_time os_read_link os_real_path os_tmp_name os_file_id`), directories (`os_open_dir os_read_dir os_rewind_dir os_close_dir`) and descriptors (`os_desc_kind os_poll`). POSIX itself: `posix_const` gives the value of a named constant (an errno, a signal, a flag of `open`, a bit of a file mode), and the rest are the calls behind `Posix` (`posix_fork posix_exec posix_exece posix_waitpid posix_kill posix_alarm posix_pause posix_exit`, the last ending the process with nothing flushed; where the system has no fork, `posix_fork` starts a second VM and hands it this one's state (`runtime/image.c`); `posix_spawn` starts a program with three descriptors as its standard streams, as fork, dup2 and exec would, without the fork (`Unix.execute`); `posix_lock` is `fcntl` with a `struct flock` (the locks of `Posix.IO`), `posix_pathconf` is `pathconf`/`fpathconf` with the limit named without its `_PC_` prefix, and `posix_utime` sets both times of a file; `posix_tcgetattr`, `posix_tcsetattr` and `posix_tcop` are the calls on a terminal (`Posix.TTY`), the process and user numbers (`posix_getpid posix_getppid posix_getuid posix_geteuid posix_getgid posix_getegid posix_setuid posix_setgid posix_getgroups posix_getlogin posix_getpgrp posix_setsid posix_setpgid`), `posix_uname posix_times posix_environ posix_ctermid posix_ttyname posix_isatty posix_sysconf`, `posix_openf posix_close posix_dup posix_dup2 posix_pipe posix_read posix_write posix_lseek posix_fsync posix_fcntl posix_ftruncate posix_stat posix_chmod posix_chown posix_link posix_symlink posix_mkfifo posix_mkdir posix_umask posix_getpw posix_getgr`). Sockets: `socket_create socket_pair socket_bind socket_connect socket_listen socket_accept socket_send socket_sendto socket_recv socket_recvfrom socket_shutdown socket_name socket_peer socket_getopt socket_setopt`, the addresses (`socket_inet_addr socket_unix_addr socket_addr_family socket_inet_parts socket_unix_path`, which keep an address as the bytes of a `sockaddr`, with `socket_inet6_addr` and `socket_inet6_parts` for the `sockaddr_in6` of IPv6 (`INet6Sock`)), the options that are no `int` (`socket_linger`, a `struct linger`; `socket_query`, `FIONREAD` and `sockatmark`) and the databases (`netdb_host_byname netdb_host_byaddr netdb_hostname netdb_proto_byname netdb_proto_bynumber netdb_serv_byname netdb_serv_byport`). A call that fails gives `~1` (`os_mod_time`, whose time may be before 1970, the smallest `int`), or `""` or `[]`, and leaves the reason in `sys_errno` |
 | Windows (`lib/basis/windows.sml`; `runtime/sys/sys_win.c`, `ENOSYS` on every other system) | The registry (`win_reg_open win_reg_close win_reg_delete win_reg_enum win_reg_query win_reg_set`, a key being a number of the system layer, the seven at the roots 0 to 6), the machine (`win_config win_version win_volume`), the shell (`win_find_executable win_shell_execute`), programs started with one command line (`win_spawn`) and waited for with the whole code they end with (`win_wait`), and dynamic data exchange (`win_dde_start win_dde_execute win_dde_stop`) |
 | Runtime (`lib/basis/runtime.sml`) | The counters the VM keeps for the program it runs, each reading one field and allocating nothing: `rt_instructions` (what `--count` prints), `rt_bytes` and `rt_objects` (allocated since the start, collected or not), `rt_collections`, `rt_live` (the bytes of objects in the heap) and `rt_heap_size` (the heap's size), and of the collections `rt_minor_collections`, `rt_major_collections` (of the whole heap: full collections and the low-pause collector's cycles) and `rt_promoted` (the bytes minor collections promoted); `rt_collect`, which collects the heap on demand; `rt_share`, which makes the heap's equal immutable objects one and gives the bytes it freed ([runtime.md](runtime.md), *Sharing*); `rt_alone b`, after which, with `true`, no other fiber runs, on this worker or another, until the same with `false`, for the few stores of `Dynamic.reload` that the others are to see as one: the fiber waits for nothing in between ([runtime.md](runtime.md), *Workers*); `repl_printer_add`, `Compiler.addPrettyPrinter`, which does nothing where it is run, since the REPL's compiler makes each application of it a call of `RuneShow.addPrinterAt` with the name of the type ([repl.md](repl.md), *Printers of one's own*); `unsafe_cast`, its argument at any type, which the library alone uses, to keep the printers of every type in one table; and `rt_version`, the version the VM was built as, which `--version` prints and `scripts/gen-version.sh` writes from git into `runtime/version.h` and `build/config.sml` alike; `rt_trace` gives the frames of the call stack, innermost first, leaving out the innermost n of them, each as its function's name and the position it is stopped at (the line table above); `rt_raise_mark` and `rt_raise_trace` the frames a raise that leaves the code a REPL runs unwinds, recorded where the REPL marked its handler ([runtime.md](runtime.md), *Stacks, calls and exceptions*); `rt_debug_hook`, `rt_debug_mode`, `rt_debug_user`, `rt_debug_break` and `rt_debug_step` the REPL's debugger -- the function the VM calls where the program stops, what it stops at, and how a stop ends -- and `rt_debug_frames`, `rt_debug_where`, `rt_debug_live`, `rt_debug_local`, `rt_debug_env` and `rt_debug_exn` what it reads of the stopped frames, `rt_debug_return` the last of `<debug>`'s code, and `rt_debug_program` how many functions the program has ([runtime.md](runtime.md), *The debugger*); `rt_save` writes the whole VM to a file for `runevm-stack --restore`, and `rt_restore` makes this VM become the world in such a file, bytecode and all, so that it does not come back (`runtime/image.c`); `rt_link` appends the unit whose file's bytes it is given to the program and gives `SOME` of the closure of its top level, or `NONE`, `rt_link_error` saying why ([runtime.md](runtime.md), *Loading a program*); `rt_interrupt_catch` makes the user's interrupt raise the exception it is given, `rt_interrupt_mask` defers it, and `rt_interrupt_is` tells that exception from others, for the streams that pass it on ([runtime.md](runtime.md), *Interrupts*); `rt_random_bytes` that many bytes of the system's randomness, of which a front makes the token its engine connects with (`src/front/engine.sml`); and `win_event_new` an event of Windows that a child inherits and watches as its interrupt (`RUNE_INTERRUPT_EVENT`), `win_event_set` setting it, `~1` and false on every other system ([runtime.md](runtime.md), *Interrupts*); and what a runner of tests needs of the system ([plans/unit-testing.md](plans/unit-testing.md), M2): `rt_clock_ns`, a monotonic clock (`Runtime.clock`), `rt_processors`, the processors the process may use at once (`Runtime.processors`; [runtime.md](runtime.md), *The machine*), and `proc_spawn`, `proc_wait` and `proc_kill` (`Subprocess`): a child started in a directory, in a process group of its own (a job on Windows) and under limits (`setrlimit` in the child; a job's limits on Windows), with its signals at their default actions; reaped with what it cost (`wait4`; `GetProcessTimes` and the peak working set on Windows); and its group sent a signal, or its job ended |
 | Terminal (`lib/basis/terminal.sml`; `runtime/sys/sys.h`) | The terminal of a line editor ([runtime.md](runtime.md), *The terminal*): `term_size` (the window's columns and rows, as a list, `[]` when the descriptor is no terminal), `term_resizes` (how often the window has changed its size since the first call), `term_enter` (raw mode on the first descriptor, or quiet mode where the last argument is 1, with what to write to the second when it is put back), `term_leave`, and `term_read` (at most n bytes typed, waiting at most the milliseconds given: `SOME ""` for nothing, `NONE` at the end or on failure) |
@@ -879,7 +947,7 @@ raised as noted.
 | Receives that make their own string (the concurrent-runtime roadmap's M14; [runtime.md](runtime.md), *What fibers wait for outside*) | `net_recv_vec (s, n, flags)` and `net_recvfrom_vec (s, n, flags)` are `Socket`'s receives of a vector: at most `n` bytes as a string, and with it the source's address, both made once the bytes are there, so that a fiber that waits holds its operation and no buffer. They leave the error in `file_errno`, 0 at the end of a stream. Appended behind `files_end`, they moved both fingerprints (stack `0x0015fb77` to `0x00b7a58f`, register `0x0086858e` to `0x0085a309`) |
 | A fiber of one thread (the concurrent-runtime roadmap's D15, M15; [runtime.md](runtime.md), *A fiber of one thread*) | `fiber_bind k` has the calling fiber run on the process's first thread alone (1), on one that no other fiber runs on (2) or on any again (0), and gives what it was bound to; `~1`, `~2` and `~3` say why nothing has changed. Appended behind the receives, it moved both fingerprints (stack `0x00b7a58f` to `0x00dbff48`, register `0x0085a309` to `0x00edb6f3`) |
 | I/O and system | `print print_err flush_out input_line input_all exit command_args command_name` — `input_line` returns `string option`; `exit` terminates the process |
-| Files | `file_open file_close file_write file_flush file_read_line file_read_all file_error` — handles are ints: 0 stdin, 1 stdout, 2 stderr, others from `file_open (path, mode)` (mode 0 read, 1 write/truncate, 2 append, 3 read and write -- the file made where it is not there and kept where it is; returns `int option`). `file_write` returns `false` when the handle is invalid or the write fails, and flushes stdout before writing to handle 2; it is `false` too, with `file_errno ()` 0, where the bytes are taken and the program's other fibers may run until the system has them: `file_wait h` waits for that, and is the write's answer (`file_flush` and `file_close` likewise; [runtime.md](runtime.md), *The files*); `file_flush` and `file_close` return `false` when the system's flush or close fails (the last of a buffer not written, as on a full device), `true` otherwise, a closed handle or none included; `file_read_line`/`file_read_all` behave like `input_line`/`input_all` (`NONE`/`""` for an invalid handle); `file_read_vec (h, n)` reads at most `n` bytes (`""` at end of file, `Size` for a negative `n`); `file_avail` is what a seekable file has left, `~1` for anything else; `file_error` and `file_errno` are the text and the number of the last failure, of these four and of `file_open`; `file_tell` is the position, in bytes from the start, and `file_seek` a move to one, what waits to be written written first (`~1` for a file without positions, a pipe or a terminal); `file_descriptor` is the descriptor of the system under a handle, which is what an `OS.IO.iodesc` holds and what `os_poll`, `os_desc_kind`, `posix_isatty` and `posix_ttyname` take |
+| Files | `file_open file_close file_write file_flush file_read_line file_read_all file_error` — handles are ints: 0 stdin, 1 stdout, 2 stderr, others from `file_open (path, mode)` (mode 0 read, 1 write/truncate, 2 append, 3 read and write -- the file made where it is not there and kept where it is; returns `int option`). `file_write` returns `false` when the handle is invalid or the write fails, and flushes stdout before writing to handle 2; it is `false` too, with `file_errno ()` 0, where the bytes are taken and the program's other fibers may run until the system has them: `file_wait h` waits for that, and is the write's answer (`file_flush` and `file_close` likewise; [runtime.md](runtime.md), *The files*); `file_flush` and `file_close` return `false` when the system's flush or close fails (the last of a buffer not written, as on a full device), `true` otherwise, a closed handle or none included; `file_read_line`/`file_read_all` behave like `input_line`/`input_all` (`NONE`/`""` for an invalid handle); `file_read_vec (h, n)` reads at most `n` bytes (`""` at end of file, and where the read fails, which `file_errno ()` tells apart: 0, and the error's number; `Size` for a negative `n`); `file_avail` is what a seekable file has left, `~1` for anything else; `file_error` and `file_errno` are the text and the number of the last failure, of these four and of `file_open`; `file_tell` is the position, in bytes from the start, and `file_seek` a move to one, what waits to be written written first (`~1` for a file without positions, a pipe or a terminal); `file_descriptor` is the descriptor of the system under a handle, which is what an `OS.IO.iodesc` holds and what `os_poll`, `os_desc_kind`, `posix_isatty` and `posix_ttyname` take |
 
 ## Tools
 
@@ -892,8 +960,7 @@ raised as noted.
   objects allocated at exit (also after the `exit` primitive and an uncaught
   exception). The numbers depend on the program and its input only, not on
   the machine or the heap size, so they serve as performance budgets. With
-  `--restore` the command line says whether to print them, as without it,
-  and they go on from those the image was saved with;
+  `--restore` they go on from those the image was saved with;
 * `runevm-stack --gc-stress N file.rbc` collects before every Nth allocation. With
   N = 1 every allocation moves every live object, which exposes a primitive
   that keeps a heap pointer in a C variable across an allocation
@@ -956,7 +1023,8 @@ raised as noted.
   so in any case ([runtime.md](runtime.md), *Watching it*);
 * `runevm-stack --emulate-fork file.rbc` makes `posix_fork` what it is on Windows,
   which has no fork: a second `runevm-stack` is started as `runevm-stack --resume` and
-  handed the whole state of this one (`runtime/image.c`), and it carries on with
+  handed the whole state of this one (`runtime/image.c`), its options too but
+  `--processors` and those that name a file, and it carries on with
   `fork` returning 0. `tests/lang/rt.fork_image` runs so, under ASan and
   `make test-stress` too;
 * `Runtime.restore` does the same from inside a program that is already
@@ -975,7 +1043,13 @@ raised as noted.
   line gives others after `FILE` -- or `--`, after which even none are
   others: `runevm --restore FILE -- A B` restores a world whose arguments
   are `A` and `B`, which is how `bin/rune-repl` starts the REPL from its
-  boot image ([repl.md](repl.md)); `--` ends `runevm`'s options anywhere;
+  boot image ([repl.md](repl.md)); `--` ends `runevm`'s options anywhere.
+  The options of the run are those of this command line, as for a `.rbc`,
+  and none is the image's; but the heap is no smaller than the image's, and
+  of each limit (`--heap-limit`, `--stack-size`, `--equality-work`,
+  `--intinf-max-bits`, `--intinf-gmp-memory`) the lower one holds.
+  `Runtime.restore` keeps the options of the process, and its limits
+  likewise; it runs the image without the native code that `--native` read;
 * `runevm --name NAME file.rbc` runs the program as `NAME`, which
   `CommandLine.name` gives rather than the file's: a script that runs a
   `.rbc` as a command of its own gives its own path, as `exec -a` would to
@@ -1086,6 +1160,28 @@ as the format keeps any (`unscanned_field`), and a suspension that is under
 evaluation is by that fiber or by nobody. A restore refuses an image whose
 fiber, wait or suspension is not of the shape that the VM relies on.
 
+An image is read as a file from elsewhere is (*What is checked*): a count or a
+length that its bytes cannot bear out is refused before memory is taken for
+it, its code passes the check of a program's, and beside that
+
+* every object is of a kind that there is and has a length that its kind
+  may have (a ref one field, a closure its function at the least), and every
+  pointer goes to the beginning of an object, which is looked up in a map of
+  a bit for each 8 bytes of the heap, kept while the image is read;
+* a closure is of a function of the program, with no more parameters than
+  that has locals, and a partial application wants as many arguments as its
+  closure still lacks; a suspension that is to be evaluated is of a function
+  too; an exception has a constructor, and that a name;
+* every frame is of a function, with its locals there, and goes on where a
+  call of its code returns to, or the primitive that wrote the image, with
+  the stack as deep and as many handlers installed as the code has there,
+  each handler going to where that code installed it;
+* a constant is of the kind that is written with it, and a file of a mode
+  that there is.
+
+What the values are for the code that goes on with them is trusted as a
+program's are (*What is trusted*).
+
 `os_getenv` keeps its `string -> string option` type: `NONE` with `sys_errno`
 cleared means that the variable is absent, while `NONE` with an error means
 that the operating-system conversion or lookup failed. The Basis wrappers
@@ -1123,6 +1219,10 @@ zero and empty. Reads, writes and views take a symbol as storage of no known
 extent, and preparation (operations 8 and 18) takes a symbol, a native
 pointer result or a callback as the function, a callback with its own
 signature alone ([the runtime](ffi/runtime.md)).
+Operation 21 reads a text through its terminator, the first code unit of
+zeros: its auxiliary word is the offset, its metadata the most bytes to look
+at and the unit's width, one byte or two. It reads one unit after another and
+nothing past the terminator; result identity 0 says that there was none.
 Metadata/result words use explicit
 little-endian 64-bit encoding; native calling conventions and scalar
 representations belong to libffi. Disabled builds preserve the primitive

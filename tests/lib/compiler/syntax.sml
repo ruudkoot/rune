@@ -69,6 +69,36 @@ struct
                 val ()=check ("random incremental/fresh syntax",same (next,parse expected))
             in loop (n-1,next) end
     in loop (400,parse "val x=1\nval y=2\n") end
+  (* A text typed a character at a time is read as it is afresh, whatever
+     its last lexemes were before it was whole. *)
+  fun typing () =
+    let fun typed text =
+          let fun go (i,snapshot) = if i=size text then true else
+                let val next=S.edit (snapshot,{start=i,stop=i,text=String.substring (text,i,1),fixity=S.initial})
+                in same (next,parse (S.text next)) andalso go (i+1,next) end
+          in check ("typed: " ^ text,go (0,parse "")) end
+        val ()=List.app typed ["val y = A.x","val y = A.B.C.x","val y = 1.5 val z = 1","val y = 1.0e~5","val y = 0w5",
+          "val y = 0wxFF","val {a, ...} = r","val s = \"a\\n\"","val a = b (* x (* y *) *) val c = 1"]
+        val both=parse "(* \001 *) (* fine *) (* \226\128\174 *) val x = 1"
+        val kinds=List.map #kind (List.filter (fn piece => #kind piece<>"whitespace") (S.pieces both))
+        val ()=check ("each faulty comment is reported",length (S.diagnostics both)=2)
+    in check ("and no other text with it",List.take (kinds,4)=["error","comment","error","keyword"]) end
+  (* What the grammar of the Definition has no phrase for, and beside it what
+     it has. *)
+  fun grammar () =
+    let fun refused text=check ("refused: " ^ text,not (null (S.diagnostics (parse text))))
+        fun taken text=check ("taken: " ^ text,null (S.diagnostics (parse text)))
+        val ()=List.app refused
+          ["val {1, 2} = (3, 4)","val {1 as x, ...} = (3, 4)","val r = {01 = 1}","val r = {0x1 = 1}","val x = #01 (1, 2)",
+           "val r = {a = 1,}","type t = {a : int,}","val {a,} = {a = 1}","val {a, ..., } = {a = 1}",
+           "datatype t = | A","datatype t = A | B and u = | C","signature S = sig datatype t = | A end",
+           "infix ++ fun (x ++ y) a + b = 1","fun (f) x = x","val (a) as b = 1","val (a : int) as b = 1","infix ++ val ++ = 1",
+           "structure ++ = struct end","signature ++ = sig end","functor ++ () = struct end","functor F (++ : sig end) = struct end",
+           "signature S = sig structure ++ : sig end end"]
+    in List.app taken
+         ["val {1 = x, 2 = y} = (3, 4)","val r = {10 = 1, a' = 2, ++ = 3}","val x = #2 (1, 2)","val {a, b as c, d : int, e : int as f} = r",
+          "val {...} = r","datatype t = A | B of int","infix ++ fun (x ++ y) a = 1","infix ++ fun x ++ y = 1","infix ++ fun op ++ (x, y) = 1",
+          "val a as b = 1","val a : int as b = 1","infix ++ val op ++ = 1","nonfix = val x = = (1, 2)"] end
   (* E20's reproducer: a key this long is more than the VM's budget for one `=`,
      which aborts the process, so nothing past the abort reports a failure. *)
   fun largeDeclaration () =
@@ -96,6 +126,8 @@ structure CompilerSyntaxTestMain=Main (struct
      Test.it "reuse-and-boundaries" CompilerSyntaxTests.reuse,
      Test.it "fixities" CompilerSyntaxTests.fixities,
      Test.it "random-edits" CompilerSyntaxTests.edits,
+     Test.it "typing" CompilerSyntaxTests.typing,
+     Test.it "grammar" CompilerSyntaxTests.grammar,
      Test.it "large-declaration" CompilerSyntaxTests.largeDeclaration]
 end)
 val ()=CompilerSyntaxTestMain.main ()

@@ -76,6 +76,7 @@ int atexit(void (*f)(void)) {
    -mno-outline-atomics, and so needs nothing else of libgcc. */
 void __clear_cache(void *from, void *to) {
     uint64_t ctr, start = (uint64_t)(uintptr_t)from, stop = (uint64_t)(uintptr_t)to;
+    if (start == stop) return;
     __asm__ __volatile__("mrs %0, ctr_el0" : "=r"(ctr));
     if (!(ctr >> 28 & 1)) {
         uint64_t line = 4u << (ctr >> 16 & 15);

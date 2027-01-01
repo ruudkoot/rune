@@ -202,7 +202,9 @@ struct
       (* and it begins where it is declared: on a line with its name, or at
          the fn of a function given one. Of the others, `=` is a datatype's
          equality, which a pass makes and no line declares, and fn may be a
-         closure that a pass makes of a function with a name. *)
+         closure that a pass makes of a function with a name. F.con and
+         F.decon, which make and take apart a value of a datatype that the
+         parameter of the functor F leaves open, begin where F does. *)
       val sources : (string * string vector) list ref = ref []
       fun textAt (file, line, col) =
         let
@@ -212,7 +214,10 @@ struct
           val l = Vector.sub (ls, numberAt line - 1)
         in (l, String.extract (l, numberAt col - 1, NONE)) end
       val () = List.app (fn (id, name, _, _) =>
-                 let val name' = List.last ("?" :: String.tokens (fn c => c = #"." orelse Char.isSpace c) name)
+                 let val names = case List.rev (String.tokens (fn c => c = #"." orelse Char.isSpace c) name) of
+                                     last :: owner :: _ => if last = "con" orelse last = "decon" then [last, owner] else [last]
+                                   | [last] => [last]
+                                   | [] => ["?"]
                  in
                    case placeAt (addressOf (id, entryOf id)) of
                      NONE => ()
@@ -220,7 +225,7 @@ struct
                        if name = "=" orelse name = "fn" orelse String.isPrefix "<" name then ()
                        else
                          let val (l, at) = textAt p
-                         in require (String.isSubstring name' l orelse String.isPrefix "fn" at,
+                         in require (List.exists (fn n => String.isSubstring n l) names orelse String.isPrefix "fn" at,
                                      symbolName (id, name) ^ " begins at " ^ placeOf p ^ ", which does not declare it") end
                  end) functions
       val begun = List.mapPartial (fn (id, _, _, _) => Option.map placeOf (placeAt (addressOf (id, entryOf id)))) functions
@@ -295,7 +300,7 @@ struct
      the top level's. Its lines are named below. *)
   val framesProgram =
     ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)",
-     "fun say n = print (Int.toString n ^ \"\\n\")",
+     "fun say n = (print (Int.toString n); print \"\\n\")",   (* (the first no tail call, which leaves no frame of say's) *)
      "fun leaf (0, x) = (say x; x)",
      "  | leaf (n, x) = leaf (n - 1, x + n) + 1",
      "fun middle (0, x) = leaf (1, x)",
@@ -355,7 +360,7 @@ struct
       if debugger = "gdb" then
         let
           val () = require (call dir "gdb" [path, "-nx", "-batch", "-ex", "break nqueens.sml:5", "-ex", "run", "-ex", "info line *$pc",
-                                            "-ex", "bt", "-ex", "delete", "-ex", "break p_print", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
+                                            "-ex", "bt", "-ex", "delete", "-ex", "break p_file_write", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
           (* a breakpoint on a function's name, one place, and on its first line, reached by a call from native code *)
           fun named (exe, name) =
             let val () = require (call dir "nm" ["nm", exe] = 0, "nm failed")
@@ -371,7 +376,7 @@ struct
           val out = read (dir ^ "/gdb.out")
           val () = inOrder (out, ["Line 5 of \"examples/nqueens.sml\"", "#0", "go#", " () at examples/nqueens.sml:5", "in jit_run ", "in vm_loop ", "in main "],
                             "where SML code stops")
-          val () = inOrder (out, ["Breakpoint 2", "#0", "p_print ", "#1", "in <toplevel>#0 () at examples/nqueens.sml:19", "in jit_run ", "in main "],
+          val () = inOrder (out, ["Breakpoint 2", "#0", "p_file_write ", "#1", "/pervasive.sml:", "#2", "in <toplevel>#0 () at examples/nqueens.sml:19", "in jit_run ", "in main "],
                             "where the runtime's C stops")
           (* and from the C that the JIT's region calls, the top level's return *)
           val () = require (call dir "region" [path, "-nx", "-batch", "-ex", "break jit_h_return", "-ex", "run", "-ex", "bt", exe] = 0,
@@ -395,11 +400,11 @@ struct
       else
         let
           val () = require (call dir "lldb" [path, "-b", "-o", "breakpoint set -f nqueens.sml -l 5", "-o", "run", "-o", "bt", "-o", "breakpoint delete 1",
-                                             "-o", "breakpoint set -n p_print", "-o", "continue", "-o", "bt", exe] = 0, "lldb failed")
+                                             "-o", "breakpoint set -n p_file_write", "-o", "continue", "-o", "bt", exe] = 0, "lldb failed")
           val out = read (dir ^ "/lldb.out")
         in
           inOrder (out, ["stop reason = breakpoint 1", "(lldb) bt", "frame #0", "`go#", " at nqueens.sml:5", "`jit_run", "`vm_loop", "`main"], "where SML code stops");
-          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_print", "frame #1", "`<toplevel>#0 at nqueens.sml:19", "`jit_run", "`main"],
+          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_file_write", "frame #1", " at pervasive.sml:", "frame #2", "`<toplevel>#0 at nqueens.sml:19", "`jit_run", "`main"],
                    "where the runtime's C stops")
         end
     end
@@ -470,15 +475,15 @@ struct
         | (AArch64, true) => ["process connect --plugin gdb-remote unix-connect://" ^ socket, "continue"]
         | (AArch64, false) => ["set sysroot " ^ root', "target remote " ^ socket, "continue"]
       val (line, function, clear) =
-        if lldb then ("breakpoint set -f frames.sml -l 2", "breakpoint set -n p_print", "breakpoint delete 1")
-        else ("break frames.sml:2", "break p_print", "delete")
+        if lldb then ("breakpoint set -f frames.sml -l 2", "breakpoint set -n p_file_write", "breakpoint delete 1")
+        else ("break frames.sml:2", "break p_file_write", "delete")
       val steps =
         List.take (start, List.length start - 1)
         @ (if atLine then [line, List.last start] @ backtrace @ [clear, function, "continue"] else [function, List.last start])
         @ backtrace
-      fun shown (exe, options) =
+      (* what the debugger says of an executable, asked so *)
+      fun session (name, exe, options, steps) =
         let
-          val name = exe ^ (if options = "" then "" else "-jit")
           val debug = [path] @ (if lldb then ["-b"] else ["-nx", "-batch"]) @ List.concat (List.map (fn s => [if lldb then "-o" else "-ex", s]) steps)
                       @ [dir ^ "/" ^ exe]
           val command =
@@ -491,32 +496,61 @@ struct
                  ^ "kill $q 2> /dev/null; rm -f \"$socket\"; exit $s",
                  "frames", socket, root', dir ^ "/" ^ exe] @ debug
           val () = require (execute (setEnv ("RUNEVM_OPTIONS", options)) dir name command "" = 0, debugger ^ " failed")
+        in read (dir ^ "/" ^ name ^ ".out") end
+      fun shown (exe, options) =
+        let
           fun parts text = case Substring.position marker text of
                              (said, rest) => Substring.string said :: (if Substring.isEmpty rest then [] else parts (Substring.triml (size marker) rest))
-        in List.map (fn part => framesOf (debugger, part)) (tl (parts (Substring.full (read (dir ^ "/" ^ name ^ ".out"))))) end
+          val said = session (exe ^ (if options = "" then "" else "-jit"), exe, options, steps)
+        in List.map (fn part => framesOf (debugger, part)) (tl (parts (Substring.full said))) end
       fun holds (exe, options, middle, how) =
         let
           val sml = List.map (fn f => if String.isPrefix "middle " f then getOpt (middle, f) else f) framesThere
           fun one (frames, (wanted, place)) =
             let
               val n = Int.min (List.length wanted, List.length frames)
-              val (got, rest) = (List.take (frames, n), List.drop (frames, n))
+              (* (print's own frame, at whatever line of the library) *)
+              fun there f = if String.isPrefix "fn pervasive.sml:" f then "fn pervasive.sml" else f
+              val (got, rest) = (List.map there (List.take (frames, n)), List.drop (frames, n))
               fun list fs = String.concatWith ", " fs
             in
               require (got = wanted, debugger ^ " shows " ^ list got ^ " " ^ place ^ " " ^ how ^ ", not " ^ list wanted);
               require (List.exists (fn f => f = "jit_run") rest andalso List.exists (fn f => f = "main") rest,
                        debugger ^ " shows no jit_run and main " ^ place ^ " " ^ how ^ ", but " ^ list rest)
             end
-          val wanted = (if atLine then [(sml, "at a line")] else []) @ [("p_print" :: sml, "in C")]
+          val wanted = (if atLine then [(sml, "at a line")] else []) @ [("p_file_write" :: "fn pervasive.sml" :: sml, "in C")]
           val got = shown (exe, options)
         in
           require (List.length got = List.length wanted, debugger ^ " stopped another number of times " ^ how);
           ListPair.app one (got, wanted)
         end
+      (* gdb on AArch64: at the first instruction of the text, before which
+         no code of SML's is, whose bytes the walk may read; and the
+         registers v8 to v15 of the C that entered the code, which the code
+         has for its own: they are given values there and others here. Both
+         halves of each are set, the first again, since qemu's stub takes the
+         one for the other, and gdb writes none that it has already. *)
+      fun entered () =
+        let
+          fun each f = List.tabulate (8, fn k => f (Int.toString (8 + k)))
+          fun set value = List.concat (each (fn k => List.map (fn half => "set $v" ^ k ^ ".d.f[" ^ half ^ "] = " ^ value k) ["0", "1", "0"]))
+          val said =
+            session ("entered", "frames", "",
+                     List.take (start, List.length start - 1) @ ["break jit_run", "continue"] @ set (fn k => k ^ ".5")
+                     @ ["delete", "break *'<toplevel>#0.entry'", "continue", "bt"] @ set (fn _ => "1000")
+                     @ ["frame function jit_run"] @ each (fn k => "printf \"kept %g\\n\", $d" ^ k ^ ".f"))
+          val frames = framesOf (debugger, said)
+          val kept = List.filter (String.isPrefix "kept ") (lines said)
+        in
+          require (List.take (frames, Int.min (3, List.length frames)) = ["<toplevel>#0.entry", "rune_native_entered", "jit_run"],
+                   debugger ^ " shows " ^ String.concatWith ", " frames ^ " at the first instruction");
+          require (kept = each (fn k => "kept " ^ k ^ ".5"), debugger ^ " has of v8 to v15 of the C below: " ^ String.concatWith ", " kept)
+        end
     in
       holds ("frames", "", NONE, "where every function is native");
       holds ("mixed", "", NONE, "where one is interpreted");
-      holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's")
+      holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's");
+      if machine = AArch64 andalso not lldb then entered () else ()
     end
 
   (* The names of the instructions of the functions of a name in an
@@ -654,6 +688,102 @@ struct
         | _ => raise Check ("function " ^ Int.toString id ^ " has no symbol, or its tables have none")) tables
     end
 
+  (* ---- the stack's room for a call's arguments ---- *)
+  (* A function of 1,500 arguments, called at 1,000 depths of the stack from
+     one of a small frame. Mid's text, since no front end makes a call of so
+     many: the arguments are written above the caller's frame before the
+     callee asks for its own, so that they are room that the caller asks
+     for (NativeEmit.emitFunc), at whatever depth the stack ends. *)
+  val roomArgs = 1500
+  val roomDepth = 1000
+  fun roomProgram () =
+    let
+      fun v k = "v" ^ Int.toString (100 + k)
+      fun each f = String.concatWith " " (List.tabulate (roomArgs, f))
+    in
+      String.concat
+        ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+         "(funs\n  (fn g1 (", each (fn k => "(" ^ v k ^ " : int)"), ") : int \"many\"\n",
+         "    (let (v1 : int) (prim int_mul ", v (roomArgs - 1), " 10 : (int * int) -> int)\n",
+         "    (return (prim int_add ", v 0, " v1 : (int * int) -> int)))))\n",
+         "(funs\n  (fn g2 ((v2 : int)) : int \"down\"\n",
+         "    (let (v3 : bool) (prim int_gt v2 0 : (int * int) -> bool)\n",
+         "    (if v3\n",
+         "      (let (v4 : int) (app g1 ", each (fn k => if k mod 2 = 0 then "v2" else "3"), ")\n",
+         "      (let (v5 : int) (prim int_sub v2 1 : (int * int) -> int)\n",
+         "      (let (v6 : int) (app g2 v5)\n",
+         "      (return (prim int_add v4 v6 : (int * int) -> int)))))\n",
+         "      (return 0)))))\n",
+         "(do ()\n  (let (v7 : int) (app g2 ", Int.toString roomDepth, ")\n",
+         "  (let (v8 : string) (prim int_to_string v7 : int -> string)\n",
+         "  (let (v9 : string) (prim string_concat v8 \"\\n\" : (string * string) -> string)\n",
+         "  (return (prim print v9 : string -> unit))))))\n"]
+    end
+  (* It prints the sum of the depths and 30 of each, made for fibers, where
+     the VM keeps less of the stack for a frame that does not ask, and not. *)
+  fun room machine () =
+    let
+      val dir = directory (case machine of Here => "room" | AArch64 => "room-aarch64")
+      val native = case machine of Here => "--native" | AArch64 => "--native=aarch64-linux"
+      val by = case machine of Here => [] | AArch64 => ["qemu-aarch64", "-L", env ("A64ROOT", "/usr/aarch64-linux-gnu")]
+      val src = dir ^ "/room.mid"
+      val () = write (src, roomProgram ())
+      val expected = Int.toString (roomDepth * (roomDepth + 1) div 2 + 30 * roomDepth) ^ "\n"
+      fun one (name, envf) =
+        let
+          val exe = dir ^ "/" ^ name
+          fun ok (step, command) =
+            require (execute envf dir (name ^ "." ^ step) command "" = 0,
+                     name ^ ": " ^ step ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ "." ^ step ^ ".err"))
+        in
+          ok ("compile", ["bin/rune", native, "-O0", "--read-mid", src, "-o", exe]);
+          ok ("run", by @ [exe]);
+          require (read (dir ^ "/" ^ name ^ ".run.out") = expected, name ^ " prints " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".run.out"))
+        end
+    in
+      one ("plain", fn e => e);
+      one ("fibers", setEnv ("RUNE_NATIVE_FIBERS", "1"))
+    end
+
+  (* ---- a tag past 16 bits ---- *)
+  (* A match of a constructor whose tag is past the 16 bits an object's
+     header has for one is made native like any other, and tells it from an
+     object and from the others. A datatype of two names stands for one of
+     more than 65,536, for which Mid's lint would ask. *)
+  fun farTag () =
+    let
+      val dir = directory "far-tag"
+      val src = dir ^ "/far-tag.mid" and exe = dir ^ "/far-tag"
+      val () =
+        write (src, String.concatWith "\n"
+          ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)",
+           "(datatype big () (0 \"A\" : int) (1 \"B\"))",
+           "(funs",
+           "  (fn g1 ((v1 : int)) : big",
+           "    (case v1",
+           "      (0 (let (v2 : big) (con 0 v1 : big) (return v2)))",
+           "      (1 (return (con0 65536 : big)))",
+           "      (else (return (con0 70000 : big))))))",
+           "(funs",
+           "  (fn g2 ((v3 : int)) : unit",
+           "    (let (v4 : big) (app g1 v3)",
+           "    (case v4",
+           "      (65536 (return (prim print \"it\\n\" : string -> unit)))",
+           "      (else (return (prim print \"another\\n\" : string -> unit)))))))",
+           "(do ()",
+           "  (let (v5 : unit) (app g2 0)",
+           "  (let (v6 : unit) (app g2 1)",
+           "  (return (app g2 2)))))", ""])
+      fun ok (step, envf, command) =
+        require (execute envf dir step command "" = 0, step ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ step ^ ".err"))
+    in
+      ok ("compile", setEnv ("RUNE_NATIVE_STATS", "1"), ["bin/rune", "--native", "-O0", "--lint=0", "--read-mid", src, "-o", exe]);
+      require (List.exists (String.isPrefix "native: 3 of 3 functions, ") (lines (read (dir ^ "/compile.err"))),
+               "not every function is native: " ^ firstNonEmpty (dir ^ "/compile.err"));
+      ok ("run", fn e => e, [exe]);
+      require (read (dir ^ "/run.out") = "another\nit\nanother\n", "it prints " ^ firstNonEmpty (dir ^ "/run.out"))
+    end
+
   (* What the JIT's code of a match has, by the same rule (switch_few,
      runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
      matches of one case fewer than leastTable, comparisons and no jump
@@ -785,6 +915,9 @@ struct
     | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
     | command ["native-switches"] = SOME (protect "switches" (switches Here))
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
+    | command ["native-room"] = SOME (protect "room" (room Here))
+    | command ["native-room", "--aarch64"] = SOME (protect "room-aarch64" (room AArch64))
+    | command ["native-far-tag"] = SOME (protect "far-tag" farTag)
     | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
     | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))

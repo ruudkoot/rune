@@ -48,6 +48,7 @@
 - `SSym` (con): [SCM_DATUM](../language/scheme/sig/SCM_DATUM.md#con-ssym) (`language/scheme`)
 - `ST` (str): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#str-st) (`basis`)
 - `st32` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-st32) (`native`)
+- `st32h` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-st32h) (`native`)
 - `st32i` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-st32i) (`native`)
 - `st64` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-st64) (`native`)
 - `st64i` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-st64i) (`native`)

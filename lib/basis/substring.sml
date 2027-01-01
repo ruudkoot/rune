@@ -3,7 +3,7 @@
 
    Implements: SUBSTRING where type string = string where type char =
    Char.char *)
-structure Substring =
+structure Substring :> SUBSTRING where type string = string where type char = Char.char =
 struct
   type char = char
   type string = string
@@ -61,11 +61,35 @@ struct
     fun app f ss = foldl (fn (c, ()) => f c) () ss
     fun explode ss = foldr (op ::) [] ss
 
-    fun isPrefix p ss = String.isPrefix p (string ss)
-    fun isSubstring p ss = String.isSubstring p (string ss)
-    fun isSuffix p ss = String.isSuffix p (string ss)
-    fun compare (a, b) = String.compare (string a, string b)
-    fun collate cmp (a, b) = String.collate cmp (string a, string b)
+    (* The characters are looked at where they lie: a copy of what may be a
+       large part of a string would cost more than what is asked. *)
+    fun isPrefix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s) i
+    fun isSuffix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s) (i + n - String.size p)
+    fun isSubstring p (SS (s, i, n)) = String.search (p, s, i, i + n - String.size p) >= 0
+    fun collate cmp (SS (s, i, n), SS (t, j, m)) =
+      let
+        fun go k =
+          if k >= n then (if k >= m then EQUAL else LESS)
+          else if k >= m then GREATER
+          else case cmp (charAt (s, i + k), charAt (t, j + k)) of EQUAL => go (k + 1) | other => other
+      in go 0 end
+    (* by pieces, each as long as all before it, which C compares, up to the
+       first that differ *)
+    fun compare (SS (s, i, n), SS (t, j, m)) =
+      let
+        fun go k =
+          let val l = Int.min (Int.min (n - k, m - k), Int.max (k, 256))
+          in
+            if l = 0 then Int.compare (n, m)
+            else
+              case Char.compare (charAt (s, i + k), charAt (t, j + k)) of
+                EQUAL =>
+                  (case String.compare (String.substring (s, i + k, l), String.substring (t, j + k, l)) of
+                     EQUAL => go (k + l)
+                   | other => other)
+              | other => other
+          end
+      in go 0 end
 
     fun splitl p (SS (s, i, n)) =
       let fun go k = if k < n andalso p (charAt (s, i + k)) then go (k + 1) else k
@@ -86,10 +110,7 @@ struct
        the empty substring at the end of ss when t does not occur. *)
     fun position t (SS (s, i, n)) =
       let
-        val m = String.size t
-        fun matches (k, j) = j >= m orelse (charAt (s, i + k + j) = charAt (t, j) andalso matches (k, j + 1))
-        fun go k = if k + m > n then n else if matches (k, 0) then k else go (k + 1)
-        val k = go 0
+        val k = case String.search (t, s, i, i + n - String.size t) of ~1 => n | at => at - i
       in (SS (s, i, k), SS (s, i + k, n - k)) end
 
     (* "raises Span if s <> s' or i'+n' < i" *)
@@ -107,7 +128,14 @@ struct
           else if p (charAt (s, i + k)) then go (k + 1, k + 1, SS (s, i + start, k - start) :: acc)
           else go (start, k + 1, acc)
       in go (0, 0, []) end
-    fun tokens p ss = List.filter (fn t => not (isEmpty t)) (fields p ss)
+    fun tokens p (SS (s, i, n)) =
+      let
+        fun add (start, k, acc) = if k > start then SS (s, i + start, k - start) :: acc else acc
+        fun go (start, k, acc) =
+          if k >= n then List.rev (add (start, k, acc))
+          else if p (charAt (s, i + k)) then go (k + 1, k + 1, add (start, k, acc))
+          else go (start, k + 1, acc)
+      in go (0, 0, []) end
   end
 end
 

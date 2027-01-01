@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 14 of 14 entries documented |
-| Tests | 66 checks of 6 entries |
+| Tests | 68 checks of 7 entries |
 | Source | [lib/basis/primio\_sig.sml](../../../../lib/basis/primio_sig.sml) |
 
 ## Synopsis
@@ -258,6 +258,12 @@ for [`OS.IO.poll`](../sig/OS_IO.md#val-poll).
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rd.close"></a>`close` | `unit -> unit` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rd.iodesc"></a>`ioDesc` | `RuneIODesc.iodesc option` |  |
 
+<details><summary>Tests (1)</summary>
+
+For `WideTextPrimIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `readVec-after-close`
+
+</details>
+
 ### <a name="type-writer"></a>`writer`
 
 ```sml
@@ -330,13 +336,16 @@ waits for nothing.
 > waited for, so `readVecNB` is present and always `SOME`, with `SOME` of
 > the empty vector once the vector is spent.
 
-<details><summary>Other implementations (1)</summary>
+<details><summary>Other implementations (2)</summary>
 
 - **MLton, MLKit** &mdash; another reading of the specification: a read of a negative number raises no Size (nullRd) or another exception (openVector); the page only recommends Size, and the test takes it, as Rune and Poly/ML do
+- **MLton, Poly/ML** &mdash; setPos takes a position past the end of the vector
 
 </details>
 
-<details><summary>Tests (15)</summary>
+<details><summary>Tests (16)</summary>
+
+For `BinPrimIO`, in [tests/basis/io\_primio.sml](../../../../tests/basis/io_primio.sml): `setPos-beyond-every-int` (raises Subscript)
 
 For `WideTextPrimIO`, in [tests/basis/widetextio\_sig.sml](../../../../tests/basis/widetextio_sig.sml): `reads-a-wide-string`
 

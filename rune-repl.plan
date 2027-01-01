@@ -148,6 +148,9 @@ library unicode lib/unicode
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
+  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
+  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
   unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
   unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
   unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
@@ -164,9 +167,6 @@ library unicode lib/unicode
   unit unicode:script.sml lib/unicode/script.sml ascii demand
   unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
   unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
-  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
-  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
-  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
   unit unicode:sentence_break_data.sml lib/unicode/sentence_break_data.sml ascii demand
   unit unicode:sentence_break_sig.sml lib/unicode/sentence_break_sig.sml ascii demand
   unit unicode:sentence_break.sml lib/unicode/sentence_break.sml ascii demand
@@ -609,30 +609,30 @@ program
     unit src/repl/common/repl_front_sig.sml src/repl/common/repl_front_sig.sml ascii
     unit src/repl/common/repl_front.sml src/repl/common/repl_front.sml ascii
   end
-  unit src/repl/show.sml src/repl/show.sml ascii
-  unit src/repl/session.sml src/repl/session.sml ascii
-  unit src/repl/scan.sml src/repl/scan.sml ascii
-  unit src/repl/highlight.sml src/repl/highlight.sml ascii
-  unit src/repl/complete.sml src/repl/complete.sml ascii
-  unit src/repl/front.sml src/repl/front.sml ascii
-  unit src/repl/doc.sml src/repl/doc.sml ascii
-  unit src/repl/search.sml src/repl/search.sml ascii
-  unit src/repl/repl.sml src/repl/repl.sml ascii
-  unit src/repl/debug.sml src/repl/debug.sml ascii
-  unit src/repl/commands.sml src/repl/commands.sml ascii
-  unit src/repl/engine.sml src/repl/engine.sml ascii
-  unit src/repl/protocol.sml src/repl/protocol.sml ascii
+  unit src/repl/show.sml src/repl/show.sml ascii allowPrim
+  unit src/repl/session.sml src/repl/session.sml ascii allowPrim
+  unit src/repl/scan.sml src/repl/scan.sml ascii allowPrim
+  unit src/repl/highlight.sml src/repl/highlight.sml ascii allowPrim
+  unit src/repl/complete.sml src/repl/complete.sml ascii allowPrim
+  unit src/repl/front.sml src/repl/front.sml ascii allowPrim
+  unit src/repl/doc.sml src/repl/doc.sml ascii allowPrim
+  unit src/repl/search.sml src/repl/search.sml ascii allowPrim
+  unit src/repl/repl.sml src/repl/repl.sml ascii allowPrim
+  unit src/repl/debug.sml src/repl/debug.sml ascii allowPrim
+  unit src/repl/commands.sml src/repl/commands.sml ascii allowPrim
+  unit src/repl/engine.sml src/repl/engine.sml ascii allowPrim
+  unit src/repl/protocol.sml src/repl/protocol.sml ascii allowPrim
   unit src/main/repl-main.sml src/main/repl-main.sml ascii
 end
 provenance
-  input rune-repl.build ffc3ec4e91406d0d5799340fed9de927dc4c5c89cd97c88c574444d0379d1bee
+  input rune-repl.build eaac854c1627b674742bf2ce5d430cbfcd4f7d442fe9828299d02ade53aef88f
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 5a456d5b405f1f66a758a6d09cce1d1c7908b10552cdcf8c6e104b0ec6630c2c
-  input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
+  input lib/unicode/library.build da76a57160e64a7b0b814b1e213820913ea245e3e1907d9c13e231cf24f812c6
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef

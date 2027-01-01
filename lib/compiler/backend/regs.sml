@@ -349,7 +349,7 @@ struct
       fun valueSwitch (i, opc, v, cases, d) =
         let
           val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) (#1 (hd cases)) cases
-          val n = 1 + List.foldl (fn ((k, _), m) => Int.max (k, m)) lo cases - lo
+          val n = List.foldl (fn ((k, _), m) => Int.max (k, m)) lo cases - lo + 1   (* (the highest may be the largest int) *)
           val table = Array.array (n, d)
           val () = List.app (fn (k, l) => Array.update (table, k - lo, l)) (List.rev cases)
           val di = target (blockIndex d)

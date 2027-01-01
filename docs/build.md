@@ -172,7 +172,7 @@ but through the names it gives.
 
 | Annotation | What it does |
 |---|---|
-| `allowPrim` | the units may use `_prim` and `_overload` (the Basis Library's) |
+| `allowPrim` | the units may use `_prim` and `_overload` (the Basis Library's), and name what that library keeps for itself (`basis.own` in [language.md](language.md)) |
 | `allowAddress` | the units may name the raw-address primitives with `_prim` (and `allowPrim`), which the elaborator refuses to every other unit: rhc's door for its Core interpreter alone, which no library under `lib/` takes ([raw addresses](ffi/addresses.md), *The interpreter's door*). A program's units alone take it (in a library's build file it is not read, as `allowPrim` is not), and it is in their cache keys; the editor's analysis does not read it, and marks the primitives there as refused |
 | `noWarnings` | their warnings are not printed |
 | `prelude` | the units define the language for what follows: what they leave, a fixity among it, is everyone's after them, and they need not be well-formed ([units.md](units.md), *Well-formed units*) |
@@ -513,8 +513,8 @@ scope that imports the library, as a rename onto one of its names does, and a
 client renames the library's at import: `geometry (structure Math as
 Geometry)`. So the compiler library's API is `CompilerApi :> COMPILER_API`,
 which the Basis Library does not have: a client of the compiler library has it
-and the Basis Library's `RuneCompiler`, the REPL's controls
-(`lib/basis/compiler.sml`, `Compiler` to a program), with no rename.
+and the Basis Library's `Compiler`, the REPL's controls
+(`lib/basis/compiler.sml`), with no rename.
 
 Clashes are compared by name, not by kind: no name of this tree is two kinds.
 `--no-warnings` does not silence a clash, which is an error.
@@ -697,10 +697,11 @@ the build.
 declares the steps, the directory of each of its outputs made first, and
 each of its outputs must be there after it, or the build stops. It says
 what it reads as its inputs, `inputs PATH ... end`, after its arguments.
-Its key is its tool's bytes, its arguments, and its inputs' paths and
-bytes. The store (the workspace's `.rune`, or `--cache-dir`; [units.md](units.md), *The
-store*) keeps, under `steps/`, the key a step last ran under and the hash of
-each output it made, which trimming may remove, and then the step runs:
+Its key is its tool's bytes, its arguments, and its inputs' paths, from the
+directory of the build file, and bytes. The store (the workspace's `.rune`,
+or `--cache-dir`; [units.md](units.md), *The store*) keeps, under `steps/`,
+the key a step last ran under and the hash of each output it made, which
+trimming may remove where no build has taken it, and then the step runs:
 
 * a step whose key and outputs are as kept is not run;
 * one whose key is not runs again: its outputs are stale, and a tool that
@@ -871,7 +872,9 @@ streams. The index keeps them (`# inline:`, as `--basis-index` prints it), and
 every compile marks them unless `--no-inline-functors` is given.
 A program marks its own functors in its build file (`inline functor ...
 end`); there is no option for it (`--inline-functor` was retired by
-functors-units' M10, which no build used).
+functors-units' M10, which no build used). `--no-inline-functors` leaves out
+those too: it is for a build that keeps no body of another unit's, whatever
+the build files mark.
 
 ## Functions inlined across units
 
@@ -906,7 +909,8 @@ benchmarks built in units found called across units on their hot paths:
 `PackWord32Little.subArr` and `PackWord32Big.subArr`. The index keeps them
 (`# inline val:`), every compile
 marks them as it does the functors, and `--no-inline-functors` leaves them
-out too. A program marks its own in its build file.
+out too. A program marks its own in its build file, which the option leaves
+out as well.
 
 ## Virtual modules
 

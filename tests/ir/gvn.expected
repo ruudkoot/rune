@@ -15,7 +15,7 @@ function f0 <toplevel> (v1, 0 captured)
     v13 = setglobal g3 v12
     v14 = ()
     return v14
-  reps v6:int v7:int v8:int v9:int
+  reps v2:ptr v4:ptr v6:int v7:int v8:int v9:int v10:ptr v11:ptr
 function f1 h (v1, 0 captured)
   b0:
     v2 = const 1

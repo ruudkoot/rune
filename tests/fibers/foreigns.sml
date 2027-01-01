@@ -1,10 +1,9 @@
 (* Foreign code among several workers (docs/runtime.md, What the workers
    share): one calls it at a time, for as long as the call takes, with what C
    calls back; and holds up nobody but who wants to call it too. A build
-   without the foreign functions has nothing to show. Named libc.so.6, so for
-   this system alone. *)
+   without the foreign functions, or without a libc.so.6, has nothing to show. *)
 structure R = RuneForeign
-val there = R.available ()
+val there = R.available () andalso ((ignore (R.openLibrary "libc.so.6"); true) handle R.Error _ => false)
 fun libc () = R.openLibrary "libc.so.6"
 fun upto n = List.tabulate (n, fn i => i)
 (* C's qsort of two, which calls f once *)

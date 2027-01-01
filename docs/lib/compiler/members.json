@@ -50,7 +50,7 @@
      "kind": "val",
      "name": "session",
      "spec": "val session : {lib : string option, flags : string list} -> session",
-     "doc": "`session {lib, flags}` constructs an independent ordered context.\n\n`NONE` selects the\nlanguage's initial basis; `SOME root` selects the Basis and requested\nlibraries under `root`. No absolute library path is built in.\n\nSupported flags are `--target=registers`, `--target=stack`,\n`--allow-prim`, `--unicode`, `--unicode=utf8`, `--unicode=latin1` and\n`--library NAME`, `--no-inline-functors` (docs/build.md, Inline\nfunctors and functions), `--overloading=MODE` and `--free-tyvars=MODE`\n(docs/language.md, Overloading and Free type variables). Unknown flags\nand modes raise `Failed`. The defaults are register bytecode, ASCII\nsource, no additional libraries, `--overloading=declaration` and\n`--free-tyvars=refuse`.\n\n",
+     "doc": "`session {lib, flags}` constructs an independent ordered context.\n\n`NONE` selects the\nlanguage's initial basis; `SOME root` selects the Basis and requested\nlibraries under `root`. No absolute library path is built in.\n\nSupported flags are `--target=registers`, `--target=stack`,\n`--allow-prim`, `--unicode`, `--unicode=utf8`, `--unicode=latin1` and\n`--library NAME`, `--no-inline-functors` (docs/build.md, Inline\nfunctors and functions), `--or-patterns`, `--overloading=MODE` and\n`--free-tyvars=MODE` (docs/language.md, Or-patterns, Overloading and\nFree type variables). Unknown flags\nand modes raise `Failed`. The defaults are register bytecode, ASCII\nsource, no additional libraries, `--overloading=declaration` and\n`--free-tyvars=refuse`.\n\n",
      "page": "sig/COMPILER_API.md#val-session"
     },
     {
@@ -519,7 +519,7 @@
      "kind": "exception",
      "name": "Analysis.Cancelled",
      "spec": "exception Cancelled",
-     "doc": "Cancellation discarded an attempt before publishing its cache.\n\n",
+     "doc": "A check was cancelled and gives no snapshot. The units it had\nelaborated by then stay in its context, for the next check to take\nwhere they still hold.\n\n",
      "page": "sig/COMPILER_API.md#exn-analysis.cancelled"
     },
     {

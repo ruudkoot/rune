@@ -401,8 +401,9 @@ int64_t sys_time_sys(void) {
     return of_filetime(kernel);
 }
 void sys_time_sleep(int64_t microseconds) {
-    if (microseconds <= 0) return;
-    Sleep((DWORD)((microseconds + 999) / 1000));
+    /* (a wait's milliseconds fit a DWORD, whose largest is for ever) */
+    for (int64_t ms = microseconds <= 0 ? 0 : (microseconds - 1) / 1000 + 1; ms > 0; ms -= 1000000000)
+        Sleep(ms > 1000000000 ? 1000000000 : (DWORD)ms);
 }
 int64_t sys_clock_ns(void) {
     LARGE_INTEGER now, freq;
@@ -462,9 +463,10 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
     tm.tm_sec = parts[0]; tm.tm_min = parts[1]; tm.tm_hour = parts[2];
     tm.tm_mday = parts[3]; tm.tm_mon = parts[4]; tm.tm_year = (int)(parts[5] + 400 * k);
     tm.tm_isdst = local ? parts[8] : 0;
+    /* (in the window of the cycles -1 is no time) */
     __time64_t t = local ? _mktime64(&tm) : _mkgmtime64(&tm);
-    if (t == (__time64_t)-1) return -1;
-    if (to_parts(&tm, k, parts) != 0) return -1;
+    if (t == (__time64_t)-1) return INT64_MIN;
+    if (to_parts(&tm, k, parts) != 0) return INT64_MIN;
     return (int64_t)t - k * CYCLE_SECONDS;
 }
 int sys_date_offset(int64_t seconds, int32_t *offset) {
@@ -751,6 +753,7 @@ int sys_mkdir(const char *path) {
     path = native(path);
     return path_mkdir(path) ? 0 : win_failed(path);
 }
+int sys_mkdir_mode(const char *path, int mode) { (void)mode; return sys_mkdir(path); }
 /* A symbolic link to a directory is not a directory to rmdir, as on POSIX. */
 int sys_rmdir(const char *path) {
     path = native(path);
@@ -813,7 +816,6 @@ int sys_rename(const char *from, const char *to) {
         int from_dir = (fa & FILE_ATTRIBUTE_DIRECTORY) != 0, to_dir = (ta & FILE_ATTRIBUTE_DIRECTORY) != 0;
         if (from_dir && !to_dir) { errno = ENOTDIR; return -1; }
         if (!from_dir && to_dir) { errno = EISDIR; return -1; }
-        if (to_dir && !path_rmdir(to)) return win_failed(to);
         if (!to_dir && (ta & FILE_ATTRIBUTE_READONLY)) path_set_attributes(to, ta & ~(DWORD)FILE_ATTRIBUTE_READONLY);
     }
     if (fa & FILE_ATTRIBUTE_DIRECTORY) {
@@ -826,7 +828,16 @@ int sys_rename(const char *from, const char *to) {
         free(a); free(b);
         if (inside) { errno = EINVAL; return -1; }
     }
-    return path_move(from, to) ? 0 : win_failed(to);
+    /* an empty directory gives way to the one that takes its name, once
+       nothing else is known against it, and is made again where the move
+       fails all the same */
+    int gives_way = ta != INVALID_FILE_ATTRIBUTES && (ta & FILE_ATTRIBUTE_DIRECTORY);
+    if (gives_way && !path_rmdir(to)) return win_failed(to);
+    if (path_move(from, to)) return 0;
+    int failed = win_failed(to), error = errno;
+    if (gives_way) path_mkdir(to);
+    errno = error;
+    return failed;
 }
 
 /* Windows has no execute permission: a file is executable when its
@@ -942,6 +953,14 @@ int64_t sys_file_size(const char *path) {
     if (info_of_path(native(path), 1, &fi) != 0) return -1;
     return fi.size;
 }
+int64_t sys_left(FILE *f) {
+    HANDLE h = (HANDLE)_get_osfhandle(_fileno(f));
+    LARGE_INTEGER size;
+    /* msvcrt tells a place in a pipe, and a pipe's size is what waits in it */
+    if (GetFileType(h) != FILE_TYPE_DISK || !GetFileSizeEx(h, &size)) return -1;
+    __int64 at = _ftelli64(f);
+    return at < 0 || size.QuadPart < at ? -1 : (int64_t)size.QuadPart - at;
+}
 
 /* The times of a file are read and set as Windows keeps them, in UTC:
    msvcrt's _stat64 and _utime64 go through the local time of TZ, and when TZ
@@ -968,7 +987,7 @@ static int set_file_times(const char *path, int64_t access, int64_t modification
 }
 int64_t sys_mod_time(const char *path) {
     FileInfo fi;
-    if (info_of_path(native(path), 1, &fi) != 0) return -1;
+    if (info_of_path(native(path), 1, &fi) != 0) return INT64_MIN;
     return fi.mtime;
 }
 int sys_set_time(const char *path, int64_t seconds, int now) {
@@ -999,8 +1018,9 @@ static char *read_link_text(const char *path) {
     union { ReparseData data; char bytes[MAXIMUM_REPARSE_DATA_BUFFER_SIZE]; } buffer;   /* 16 KB */
     DWORD got = 0;
     BOOL ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, &buffer, sizeof buffer, &got, NULL);
+    DWORD e = GetLastError();
     CloseHandle(h);
-    if (!ok) { errno = GetLastError() == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(GetLastError()); return NULL; }
+    if (!ok) { errno = e == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(e); return NULL; }
     const ReparseData *r = &buffer.data;
     const UCHAR *names;
     if (r->tag == IO_REPARSE_TAG_SYMLINK) names = r->rest + sizeof(ULONG);
@@ -1008,6 +1028,9 @@ static char *read_link_text(const char *path) {
     else { errno = EINVAL; return NULL; }
     USHORT offset = r->print_length ? r->print_offset : r->substitute_offset;
     USHORT length = r->print_length ? r->print_length : r->substitute_length;
+    /* what a volume or a server of someone else's says of its own data */
+    size_t before = (size_t)(names - (const UCHAR *)buffer.bytes) + offset;
+    if (before + length > got) { errno = EIO; return NULL; }
     const WCHAR *w = (const WCHAR *)(names + offset);
     size_t n = length / sizeof(WCHAR);
     if (n >= 4 && wcsncmp(w, L"\\??\\", 4) == 0) {
@@ -1180,8 +1203,11 @@ int sys_open_dir(const char *path) {
     DWORD a = path_attributes(path);
     if (a == INVALID_FILE_ATTRIBUTES) return win_failed(path);
     if (!(a & FILE_ATTRIBUTE_DIRECTORY)) { errno = ENOTDIR; return -1; }
-    char *pattern = text_alloc(strlen(path) + 3);
-    if (pattern) sprintf(pattern, "%s\\*", path);
+    /* "C:" is where the drive's current directory is, and "C:\" its root */
+    size_t n = strlen(path);
+    int whole = n > 0 && (path[n - 1] == '\\' || path[n - 1] == '/' || (n == 2 && is_drive(path)));
+    char *pattern = text_alloc(n + 3);
+    if (pattern) sprintf(pattern, whole ? "%s*" : "%s\\*", path);
     return add_dir(pattern, -1);
 }
 
@@ -1322,9 +1348,10 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         asked[i] = events[i];
         Sock *s = sock_of(fds[i]);
         if (s) {
+            events[i] = 0;
             items[nsock].fd = s->s;
-            items[nsock].events = (short)(((events[i] & 1) ? POLLRDNORM : 0) | ((events[i] & 2) ? POLLWRNORM : 0) |
-                                          ((events[i] & 4) ? POLLRDBAND : 0));
+            items[nsock].events = (short)(((asked[i] & 1) ? POLLRDNORM : 0) | ((asked[i] & 2) ? POLLWRNORM : 0) |
+                                          ((asked[i] & 4) ? POLLRDBAND : 0));
             which[nsock++] = i;
             handles[i] = NULL;
             continue;
@@ -1334,9 +1361,9 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         others++;
     }
     ULONGLONG start = GetTickCount64();
-    /* WSAPoll, which nothing interrupts, waits in slices of 50 ms where the
-       user's interrupt is caught, which ends the wait (EINTR), as a signal
-       ends poll on POSIX */
+    /* WSAPoll and Sleep, which nothing interrupts, wait in slices of 50 ms
+       where the user's interrupt is caught, which ends the wait (EINTR), as a
+       signal ends poll on POSIX */
     int was = interrupted(interrupt);
     for (;;) {
         int ready = 0;
@@ -1357,18 +1384,20 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         if (nsock > 0) {
             for (int k = 0; k < nsock; k++) items[k].revents = 0;
             if (WSAPoll(items, (ULONG)nsock, timeout) == SOCKET_ERROR) { wsa_failed(); goto done; }
-            for (int k = 0; k < nsock; k++) {
+            for (int k = nsock; k-- > 0; ) {
                 short r = items[k].revents;
                 int i = which[k];
-                /* the end of the stream is ready to be read, as POLLHUP is on POSIX */
-                events[i] = ((r & (POLLRDNORM | POLLHUP)) ? 1 : 0) | ((r & POLLWRNORM) ? 2 : 0) | ((r & POLLRDBAND) ? 4 : 0);
-                if (events[i]) ready++;
+                /* one that is over or has failed is ready for both, as on POSIX */
+                events[i] = (((r & POLLRDNORM) ? 1 : 0) | ((r & POLLWRNORM) ? 2 : 0) | ((r & POLLRDBAND) ? 4 : 0) |
+                             ((r & (POLLHUP | POLLERR)) ? 3 : 0)) & asked[i];
+                if (events[i] || (r & POLLNVAL)) ready++;
+                else if (r) {   /* the others are waited for */
+                    events[i] = SYS_POLL_OVER;
+                    items[k] = items[--nsock];
+                    which[k] = which[nsock];
+                }
             }
-        } else if (ready == 0 && timeout != 0) {
-            if (n == 0 && microseconds < 0) Sleep(INFINITE);
-            if (n == 0) { sys_time_sleep(microseconds); result = 0; goto done; }
-            Sleep((DWORD)timeout);
-        }
+        } else if (ready == 0 && timeout != 0) Sleep(timeout < 0 ? INFINITE : (DWORD)timeout);
         int64_t spent = (int64_t)(GetTickCount64() - start) * 1000;
         if (ready == 0 && !was && interrupted(interrupt)) { errno = EINTR; goto done; }
         if (ready > 0 || microseconds == 0 || (microseconds > 0 && spent >= microseconds)) {
@@ -1918,7 +1947,7 @@ FILE *sys_fopen(const char *path, const char *mode) {
     return f;
 }
 int sys_open_flags(int mode) {
-    static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2};
+    static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2, 1};
     return flags[mode];
 }
 int sys_open_file(const char *path, int mode) {
@@ -1978,6 +2007,7 @@ int sys_dup(int fd) {
 int sys_dup2(int fd, int to) {
     if (sock_of(fd) || sock_of(to)) { errno = EBADF; return -1; }
     if (_dup2(fd, to) != 0) return -1;
+    if (fd != to) drop_locks(to);      /* with the file that was there */
     if (fd != to) set_flags(to, flags_of(fd) & ~FD_CLOSE_ON_EXEC);
     return to;
 }
@@ -2088,6 +2118,15 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
     errno = e;
     return r < 0 ? -1 : r;
 }
+/* A write at the end of a file, wherever that is by then: a seek and a write
+   are two, and another process may write between them. */
+static int append(HANDLE h, const char *buf, DWORD n) {
+    OVERLAPPED at;
+    DWORD written = 0;
+    memset(&at, 0, sizeof at);
+    at.Offset = at.OffsetHigh = 0xFFFFFFFF;
+    return WriteFile(h, buf, n, &written, &at) ? (int)written : win_failed(NULL);
+}
 /* O_APPEND: every write goes to the end; O_SYNC: every write is on the
    disk before it returns. */
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
@@ -2112,10 +2151,11 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     }
     int taken;
     for (int i = 0; (taken = sys_win_takes(fd, 1)) == 0; i++) comes_again(i);
-    if (f & FD_APPEND) _lseeki64(fd, 0, SEEK_END);
-    int r = _write(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
+    int at_end = (f & FD_APPEND) && GetFileType(h) == FILE_TYPE_DISK;
+    unsigned some = (unsigned)(n > 0x7fffffff ? 0x7fffffff : n);
+    int r = at_end ? append(h, buf, some) : _write(fd, buf, some);
     /* msvcrt has no errno for a pipe whose reader is gone (ERROR_NO_DATA) */
-    int e = r >= 0 ? 0 : _doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE ? EPIPE : errno;
+    int e = r >= 0 ? 0 : at_end ? errno : _doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE ? EPIPE : errno;
     sys_win_lets(taken);
     if (r < 0) { errno = e; return -1; }
     if ((f & FD_SYNC) && GetFileType(h) == FILE_TYPE_DISK) _commit(fd);
@@ -2230,9 +2270,17 @@ int sys_fcntl(int fd, int command, int argument) {
    kept here, a new lock of the process replaces its old ones where they
    meet, and F_GETLK looks here before it asks Windows, with a handle of
    its own, whether another process holds the range. A lock that is split
-   by an unlock is taken again for what is left. */
-typedef struct { int used, fd, type; int64_t start, end; } Lock;   /* [start, end) */
+   by an unlock is taken again for what is left, and one that a new lock was
+   to replace, where Windows refuses the new one. */
+typedef struct { DWORD volume, high, low; } FileId;
+typedef struct { int used, fd, type; int64_t start, end; FileId file; } Lock;   /* [start, end) */
 #define LOCKS 256
+static int file_id(HANDLE h, FileId *id) {
+    BY_HANDLE_FILE_INFORMATION bi;
+    if (!GetFileInformationByHandle(h, &bi)) return win_failed(NULL);
+    *id = (FileId){ bi.dwVolumeSerialNumber, bi.nFileIndexHigh, bi.nFileIndexLow };
+    return 0;
+}
 static Lock locks[LOCKS];   /* table_lock's */
 static int lock_range(HANDLE h, int type, int64_t start, int64_t end, int wait) {
     OVERLAPPED o;
@@ -2251,8 +2299,23 @@ static void unlock_range(HANDLE h, int64_t start, int64_t end) {
     uint64_t n = (uint64_t)(end - start);
     UnlockFileEx(h, 0, (DWORD)n, (DWORD)(n >> 32), &o);
 }
-/* take the process's locks of fd off [start, end), keeping what is left */
-static void release(int fd, HANDLE h, int64_t start, int64_t end) {
+/* whether the table can hold what is left of fd's locks without
+   [start, end), and one more where a lock is to come */
+static int has_room(int fd, int64_t start, int64_t end, int more) {
+    int room = -more;
+    TABLE_HOLD();
+    for (int i = 0; i < LOCKS; i++) {
+        const Lock *l = &locks[i];
+        if (!l->used) room++;
+        else if (l->fd == fd && l->end > start && l->start < end) room += 1 - (l->start < start) - (l->end > end);
+    }
+    TABLE_LET_GO();
+    return room >= 0;
+}
+/* take the process's locks of fd off [start, end), keeping what is left:
+   how many there were, and in gone what each had of the range */
+static int release(int fd, HANDLE h, int64_t start, int64_t end, Lock gone[LOCKS]) {
+    int n = 0;
     TABLE_HOLD();
     for (int i = 0; i < LOCKS; i++) {
         Lock *l = &locks[i];
@@ -2260,6 +2323,10 @@ static void release(int fd, HANDLE h, int64_t start, int64_t end) {
         unlock_range(h, l->start, l->end);
         Lock keep = *l;
         l->used = 0;
+        gone[n] = keep;
+        if (gone[n].start < start) gone[n].start = start;
+        if (gone[n].end > end) gone[n].end = end;
+        n++;
         for (int side = 0; side < 2; side++) {
             int64_t s0 = side == 0 ? keep.start : end, e0 = side == 0 ? start : keep.end;
             if (s0 >= e0 || lock_range(h, keep.type, s0, e0, 0) != 0) continue;
@@ -2268,6 +2335,7 @@ static void release(int fd, HANDLE h, int64_t start, int64_t end) {
         }
     }
     TABLE_LET_GO();
+    return n;
 }
 static void drop_locks(int fd) {
     TABLE_HOLD();
@@ -2283,11 +2351,13 @@ static int keep_lock(Lock l) {
     TABLE_LET_GO();
     return i < LOCKS;
 }
-/* whether the process holds a lock that meets [start, end) */
-static int locked_here(int64_t start, int64_t end) {
+/* whether the process holds a lock of the file that meets [start, end) */
+static int locked_here(FileId id, int64_t start, int64_t end) {
     int held = 0;
     TABLE_HOLD();
-    for (int i = 0; i < LOCKS; i++) held |= locks[i].used && locks[i].end > start && locks[i].start < end;
+    for (int i = 0; i < LOCKS; i++)
+        held |= locks[i].used && locks[i].end > start && locks[i].start < end && locks[i].file.volume == id.volume &&
+                locks[i].file.high == id.high && locks[i].file.low == id.low;
     TABLE_LET_GO();
     return held;
 }
@@ -2305,13 +2375,19 @@ static int set_lock(int fd, int command, int type, int whence, int64_t start, in
         if (!GetFileSizeEx(h, &size)) return win_failed(NULL);
         base = size.QuadPart;
     }
-    int64_t from = base + start, to = length == 0 ? INT64_MAX : base + start + length;
-    if (length < 0) { to = from; from = from + length; }
+    int64_t from, to = INT64_MAX;
+    if (__builtin_add_overflow(base, start, &from) || (length != 0 && __builtin_add_overflow(from, length, &to))) {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    if (length < 0) { int64_t end = from; from = to; to = end; }
+    FileId id;
+    if (file_id(h, &id) != 0) return -1;
     if (from < 0 || to < from) { errno = EINVAL; return -1; }
     out[0] = type; out[1] = whence; out[2] = start; out[3] = length; out[4] = 0;
     if (command == 5) {                                          /* F_GETLK */
         out[0] = 2;                                              /* F_UNLCK */
-        if (locked_here(from, to)) return 0;
+        if (locked_here(id, from, to)) return 0;
         HANDLE probe = ReOpenFile(h, GENERIC_READ, SHARE_ALL, 0);
         if (probe == INVALID_HANDLE_VALUE) return win_failed(NULL);
         if (lock_range(probe, type, from, to, 0) == 0) unlock_range(probe, from, to);
@@ -2324,17 +2400,21 @@ static int set_lock(int fd, int command, int type, int whence, int64_t start, in
        for writing, as POSIX has it; Windows locks for any handle */
     int access = access_of(h);
     if ((type == 0 && access == 1) || (type == 1 && access == 0)) { errno = EBADF; return -1; }
-    release(fd, h, from, to);
+    if (!has_room(fd, from, to, type != 2)) { errno = ENOLCK; return -1; }
+    if (type != 2 && cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
+    Lock gone[LOCKS];
+    int n = release(fd, h, from, to, gone);
     if (type == 2) return 0;                                     /* F_UNLCK */
-    if (cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
     if (lock_range(h, type, from, to, command == 7 && waits) != 0) {
         DWORD e = GetLastError();
+        for (int i = 0; i < n; i++)       /* as it was, unless another process was there first */
+            if (lock_range(h, gone[i].type, gone[i].start, gone[i].end, 0) == 0) keep_lock(gone[i]);
         errno = e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING ? EAGAIN : e == ERROR_OPERATION_ABORTED ? EINTR : errno_of_win(e);
         if (command != 7 || waits || errno != EAGAIN) return -1;
         out[1] = 0; out[2] = from; out[3] = to == INT64_MAX ? 0 : to - from;
         return -2;
     }
-    if (keep_lock((Lock){ 1, fd, type, from, to })) return 0;
+    if (keep_lock((Lock){ 1, fd, type, from, to, id })) return 0;
     unlock_range(h, from, to);
     errno = ENOLCK;
     return -1;
@@ -2653,7 +2733,12 @@ int sys_socketpair(int domain, int type, int protocol, int out[2]) {
     path_delete(name.sun_path);
     out[0] = new_sock(a);
     out[1] = new_sock(b);
-    if (out[0] < 0 || out[1] < 0) return -1;
+    if (out[0] < 0 || out[1] < 0) {
+        int e = errno;
+        for (int k = 0; k < 2; k++) if (out[k] >= 0) sys_close_fd(out[k]);
+        errno = e;
+        return -1;
+    }
     for (int k = 0; k < 2; k++) {
         Sock *made = sock_of(out[k]);
         made->domain = AF_UNIX;
@@ -2799,7 +2884,7 @@ int sys_accept(int fd) {
     ioctlsocket(a, FIONBIO, &off);
     return new_sock(a);
 }
-static int clamp(int64_t n) { return n > INT_MAX ? INT_MAX : (int)n; }
+static int clamp(int64_t n) { return n > INT_MAX ? INT_MAX : n < 0 ? 0 : (int)n; }
 int64_t sys_send(int fd, const char *buf, int64_t n, int flags) {
     SOCK_OR_FAIL(s, fd);
     int r = send(s->s, buf, clamp(n), flags);
@@ -2977,7 +3062,7 @@ char *sys_unix_path(const char *addr, int n) {
     memset(&un, 0, sizeof un);
     memcpy(&un, addr, (size_t)n < sizeof un ? (size_t)n : sizeof un);
     if (un.sun_family != AF_UNIX) return NULL;
-    snprintf(result, sizeof result, "%s", un.sun_path);
+    snprintf(result, sizeof result, "%.*s", (int)sizeof un.sun_path, un.sun_path);      /* it may have no NUL */
     return text(result);
 }
 /* The databases of hosts, protocols and services are Winsock's, which reads
@@ -4436,7 +4521,7 @@ static char *command_line(char *const argv[]) {
         if (n > (SIZE_MAX - cap - 3) / 2) { errno = E2BIG; return NULL; }
         cap += 2 * n + 3;
     }
-    char *line = malloc(cap), *o = line;
+    char *line = text_alloc(cap), *o = line;
     if (!line) return NULL;
     for (char *const *a = argv; *a; a++) {
         const char *s = *a;
@@ -4466,8 +4551,9 @@ static char *env_copy(const char *key, const char *fallback) {
 static int find_program(const char *path, int search, char **out) {
     char *exts = env_copy("PATHEXT", ".COM;.EXE;.BAT;.CMD");
     if (!exts) return -1;
-    const char *slash = strpbrk(path, "/\\"), *dot = strrchr(path, '.');
-    int has_ext = dot && (!slash || dot > strrchr(path, slash[0]));
+    const char *slash = NULL, *dot = strrchr(path, '.');      /* the last of either kind */
+    for (const char *p = path; (p = strpbrk(p, "/\\")) != NULL; p++) slash = p;
+    int has_ext = dot && (!slash || dot > slash);
     char *dirs = search && !slash && !is_drive(path) ? env_copy("PATH", "") : NULL;
     if (search && !slash && !is_drive(path) && !dirs) { free(exts); return -1; }
     const char *d = dirs ? dirs : "";
@@ -4560,8 +4646,8 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
        way (cmd.exe). Windows takes 32767 characters at most, which is
        E2BIG before the program is looked for, as execve counts the
        arguments before it opens the file. */
-    char *line = raw ? _strdup(raw) : command_line(argv);
-    if (!line) { errno = ENOMEM; return NULL; }
+    char *line = raw ? text(raw) : command_line(argv);
+    if (!line) return NULL;
     size_t units;
     WCHAR *wline = text16(line, strlen(line), &units);
     if (!wline) { free(line); return NULL; }
@@ -4573,9 +4659,11 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
     char *comspec = NULL;
     if (batch) {
         comspec = env_copy("COMSPEC", "C:\\Windows\\System32\\cmd.exe");
-        char *wrapped = comspec ? text_alloc(strlen(line) + strlen(program) + 32) : NULL;
-        if (!wrapped) { free(program); free(comspec); free(wline); free(line); return NULL; }
-        sprintf(wrapped, "cmd /d /s /c \"\"%s\" %s\"", program, strchr(line, ' ') ? strchr(line, ' ') + 1 : "");
+        char *arguments = comspec ? command_line(argv[0] ? argv + 1 : argv) : NULL;
+        char *wrapped = arguments ? text_alloc(strlen(arguments) + strlen(program) + 32) : NULL;
+        if (!wrapped) { free(arguments); free(program); free(comspec); free(wline); free(line); return NULL; }
+        sprintf(wrapped, "cmd /d /s /c \"\"%s\" %s\"", program, arguments);
+        free(arguments);
         free(line); line = wrapped; free(wline);
         wline = text16(line, strlen(line), &units);
         if (!wline || units > 32766) {
@@ -4631,8 +4719,10 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
                 unsigned long long h = strtoull(value, &end, 10);
                 HANDLE event = (HANDLE)(uintptr_t)h;
                 int duplicate = 0;
+                DWORD kept = 0;     /* (one that is no handle to be inherited would fail the start) */
                 for (int i = 0; i < nlist; i++) if (list[i] == event) duplicate = 1;
-                if (!*end && h != 0 && !duplicate && nlist < 6) list[nlist++] = event;
+                if (!*end && h != 0 && !duplicate && nlist < 6 && GetHandleInformation(event, &kept) &&
+                    (kept & HANDLE_FLAG_INHERIT)) list[nlist++] = event;
             }
         }
     SIZE_T size = 0;
@@ -4673,7 +4763,16 @@ static Child *spawn(const char *path, char *const argv[], char *const envp[], in
         return NULL;
     }
     if (job) {
-        AssignProcessToJobObject(job, pi.hProcess);
+        /* one that is not in its job would outlive it, and its limits */
+        if (!AssignProcessToJobObject(job, pi.hProcess)) {
+            error = GetLastError();
+            TerminateProcess(pi.hProcess, 1);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            free(child);
+            errno = errno_of_win(error);
+            return NULL;
+        }
         ResumeThread(pi.hThread);
     }
     CloseHandle(pi.hThread);
@@ -5178,11 +5277,11 @@ int sys_kill(int64_t pid, int signal) {
     if ((DWORD)pid == GetCurrentProcessId()) h = GetCurrentProcess();
     else if ((own = child_find(pid))) h = own->process;
     if (!h) {
-        h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+        h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, (DWORD)pid);
         if (!h) { errno = GetLastError() == ERROR_ACCESS_DENIED ? EPERM : ESRCH; return -1; }
     }
-    DWORD code = 0;
-    int running = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+    /* (its exit code may be that of one that runs, 259) */
+    int running = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
     int r = 0;
     if (!running && !own && h != GetCurrentProcess()) { errno = ESRCH; r = -1; }
     else if (signal == 2 && h == GetCurrentProcess() && interrupt_now()) { }   /* SIGINT to itself, caught: as Ctrl-C */
@@ -5199,10 +5298,24 @@ int sys_kill(int64_t pid, int signal) {
    handler; the seconds that were left of the one before. */
 static HANDLE alarm_timer = NULL;   /* table_lock's, both */
 static ULONGLONG alarm_due = 0;
+static VOID CALLBACK ring(PVOID data, BOOLEAN fired);
+/* a timer until alarm_due, or for as long as one can run, some 49 days,
+   after which ring sets the next; 0 where there is none */
+static int alarm_set(void) {
+    ULONGLONG now = GetTickCount64(), left = alarm_due > now ? alarm_due - now : 0;
+    if (CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, left > 0xF0000000u ? 0xF0000000u : (DWORD)left, 0, WT_EXECUTEONLYONCE)) return 1;
+    alarm_timer = NULL;
+    return 0;
+}
 __attribute__((force_align_arg_pointer))
 static VOID CALLBACK ring(PVOID data, BOOLEAN fired) {
     (void)data; (void)fired;
-    TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14);
+    TABLE_HOLD();
+    HANDLE rung = alarm_timer;       /* NULL: taken back as this one rang */
+    int early = rung && GetTickCount64() + 1000 < alarm_due && alarm_set();
+    if (early) DeleteTimerQueueTimer(NULL, rung, NULL);
+    TABLE_LET_GO();
+    if (rung && !early) TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14);
 }
 void sys_alarm_rings(void) { TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14); }
 int sys_alarm(int seconds) {
@@ -5215,11 +5328,8 @@ int sys_alarm(int seconds) {
         alarm_timer = NULL;
     }
     if (seconds > 0) {
-        if (!CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, (DWORD)seconds * 1000, 0, WT_EXECUTEONLYONCE)) {
-            left = win_failed(NULL);
-            alarm_timer = NULL;
-        }
         alarm_due = GetTickCount64() + (ULONGLONG)seconds * 1000;
+        if (!alarm_set()) left = win_failed(NULL);
     }
     TABLE_LET_GO();
     return left;
@@ -5345,8 +5455,10 @@ FILE *sys_fork_start(SysFork *f) {
     HANDLE child = started_vm->process;
     int image = _open_osfhandle((intptr_t)wr, _O_BINARY | _O_WRONLY);
     FILE *out = image >= 0 ? _fdopen(image, "wb") : NULL;
-    if (!out) {
-        if (image >= 0) _close(image); else CloseHandle(wr);
+    ForkFd *given = out ? malloc(FD_TABLE * sizeof *given) : NULL;
+    if (!given) {       /* the child finds no image, and ends */
+        if (out) fclose(out); else if (image >= 0) _close(image); else CloseHandle(wr);
+        child_take(started_vm);
         child_drop(started_vm);
         errno = ENOMEM;
         return NULL;
@@ -5355,9 +5467,8 @@ FILE *sys_fork_start(SysFork *f) {
     f->pipe_held = 0;
     setvbuf(out, NULL, _IOFBF, 1 << 20);   /* the image is the whole heap */
 
-    ForkFd *given = malloc(FD_TABLE * sizeof *given);
     uint32_t n = 0;
-    for (int fd = 0; given && fd < FD_TABLE; fd++) {
+    for (int fd = 0; fd < FD_TABLE; fd++) {
         HANDLE h = (HANDLE)_get_osfhandle(fd);
         HANDLE copy;
         if (fd == image || h == INVALID_HANDLE_VALUE || h == NULL || h == (HANDLE)(intptr_t)-2) continue;
@@ -6104,7 +6215,6 @@ static void term_put_unit(WCHAR u) {
 }
 
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
-    (void)interrupt;   /* (its event ends the wait) */
     HANDLE h = console_of(in);
     if (!h) { errno = ENOTTY; return -1; }
     ULONGLONG deadline = ms < 0 ? 0 : GetTickCount64() + (ULONGLONG)ms;
@@ -6120,12 +6230,17 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         DWORD wait = INFINITE;
         if (ms >= 0) {
             ULONGLONG now = GetTickCount64();
-            wait = now >= deadline ? 0 : (DWORD)(deadline - now);
+            wait = now >= deadline ? 0 : deadline - now > 1000000000 ? 1000000000 : (DWORD)(deadline - now);
         }
-        DWORD w = WaitForSingleObject(h, wait);
-        if (w == WAIT_TIMEOUT) return 0;
-        if (w != WAIT_OBJECT_0) { errno = errno_of_win(GetLastError()); return -1; }
+        /* the user's interrupt is no record of the console's: in slices, as sys_poll has it */
+        DWORD slice = interrupt && wait > 50 ? 50 : wait;
+        DWORD w = WaitForSingleObject(h, slice);
+        if (w != WAIT_TIMEOUT && w != WAIT_OBJECT_0) { errno = errno_of_win(GetLastError()); return -1; }
         if (interrupted_any()) return 0;
+        if (w == WAIT_TIMEOUT) {
+            if (ms >= 0 && GetTickCount64() >= deadline) return 0;
+            continue;
+        }
         DWORD waiting = 0;
         if (!GetNumberOfConsoleInputEvents(h, &waiting)) { errno = errno_of_win(GetLastError()); return -1; }
         if (waiting == 0) continue;
@@ -6310,6 +6425,9 @@ int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writab
     if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     if (offset < 0 || length <= 0) { errno = EINVAL; return -1; }
     if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    /* (a mapping that may be written to would make the file longer) */
+    LARGE_INTEGER size;
+    if (GetFileSizeEx(h, &size) && offset + length > (int64_t)size.QuadPart) { errno = EINVAL; return -1; }
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     int64_t gran = si.dwAllocationGranularity > 0 ? (int64_t)si.dwAllocationGranularity : 65536;

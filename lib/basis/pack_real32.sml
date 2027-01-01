@@ -32,10 +32,10 @@ struct
         val e = Word32.toInt (Word32.andb (Word32.>> (w, 0w23), bits 0wxFF))
         val f = Word32.toInt (Word32.andb (w, bits 0wx7FFFFF))
         val a =
-          if e = 255 then (if f = 0 then Real.posInf else Real.- (Real.posInf, Real.posInf))
+          if e = 255 then (if f = 0 then Real.posInf else Real.- (Real.posInf, Real.posInf))   (* a NaN of either sign *)
           else if e = 0 then Real.fromManExp {man = Real.fromInt f, exp = ~149}
           else Real.fromManExp {man = Real.fromInt (f + 8388608), exp = e - 150}
-        val x = if Word32.andb (w, signMask) = bits 0w0 then a else Real.~ a
+        val x = Real.copySign (a, if Word32.andb (w, signMask) = bits 0w0 then 1.0 else ~1.0)
       in Real32.fromLarge IEEEReal.TO_NEAREST x end   (* exact *)
   in
     fun toBytes r =

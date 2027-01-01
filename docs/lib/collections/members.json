@@ -249,7 +249,7 @@
    ]
   },
   "DYN_ARRAY": {
-   "doc": "Mutable dynamically resizing polymorphic arrays.\n\n",
+   "doc": "Mutable dynamically resizing polymorphic arrays.\n\nThe function that `app`, `appi`, `foldl`, `foldli`, `foldr` or `peek` calls\nmay change the array: the walk gives it every element as it is when it is\nreached, leaves out those removed before, and does not reach an element\nwhose index is not below the length at the start.\n\n",
    "page": "sig/DYN_ARRAY.md",
    "members": [
     {
@@ -934,7 +934,7 @@
      "kind": "val",
      "name": "insertWeighted",
      "spec": "val insertWeighted : 'a cache * key * 'a * int -> unit",
-     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.\n\nIf `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached\nwithout evicting other entries.\n\n**Raises** `Domain` if `weight < 0`.\n\n",
+     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.\n\nIf `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached\nwithout evicting other entries.\n\n**Raises** `Domain` if `weight < 0`, and `Overflow` if the total weight would pass `Int.maxInt`:\n`c` then has no entry for `k`.\n\n",
      "page": "sig/LRU_CACHE.md#val-insertweighted"
     },
     {

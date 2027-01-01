@@ -309,13 +309,23 @@ struct
   fun real_fmt_f (x, n) = Real.fmt (StringCvt.FIX (precision n)) x
   fun real_shortest x =
     let
+      (* the next decimal of as many digits, as runtime/prims.c has it *)
+      fun next (#"." :: ds) = #"." :: next ds
+        | next (#"9" :: ds) = #"0" :: next ds
+        | next (d :: ds) = Char.succ d :: ds
+        | next [] = raise Option
+      fun digits (#"E" :: ds) = #"E" :: next ds
+        | digits (c :: cs) = c :: digits cs
+        | digits [] = raise Option
+      fun above s = String.implode (List.rev (digits (List.rev (String.explode s)))) handle Option => s
+      fun reads s = case Real.fromString s of SOME y => Real.== (x, y) | NONE => false
+      val power = Real.== (#man (Real.toManExp x), 0.5)
       fun go k =
         let val s = Real.fmt (StringCvt.SCI (SOME k)) x
         in
-          if k >= 16 then s
-          else case Real.fromString s of
-                 SOME y => if Real.== (x, y) then s else go (k + 1)
-               | NONE => go (k + 1)
+          if k >= 16 orelse reads s then s
+          else if power andalso reads (above s) then above s
+          else go (k + 1)
         end
     in cSyntax (go 0) end
 
@@ -901,21 +911,21 @@ struct
       (case lookup h of SOME (Reader r) => readLine r | _ => NONE)
 
   (* at most n bytes, "" at end of file *)
-  fun file_read_vec (0, n) =
-      (case TextIO.inputN (TextIO.stdIn, n) of s => s)
+  fun file_read_vec (0, n) = (lastErrno := 0; TextIO.inputN (TextIO.stdIn, n))
     | file_read_vec (h, n) =
       if n < 0 then raise Size
       else
         (case lookup h of
            SOME (Reader (r as {buf, pos, ...})) =>
              let
+               val () = lastErrno := 0
                val buffered = String.size (!buf) - !pos
-               val () = if buffered <= 0 then ignore (fill r) else ()
+               val () = if buffered <= 0 then ignore (fill r) handle OS.SysErr (msg, e) => (lastError := msg; noteError e) else ()
                val have = String.size (!buf) - !pos
                val k = if n < have then n else have
                val s = String.substring (!buf, !pos, k)
              in pos := !pos + k; s end
-         | _ => "")
+         | _ => (lastErrno := 0; ""))
 
   (* What a seekable file has left; ~1 for anything else. The position is
      counted here and the size comes from fstat, because Poly/ML 5.7.1
@@ -983,14 +993,15 @@ struct
     | hostNameOf name =
       if String.size name < 2 orelse String.sub (name, 0) <> #"E" then NONE
       else SOME (String.map Char.toLower (String.extract (name, 1, NONE)))
-  fun sys_error_name e =
-    case Posix.Error.errorName (errorOf e) of
-      "" => ""
-    | name => cNameOf name
   fun sys_error_of_name name =
     case Option.mapPartial Posix.Error.syserror (hostNameOf name) of
       SOME e => SysWord.toInt (Posix.Error.toWord e)
     | NONE => ~1
+  (* "" for a number without a name, for which MLton and Poly/ML make one up
+     that is not read back; ~1 is what reading none back gives. *)
+  fun sys_error_name e =
+    let val name = cNameOf (Posix.Error.errorName (errorOf e))
+    in if e <> ~1 andalso sys_error_of_name name = e then name else "" end
 
   fun time_now () = Int.fromLarge (Time.toMicroseconds (Time.now ()))
   (* The processor times count from the start of the process, so they are
@@ -1068,7 +1079,14 @@ struct
     in difference * 60 end
     handle _ => raise Domain
 
-  fun date_format (format, parts, local') = Date.fmt format (dateOf (parts, local'))
+  (* Piece by piece between the NULs, at which the host's strftime stops, and
+     an empty one is itself: Poly/ML's Date.fmt "" raises Date. *)
+  fun date_format (format, parts, local') =
+    let
+      val date = dateOf (parts, local')
+      fun piece "" = ""
+        | piece format = Date.fmt format date
+    in String.concatWith "\000" (List.map piece (String.fields (fn c => c = #"\000") format)) end
 
   (* The status of the host's OS.Process.system is abstract; Posix.Process
      opens it, which is cheaper and safer than running the command here. *)
@@ -1116,7 +1134,7 @@ struct
         val t = Posix.FileSys.ST.mtime (Posix.FileSys.stat path)
                 handle e as OS.SysErr (_, SOME err) =>
                   if err = Posix.Error.nosys then OS.FileSys.modTime path else raise e
-      in Int.fromLarge (Time.toSeconds t) end, ~1)
+      in Int.fromLarge (Time.toSeconds t) end, valOf Int.minInt)
   fun os_set_time (path, seconds, now) =
     noted (fn () =>
       Posix.FileSys.utime (path, if now = 1 then NONE
@@ -1382,7 +1400,10 @@ struct
      0)
     handle OS.SysErr (_, e) => (noteError e; ~1)
 
-  fun posix_alarm n = Int.fromLarge (Time.toSeconds (Posix.Process.alarm (Time.fromSeconds (Int.toLarge n))))
+  (* what is left of the alarm in whole seconds, a part of one as one, as the
+     system counts them: 0 would be no alarm *)
+  fun posix_alarm n =
+    Int.fromLarge ((Time.toMicroseconds (Posix.Process.alarm (Time.fromSeconds (Int.toLarge n))) + 999999) div 1000000)
   fun posix_pause () = (Posix.Process.pause (); 0)
   fun posix_getpid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
   fun posix_getppid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getppid ()))
@@ -1396,7 +1417,7 @@ struct
                        handle OS.SysErr (_, e) => (noteError e; ~1)
   fun posix_getgroups () =
     List.map (fn g => SysWord.toInt (Posix.ProcEnv.gidToWord g)) (Posix.ProcEnv.getgroups ())
-    handle OS.SysErr (_, e) => (noteError e; [])
+    handle OS.SysErr (_, e) => (noteError e; [~1])
   fun posix_getlogin () = Posix.ProcEnv.getlogin () handle OS.SysErr (_, e) => (noteError e; "")
   fun posix_getpgrp () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpgrp ()))
   fun posix_setsid () = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.setsid ()))
@@ -1600,6 +1621,9 @@ struct
                                  handle OS.SysErr (_, e) => (noteError e; ~1)
   fun posix_mkfifo (path, mode) =
     (Posix.FileSys.mkfifo (path, Posix.FileSys.S.fromWord (SysWord.fromInt mode)); 0)
+    handle OS.SysErr (_, e) => (noteError e; ~1)
+  fun posix_mkdir (path, mode) =
+    (Posix.FileSys.mkdir (path, Posix.FileSys.S.fromWord (SysWord.fromInt mode)); 0)
     handle OS.SysErr (_, e) => (noteError e; ~1)
   fun posix_umask mask =
     SysWord.toInt (Posix.FileSys.S.toWord (Posix.FileSys.umask (Posix.FileSys.S.fromWord (SysWord.fromInt mask))))

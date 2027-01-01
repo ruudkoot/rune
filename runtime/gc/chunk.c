@@ -91,7 +91,7 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
         if (!slot) {
             c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
             if (!c) return NULL;
-            vm->gc.hint = (char *)c + size;
+            vm->gc.hint = (char *)c + ((size + CHUNK_SIZE - 1) & ~(size_t)(CHUNK_SIZE - 1));   /* (a huge chunk's size may be of no whole ones) */
             if (vm->gc.huge_pages) sys_mem_huge(c, size);
         }
         if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
@@ -227,6 +227,8 @@ void heap_chunks_release(VM *vm) {
     vm->gc.ngray_fibers = vm->gc.gray_fibers_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
+    free(vm->gc.begins);
+    vm->gc.begins = NULL;
     gc_seen_free(vm->seen);   /* the stack's summary (copy.c; the first fiber's: fibers_release) */
     vm->gc.born = vm->gc.queue = NULL;
     free(vm->gc_huge);
@@ -295,11 +297,16 @@ void heap_view(const VM *vm, View *view) {
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
-    /* the run first, so that a refusal (vm_try_alloc's) changes nothing */
+    /* the chunks first, so that a refusal (vm_try_alloc's) changes nothing */
     Chunk *run = NULL;
     if (size > CHUNK_ROOM) {
         run = may_fail ? chunk_try(vm, size, CHUNK_OLD, fields) : chunk_take(vm, size, CHUNK_OLD, fields);
         if (!run) return NULL;
+    }
+    Chunk *next = may_fail ? chunk_try(vm, 0, CHUNK_OLD, 1) : chunk_take(vm, 0, CHUNK_OLD, 1);
+    if (!next) {
+        if (run) chunk_give(vm, run);
+        return NULL;
     }
     vm->gc.last->used = vm->alloc.used;
     vm->gc.closed += vm->alloc.used;
@@ -309,11 +316,11 @@ Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
         run->used = size;
         chunk_append(vm, run);
         vm->gc.closed += size;
-        chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+        chunk_append(vm, next);
         alloc_view(vm);
         return (Obj *)chunk_payload(run);
     }
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+    chunk_append(vm, next);
     alloc_view(vm);
     Obj *o = (Obj *)vm->alloc.from;
     vm->alloc.used = size;
@@ -357,6 +364,14 @@ void heap_number(VM *vm) {
     nursery_number(vm, base);
 }
 
+/* the image is written: the lines given back */
+void heap_numbered(VM *vm) {
+    for (Chunk *c = vm->gc.first; c; c = c->next) {
+        free(c->lines);
+        c->lines = NULL;
+    }
+}
+
 uint64_t heap_offset_of(VM *vm, const void *p) {
     if (heap_is_young(vm, p)) return nursery_offset_of(vm, p);
     Chunk *c = chunk_of(p);
@@ -381,11 +396,14 @@ uint64_t heap_offset_of(VM *vm, const void *p) {
     return at;
 }
 
-/* Read back: the heap of the image's size, empty, with the nursery the VM
-   was given (vm->gc.nursery_size, set before) */
-void heap_read_begin(VM *vm, size_t size) {
+/* Read back: the heap of the image's size, empty, for a run of `used` bytes,
+   with the nursery the VM was given (vm->gc.nursery_size, set before); 0
+   where there is no memory for it */
+int heap_read_begin(VM *vm, size_t size, size_t used) {
     size_t nursery = vm->gc.nursery_size;
     heap_chunks_release(vm);
+    vm->gc.begins = calloc(used / 64 + 1, 1);
+    if (!vm->gc.begins) return 0;
     vm->gc.size = size;
     vm->gc.closed = 0;
     vm->gc.los_bytes = 0;
@@ -393,6 +411,7 @@ void heap_read_begin(VM *vm, size_t size) {
     chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
     nursery_start(vm, nursery);
     vm->alloc.used = 0;
+    return 1;
 }
 
 /* the place the run continues at, for heap_relocate: base is the offset
@@ -419,6 +438,7 @@ Obj *heap_read_take(VM *vm, size_t bytes, int fields) {
     HeapSeg *s = vm->gc.nsegs ? &vm->gc.segs[vm->gc.nsegs - 1] : NULL;
     uint64_t base = s ? s->base + s->len : 0;
     Obj *o;
+    vm->gc.begins[(size_t)(base >> 6)] |= (uint8_t)(1u << (base >> 3 & 7));
     if (vm->gc.nursery && bytes >= vm->gc.los_min) {
         o = los_alloc(vm, bytes, fields);
         read_segment(vm, base, (char *)o);
@@ -459,7 +479,8 @@ Obj *heap_read_take(VM *vm, size_t bytes, int fields) {
 /* The heap and every root were read with each pointer the offset of its
    object in the image's run, plus old_base (so that none is 0): each is
    turned into where that object is now, found among the segments of the
-   run by their bases. A pointer past the run makes the image unsound (0). */
+   run by their bases. A pointer to no object's beginning makes the image
+   unsound (0). */
 typedef struct Reloc {
     VM *vm;
     uint64_t total;      /* the bytes of the run */
@@ -470,7 +491,10 @@ static Obj *relocate_obj(Reloc *r, Obj *o) {
     uint64_t at = (uint64_t)((uintptr_t)o - r->old_base);
     HeapSeg *segs = r->vm->gc.segs;
     size_t n = r->vm->gc.nsegs;
-    if ((uintptr_t)o < r->old_base || at >= r->total || !n) { r->vm->gc.reloc_ok = 0; return NULL; }
+    if ((uintptr_t)o < r->old_base || at >= r->total || !n || (at & 7) || !(r->vm->gc.begins[(size_t)(at >> 6)] >> (at >> 3 & 7) & 1)) {
+        r->vm->gc.reloc_ok = 0;
+        return NULL;
+    }
     size_t lo = 0, hi = n;
     while (hi - lo > 1) {
         size_t mid = lo + (hi - lo) / 2;
@@ -484,6 +508,42 @@ static void relocate_value(Reloc *r, Value *v) {
     if (val_is_ptr(*v)) *v = mk_ptr(relocate_obj(r, val_ptr(*v)));
 }
 
+static int points_to(Value v, int kind) { return val_is_ptr(v) && obj_kind(val_ptr(v)) == kind; }
+/* Whether an object, its fields placed, is one that the code of every
+   engine may take it for by its kind alone: a closure's and a suspension's
+   first field a function of the program; what a partial application holds
+   and what it still wants as many as its closure's parameters, which are no
+   more than its function's locals; an exception's constructor and that
+   one's name what they are said to be, and no indirection to another. What
+   type a field is otherwise is the program's affair, as the operands of its
+   instructions are (docs/bytecode.md, What is trusted). */
+static int object_sound(const VM *vm, const Obj *o) {
+    const Program *p = &vm->prog;
+    const Value *f = obj_fields_c(o);
+    switch (obj_kind(o)) {
+    case K_CLOSURE: {
+        if (!val_is_imm(f[0])) return 0;
+        int64_t w = val_imm(f[0]);
+        if (w >= 0) return w < (int64_t)p->nfuncs && obj_contag(o) <= 1;
+        if (w == -1) {   /* a partial application, in both instruction sets */
+            if (obj_len(o) < 3 || obj_contag(o) < 1 || !points_to(f[1], K_CLOSURE)) return 0;
+            const Obj *c = val_ptr(f[1]);
+            const Value of = obj_fields_c(c)[0];
+            return val_is_imm(of) && val_imm(of) != -1
+                   && (uint64_t)obj_contag(o) + obj_len(o) - 2 == (obj_contag(c) ? obj_contag(c) : 1u);
+        }
+        int64_t fi = CLOSURE_NARY(w);
+        return fi < (int64_t)p->nfuncs && obj_contag(o) >= 2 && obj_contag(o) <= p->funcs[fi].nlocals;
+    }
+    case K_THUNK:
+        return !thunk_unevaluated(obj_contag(o)) || (val_is_imm(f[0]) && val_imm(f[0]) >= 0 && val_imm(f[0]) < (int64_t)p->nfuncs);
+    case K_IND: return !points_to(f[0], K_IND);
+    case K_EXN: return points_to(f[0], K_EXNCON);
+    case K_EXNCON: return points_to(f[0], K_STRING);
+    default: return 1;
+    }
+}
+
 /* the fields of one object, which must be one */
 static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (room < OBJ_HEADER_SIZE || obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) return 0;
@@ -492,6 +552,7 @@ static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
         for (uint64_t i = 0, n = obj_length(o); i < n; i++) relocate_value(r, &f[i]);
+        return r->vm->gc.reloc_ok && object_sound(r->vm, o);
     }
     return 1;
 }
@@ -519,7 +580,9 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
 #undef RELOCATE_VALUE
 #undef RELOCATE_OBJ
     free(vm->gc.segs);
+    free(vm->gc.begins);
     vm->gc.segs = NULL;
+    vm->gc.begins = NULL;
     vm->gc.nsegs = vm->gc.segs_cap = 0;
     return vm->gc.reloc_ok;
 }

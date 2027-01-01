@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 26 of 26 entries documented |
-| Tests | 176 checks of 23 entries |
+| Tests | 177 checks of 23 entries |
 | Source | [lib/basis/sig\_os\_file\_sys.sml](../../../../lib/basis/sig_os_file_sys.sml) |
 
 ## Synopsis
@@ -43,6 +43,12 @@ A directory is read as a stream: [`openDir`](#val-opendir), then [`readDir`](#va
 > **Implementation** `OS.FileSys/errors-are-SysErr`. Every failure raises
 > [`OS.SysErr`](../sig/OS.md#exn-syserr) carrying the reason the system gave; no operation here has an
 > exception of its own.
+
+> **Implementation** `OS.FileSys/no-name-has-a-NUL`. The system's names end at
+> a NUL, so that no file has one in its name. A path that has one raises
+> [`OS.SysErr`](../sig/OS.md#exn-syserr) with `inval`, and nothing is done; so does every other name
+> that a program gives the system: a file to open, a command and its
+> arguments, an environment, the address of a socket.
 
 ## Interface
 
@@ -337,9 +343,18 @@ val modTime : string -> Time.time
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
-<details><summary>Tests (5)</summary>
+> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before
+> 1970 is less than [`Time.zeroTime`](../sig/TIME.md#val-zerotime).
 
-For `OS.FileSys`, in [tests/basis/os.filesys.sml](../../../../tests/basis/os.filesys.sml): `new-file-is-now` &middot; `writing-updates` &middot; `other-file-unchanged` &middot; `missing-SysErr` (raises) &middot; `empty-SysErr` (raises)
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `OS.FileSys`, in [tests/basis/os.filesys.sml](../../../../tests/basis/os.filesys.sml): `*` &middot; `new-file-is-now` &middot; `writing-updates` &middot; `other-file-unchanged` &middot; `missing-SysErr` (raises) &middot; `empty-SysErr` (raises)
 
 </details>
 

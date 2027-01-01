@@ -60,8 +60,8 @@ val () =
         say "the first returns"
       end
   | "nested" =>
-      (OS.Process.atExit (fn () => print "NOT REACHED\n");
-       OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "NOT REACHED\n")); print "an action exits\n"; OS.Process.exit OS.Process.failure));
+      (OS.Process.atExit (fn () => print "the first action\n");
+       OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => let fun turns () = (Fiber.yield (); turns ()) in turns () end)); print "an action exits\n"; OS.Process.exit OS.Process.failure));
        ignore (Fiber.spawn (fn () => OS.Process.exit OS.Process.success)); ignore (wait 1))
   | "first" => ignore (wait 2)
   | "spawned" => (ignore (Fiber.spawn (fn () => (ignore (wait 3); print "NOT REACHED\n"))); ignore (wait 2))

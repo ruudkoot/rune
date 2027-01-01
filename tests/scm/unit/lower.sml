@@ -108,6 +108,7 @@ struct
         let val dir = base ^ "/" ^ prefix ^ "_" ^ ms ^ "_" ^ Int.toString (Stamp.fresh ()) ^ "_" ^ Int.toString n in
           if OS.FileSys.access (dir, []) then tryMk (n + 1)
           else (OS.FileSys.mkDir dir; dir)
+               handle e as OS.SysErr _ => if OS.FileSys.access (dir, []) then tryMk (n + 1) else raise e   (* made meanwhile *)
         end
       val dir = tryMk 0
     in
@@ -413,6 +414,32 @@ struct
                   app (C.Var fFib, [prim ("-", [C.Var n, litInt 2])])
                 ]))))
           ], app (C.Var fFib, [litInt 22]))
+      }
+    end
+
+  (* A procedure of 17 parameters, one more than a direct entry takes,
+     that calls itself inside an addition, called by one that calls itself:
+     big (17, ..., 1) = 1 + big (1, ..., 17) = 1 + (1 + 17), and one more *)
+  fun progManyParams () : C.program =
+    let
+      val fBig = nv () val f = nv () val k = nv ()
+      val ps = List.tabulate (17, fn _ => nv ())
+      val first = C.Var (List.hd ps)
+      val last = C.Var (List.last ps)
+    in
+      {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (fBig, namedLam ("big", ps,
+              C.If (prim (">", [first, last]),
+                prim ("+", [litInt 1, app (C.Var fBig, List.rev (List.map C.Var ps))]),
+                prim ("+", [first, last])))),
+            (f, namedLam ("f", [k],
+              C.If (prim ("=", [C.Var k, litInt 0]),
+                prim ("+", [litInt 1, app (C.Var fBig, List.tabulate (17, fn i => litInt (17 - i)))]),
+                app (C.Var f, [prim ("-", [C.Var k, litInt 1])]))))
+          ], app (C.Var f, [litInt 3]))
       }
     end
 
@@ -1466,6 +1493,10 @@ structure ScmLowerTestMain = Main (struct
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "fib" (fn () =>
       (ScmLowerTest.verifyAcrossAllBackends ("fib", ScmLowerTest.progFib (), SOME "17711");
+       ScmLowerTest.cleanupTempDirs ())
+      handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
+    Test.it "many-parameters" (fn () =>
+      (ScmLowerTest.verifyAcrossAllBackends ("many_params", ScmLowerTest.progManyParams (), SOME "20");
        ScmLowerTest.cleanupTempDirs ())
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "deep-tail-100k" (fn () =>

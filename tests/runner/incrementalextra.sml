@@ -187,7 +187,7 @@ struct
            (String.isSubstring "val v = <t 3> : t" (session s false ["use \"t.sml\";",
              "Compiler.addPrettyPrinter (fn _ => fn _ => fn (T n) => Compiler.PrettyString (\"<t \" ^ Int.toString n ^ \">\"));", "use \"v.sml\";"])))
     | "S54" =>
-        (custom s "t.sml v.sml"; ignore (session s false ["RuneCompiler.printDepth := 0;", "use \"t.sml\";", "use \"v.sml\";"]);
+        (custom s "t.sml v.sml"; ignore (session s false ["Compiler.printDepth := 0;", "use \"t.sml\";", "use \"v.sml\";"]);
          check s "cached entry did not echo at default depth" (String.isSubstring "val v = T 3 : t" (session s false ["use \"t.sml\";", "use \"v.sml\";"])))
     | "S55" =>
         (functorFixity s; b [] "y.sml a.sml c.sml main.sml";
@@ -487,7 +487,8 @@ struct
         let
           val () = own s ""
           val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = 2 end"
-          val () = put s "b.sml" "structure B = struct val v : A.t ref = A.x end"
+          (* a cell of its own: were it A.x, c.sml would name A.x *)
+          val () = put s "b.sml" "structure B = struct val v : A.t ref = ref (!A.x) end"
           val () = put s "c.sml" "val () = print (Int.toString (!B.v) ^ \"\\n\")"
           val () = put s "p.build" "a.sml b.sml c.sml"
           fun across wanted =
@@ -719,6 +720,59 @@ struct
           val () = edit s "a.sml" "\n(* f after f" "\n\n(* f after f"
           val () = checkBuild s [] "a.sml c.sml"
         in prints s "2 26" end
+    (* Two structures of one unit, of one interface, that a rename has
+       change places: what main.sml was compiled with is the unit's other
+       one, though the unit bound the name and what it names is alike. The
+       same where the unit's identity moves with the rename; and back, the
+       entry whose A was A holds, across it *)
+    | "S135" =>
+        let
+          val () = own s "--build p.build"
+          val () = put s "lib/pair/library.build" "exports (structure A, structure B)\npair.sml"
+          val pair = "structure A = struct val r = ref \"a\" end\nstructure B = struct val r = ref \"b\" end"
+          val () = put s "lib/pair/pair.sml" pair
+          val () = put s "main.sml" "val () = print (!A.r ^ \"\\n\")"
+          fun renamed yes = put s "p.build" ("libraries ./lib/pair" ^ (if yes then " (structure A as B, structure B as A)" else "") ^ " end\nmain.sml")
+          val () = renamed false
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "a"
+          val () = renamed true
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "b"
+          val () = (renamed false; edit s "main.sml" "\\n" "\\n\\n")
+          val () = checkBuild s [] "main.sml"
+          val () = (renamed true; put s "lib/pair/pair.sml" (pair ^ "\nstructure C = struct val n = 1 end"))
+          val () = checkBuild s [] "main.sml"
+          val () = prints s "b\n"
+          val () = renamed false
+          val () = checkBuild s [] ""
+        in prints s "a\n" end
+    (* The type of a structure's record, a polymorphic slot's a forall, and
+       of a functor's function in the unit's basis (Ty.records): Both and
+       Mono, of units before, are applied where a.sml and b.sml come from
+       the cache, with the record of b.sml's own argument in reach (Both),
+       to a structure of b.sml's, and to one that Both gave back *)
+    | "S136" =>
+        let
+          val () = own s "a.sml b.sml c.sml"
+          val () = put s "a.sml" "signature POLY = sig type 'a t val id : 'a -> 'a val mk : 'a -> 'a t structure D : sig val k : 'a -> 'b -> 'a end end\n\
+                                  \signature MONO = sig type 'a t val id : int -> int val mk : int -> int t structure D : sig val k : 'a -> int -> 'a end end\n\
+                                  \functor Mono (X : MONO) = struct\n\
+                                  \  datatype u = U of int X.t | W\n\
+                                  \  val a = X.id 3 fun same x = X.D.k x 0 val u = [U (X.mk 1), W]\nend"
+          val () = put s "b.sml" "functor Both (X : POLY) = struct structure R = Mono (X) val both = (X.id 1, X.id \"one\") structure Y = X end\n\
+                                  \structure Arg = struct type 'a t = 'a * int fun id x = x fun mk x = (x, 1) structure D = struct fun k x _ = x end end\n\
+                                  \structure A = Both (Arg)"
+          val () = put s "c.sml" "structure B = Both (A.Y)\nstructure C = Mono (B.Y)\nstructure D = Mono (Arg)\n\
+                                  \val () = print (Int.toString (A.R.a + B.R.a + D.a) ^ #2 B.both ^ B.R.same \"s\"\n\
+                                  \                ^ (case C.u of C.U (a, b) :: _ => Int.toString (a + b) | _ => \"?\") ^ \"\\n\")"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+          val () = prints s "9ones2"
+          val () = edit s "c.sml" "A.R.a + " ""
+          val () = checkBuild s [] "c.sml"
+          val () = prints s "6ones2"
+          val () = checkBuild s ["--functor-budget=0"] "a.sml b.sml c.sml"
+        in prints s "6ones2" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -729,7 +783,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134", "S135", "S136"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler

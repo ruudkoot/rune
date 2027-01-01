@@ -188,6 +188,12 @@ typedef struct Masm {
        brought up to date in the code of the instruction being emitted, in
        a straight line from where it was done, and not written since */
     uint64_t cur_reals;
+    /* the registers whose slot holds their home's word since the landing of
+       a call loaded them from there: no call and no sync writes them back,
+       until they are defined again or control may have come another way
+       (compile.c, emit_function). A slow path, made when the code is done,
+       knows of none */
+    uint64_t slots;
     void (*box_real)(void);   /* the helper that boxes a real into a slot (compile.c, jit_h_box_real) */
     void (*box_num)(void);    /* and the one that boxes an int or a word of 64 bits (jit_h_box_num) */
     /* --jit-dump: the marks of the code's roles (NULL: none kept), and
@@ -199,7 +205,10 @@ typedef struct Masm {
        run's count, added where it begins, has counted already: a run ends
        only where control goes elsewhere (performance M6, D9 B: counting
        per extended block), so a sync in its middle -- where C may raise,
-       or read the count -- gives the VM the count less these */
+       or read the count -- gives the VM the count less these. In a run
+       that leaves its count to where its branch leads (compile.c,
+       leaves_count) it is below zero, modulo 2^32: what is made already and
+       counted by nobody */
     uint32_t ahead;
 } Masm;
 /* whether the shape of R(s) is trusted for an object of kind (REP_PTR; a
@@ -313,7 +322,7 @@ void ms_writeback(Masm *m, uint32_t pc);
 void ms_reload_homes(Masm *m, uint32_t pc);
 void ms_writeback_call(Masm *m, uint32_t pc, uint32_t after, int32_t result);   /* at a call of an SML function, the homes the frame needs after it (at after; result: the register it returns into, or -1) */
 void ms_reload_clobbered(Masm *m, uint32_t pc);   /* after a call into C that touched no slot: the homes live at pc that C does not keep */
-void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d);   /* the homes live at pc loaded again, but d's (a call's result, M6) */
+void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d);   /* the homes live at pc loaded again, but d's (a call's result, M6), and remembered as in their slots (Masm.slots) */
 /* a call's landing (M6): r14 the caller's again, from the callee's, whose
    registers began past the caller's and a header */
 void ms_frame_back(Masm *m);
@@ -371,9 +380,10 @@ void ms_call(Masm *m, MsHelper helper);                            /* the VM as 
    registers clobber: the emitter writes them back (ms_writeback) before
    it sets the arguments, and this loads them again after */
 void ms_call_lean(Masm *m, MsHelper helper);
-void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not */
+void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not where the result alone goes there */
 /* the homes live at the instruction's start or at after that a call into C
-   would clobber -- d's not, the result goes there -- waiting in the VM's
+   would clobber -- d's not where it is live at after alone, the result goes
+   there -- waiting in the VM's
    cells as they are around a call of a helper that touches nothing of the
    VM (ms_call_pure's, and the lean helpers' of M5): saved before its
    arguments are set, which may be homes, and loaded again after */
@@ -454,6 +464,7 @@ void ms_decode_real(Masm *m, int xmm, AsmLabel *unless);            /* xmm := th
 void ms_tag_of_con_reg(Masm *m, int r);                             /* r := the tag of the constructor value in r */
 void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i);        /* R(d) := field i of the object in obj (a program's object: its length tested by the caller) */
 void ms_load_len(Masm *m, int r, int obj);                          /* r := the length of the object in obj (fields, or bytes of a string) */
+void ms_load_length(Masm *m, int r, int obj, AsmLabel *escape);     /* the same of an array, a vector or a string that may be long (value.h, LEN_ESCAPE): to escape where the header does not say its length */
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);  /* to unless where the object in obj has not exactly n fields */
 void ms_load_contag(Masm *m, int r, int obj);                       /* r := the constructor tag of the object in obj */
 void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);   /* to unless where the object in obj has not more than n fields (an index n is out) */

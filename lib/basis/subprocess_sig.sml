@@ -53,7 +53,8 @@ sig
      at their default actions. A program that cannot be run is, on POSIX, a
      child that exits with 126.
 
-     Raises: `OS.SysErr` when the child cannot be started. *)
+     Raises: `OS.SysErr` when the child cannot be started, and with `inval`
+     for a limit below 0. *)
   val spawn : {program : string, args : string list, env : string list option, search : bool,
                dir : string option, stdin : int option, stdout : int option, stderr : int option,
                group : bool, limits : limits} -> pid

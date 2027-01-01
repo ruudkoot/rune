@@ -14,6 +14,7 @@ struct
     val link' = _prim "posix_link" : string * string -> int
     val symlink' = _prim "posix_symlink" : string * string -> int
     val mkfifo' = _prim "posix_mkfifo" : string * int -> int
+    val mkdir' = _prim "posix_mkdir" : string * int -> int
     val umask' = _prim "posix_umask" : int -> int
     val ftruncate' = _prim "posix_ftruncate" : int * int -> int
     fun check r = if r < 0 then raise RuneError.lastError () else r
@@ -25,7 +26,7 @@ struct
       | nonEmpty p = p
   in
     fun fdToWord (fd : file_desc) = SysWord.fromInt fd
-    fun wordToFD w = SysWord.toInt w
+    fun wordToFD w = SysWord.toIntX w
     fun fdToIOD (fd : file_desc) = RuneIODesc.FD fd
     fun iodToFD (RuneIODesc.FD fd) = SOME fd
 
@@ -121,23 +122,14 @@ struct
     fun ftruncate (fd, length) = ignore (check (ftruncate' (fd, Position.toInt length)))
 
     (* "creates a new directory named s with protection mode m (as modified
-       by the umask)". The directory of OS.FileSys gets every permission the
-       mask leaves; the mask is widened by those that m does not give while
-       it is made. *)
-    fun mkdir (path, perms) =
-      let
-        val mask = umask' 0
-        fun restore () = ignore (umask' mask)
-      in
-        ignore (umask' (Word.toInt (Word.orb (Word.fromInt mask, Word.andb (Word.notb perms, 0w511)))));
-        (RuneFileSys.mkDir path; restore ()) handle e => (restore (); raise e)
-      end
+       by the umask)" *)
+    fun mkdir (path, perms) = ignore (check (mkdir' (path, Word.toInt perms)))
 
     type dev = int
     type ino = int
-    fun wordToDev w : dev = SysWord.toInt w
+    fun wordToDev w : dev = SysWord.toIntX w
     fun devToWord (d : dev) = SysWord.fromInt d
-    fun wordToIno w : ino = SysWord.toInt w
+    fun wordToIno w : ino = SysWord.toIntX w
     fun inoToWord (i : ino) = SysWord.fromInt i
 
     (* Posix.FileSys.ST: what `stat` reports about a file, and the functions

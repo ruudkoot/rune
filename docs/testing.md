@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the fourteen corruptions its switch
+`register/@regverify-*`: the nineteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -124,7 +124,7 @@ the check of the stack code's, at level 2, are `stack/@rbccheck-*`, six
 corruptions `RUNE_RBCCHECK_INJECT` makes and one at a link of units, each
 refused with its own message ([ir.md](ir.md), *The stack target*); and
 `AstLint`, the check of the elaborated Core (level 2; [ir.md](ir.md),
-*AstLint*), whose are `compiler/astlint-faults`: the twenty corruptions
+*AstLint*), whose are `compiler/astlint-faults`: the twenty-four corruptions
 `RUNE_ASTLINT_FAULT` makes of what it reads.
 `RUNE_LINT=1` lints at the boundaries alone, `RUNE_LINT=0` runs only what
 is always on, and `RUNE_LINT=` (empty) what each program runs by itself:
@@ -258,7 +258,11 @@ errors, each after the output of the recipe that failed (at most 14 lines
 of it, from its `--trace` line), not the end of make's output, which under
 `-k -j` is whatever finished last; the other tests run. A filtered run makes only what its tests need:
 `bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
-tests run, not rhc (the test `runner/dry-run-needs`). What `make
+tests run, not rhc (the test `runner/dry-run-needs`). A test that counts on
+units of the frozen Basis names `lib/cache/indexes`, which `make basis-cache`
+makes: a compiler takes none from the layer that an older one left, so that
+`incremental/*`, `cache-random/*` and the mutants of the cache would pass or
+fail for that alone. What `make
 check-tools` built that no other test runs is a test of its own that it
 builds, `built/NAME` (the builder compiled by Rune, the server's contexts
 tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).
@@ -308,7 +312,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
 | `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 13,000 s of CPU, about 16 minutes with this machine to itself |
-| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 330,000 s of CPU, 11 h here at `-j 8`; less than two hours in CI, in twelve jobs at once |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
 `bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
@@ -673,8 +677,13 @@ and line, and each function's name to one place, at its first line, the
 second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
-stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
-register, JIT and native stress
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`.
+`jit/@made-*` are register programs that no compiler writes and the VM takes
+(`tests/register/made-*.rasm`, in the text of `tests/runner/bytecode.sml`),
+interpreted and at each tier. `aot/@escape` is native code on the VM where an
+object of 2^21 elements has the escape of its length (`LEN_ESCAPE`), by a
+compiler made for that VM, and `loop-switch/*` the VMs whose loops are a
+`switch`; both are the level campaign's. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 
@@ -3624,7 +3633,10 @@ datatype is declared, where the loaders would refuse the program
 and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
 constructor at position 65,536 has a field, more than rhc's tags of 16
 bits tell apart, is refused by rhc once, at that constructor (the
-haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+haskell2010 roadmap's D42). `scale/jumps` runs two matches of a pair at
+17,000 rules, and at 1,023 of which one has an or-pattern, in fewer
+instructions than a tenth of the rules: each is a jump on what it matches,
+never the rules tried in turn. `scale/hs-bools` holds rhc's bytecode linear
 in the `Bool`s a program evaluates and asks nothing of, each such case of
 which Core to Mid once made an `if` with the rest in both arms, nested
 k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
@@ -3722,6 +3734,33 @@ sizes at which they do.
 prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `concurrency/tsan/vms/*` under the thread sanitizer. By hand it is
 `bin/rune-test vm-state-copies short zebra-jit-all`.
+
+### What the VM is given
+
+`vm-files/*` (`check`; `tests/runner/vmfiles.sml`, with the program
+`tests/runtime/vmfiles.sml`) hold what the VM is given besides a program:
+the options that `--restore` takes as a start does, and the count
+of a world that `Runtime.restore` carries on, the same in every engine
+(`options`); a world that a program with native code carries on, which may be
+saved again (`native`); memory that the system refuses, a long time zone
+and the log of the collections (`surroundings`); a stack of so many bytes, whose
+end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
+room for (`foreign`); and the census VM (`census`).
+
+They hold, too, what the VM refuses of a file that no compiler makes
+([bytecode.md](bytecode.md), *What is checked*), which
+`tests/runner/vmcrafted.sml` writes: bytecode of both instruction sets, each
+file wrong in one thing and refused with the message that names it
+(`bytecode`; `low-level/basic/vm-refusals` has what is read before the
+code), and images whose objects, pointers, frames or length are changed
+(`images`). Of the level campaign are the same images on a machine of 32 bits
+and on a big-endian one (`images-32`, `images-ppc64`); a thousand images with four bytes
+changed at places that a fixed sequence gives, each refused or carried on to
+an end that a program has, under the address sanitizer (`mutants-asan`); the functions
+of the C library that the other builds ask for by an older version, called under
+that sanitizer, whose library has them too (`library-asan`); the tables
+of native code (`native-tables`); and a unit without its representations
+(`unit`).
 
 ### Operations that wait
 
@@ -3961,8 +4000,10 @@ of its input, as the options of a `.vmargs` file are.
 `fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
-here; of those that wait it holds what they print, on Windows' backend and,
-under qemu, on a Linux that cannot read without waiting (`preadv2`). It runs
+here, on Windows to those of the first way there, where a fiber waits for the
+write of each `print`, some steps more than here; of those that wait it holds
+what they print, on Windows' backend and, under qemu, on a Linux that cannot
+read without waiting (`preadv2`). It runs
 `engines` on those of 32 bits, of the other byte order and of the stack
 bytecode. A park inside a callback of foreign code is in `ffi/runtime`
 (`tests/ffi/callback-fibers.sml`), and so are the foreign calls that are
@@ -3981,7 +4022,10 @@ Windows. The builds are those at `-O1`, whole and by halves, with no slice, at
 those of 2, 7 and 50 and by the clock, and the collector's stress collects a
 seventh as often as here. `suite/NAME` under each is a program of
 `fibers/suite`, on its three profiles, with half of its functions native too;
-on Windows what it prints alone is held, and not its counts. There a test's
+on Windows what it prints alone is held, and not its counts, as of `rings` and
+`lazyrings`, where a fiber is busy while another's write goes on; nor how often
+any program there switches, which a fiber does for a write that is not over at
+once. There a test's
 output is a pipe, for which the fiber that prints waits, and `sieve-fibers`
 ends while its other fibers still run: how far they get meanwhile is the
 machine's. With the output in a file its counts are the same each time.
@@ -4901,7 +4945,12 @@ of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
 F15 to F18 take out of a value's fingerprint what a call of it does, the
 body a client copies, how its worker takes its arguments and the constant it is
 (ir-and-optimization M4 and M9: `fact-effects`, `fact-body`, `fact-worker`,
-`fact-constant`, `fp-oracle`). The 13 that survived E18:
+`fact-constant`, `fp-oracle`), and F19 and F20 the last two out of the hashes
+that say them of a global by the unit or the body that names it, a unit's
+identity and a kept body's hash: a client that has the value through another
+unit's structure (`fact-reexport`, `fact-reexportworker`), or through the body
+of a marked functor (`fact-inlfunctorconstant`), would be taken from the cache with
+the old constant. The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|

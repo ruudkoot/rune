@@ -132,7 +132,7 @@ struct
     type speed = int
     val compareSpeed = Int.compare
     fun speedToWord (s : speed) = SysWord.fromInt s
-    fun wordToSpeed w : speed = SysWord.toInt w
+    fun wordToSpeed w : speed = SysWord.toIntX w
     val b0 = named "B0"
     val b50 = named "B50"
     val b75 = named "B75"

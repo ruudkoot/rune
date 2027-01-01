@@ -94,12 +94,20 @@ struct
     if le (a, b) then b else if le (b, a) then a else if conish a andalso conish b then RCON else ANY
 
   (* A register's cell: its representation, or UNSET, and a fact of its
-     value, in one int: (rep + 1) + 16 * fact. A fact is 0, none; 1 + t, a
-     constructor of tag t; ~1 - i, one of a tag of the i-th set of the
-     function's (sets), of two tags or more; notBase + t, one of another tag
-     than t; closBase + i, a closure of the function of index i. *)
-  val notBase = 65537
-  val closBase = 131074
+     value, in one int: (rep + 1) + 16 * fact. A fact is 0, none; ~1 - i, a
+     constructor of a tag of the i-th set of the function's (sets), of two
+     tags or more; else one of three of a number k, by its rest by 3: one of
+     tag k, one of another tag than k, a closure of the function of index k.
+     Of a number too large for a cell in an int of 31 bits it says nothing. *)
+  val mostFact = 20000000
+  fun factOfTag k = if k < 0 orelse k > mostFact then 0 else 3 * k + 1
+  fun factOfOther k = if k < 0 orelse k > mostFact then 0 else 3 * k + 2
+  fun factOfClosure k = if k < 0 orelse k > mostFact then 0 else 3 * k + 3
+  fun isTag fact = fact > 0 andalso fact mod 3 = 1
+  fun isOther fact = fact > 0 andalso fact mod 3 = 2
+  fun isClosure fact = fact > 0 andalso fact mod 3 = 0
+  (* the number of a fact above 0 *)
+  fun numberOf fact = (fact - 1) div 3
   fun cRep x = x mod 16 - 1
   fun cFact x = x div 16
   fun cell (r, fact) = r + 1 + 16 * fact
@@ -199,8 +207,9 @@ struct
                rd = rd, wr = wr,
                (* one that only reads and writes its operands -- making a
                   constructor, taking one apart, reading the closure at
-                  most -- and goes on; but BLACKHOLE, whose place has a rule *)
-               simple = Vector.sub (R.listAt, opc) < 0 andalso opc <> R.BLACKHOLE
+                  most -- and goes on; but BLACKHOLE and RESULTX, whose places
+                  have a rule *)
+               simple = Vector.sub (R.listAt, opc) < 0 andalso opc <> R.BLACKHOLE andalso opc <> R.RESULTX
                         andalso List.all (fn R.ReadsClosure => true | _ => false) implicit andalso List.null order
                         andalso Vector.sub (R.imageOnly, opc) = NONE andalso Vector.sub (R.flow, opc) = R.Next
                         andalso Vector.sub (R.handlers, opc) = R.Keeps}
@@ -401,6 +410,12 @@ struct
           val dueOp = ref ~1
           val dueRep = ref ANY
           val dueFrom = ref ~1
+          (* the instruction, by number, that last took a value of what a
+             CALLK returned, its RESULT or a RESULTX, and which: the next
+             may be a RESULTX of a later one *)
+          val tookAt = ref ~1
+          val took = ref 0
+          fun taken k = (tookAt := !ninstr; took := k)
           (* what a handler's block begins with, where it is due *)
           val begins = ref ~1
           (* the JUMPs of a SWITCH's table still due, its subject, the tag
@@ -417,7 +432,7 @@ struct
           fun setOf fact = Array.sub (!sets, ~1 - fact)
           (* the fact of one of the tags of a set of one or more *)
           fun oneOf (s : S.set) : int =
-            if #1 s = 1 then 1 + hd (S.keys s)
+            if #1 s = 1 then factOfTag (hd (S.keys s))
             else
               let val n = !nsets val old = !sets
               in
@@ -426,43 +441,42 @@ struct
                 nsets := n + 1;
                 ~1 - n
               end
-          fun saysTags fact = fact < 0 orelse fact >= 1 andalso fact < notBase
-          fun saysNot fact = fact >= notBase andalso fact < closBase
+          fun saysTags fact = fact < 0 orelse isTag fact
           (* what is known of a value of the one fact or the other, each a
              tag or a set *)
           fun either (fx, fy) =
             if fx > 0 andalso fy > 0 then
-              (if fx + fy = 3 then ~1 else oneOf (S.ofList [fx - 1, fy - 1]))
+              (if numberOf fx + numberOf fy = 1 then ~1 else oneOf (S.ofList [numberOf fx, numberOf fy]))
             else if fx > 0 then either (fy, fx)
             else
               let val sx = setOf fx
               in
-                if fy > 0 then (if S.member (sx, fy - 1) then fx else oneOf (S.add (sx, fy - 1)))
+                if fy > 0 then (if S.member (sx, numberOf fy) then fx else oneOf (S.add (sx, numberOf fy)))
                 else
                   let val sy = setOf fy
                   in if S.subset (sy, sx) then fx else if S.subset (sx, sy) then fy else oneOf (S.setUnion (sx, sy)) end
               end
-          (* a negated tag fact (notBase + t) joined with a positive tag fact
-             keeps the negation: if any reaching path proved s <> t, an
-             unguarded DECON/FIELD of tag t at the join is unsound *)
+          (* a fact of another tag than t joined with one of tags keeps
+             the first: if any reaching path proved s <> t, an unguarded
+             DECON/FIELD of tag t at the join is unsound *)
           fun meetFact (fx, fy) =
             if fx = fy then fx
             else if saysTags fx andalso saysTags fy then either (fx, fy)
-            else if saysNot fx andalso saysTags fy then fx
-            else if saysNot fy andalso saysTags fx then fy
+            else if isOther fx andalso saysTags fy then fx
+            else if isOther fy andalso saysTags fx then fy
             else 0
           (* the fact of a value of this one on the way where a test says its
              tag is t, and on that where it says another: NONE, where no
              value takes the way *)
           fun withTag (fact, t) =
-            if fact < 0 then (if S.member (setOf fact, t) then SOME (1 + t) else NONE)
-            else if saysTags fact andalso fact <> 1 + t then NONE
-            else SOME (1 + t)
+            if fact < 0 then (if S.member (setOf fact, t) then SOME (factOfTag t) else NONE)
+            else if isTag fact andalso numberOf fact <> t then NONE
+            else SOME (factOfTag t)
           fun without (fact, t) =
             if fact < 0 then
               let val s = setOf fact in SOME (if S.member (s, t) then oneOf (S.drop (s, t)) else fact) end
-            else if saysTags fact then (if fact = 1 + t then NONE else SOME fact)
-            else SOME (notBase + t)
+            else if isTag fact then (if numberOf fact = t then NONE else SOME fact)
+            else SOME (factOfOther t)
           fun meetCell (x, y) =
             if x = y then x
             else if cRep x = UNSET orelse cRep y = UNSET then cUnset
@@ -636,7 +650,7 @@ struct
                       setCell (d, cell (q, cFact x)))
               end
           fun factOf r = if r < 0 orelse r >= nl1 then 0 else cFact (Array.sub (!c, r))
-          fun closOf r = let val f = factOf r in if f >= closBase then f - closBase else ~1 end
+          fun closOf r = let val f = factOf r in if isClosure f then numberOf f else ~1 end
           fun setFact (r, fact) = if r < 0 orelse r >= nl1 then () else setCell (r, cell (cRep (Array.sub (!c, r)), fact))
           fun stop () = reach := false
           fun leaving opc = if !depth = 0 then () else breach (opName opc ^ " with " ^ i2s (!depth) ^ " handlers pushed")
@@ -703,7 +717,7 @@ struct
             | _ =>
                 if opc = R.CONTAG then define (TagOf (valueIn (nth (ops, 1))))
                 else if opc = R.INT then
-                  let val k = nth (ops, 1) in if k >= 0 andalso k < notBase - 1 then define (Small k) else fresh () end
+                  let val k = nth (ops, 1) in if k >= 0 then define (Small k) else fresh () end
                 else if opc = R.ENV then again (captured, nth (ops, 1))
                 else if opc = R.GLOBAL then again (globals, nth (ops, 1))
                 else fresh ()
@@ -714,8 +728,8 @@ struct
             | (k, v) :: wr =>
                 let
                   val y = made (opc, ops, v)
-                  val y = if #tag info >= 0 then cell (cRep y, 1 + nth (ops, #tag info))
-                          else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, closBase + i))
+                  val y = if #tag info >= 0 then cell (cRep y, factOfTag (nth (ops, #tag info)))
+                          else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, factOfClosure i))
                           else y
                 in write (opc, nth (ops, k), y, numbered (opc, ops, v)); writes (opc, ops, info, wr) end
           (* the reads of the list, each holding the same, or what the
@@ -745,9 +759,9 @@ struct
               if fact < 0 then
                 breach (opName opc ^ " of tag " ^ i2s want ^ " where the ways here say "
                         ^ String.concatWith " or " (List.map i2s (S.keys (setOf fact))))
-              else if saysTags fact andalso fact <> 1 + want then
-                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s (fact - 1))
-              else if fact = notBase + want then
+              else if isTag fact andalso numberOf fact <> want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s (numberOf fact))
+              else if isOther fact andalso numberOf fact = want then
                 breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says not " ^ i2s want)
               else ()
             end
@@ -807,8 +821,8 @@ struct
                 else SOME (if fx < 0 then fx else if fy < 0 then fy else 0)
               val changed = case both of SOME 0 => [] | _ => xs @ ys
             in
-              if saysTags fy andalso fy > 0 then test (l, xs, fy - 1, jumps)
-              else if saysTags fx andalso fx > 0 then test (l, ys, fx - 1, jumps)
+              if isTag fy then test (l, xs, numberOf fy, jumps)
+              else if isTag fx then test (l, ys, numberOf fx, jumps)
               else
                 case (both, jumps) of
                   (SOME fact, true) => let val e = !same in equal (); arrive (l, 0, changed, fact); same := e end
@@ -838,6 +852,7 @@ struct
             in
               if !dueOp = opc andalso opc = R.RESULT andalso !begins < 0 then
                 (ninstr := !ninstr + 1; dueOp := ~1;
+                 if !dueFrom = R.CALLK then taken 0 else ();
                  case ops of [d] => write (opc, d, cell (!dueRep, 0), fresh ()) | _ => breach ("the operands of " ^ opName opc))
               else if !dueOp >= 0 orelse !begins >= 0 then instr' (opc, ops)
               else if #simple info then
@@ -938,6 +953,23 @@ struct
                     let val pn = nth (ops, k)
                     in readsEach (opc, if pn >= 0 andalso pn < nprims then Vector.sub (primArgs, pn) else Vector.fromList [], list, 0) end
                 | SOME _ => readsAny list
+              (* the values a RETN returns, the first where its caller takes a
+                 RET's, and the places a caller takes the others from (VM_RETS
+                 of them, runtime/vm.h) *)
+              val () =
+                if opc = R.RETN then
+                  (if List.length list >= 2 andalso List.length list <= 16 then () else breach ("RETN of " ^ i2s (List.length list) ^ " values, not from 2 to 16");
+                   case list of r :: _ => need (opc, r, declaredResult, 100) | [] => ())
+                else if opc = R.RESULT then (if left andalso !dueFrom = R.CALLK then taken 0 else ())
+                else if opc = R.RESULTX then
+                  let val i = nth (ops, 1)
+                  in
+                    if !tookAt = !ninstr - 1 andalso i > !took andalso i < 16 then ()
+                    else breach ("RESULTX of place " ^ i2s i
+                                 ^ (if !tookAt = !ninstr - 1 then " after place " ^ i2s (!took) else " where no CALLK's RESULT comes just before"));
+                    taken i
+                  end
+                else ()
               (* which primitives it names *)
               val () =
                 if #image info < 0 orelse #prim info < 0 then ()
@@ -995,13 +1027,20 @@ struct
                     (* by hand *)
                     test (l, alike (nth (ops, 0)), nth (ops, 2), false)
                   else if opc = R.FORCE then
-                    (* FORCE goes on only where its value is a suspension,
-                       a pointer, which ENTER then reads: where it holds an
-                       int -- a value cast into a suspension and captured,
-                       of the closure's slot -- it jumps (by hand; docs/ir.md,
+                    (* FORCE writes its value where it jumps, and goes on only
+                       where register s holds a suspension, a pointer, which
+                       ENTER then reads: one declared to hold an int -- a
+                       value cast into a suspension and captured, of the
+                       closure's slot -- it never does (by hand; docs/ir.md,
                        Suspensions) *)
-                    let val s = nth (ops, 1)
-                    in arrive (l, 0, [], 0); setCell (s, cell (RPTR, 0)) end
+                    let val d = nth (ops, 0) val s = nth (ops, 1)
+                    in
+                      arrive (l, 0, [], 0);
+                      if not (le (RPTR, decl s)) then stop ()
+                      else
+                        (if d <> s andalso okReg d then setCell (d, cUnset) else ();
+                         if okReg s then setCell (s, cell (RPTR, 0)) else ())
+                    end
                   else arrive (l, 0, [], 0)
               | R.Jump => (arrive (l, 1, [], 0); stop ())
               | R.Return => (leaving opc; stop ())
@@ -1053,7 +1092,7 @@ struct
                   if opc = R.JUMP then
                     (case ops of
                        [l] => if !tableSubject < 0 then arrive (l, 3, [], 0)
-                              else if isSome (withTag (!tableFact, !tableTag)) then arrive (l, 3, alike (!tableSubject), 1 + !tableTag)
+                              else if isSome (withTag (!tableFact, !tableTag)) then arrive (l, 3, alike (!tableSubject), factOfTag (!tableTag))
                               else ()
                      | _ => breach "the operands of a SWITCH's JUMP")
                   else breach ("a SWITCH's table that has " ^ opName opc);
@@ -1067,10 +1106,10 @@ struct
                   if !table > 0 orelse !tableSubject < 0 then ()
                   else if saysTags (!tableFact) then
                     let
-                      val s = if !tableFact < 0 then setOf (!tableFact) else S.ofList [!tableFact - 1]
+                      val s = if !tableFact < 0 then setOf (!tableFact) else S.ofList [numberOf (!tableFact)]
                       val past = S.foldSet (fn (t, s) => if t < !tableTag then S.drop (s, t) else s) s s
                     in if #1 past = 0 then stop () else learn (alike (!tableSubject), oneOf past) end
-                  else List.app (fn r => if saysNot (factOf r) then setFact (r, 0) else ()) (alike (!tableSubject)))
+                  else List.app (fn r => if isOther (factOf r) then setFact (r, 0) else ()) (alike (!tableSubject)))
                else instr (opc, ops))
 
           fun items ([], _) = ()
@@ -1176,6 +1215,11 @@ struct
        image      a PRIMPUSH made a PRIM
        closure    a CLOSURE made of a function of arity 2
        claim      a BLACKHOLE put after the RESULT of the next call
+       retn       a RETN whose first value is a ptr register of the frame
+       retn-one   a RETN of its first value alone
+       resultx    a RESULTX of the place after VM_RETS's last
+       resultx-late  a RESULTX put after the instruction that follows it
+       force      the ENTER and the RESULT after a FORCE dropped
      and, the code left as it is, what the unit expects of the units
      before it (Code.expects), for the link's check of interfaces:
        import-arg     each argument of each call of an import
@@ -1288,6 +1332,29 @@ struct
                               then (note "BLACKHOLE after a call"; late := true; go (prev, rest))
                               else if opc = R.RESULT andalso !late then (late := false; it :: C.Op (R.BLACKHOLE, []) :: go (SOME it, rest))
                               else keep ()
+                          | ("retn", SOME (opc, n :: s :: a)) =>
+                              if opc = R.RETN andalso isSome ptrReg andalso #result meta <> ANY andalso #result meta <> RPTR andalso #result meta <> RCON
+                                 andalso free andalso hit ()
+                              then (note ("RETN of the ptr register " ^ i2s (valOf ptrReg)); C.Op (opc, n :: valOf ptrReg :: a) :: go (SOME it, rest))
+                              else keep ()
+                          | ("retn-one", SOME (opc, _ :: s :: _)) =>
+                              if opc = R.RETN andalso free andalso hit ()
+                              then (note "RETN of one value"; C.Op (opc, [1, s]) :: go (SOME it, rest)) else keep ()
+                          | ("resultx", SOME (opc, [d, _])) =>
+                              if opc = R.RESULTX andalso free andalso hit ()
+                              then (note "RESULTX of place 16"; C.Op (opc, [d, 16]) :: go (SOME it, rest)) else keep ()
+                          | ("resultx-late", SOME (opc, _)) =>
+                              (case rest of
+                                 (next as C.Op (opc', _)) :: rest' =>
+                                   if opc = R.RESULTX andalso opc' <> R.RESULTX andalso free andalso hit ()
+                                   then (note "a RESULTX moved down"; next :: it :: go (SOME it, rest')) else keep ()
+                               | _ => keep ())
+                          | ("force", SOME (opc, _)) =>
+                              (case rest of
+                                 C.Op (u, _) :: C.Op (e, _) :: C.Op (r, _) :: rest' =>
+                                   if opc = R.FORCE andalso u = R.UNIT andalso e = R.ENTER andalso r = R.RESULT andalso free andalso hit ()
+                                   then (note "ENTER and RESULT dropped"; it :: go (SOME it, rest')) else keep ()
+                               | _ => keep ())
                           | ("closure", SOME (opc, d :: _ :: n :: a)) =>
                               if opc = R.CLOSURE andalso isSome arity2 andalso free andalso hit ()
                               then (note ("CLOSURE of f" ^ i2s (#id (valOf arity2)) ^ ", of arity 2");

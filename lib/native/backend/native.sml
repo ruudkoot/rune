@@ -26,7 +26,7 @@ struct
     {select : progInfo * L.func -> {items : 'env item vector, positions : L.pos option vector, handlers : int list, nblocks : int},
      spills : 'env NativeAlloc.target,
      fresh : unit -> unit,
-     emit : progInfo * int * int * (int -> bool) * L.pos option vector * 'env NativeAlloc.alloc -> 'fixup fnOut,
+     emit : progInfo * int * int * int * (int -> bool) * L.pos option vector * 'env NativeAlloc.alloc -> 'fixup fnOut,
      layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
                                     helpers : (int * string) list, reals : (int * int) list, slotBase : int,
                                     slotRefs : NativeObject.slot_reference list},
@@ -248,8 +248,21 @@ struct
     in Array.update (phases, k, Array.sub (phases, k) + (!Pass.instructions () - i0)); r end
 
   (* a function selected and allocated, with the vregs' state its emission reads *)
-  type 'env made = {fid : int, alloc : 'env NativeAlloc.alloc, nblocks : int, lowOps : int, positions : L.pos option vector,
+  type 'env made = {fid : int, alloc : 'env NativeAlloc.alloc, nblocks : int, most : int, lowOps : int, positions : L.pos option vector,
                vstate : cls array * int array * bool array * int, handlers : int list, nparams : int}
+
+  (* the most arguments a call of the function passes, whose places are
+     above its frame (NativeEmit): of a tail call too, whose general path
+     has them there first *)
+  fun mostArgs ({blocks, ...} : L.func) : int =
+    let
+      fun instr (L.Def (_, L.CallK (_, xs)), m) = Int.max (List.length xs, m)
+        | instr (L.Def (_, L.CallN (_, xs)), m) = Int.max (List.length xs, m)
+        | instr (_, m) = m
+      fun transfer (L.TailCallK (_, xs), m) = Int.max (List.length xs, m)
+        | transfer (L.TailCallN (_, xs), m) = Int.max (List.length xs, m)
+        | transfer (_, m) = m
+    in List.foldl (fn ({instrs, transfer = t, ...} : L.block, m) => transfer (t, List.foldl instr m instrs)) 1 blocks end
 
   fun compileFunc ({select, spills, maxFrame, ...} : ('env, 'fixup) machine, level, info, f : L.func) : 'env made option =
     (resetV ();
@@ -262,14 +275,14 @@ struct
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
                   (fn a => NativeAlloc.check (a, handlers)
                            handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a)
-     in SOME {fid = #id f, alloc = a, nblocks = nblocks, lowOps = lowOpsOf f, positions = positions,
+     in SOME {fid = #id f, alloc = a, nblocks = nblocks, most = mostArgs f, lowOps = lowOpsOf f, positions = positions,
               vstate = (!clsA, !originA, !tempA, !nv), handlers = handlers, nparams = List.length (#params f)} end)
     handle Unsupported s => (note (level, f, s); NONE)
 
   (* a function made, emitted *)
   fun emitMade ({emit, ...} : ('env, 'fixup) machine, info, isNative,
-                {fid, alloc, nblocks, positions, vstate = (c, og, t, n), ...} : 'env made) : 'fixup fnOut =
-    (clsA := c; originA := og; tempA := t; nv := n; emit (info, fid, nblocks, isNative, positions, alloc))
+                {fid, alloc, nblocks, most, positions, vstate = (c, og, t, n), ...} : 'env made) : 'fixup fnOut =
+    (clsA := c; originA := og; tempA := t; nv := n; emit (info, fid, nblocks, most, isNative, positions, alloc))
 
   (* the functions made, emitted, in their order; where one's emission
      fails, those whose code took it for native (a known call jumps into
@@ -743,8 +756,8 @@ struct
                                                ^ linked () ^ "\n")
                else ()
     in
-      (* (Windows has no such mode, and a file of it none to change) *)
-      if !NativeTarget.windows then runnable out handle OS.SysErr _ => () else runnable out
+      (* (Windows has no such mode, whatever system the executable is for) *)
+      if Color.onWindows () then runnable out handle OS.SysErr _ => () else runnable out
     end
 
   (* An executable where the program's file is not P.rbc (rune --native -o

@@ -83,21 +83,20 @@ struct
   (* d with every atom what f makes of it *)
   fun mapDef (f : atom -> atom) : def -> def = mapDefWith (f, mapRhs f)
 
-  (* a functor's function (Simplify.functorFun), which the expansion
-     copies, not this *)
-  fun functorFun ({label, ...} : fundef) : bool =
-    case label of SOME n => String.isPrefix "functor " n | NONE => false
-
-  (* the polymorphic definitions of a program's top level, by name *)
+  (* the polymorphic definitions of a program's top level, by name; but
+     for a value that is a field of a tuple, which is polymorphic there (a
+     slot of a structure's record), at no other types *)
   fun polymorphic (defs : def vector) : poly StampTable.table =
-    let val polys : poly StampTable.table = StampTable.table 256
+    let
+      val polys : poly StampTable.table = StampTable.table 256
+      fun field e = case e of Let (_, _, _, b) => field b | Mark (_, b) => field b | Return (Select _) => true | _ => false
     in
       Vector.appi (fn (i, d) =>
                      case d of
                        Funs fs =>
                          List.app (fn f => if null (#tyvars f) orelse functorFun f then ()
                                            else StampTable.insert (polys, #name f, PFun (i, f))) fs
-                     | Val (g, sc as (tvs, _), e) => if null tvs then () else StampTable.insert (polys, g, PVal (i, sc, e))
+                     | Val (g, sc as (tvs, _), e) => if null tvs orelse field e then () else StampTable.insert (polys, g, PVal (i, sc, e))
                      | Do _ => ()) defs;
       polys
     end
@@ -215,14 +214,14 @@ struct
               let
                 val ps = List.map (fn (x, t) => (x, Stamp.fresh (), sub t)) params
                 val renamed = List.foldl (fn ((x, y, _), s) => IntMap.insert (s, x, y)) IntMap.empty ps
-                val body' = rewrite (Simplify.copyAt (renamed, sub, Simplify.substTypes inst body))
+                val body' = rewrite (Simplify.copyAt (renamed, inst, body))
               in
                 Array.update (newFuns, i,
                               {name = g', label = label, place = place, tyvars = [],
                                params = List.map (fn (_, y, t) => (y, t)) ps, result = sub result, body = body'} :: Array.sub (newFuns, i))
               end
           | PVal (i, (_, t), e) =>
-              let val e' = rewrite (Simplify.copyAt (IntMap.empty, sub, Simplify.substTypes inst e))
+              let val e' = rewrite (Simplify.copyAt (IntMap.empty, inst, e))
               in Array.update (newVals, i, Val (g', ([], sub t), e') :: Array.sub (newVals, i)) end
         end
       (* the copies in the order they were asked for, those their bodies

@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 29 of 29 entries documented |
-| Tests | 151 checks of 22 entries |
+| Tests | 153 checks of 22 entries |
 | Source | [lib/basis/streamio\_sig.sml](../../../../lib/basis/streamio_sig.sml) |
 
 ## Synopsis
@@ -199,15 +199,17 @@ stream in hand does not change (for every `f : BinIO.StreamIO.instream`)
 
 **Example** `Byte.bytesToString (#1 (input (mkInstream (BinPrimIO.openVector (Byte.stringToBytes "ab"), Byte.stringToBytes "")))) = "ab"`
 
-<details><summary>Other implementations (1)</summary>
+<details><summary>Other implementations (3)</summary>
 
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
 - **Poly/ML** &mdash; input lets the exception of the reader through instead of raising Io with it as the cause
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 
 </details>
 
-<details><summary>Tests (10)</summary>
+<details><summary>Tests (11)</summary>
 
-In [tests/basis/fn/stream\_io\_fn.sml](../../../../tests/basis/fn/stream_io_fn.sml), applied to `TextIO.StreamIO`, `BinIO.StreamIO`, `WideTextIO.StreamIO`: `the-sequence-of-the-reader` &middot; `up-to-each-end-of-stream` &middot; `one-or-more-elements` &middot; `empty-at-end-of-stream` &middot; `same-result-twice` &middot; `up-to-date-with-the-reader` &middot; `earlier-streams-read-the-same` &middot; `Io-when-the-reader-fails` &middot; `Io-name-is-the-reader's` &middot; `after-a-failure-of-the-reader`
+In [tests/basis/fn/stream\_io\_fn.sml](../../../../tests/basis/fn/stream_io_fn.sml), applied to `TextIO.StreamIO`, `BinIO.StreamIO`, `WideTextIO.StreamIO`: `the-sequence-of-the-reader` &middot; `up-to-each-end-of-stream` &middot; `one-or-more-elements` &middot; `empty-at-end-of-stream` &middot; `same-result-twice` &middot; `up-to-date-with-the-reader` &middot; `earlier-streams-read-the-same` &middot; `Io-when-the-reader-fails` &middot; `Io-name-is-the-reader's` &middot; `Io-function` &middot; `after-a-failure-of-the-reader`
 
 </details>
 
@@ -648,11 +650,13 @@ val getBufferMode : outstream -> IO.buffer_mode
 
 </details>
 
-<details><summary>Tests (5)</summary>
+<details><summary>Tests (6)</summary>
 
 For `TextIO.StreamIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `openOut-is-BLOCK_BUF` &middot; `openAppend-is-BLOCK_BUF` &middot; `stdErr-is-NO_BUF`
 
 For `BinIO.StreamIO`, in [tests/basis/binio\_streamio.sml](../../../../tests/basis/binio_streamio.sml): `openOut-is-buffered`
+
+For `WideTextIO.StreamIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `of-a-file`
 
 In [tests/basis/fn/stream\_io\_fn.sml](../../../../tests/basis/fn/stream_io_fn.sml), applied to `TextIO.StreamIO`, `BinIO.StreamIO`, `WideTextIO.StreamIO`: `after-setBufferMode`
 

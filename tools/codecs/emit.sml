@@ -443,7 +443,7 @@ struct
                   ^ #bad fam ^ " \"a value before it is written\")\n"
                   ^ "    | b =>\n        let\n          val t =\n"
                   ^ "            case b of\n"
-                  ^ String.concatWith "\n" (List.map (fn (n, p) => (if n = 0 then "              " else "            | ") ^ Int.toString n ^ " => " ^ flat (made p)) parts)
+                  ^ "              " ^ String.concatWith "\n            | " (List.map (fn (n, p) => Int.toString n ^ " => " ^ flat (made p)) parts)
                   ^ "\n            | " ^ bad ^ "\n"
                   ^ "        in StampTable.insert (" ^ s rtable ^ ", !(" ^ s rcount ^ "), t); " ^ s rcount ^ " := !(" ^ s rcount ^ ") + 1; t end"
                 end

@@ -9,7 +9,7 @@ function f0 <toplevel> (v1, 0 captured)
     v7 = setglobal g1 v6
     v8 = ()
     return v8
-  reps v2:int v3:ptr v5:int
+  reps v2:int v3:ptr v4:ptr v5:int
 function f1 wait (v1 v2, 0 captured)
   b0:
     v3 = select 0 v1

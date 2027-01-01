@@ -3,7 +3,7 @@
    the slice.
 
    Implements: VECTOR_SLICE *)
-structure VectorSlice =
+structure VectorSlice :> VECTOR_SLICE =
 struct
   datatype 'a slice = Slice of 'a vector * int * int
 
@@ -46,7 +46,7 @@ struct
 
   fun appi f sl = foldli (fn (k, x, ()) => f (k, x)) () sl
   fun app f sl = foldli (fn (_, x, ()) => f x) () sl
-  fun mapi f sl = Vector.fromList (List.rev (foldli (fn (k, x, acc) => f (k, x) :: acc) [] sl))
+  fun mapi f (Slice (v, i, n)) = Vector.tabulate (n, fn k => f (k, Vector.sub (v, i + k)))
   fun map f sl = mapi (fn (_, x) => f x) sl
 
   fun findi p (Slice (v, i, n)) =

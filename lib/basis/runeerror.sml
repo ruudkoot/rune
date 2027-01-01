@@ -8,7 +8,7 @@ structure RuneError :>
 sig
   (* abstract, as the specification has `OS.syserror`: the errno goes in and
      out through fromInt and toInt, which only the library names *)
-  eqtype syserror
+  type syserror = RuneFailure.syserror
   exception SysErr of string * syserror option
   val errorMsg : syserror -> string
   val errorName : syserror -> string
@@ -18,10 +18,7 @@ sig
   val fromInt : int -> syserror
 end =
 struct
-  type syserror = int
-  exception SysErr of string * syserror option
-  fun toInt (e : syserror) = e
-  fun fromInt (e : int) : syserror = e
+  open RuneFailure
 
   local
     val errno = _prim "sys_errno" : unit -> int
@@ -29,35 +26,36 @@ struct
     val name = _prim "sys_error_name" : int -> string
     val ofName = _prim "sys_error_of_name" : string -> int
     fun isLower c = c >= #"a" andalso c <= #"z"
-    fun isDigit c = c >= #"0" andalso c <= #"9"
     fun all _ [] = true
       | all p (c :: r) = p c andalso all p r
     fun lower c = if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c
     fun upper c = if isLower c then chr (ord c - 32) else c
-    fun number (n, []) = n
-      | number (n, d :: r) = number (n * 10 + ord d - ord #"0", r)
+    (* n followed by digits, below 0, where there is one int more *)
+    fun below (n, []) = n
+      | below (n, d :: r) = below (n * 10 - (ord d - ord #"0"), r)
   in
-    fun errorMsg e = message e
+    fun errorMsg e = message (toInt e)
     fun errorName e =
-      case name e of
-        "" => "error" ^ Int.toString e
+      case name (toInt e) of
+        "" => "error" ^ Int.toString (toInt e)
       | "E2BIG" => "toobig"
       | n => implode (map lower (tl (explode n)))
     (* The inverse of errorName: "SOME e = syserror(errorName e)". *)
     fun syserror s =
       case explode s of
-        #"e" :: #"r" :: #"r" :: #"o" :: #"r" :: (digits as d :: _) =>
-          if d <> #"0" andalso all isDigit digits andalso length digits <= 9 then
-            let val e = number (0, digits) in if name e = "" then SOME e else NONE end
-          else NONE
+        #"e" :: #"r" :: #"r" :: #"o" :: #"r" :: (digits as d :: r) =>
+          (* the number as errorName writes it, and no other way *)
+          (let val e = if d = #"~" then below (0, r) else Int.~ (below (0, digits))
+           in if name e = "" andalso errorName (fromInt e) = s then SOME (fromInt e) else NONE end
+           handle Overflow => NONE)
       | chars =>
           if null chars orelse not (all isLower chars) then NONE
           else
             case (ofName (implode (#"E" :: map upper chars)), s) of
-              (~1, "toobig") => (case ofName "E2BIG" of ~1 => NONE | e => SOME e)
+              (~1, "toobig") => (case ofName "E2BIG" of ~1 => NONE | e => SOME (fromInt e))
             | (~1, _) => NONE
-            | (e, _) => SOME e
+            | (e, _) => SOME (fromInt e)
     (* The last failure of the system, as an exception. *)
-    fun lastError () = let val e = errno () in SysErr (message e, SOME e) end
+    fun lastError () = let val e = errno () in SysErr (message e, SOME (fromInt e)) end
   end
 end

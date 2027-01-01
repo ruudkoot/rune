@@ -2,7 +2,7 @@
    the index in the slice.
 
    Implements: ARRAY_SLICE *)
-structure ArraySlice =
+structure ArraySlice :> ARRAY_SLICE =
 struct
   datatype 'a slice = Slice of 'a array * int * int
 
@@ -36,7 +36,13 @@ struct
   fun foldl f init sl = foldli (fn (_, x, acc) => f (x, acc)) init sl
   fun foldr f init sl = foldri (fn (_, x, acc) => f (x, acc)) init sl
 
-  fun vector sl = Vector.fromList (foldr (op ::) [] sl)
+  fun vector (Slice (a, i, n)) =
+    if n = 0 then Vector.fromList []
+    else
+      let
+        val copy = Array.array (n, Array.sub (a, i))
+        fun go k = if k < n then (Array.update (copy, k, Array.sub (a, i + k)); go (k + 1)) else ()
+      in go 1; (_prim "array_freeze" : 'a array -> 'a vector) copy end
 
   (* When dst is the base array of src the ranges may overlap: copying
      upwards when the destination is below the source, downwards otherwise,

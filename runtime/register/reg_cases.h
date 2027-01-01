@@ -248,10 +248,11 @@ CASE(PRIMPUSH) {
     SYNC();
     /* one that says PRIM_NEW_WORLD has put another program here
        (Runtime.restore): RELOAD takes its code again, and the pc with
-       it, and the JIT's view of the program is made again */
+       it, the count is that world's, and the JIT's view of the program
+       is made again */
     int r = CALL_PRIM(a);
     if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
-    if (r == PRIM_NEW_WORLD) NEW_PROGRAM();
+    if (r == PRIM_NEW_WORLD) { NEW_PROGRAM(); count = vm->instructions; }
     RELOAD();
     if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();
     /* another fiber in the running one's place (runtime/fiber.c), at
@@ -698,6 +699,7 @@ CASE(CLOSUREN) {
     int32_t d = read_i32(code + pc + 13);
     const uint8_t *L = code + pc + 17;
     uint32_t n = (uint32_t)d;
+    CENSUS_SITE(pc, vm->func);
     TRACE(ROP_CLOSUREN, a, b, c);
     pc += 17 + 4 * n;
     count++;

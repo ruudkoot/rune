@@ -44,7 +44,7 @@ struct
              let val mapping=Array.sub (conf,c) in confTable rest c (List.revAppend (mapping,length mapping::(c-previous)::acc)) end
         val recommended=String.tokens Char.isSpace "Zyyy Zinh Arab Armn Beng Cyrl Deva Ethi Geor Grek Gujr Guru Hang Hani Hebr Hira Kana Knda Khmr Laoo Latn Mlym Mymr Orya Sinh Taml Telu Thaa Thai Tibt"
         val data=[header cfg true "The data of UTS #39, Unicode Security Mechanisms\n   (lib/unicode/security.sml): the identifier types of code points,\n   their augmented script sets, and the confusables." ["IdentifierType.txt","IdentifierStatus.txt","Scripts.txt","ScriptExtensions.txt","PropertyValueAliases.txt","confusables.txt"]] @ beginModule cfg "UnicodeSecurityData" @
-              [text (field "NUMBERS" cfg),"  (* Identifier_Type: a mask of the bits 1 << i of these, in order *)","  val typeNames = [" ^ String.concatWith ", " (List.map GenerateFixtures.literal typeNames) ^ "]","",
+              [numbers cfg,"  (* Identifier_Type: a mask of the bits 1 << i of these, in order *)","  val typeNames = [" ^ String.concatWith ", " (List.map GenerateFixtures.literal typeNames) ^ "]","",
                numberTable "typeMasks" masks "the masks of the sets that occur" "numbers","",numberTable "types" (deltaRanges typeRuns) "the set of each code point: lo, hi, index in typeMasks" "ranges","",
                "  (* the short names of the scripts (ISO 15924), four characters each,\n     with Hanb, Hntl, Jpan and Kore *)","  val scriptNames = \"" ^ String.concat names ^ "\"","",
                "  (* the scripts of UAX #31's Table 5, Recommended Scripts, by index in\n     scriptNames *)","  val recommended = [" ^ String.concatWith ", " (List.map (Int.toString o index) recommended) ^ "]","",

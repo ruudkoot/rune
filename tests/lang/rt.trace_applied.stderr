@@ -1,0 +1,5 @@
+runevm: uncaught exception Fail "at the first"
+  in fails at tests/lang/rt.trace_applied.sml:28:42
+  in one at tests/lang/rt.trace_applied.sml:17:53
+  in each at tests/lang/rt.trace_applied.sml:22:47
+  in <toplevel> at tests/lang/rt.trace_applied.sml:30:21

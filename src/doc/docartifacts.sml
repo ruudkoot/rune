@@ -421,7 +421,7 @@ struct
     in
       case d of
         Ast.DVal (_, bs, _, _) => (opens, List.foldl (fn ((_, e), a) => exp opens e a) acc bs)
-      | Ast.DValRec (_, bs, _, _) => (opens, List.foldl (fn ((_, e), a) => exp opens e a) acc bs)
+      | Ast.DValRec (_, plain, recs, _, _) => (opens, List.foldl (fn ((_, e), a) => exp opens e a) acc (plain @ recs))
       | Ast.DFun (_, fdefs, _, _) =>
           (opens,
            List.foldl (fn ({clauses, ...} : Ast.fundef, a) =>

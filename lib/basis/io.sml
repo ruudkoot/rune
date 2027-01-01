@@ -5,7 +5,7 @@
    Implements: IO *)
 structure IO =
 struct
-  exception Io of {name : string, function : string, cause : exn}
+  exception Io = RuneFailure.Io
   exception BlockingNotSupported
   exception NonblockingNotSupported
   exception RandomAccessNotSupported

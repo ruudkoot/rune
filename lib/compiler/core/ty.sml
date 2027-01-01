@@ -81,6 +81,21 @@ struct
        two nodes. For what is read once and dropped (UnitBasis.load'), whose
        types the table would keep for as long as the session lasts *)
     val apart : (unit -> 'a) -> 'a
+    (* What a unit is compiled through is of its own names, which no unit
+       after it has, and the table would keep it for as long as a session
+       lasts: forget () takes out the nodes made since mark (), where the
+       tables hold none of them any more (UnitBasis.begin, undo), and not
+       one where keep () was called between, as where a table has one for
+       good. A node taken out is another than the one its type is made
+       again as, so none may be a part of a type made later, or be compared
+       with one: mark says whether that is looked at (the lint's level 2) *)
+    val mark : bool -> unit
+    val forget : unit -> unit
+    val keep : unit -> unit
+    (* the number of the nodes in the table *)
+    val nodes : unit -> int
+    (* whether two nodes are the same type's, which are one *)
+    val same : ty * ty -> bool
     val view : ty -> view
     (* whether a type has a forall in it, and an application: what no type
        of SML's has, so that a walk that asks the other forms alone can
@@ -170,11 +185,41 @@ struct
 
     fun bucket h = let val a = !buckets in Array.sub (a, h mod Array.length a) end
 
+    (* the nodes made since mark, the newest first; NONE: none is to go *)
+    val recent : ty list option ref = ref NONE
+    val () = CompilerState.cellRoot ("Ty.Node.recent", recent)
+    (* whether a node made, or compared, is looked at: a unit's compile at
+       the lint's level 2 *)
+    val looking = ref false
+    val () = CompilerState.cellRoot ("Ty.Node.looking", looking)
+    fun mark look = (recent := SOME []; looking := look)
+    fun keep () = recent := NONE
+    fun nodes () = !count
+    fun look (t : ty) =
+      if List.exists (fn t' => id t' = id t) (bucket (hashOf t)) then ()
+      else Error.bug ("type " ^ Int.toString (id t) ^ " is one of an earlier unit's compile, which the table has no more")
+    fun parts v =
+      case v of
+        Con (_, _, ts) => ts
+      | Tuple ts => ts
+      | Arrow (a, b) => [a, b]
+      | App (h, ts) => h :: ts
+      | Forall (_, b) => [b]
+      | _ => []
+    fun same (a, b) = id a = id b orelse (if !looking then (look a; look b) else (); false)
+    fun forget () =
+      let
+        val a = !buckets
+        fun out t =
+          let val i = hashOf t mod Array.length a
+          in Array.update (a, i, List.filter (fn t' => id t' <> id t) (Array.sub (a, i))); count := !count - 1 end
+      in Option.app (List.app out) (!recent); recent := NONE end
+
     fun apart f =
       let
-        val (b, n) = (!buckets, !count)
-        fun back () = (buckets := b; count := n)
-        val () = (buckets := Array.array (256, []); count := 0)
+        val (b, n, r, l) = (!buckets, !count, !recent, !looking)
+        fun back () = (buckets := b; count := n; recent := r; looking := l)
+        val () = (buckets := Array.array (256, []); count := 0; recent := NONE; looking := false)
       in (f () before back ()) handle e => (back (); raise e) end
 
     (* a node not made yet, of its hash, its size, its variables, its
@@ -185,8 +230,10 @@ struct
         val i = h mod Array.length a
         val t = T (!next, h, n, g, f, v)
       in
+        if !looking then List.app look (parts v) else ();
         next := !next + 1;
         Array.update (a, i, t :: Array.sub (a, i));
+        case !recent of SOME ts => recent := SOME (t :: ts) | NONE => ();
         count := !count + 1;
         if !count > Array.length a then grow () else ();
         t
@@ -294,6 +341,18 @@ struct
   (* the type, or scheme, each variable was bound with, by its stamp *)
   val binders : Types.ty StampTable.table = StampTable.table 8192
   val () = CompilerState.tableRoot ("Ty.binders", binders)
+  (* the type of each variable whose type no type of the elaborator's says,
+     a slot of which may be polymorphic: a structure's record, and a
+     functor's function, of its parameter's record to its result's
+     (Translate) *)
+  val records : ty StampTable.table = StampTable.table 64
+  val () = CompilerState.tableRoot ("Ty.records", records)
+  (* the globals that are set again as the program runs: the slots of a
+     dynamic module of a file, at its load and at each Dynamic.reload
+     (Elaborate; Translate.dynamicCode). Each read of one is a step of its
+     own in Mid (ToMid: global_read) *)
+  val setAgain : unit StampTable.table = StampTable.table 16
+  val () = CompilerState.tableRoot ("Ty.setAgain", setAgain)
   (* the argument of each exception, by its stamp *)
   val exnArgs : Types.ty option StampTable.table = StampTable.table 256
   val () = CompilerState.tableRoot ("Ty.exnArgs", exnArgs)
@@ -403,34 +462,103 @@ struct
 
   (* ---- from the elaborator's types ---- *)
 
-  (* the generic variables an elaborator's type names, and the datatypes,
-     added to acc *)
-  fun scan (t : Types.ty, acc as (gens, stamps) : unit IntMap.map * unit IntMap.map) =
-    case Types.prune t of
-      Types.TVar (ref (Types.Unbound {id, level, ...})) =>
-        if level = Types.genericLevel then (IntMap.insert (gens, id, ()), stamps) else acc
-    | Types.TVar (ref (Types.Bound t)) => scan (t, acc)
-    | Types.TCon (c, args) =>
-        (case StampTable.find (realizations, #stamp c) of
-           SOME (Types.TName c') => scan (Types.TCon (c', args), acc)
-         | SOME (Types.TAbbrev (params, body)) => scan (Types.substitute (params, args, body), acc)
-         | NONE => List.foldl scan (gens, IntMap.insert (stamps, #stamp c, ())) args)
-    | Types.TRecord fields => List.foldl (fn ((_, t), acc) => scan (t, acc)) acc fields
-    | Types.TArrow (a, b) => scan (b, scan (a, acc))
+  (* An elaborator's type as a type here. A type the elaborator shares is a
+     variable's cell bound to it, or a type name made abstract, each named
+     as often as the type is. A type of at most smallType nodes is converted
+     as a tree (tree); a bigger one has each cell of more than smallType
+     nodes converted once, for a conversion (memoised: an association list,
+     cells having an identity and no order), and what each abstract name
+     stands for once at the same arguments, so that a type of 2^n nodes as a
+     tree is converted in some n * smallType steps, and so is its budget of
+     type work spent (Types.prune). extra gives a datatype's extra
+     parameters (extras). *)
 
-  (* whether an elaborator's type names a generic variable not in params *)
-  fun namesOther (params : int list) (t : Types.ty) : bool =
-    case Types.prune t of
+  (* a node, its parts converted by go *)
+  fun convert (extra : int -> int list) (go : Types.ty -> ty, t : Types.ty) : ty =
+    case t of
       Types.TVar (ref (Types.Unbound {id, level, ...})) =>
-        level = Types.genericLevel andalso not (List.exists (fn p => p = id) params)
-    | Types.TVar (ref (Types.Bound t)) => namesOther params t
+        if level = Types.genericLevel then gen id else var id
+    | Types.TVar (ref (Types.Bound t)) => go t
     | Types.TCon (c, args) =>
         (case StampTable.find (realizations, #stamp c) of
-           SOME (Types.TName c') => namesOther params (Types.TCon (c', args))
-         | SOME (Types.TAbbrev (ps, body)) => namesOther params (Types.substitute (ps, args, body))
-         | NONE => List.exists (namesOther params) args)
-    | Types.TRecord fields => List.exists (namesOther params o #2) fields
-    | Types.TArrow (a, b) => namesOther params a orelse namesOther params b
+           SOME (Types.TName c') => convert extra (go, Types.TCon (c', args))
+         | SOME (Types.TAbbrev (params, body)) => go (Types.substitute (params, args, body))
+         | NONE =>
+             (case extra (#stamp c) of
+                [] => con (#stamp c, #name c, List.map go args)
+              | more => con (#stamp c, #name c, List.map go args @ List.map gen more)))
+    | Types.TRecord fields => tuple (List.map (go o #2) fields)
+    | Types.TArrow (a, b) => arrow (go a, go b)
+
+  exception Big
+  val treeSteps = ref 0
+  val () = CompilerState.cellRoot ("Ty.treeSteps", treeSteps)
+  fun tree extra (t : Types.ty) : ty =
+    let val n = !treeSteps + 1
+    in
+      if n > smallType then raise Big
+      else (treeSteps := n; convert extra (tree extra, Types.prune t))
+    end
+
+  fun memoised extra (t : Types.ty) : ty =
+    let
+      val memo : (Types.tvar ref * ty) list ref = ref []
+      (* what each abstract name stands for, by the numbers of its arguments *)
+      val abstract : (int list * ty) list StampTable.table = StampTable.table 16
+      fun go t =
+        case t of
+          Types.TVar (r as ref (Types.Bound t')) =>
+            (case List.find (fn (r', _) => r' = r) (!memo) of
+               SOME (_, x) => x
+             | NONE => let val x = go t' in if size x > smallType then memo := (r, x) :: !memo else (); x end)
+        | _ => node (Types.prune t)
+      and node t =
+        case t of
+          Types.TCon (c, args) =>
+            (case StampTable.find (realizations, #stamp c) of
+               SOME (Types.TName c') => node (Types.TCon (c', args))
+             | SOME (Types.TAbbrev (params, body)) =>
+                 let
+                   (* each a cell, which its uses in the body share *)
+                   val args = List.map (fn a => Types.TVar (ref (Types.Bound a))) args
+                   val ids = List.map (id o go) args
+                   fun known () = getOpt (StampTable.find (abstract, #stamp c), [])
+                 in
+                   case List.find (fn (ids', _) => ids' = ids) (known ()) of
+                     SOME (_, x) => x
+                   | NONE =>
+                       let val x = go (Types.substitute (params, args, body))
+                       in StampTable.insert (abstract, #stamp c, (ids, x) :: known ()); x end
+                 end
+             | NONE => convert extra (go, t))
+        | _ => convert extra (go, t)
+    in go t end
+
+  fun fromTypesWith (extra : int -> int list) (t : Types.ty) : ty =
+    (treeSteps := 0; tree extra t) handle Big => memoised extra t
+
+  (* an elaborator's type without the extra parameters, which tells them:
+     its generic variables (gens) are those the type names *)
+  val bare : Types.ty -> ty = fromTypesWith (fn _ => [])
+
+  (* the datatypes a type names, added to acc: each node once *)
+  fun stampsOf (t : ty, acc : unit IntMap.map) : unit IntMap.map =
+    let
+      val seen : unit StampTable.table = StampTable.table 16
+      fun go (t, acc) =
+        if isSome (StampTable.find (seen, id t)) then acc
+        else
+          (StampTable.insert (seen, id t, ());
+           case view t of
+             Con (s, _, args) => List.foldl go (IntMap.insert (acc, s, ())) args
+           | Tuple ts => List.foldl go acc ts
+           | Arrow (a, b) => go (b, go (a, acc))
+           | App (h, args) => List.foldl go (go (h, acc)) args
+           | Forall (_, b) => go (b, acc)
+           | Gen _ => acc
+           | Var _ => acc
+           | ExnCon => acc)
+    in go (t, acc) end
 
   (* each datatype's extra parameters (extras), where it has some *)
   fun workOutExtras () : int list IntMap.map =
@@ -441,12 +569,12 @@ struct
       val direct =
         IntMap.map (fn {params, cons, ...} =>
                       let
-                        val (gens, stamps) =
-                          Vector.foldl (fn ((_, SOME (FromElab t)), acc) => scan (t, acc) | (_, acc) => acc)
-                                       (IntMap.empty, IntMap.empty) cons
+                        val ts = Vector.foldr (fn ((_, SOME (FromElab t)), ts) => bare t :: ts | (_, ts) => ts) [] cons
+                        val gens = List.foldl (fn (t, m) => List.foldl (fn (g, m) => IntMap.insert (m, g, ())) m (gens t))
+                                              IntMap.empty ts
                       in
                         (IntMap.filteri (fn (g, ()) => not (List.exists (fn p => p = g) params)) gens,
-                         IntMap.keys stamps)
+                         IntMap.keys (List.foldl stampsOf IntMap.empty ts))
                       end)
                    (!datatypes)
       (* and those of the datatypes they name, until no more come *)
@@ -477,9 +605,30 @@ struct
      among its parameters *)
   fun computeExtras () : extras =
     let
+      (* a type of at most smallType nodes is read as it is, not converted:
+         every datatype is asked again after one is entered *)
+      fun namesOther (params, t) =
+        let
+          fun other g = not (List.exists (fn p => p = g) params)
+          val steps = ref 0
+          fun reads t =
+            (steps := !steps + 1;
+             if !steps > smallType then raise Big
+             else
+               case Types.prune t of
+                 Types.TVar (ref (Types.Unbound {id, level, ...})) => level = Types.genericLevel andalso other id
+               | Types.TVar (ref (Types.Bound t)) => reads t
+               | Types.TCon (c, args) =>
+                   (case StampTable.find (realizations, #stamp c) of
+                      SOME (Types.TName c') => reads (Types.TCon (c', args))
+                    | SOME (Types.TAbbrev (ps, body)) => reads (Types.substitute (ps, args, body))
+                    | NONE => List.exists reads args)
+               | Types.TRecord fields => List.exists (reads o #2) fields
+               | Types.TArrow (a, b) => reads a orelse reads b)
+        in reads t handle Big => List.exists other (gens (bare t)) end
       val some =
         IntMap.foldl (fn ({params, cons, ...}, any) =>
-                        any orelse Vector.exists (fn (_, SOME (FromElab t)) => namesOther params t | _ => false) cons)
+                        any orelse Vector.exists (fn (_, SOME (FromElab t)) => namesOther (params, t) | _ => false) cons)
                      false (!datatypes)
       val e = if not some then NoExtras
               else let val m = workOutExtras () in if IntMap.isEmpty m then NoExtras else Extras m end
@@ -493,59 +642,7 @@ struct
     | Extras m => (case IntMap.find (m, stamp) of SOME l => l | NONE => [])
     | Unknown => []
 
-  (* An elaborator's type as a type here. A type the elaborator shares is a
-     variable's cell bound to it, each named as often as the type is. A type
-     of at most smallType nodes is converted as a tree (tree); a bigger one
-     has each cell of more than smallType nodes converted once, for a
-     conversion (memoised: an association list, cells having an identity
-     and no order), so that a type of 2^n nodes as a tree is converted in
-     some n * smallType steps, and so is its budget of type work spent
-     (Types.prune). *)
-
-  (* a node, its parts converted by go *)
-  fun convert (go : Types.ty -> ty, t : Types.ty) : ty =
-    case t of
-      Types.TVar (ref (Types.Unbound {id, level, ...})) =>
-        if level = Types.genericLevel then gen id else var id
-    | Types.TVar (ref (Types.Bound t)) => go t
-    | Types.TCon (c, args) =>
-        (case StampTable.find (realizations, #stamp c) of
-           SOME (Types.TName c') => convert (go, Types.TCon (c', args))
-         | SOME (Types.TAbbrev (params, body)) => go (Types.substitute (params, args, body))
-         | NONE =>
-             (case !extras of
-                NoExtras => con (#stamp c, #name c, List.map go args)
-              | _ =>
-                  (case extrasOf (#stamp c) of
-                     [] => con (#stamp c, #name c, List.map go args)
-                   | extra => con (#stamp c, #name c, List.map go args @ List.map gen extra))))
-    | Types.TRecord fields => tuple (List.map (go o #2) fields)
-    | Types.TArrow (a, b) => arrow (go a, go b)
-
-  exception Big
-  val treeSteps = ref 0
-  val () = CompilerState.cellRoot ("Ty.treeSteps", treeSteps)
-  fun tree (t : Types.ty) : ty =
-    let val n = !treeSteps + 1
-    in
-      if n > smallType then raise Big
-      else (treeSteps := n; convert (tree, Types.prune t))
-    end
-
-  fun memoised (t : Types.ty) : ty =
-    let
-      val memo : (Types.tvar ref * ty) list ref = ref []
-      fun go t =
-        case t of
-          Types.TVar (r as ref (Types.Bound t')) =>
-            (case List.find (fn (r', _) => r' = r) (!memo) of
-               SOME (_, x) => x
-             | NONE => let val x = go t' in if size x > smallType then memo := (r, x) :: !memo else (); x end)
-        | _ => convert (go, Types.prune t)
-    in go t end
-
-  fun fromTypes (t : Types.ty) : ty =
-    (treeSteps := 0; tree t) handle Big => memoised t
+  val fromTypes : Types.ty -> ty = fromTypesWith extrasOf
 
   fun argOf (FromElab t) = fromTypes t
     | argOf (Direct t) = t
@@ -616,6 +713,22 @@ struct
   val pinned : (int * int option) list IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Ty.pinned", pinned)
   fun pinLayout (stamp : int, l : (int * int option) list) = pinned := IntMap.insert (!pinned, stamp, l)
+  (* The datatype a type name stands for: itself, or the one an opaque
+     ascription hides behind it, which lays its constructors out *)
+  fun behind (c : Types.tycon) : Types.tycon =
+    if IntMap.member (!pinned, #stamp c) then c
+    else
+      case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, #stamp c)) of
+        SOME c' => behind c'
+      | NONE => c
+  (* the layout fixed for it, where it is *)
+  fun pinnedLayout (stamp : int) : (int * int option) list option =
+    case IntMap.find (!pinned, stamp) of
+      SOME l => SOME l
+    | NONE =>
+        (case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, stamp)) of
+           SOME c => pinnedLayout (#stamp c)
+         | NONE => NONE)
   (* the datatypes a functor's parameter specifies with a constructor whose
      layout the argument gives (D4), by stamp: what no function made of the
      datatype's layout may take apart (Simplify's equality) *)
@@ -689,10 +802,23 @@ struct
      only in the names of the variables those bind. *)
   fun alpha (a : ty, b : ty) : bool =
     let
+      (* for each forall, the pairs of its nodes found to be the same, by
+         the first's number, in a type too big to walk as a tree *)
+      val big = size a > smallType
+      fun pairs () : int list StampTable.table option = if big then SOME (StampTable.table 64) else NONE
       (* each forall's variables around, of a and of b, by their places *)
-      fun go (ra, rb, n, a, b) =
+      fun go (ra, rb, n, seen, a, b) =
         if n = 0 andalso not (hasForall a) andalso not (hasForall b) then id a = id b
         else
+          case seen of
+            NONE => step (ra, rb, n, seen, a, b)
+          | SOME t =>
+              let val (i, j) = (id a, id b)
+              in
+                List.exists (fn k => k = j) (getOpt (StampTable.find (t, i), []))
+                orelse (step (ra, rb, n, seen, a, b) andalso (StampTable.update (t, i, fn l => j :: getOpt (l, [])); true))
+              end
+      and step (ra, rb, n, seen, a, b) =
           case (view a, view b) of
             (Gen x, Gen y) =>
               (case (IntMap.find (ra, x), IntMap.find (rb, y)) of
@@ -700,33 +826,34 @@ struct
                | (NONE, NONE) => x = y
                | _ => false)
           | (Var x, Var y) => x = y
-          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, xs, ys)
-          | (Tuple xs, Tuple ys) => all (ra, rb, n, xs, ys)
-          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, x1, y1) andalso go (ra, rb, n, x2, y2)
+          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, seen, xs, ys)
+          | (Tuple xs, Tuple ys) => all (ra, rb, n, seen, xs, ys)
+          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, seen, x1, y1) andalso go (ra, rb, n, seen, x2, y2)
           | (ExnCon, ExnCon) => true
-          | (App (g, xs), App (h, ys)) => go (ra, rb, n, g, h) andalso all (ra, rb, n, xs, ys)
+          | (App (g, xs), App (h, ys)) => go (ra, rb, n, seen, g, h) andalso all (ra, rb, n, seen, xs, ys)
           | (Forall (vs, c), Forall (ws, d)) =>
               List.length vs = List.length ws
               andalso let
                         fun places (us, k, r) = List.foldl (fn (u, (k, r)) => (k + 1, IntMap.insert (r, u, k))) (k, r) us
                         val (n', ra') = places (vs, n, ra)
                         val (_, rb') = places (ws, n, rb)
-                      in go (ra', rb', n', c, d) end
+                      in go (ra', rb', n', pairs (), c, d) end
           | _ => false
-      and all (ra, rb, n, xs, ys) =
-        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, x, y)) (xs, ys)
-    in go (IntMap.empty, IntMap.empty, 0, a, b) end
-  fun equal (a : ty, b : ty) : bool = id a = id b orelse (hasForall a andalso hasForall b andalso alpha (a, b))
+      and all (ra, rb, n, seen, xs, ys) =
+        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, seen, x, y)) (xs, ys)
+    in go (IntMap.empty, IntMap.empty, 0, pairs (), a, b) end
+  fun equal (a : ty, b : ty) : bool = same (a, b) orelse (hasForall a andalso hasForall b andalso alpha (a, b))
 
   (* Generic variables no type of a program names, for a forall's own made
-     anew where a substitution would capture them (subst) *)
-  val nextBound = ref 0
+     anew where a substitution would capture them (subst): half of the
+     negative numbers of an int of 31 bits, so that they last *)
+  val nextBound = ref ~536870912
   val () = CompilerState.cellRoot ("Ty.nextBound", nextBound)
-  fun freshBound () = (nextBound := !nextBound - 1; !nextBound - 1000000000)
+  fun freshBound () = (nextBound := !nextBound - 1; !nextBound)
 
   (* Whether a forall in t binds one of vs: each node once, and none
      without a forall in it *)
-  fun bindsOneOf (vs : int list, t : ty) : bool =
+  fun binds (p : int -> bool) (t : ty) : bool =
     hasForall t andalso
     let
       val seen : unit StampTable.table = StampTable.table 16
@@ -734,7 +861,7 @@ struct
         hasForall t andalso not (isSome (StampTable.find (seen, id t)))
         andalso (StampTable.insert (seen, id t, ());
                  case view t of
-                   Forall (ws, b) => List.exists (fn w => List.exists (fn v => v = w) vs) ws orelse go b
+                   Forall (ws, b) => List.exists p ws orelse go b
                  | Con (_, _, xs) => List.exists go xs
                  | Tuple xs => List.exists go xs
                  | Arrow (a, b) => go a orelse go b
@@ -752,6 +879,10 @@ struct
          as a tree *)
       val seen : int list StampTable.table option =
         if size scheme <= smallType then NONE else SOME (StampTable.table 64)
+      (* the variables of the foralls around, which match only themselves:
+         no type that a variable from outside them is made may name one *)
+      val around : int list ref = ref []
+      fun isAround g = List.exists (fn f => f = g) (!around)
       fun go (x, y, s) =
         case seen of
           NONE => step (x, y, s)
@@ -766,7 +897,8 @@ struct
           (Gen g, _) =>
             (case IntMap.find (s, g) of
                SOME t' => if equal (y, t') then s else raise No
-             | NONE => IntMap.insert (s, g, y))
+             | NONE => if null (!around) orelse isAround g orelse not (List.exists isAround (gens y)) then IntMap.insert (s, g, y)
+                       else raise No)
         | (Con (a, _, xs), Con (b, _, ys)) =>
             if a = b andalso List.length xs = List.length ys then ListPair.foldl (fn (x, y, s) => go (x, y, s)) s (xs, ys)
             else raise No
@@ -797,7 +929,10 @@ struct
               let
                 val fresh = List.map (fn _ => freshBound ()) vs
                 fun rename us = ListPair.foldl (fn (u, f, m) => IntMap.insert (m, u, gen f)) IntMap.empty (us, fresh)
+                val outside = !around
+                val () = around := fresh @ outside
                 val s' = go (subst (rename vs) b, subst (rename ws) c, s)
+                val () = around := outside
                 fun itself f = case IntMap.find (s', f) of SOME t => equal (t, gen f) | NONE => true
               in
                 if List.all itself fresh then List.foldl (fn (f, m) => if IntMap.member (m, f) then IntMap.remove (m, f) else m) s' fresh
@@ -867,7 +1002,7 @@ struct
     let
       val s = List.foldl (fn (v, s) => if IntMap.member (s, v) then IntMap.remove (s, v) else s) s vs
       val given = List.mapPartial (fn g => IntMap.find (s, g)) (gens b)
-      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse bindsOneOf (vs, t)
+      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse binds (fn w => List.exists (fn v => v = w) vs) t
     in
       if List.exists meets given then
         let
@@ -886,6 +1021,110 @@ struct
           SOME (subst (ListPair.foldl (fn (v, a, s) => IntMap.insert (s, v, a)) IntMap.empty (vs, args)) b)
         else NONE
     | _ => NONE
+
+  (* What a value of type t, a forall or not, is at the type u: the types
+     that the variables of its forall are given there, those of u's own
+     forall around them, where u is one; NONE where t is not so general *)
+  fun instanceAt (t : ty, u : ty) : ty list option =
+    let
+      val (vs, b) = case view t of Forall p => p | _ => ([], t)
+      val (ws, c) = case view u of Forall p => p | _ => ([], u)
+      fun among (xs, x) = List.exists (fn y => y = x) xs
+    in
+      if List.exists (fn g => among (ws, g)) (gens t) then NONE
+      else
+        case match (b, c) of
+          NONE => NONE
+        | SOME s =>
+            if List.all (fn g => among (vs, g) orelse (case IntMap.find (s, g) of SOME a => equal (a, gen g) | NONE => true)) (gens b)
+            then SOME (List.map (fn v => getOpt (IntMap.find (s, v), tuple [])) vs) else NONE
+    end
+
+  (* Whether a structure's record of type t is one of type u as it lies: of
+     as many slots, each of the type wanted, a polymorphic value at an
+     instance of it, and a record of such *)
+  fun views (t : ty, u : ty) : bool =
+    id t = id u
+    orelse
+    (case (view t, view u) of
+       (Tuple ts, Tuple us) => List.length ts = List.length us andalso ListPair.all views (ts, us)
+     | _ => equal (t, u) orelse isSome (instanceAt (t, u)))
+
+  (* ---- what an application of a functor makes of its names ---- *)
+
+  (* The names of an application, as one type, which the use of the
+     functor's function there is given (Translate.functorTypes): a pair of
+     tuples of arrows, the parameter's type names and the body's own, each
+     applied to variables (Var), to what it becomes at them. *)
+  type image = int list * ty
+  fun isNames (t : ty) : bool =
+    let
+      fun entry t = case view t of Arrow (from, _) => (case view from of Con _ => true | _ => false) | _ => false
+      fun entries t = case view t of Tuple ts => List.all entry ts | _ => false
+    in case view t of Tuple [bs, gs] => entries bs andalso entries gs | _ => false end
+  fun namesOf (t : ty) : (int * image) list * (int * image) list =
+    let
+      fun bug () = Error.bug ("the names of an application: " ^ Int.toString (id t))
+      fun entry t =
+        case view t of
+          Arrow (from, to) =>
+            (case view from of
+               Con (s, _, args) => (s, (List.map (fn a => case view a of Var i => i | _ => bug ()) args, to))
+             | _ => bug ())
+        | _ => bug ()
+      fun entries t = case view t of Tuple ts => List.map entry ts | _ => bug ()
+    in case view t of Tuple [bs, gs] => (entries bs, entries gs) | _ => bug () end
+
+  (* t with each variable (Var) of m made what m says: each node once *)
+  fun replaceVars (m : ty IntMap.map) (t : ty) : ty =
+    if IntMap.isEmpty m then t
+    else
+      let
+        val memo : ty StampTable.table = StampTable.table 16
+        fun go t =
+          case StampTable.find (memo, id t) of
+            SOME t' => t'
+          | NONE => let val t' = walk t in StampTable.insert (memo, id t, t'); t' end
+        and walk t =
+          case view t of
+            Var i => (case IntMap.find (m, i) of SOME u => u | NONE => t)
+          | Con (s, n, args) => con (s, n, List.map go args)
+          | Tuple ts => tuple (List.map go ts)
+          | Arrow (a, b) => arrow (go a, go b)
+          | App (h, args) => app (go h, List.map go args)
+          | Forall (vs, b) => forall (vs, go b)
+          | Gen _ => t
+          | ExnCon => t
+      in go t end
+  (* what a name of the image given is at args *)
+  fun imageAt ((vs, body) : image, args : ty list) : ty =
+    replaceVars (ListPair.foldl (fn (v, a, m) => IntMap.insert (m, v, a)) IntMap.empty (vs, args)) body
+
+  (* a type of a functor's function, with the names of an application
+     (names) made what they are there: each node once, for all the types it
+     is given *)
+  fun realise (names : ty) : ty -> ty =
+    let
+      val (bs, gs) = namesOf names
+      val sigma = List.foldl (fn ((s, i), m) => IntMap.insert (m, s, i)) IntMap.empty (bs @ gs)
+      val memo : ty StampTable.table = StampTable.table 64
+      fun go t =
+        case StampTable.find (memo, id t) of
+          SOME t' => t'
+        | NONE => let val t' = walk t in StampTable.insert (memo, id t, t'); t' end
+      and walk t =
+        case view t of
+          Con (s, n, args) =>
+            let val args = List.map go args
+            in case IntMap.find (sigma, s) of SOME i => imageAt (i, args) | NONE => con (s, n, args) end
+        | Tuple ts => tuple (List.map go ts)
+        | Arrow (a, b) => arrow (go a, go b)
+        | App (h, args) => app (go h, List.map go args)
+        | Forall (vs, b) => forall (vs, go b)
+        | Gen _ => t
+        | Var _ => t
+        | ExnCon => t
+    in if IntMap.isEmpty sigma then (fn t => t) else go end
 
   (* The argument of the constructor with a tag, of a datatype at the
      arguments given, where the datatype is one and it has that constructor:

@@ -100,6 +100,12 @@ struct
   fun withBody ({name, label, place, tyvars, params, result, body = _} : fundef, body : exp) : fundef =
     {name = name, label = label, place = place, tyvars = tyvars, params = params, result = result, body = body}
 
+  (* Whether it is a functor's function, as Translate.functorFun names it:
+     the expansion copies its body into its applications (Expand), and no
+     other pass puts it, or a copy of it, where it is called *)
+  fun functorFun ({label, ...} : fundef) : bool =
+    case label of SOME n => String.isPrefix "functor " n | NONE => false
+
   (* The type of a function. *)
   fun funTy ({params, result, ...} : fundef) : Ty.ty =
     case params of
@@ -440,6 +446,11 @@ struct
        false)
       handle Found => true
     end
+
+  (* Whether a definition names a type variable that no binder in it
+     binds. *)
+  val openTypes : def -> bool =
+    existsTypeIn (fn (s, t) => List.exists (fn a => not (IntMap.member (s, a))) (Ty.gens t))
 
   (* The nodes of an expression, those of the functions made in it among
      them; a position is none. *)

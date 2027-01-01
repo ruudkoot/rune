@@ -39,9 +39,14 @@ static int operand_ok(const Program *p, uint32_t fi, int op, int kind, int32_t v
     }
 }
 
-/* whether function f is one of the general path's (D15 C, vm_isa_after_load) */
-static int apply_function(const Program *p, uint32_t f) {
-    return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
+/* One that the VM makes of the K arguments a closure takes and the R that
+   are left is found by its name, a file's as well as its own
+   (apply_table): it has a register for each of them and for the closure,
+   and no more of them than a call may give. */
+static int apply_sound(const Program *p, uint32_t f) {
+    unsigned k, r;
+    if (!is_apply(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
 }
 
 /* What the runtime keeps of a program's code beside it (Function.maxstack
@@ -92,7 +97,7 @@ static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
        functions' own calls are none of it (vm_isa_after_load) */
     case ROP_CALLN: case ROP_TAILCALLN:
         if (n + 1 > fn->maxstack) fn->maxstack = n + 1;
-        if (n > p->apply_nmax && !apply_function(p, f->fi)) p->apply_nmax = n;
+        if (n > p->apply_nmax && !is_apply(p, f->fi)) p->apply_nmax = n;
         break;
     case ROP_CLOSUREN: {
         uint32_t arity = (uint32_t)read_i32(at + 9);
@@ -139,6 +144,14 @@ int program_facts(Program *p, char *err, size_t errlen) {
    deepest stack among them: the loop's pushes do not check
    (runtime/register/interp.c), which this is what makes safe.
 
+   Nothing lies above a frame's registers but between a call, or a
+   primitive's PRIMPUSH, and the RESULT after it, and between a raise and
+   the CATCH that the handler begins with. So the balance of the stack needs
+   no walk along the ways through the code: a RESULT follows a call and
+   nothing else does, no jump goes to one, and a CATCH is come to by a raise
+   alone. What a function has of handlers needs one (handlers_walk), which
+   few functions have to be given.
+
    validate_program_from checks the functions from first on, and the code
    from where the first of them begins, which is what a unit appended to
    the program brings (runtime/loader.c, load_unit_mem): what is before it
@@ -148,6 +161,89 @@ uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
 }
 
+/* what the check says of a byte of the code where an instruction begins */
+enum { START = 1,
+       START_ENTRY = 2,      /* a JUMP of a switch's table: nothing but the SWITCH comes to it */
+       START_HANDLES = 4 };  /* the first of a function that says PUSHHANDLER or POPHANDLER */
+
+/* whether the instruction after one of this opcode is come to from it */
+static int goes_on(int op) {
+    switch (rop_flow[op]) {
+    case FLOW_JUMP: case FLOW_TAILCALL: case FLOW_RETURN: case FLOW_RAISE: case FLOW_HALT: return 0;
+    default: return 1;
+    }
+}
+/* whether it leaves a value on the stack, for the RESULT after it */
+static int leaves_result(int op) { return rop_flow[op] == FLOW_CALL || op == ROP_PRIMPUSH; }
+
+/* How many handlers of function fi are installed at each instruction that
+   it can reach from its entry (held, by how far from its start; -1 where
+   no way leads), or 0 and a message: the same whichever way it is reached,
+   one at least where one is removed, and none where the function is left,
+   so that a raise finds none but those of the frames there are (vm_raise,
+   which does not check). `work` has room for as many places as the function
+   has bytes. Called once the rest of the function is known to be sound. */
+static int handlers_walk(const Program *p, uint32_t fi, int32_t *held, uint32_t *work, char *err, size_t errlen) {
+    const Function *fn = &p->funcs[fi];
+    const uint32_t from = fn->code_offset;
+    size_t nwork = 0;
+    for (uint32_t i = 0; i < fn->code_end - from; i++) held[i] = -1;
+    held[0] = 0;
+    work[nwork++] = from;
+#define GOES(to_, n_) do { \
+        uint32_t t_ = (to_); \
+        int32_t *old_ = &held[t_ - from]; \
+        if (*old_ < 0) { *old_ = (n_); work[nwork++] = t_; } \
+        else if (*old_ != (n_)) { \
+            snprintf(err, errlen, "%d and %d handlers are installed at %u", *old_, (n_), t_); \
+            return 0; \
+        } \
+    } while (0)
+    while (nwork) {
+        uint32_t pc = work[--nwork];
+        const uint8_t *at = p->code + pc;
+        uint8_t op = at[0];
+        uint32_t len = rop_length(at);
+        int32_t n = held[pc - from];
+        if (op == ROP_PUSHHANDLER) {
+            GOES((uint32_t)read_i32(at + 1), n);
+            n++;
+        } else if (op == ROP_POPHANDLER) {
+            if (n == 0) { snprintf(err, errlen, "a handler removed at %u where none is installed", pc); return 0; }
+            n--;
+        } else if (n > 0 && (rop_flow[op] == FLOW_RETURN || rop_flow[op] == FLOW_TAILCALL)) {
+            snprintf(err, errlen, "a handler still installed where %s is left at %u", fn->name, pc);
+            return 0;
+        }
+        if (rop_flow[op] == FLOW_SWITCH) {
+            uint32_t m = (uint32_t)read_i32(at + 5);
+            for (uint32_t k = 0; k < m; k++) GOES((uint32_t)read_i32(at + len + 5 * k + 1), n);
+            GOES(pc + len + 5 * m, n);
+            continue;
+        }
+        for (int k = 0; k < rop_nfixed[op]; k++)
+            if (rop_kinds[op][k] == RK_LABEL) GOES((uint32_t)read_i32(at + 1 + 4 * k), n);
+        if (goes_on(op)) GOES(pc + len, n);
+    }
+#undef GOES
+    return 1;
+}
+/* the room of handlers_walk for the largest of the functions from first on
+   that say something of a handler, or 0; *any whether one does */
+static int handlers_room(const Program *p, uint32_t first, const uint8_t *starts, int32_t **held, uint32_t **work, int *any) {
+    const uint32_t base = p->funcs[first].code_offset;
+    size_t most = 0;
+    *held = NULL; *work = NULL;
+    for (uint32_t i = first; i < p->nfuncs; i++) {
+        size_t n = p->funcs[i].code_end - p->funcs[i].code_offset;
+        if ((starts[p->funcs[i].code_offset - base] & START_HANDLES) && n > most) most = n;
+    }
+    if (!(*any = most > 0)) return 1;
+    *held = malloc(most * sizeof **held);
+    *work = malloc(most * sizeof **work);
+    return *held && *work;
+}
+
 uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t errlen) {
     if (first >= p->nfuncs) { fail(err, errlen, "no function to check"); return NULL; }
     /* what a frame's info word holds (regvm.h, reg_info) */
@@ -155,7 +251,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     const uint32_t base = p->funcs[first].code_offset;
     for (uint32_t i = first; i < p->nfuncs; i++) {
         if (p->funcs[i].code_offset >= p->code_len) { fail(err, errlen, "function offset out of range"); return NULL; }
-        if (i > 0 && p->funcs[i].code_offset < p->funcs[i - 1].code_offset) { fail(err, errlen, "functions out of order"); return NULL; }
+        if (i > 0 && p->funcs[i].code_offset <= p->funcs[i - 1].code_offset) {
+            snprintf(err, errlen, p->funcs[i].code_offset < p->funcs[i - 1].code_offset ? "functions out of order" : "a function without code");
+            return NULL;
+        }
         if (p->funcs[i].nlocals < 1 || p->funcs[i].nlocals > 1000000) { fail(err, errlen, "bad frame size"); return NULL; }
         uint32_t end = (i + 1 < p->nfuncs) ? p->funcs[i + 1].code_offset : p->code_len;
         if (p->funcs[i].code_end != end) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
@@ -167,8 +266,19 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     facts_begin(&facts, p, first);
     uint32_t fi = first;
     uint32_t pc = base;
-    while (pc < p->code_len) {
-        while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) { facts_leave(&facts); facts.fi = ++fi; }
+    int before = -1;           /* the opcode of the instruction before in this function, or -1 */
+    uint64_t table_end = 0;    /* where the table of the last SWITCH ends */
+#define REFUSE(...) do { free(starts); snprintf(err, errlen, __VA_ARGS__); return NULL; } while (0)
+    for (;; ) {
+        /* the end of a function: its last instruction does not go on */
+        if (pc >= p->funcs[fi].code_end) {
+            if (before >= 0 && goes_on(before)) REFUSE("the code runs off the end of %s", p->funcs[fi].name);
+            facts_leave(&facts);
+            before = -1;
+            if (++fi == p->nfuncs) break;
+            facts.fi = fi;
+            if (pc != p->funcs[fi].code_offset) REFUSE("function entry is not an instruction");
+        }
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         if (op >= ROP__COUNT) { free(starts); snprintf(err, errlen, "invalid opcode %u at %u", op, pc); return NULL; }
@@ -187,13 +297,61 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             bad = !operand_ok(p, fi, op, RK_REGISTER, read_i32(at + 1 + 4 * (rop_nfixed[op] + i)));
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
         facts_of(&facts, at, n);
-        starts[pc - base] = 1;
+        starts[pc - base] = START;
+        if (op == ROP_RESULT ? before < 0 || !leaves_result(before) : before >= 0 && leaves_result(before))
+            REFUSE(op == ROP_RESULT ? "a RESULT that follows no call at %u" : "a call that no RESULT follows at %u", pc);
+        switch (op) {
+        /* come to by a raise alone, from the handler that begins with it */
+        case ROP_CATCH:
+            if (before < 0 || goes_on(before)) REFUSE("a CATCH that code runs into at %u", pc);
+            break;
+        case ROP_PUSHHANDLER: case ROP_POPHANDLER:
+            starts[p->funcs[fi].code_offset - base] |= START_HANDLES;
+            break;
+        /* an object of fields has one at least (TUPLE of none makes unit) */
+        case ROP_CONN:
+            if (n < 1) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        /* D15 C: a closure of 2 parameters or more, as many as its function
+           has registers at most, and a call through one of 2 arguments or more */
+        case ROP_CLOSUREN: {
+            int32_t f = read_i32(at + 5), k = read_i32(at + 9);
+            if (k < 2 || k > APPLY_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            if ((uint32_t)k > p->funcs[f].nlocals)
+                REFUSE("a closure of %d parameters of a function of %u registers at %u", k, p->funcs[f].nlocals, pc);
+            break;
+        }
+        case ROP_CALLN: case ROP_TAILCALLN:
+            if (n < 2 || n > APPLY_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        case ROP_RETN:
+            if (n < 2 || n > VM_RETS) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        case ROP_RESULTX:
+            if (read_i32(at + 5) < 1 || read_i32(at + 5) >= VM_RETS) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        /* a base is a word of 30 bits, as the compiler makes them: of one
+           below 0 the loop, which widens it with its sign, and compiled
+           code would each make another */
+        case ROP_SWITCHWORD:
+            if ((uint32_t)read_i32(at + 9) >= SWITCHWORD_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        default: break;
+        }
+        /* a SWITCH's table is JUMPs of its own function, which the code goes on after */
+        if (pc < table_end) {
+            if (op != ROP_JUMP) REFUSE("bad table of a switch at %u", pc);
+            starts[pc - base] |= START_ENTRY;
+        }
+        before = op;
         pc += len;
+        if (rop_flow[op] == FLOW_SWITCH) {
+            table_end = pc + 5 * (uint64_t)(uint32_t)read_i32(at + 5);
+            if (table_end >= p->funcs[fi].code_end) REFUSE("bad table of a switch at %u", pc);
+        }
     }
-    facts_leave(&facts);
-    /* jump targets and function entries must be instruction boundaries,
-       and a jump stays in its function; a SWITCH's table is JUMPs of its
-       own function, which the code goes on after */
+    /* a jump goes to an instruction of its function, and to none that takes
+       what a call or a raise left, nor into a switch's table */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -201,35 +359,43 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
-        if (rop_flow[op] == FLOW_SWITCH) {
-            uint32_t n = (uint32_t)read_i32(at + 5);
-            uint64_t table = (uint64_t)pc + rop_length(at);
-            uint64_t end = table + 5 * (uint64_t)n;
-            int bad = end >= p->funcs[fi].code_end;
-            for (uint32_t k = 0; k < n && !bad; k++) {
-                uint64_t e = table + 5 * (uint64_t)k;
-                bad = !starts[e - base] || p->code[e] != ROP_JUMP;
-            }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", rop_names[op], pc); return NULL; }
-        }
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL) {
                 int32_t t = read_i32(at + 1 + 4 * k);
-                if (t < 0 || (uint32_t)t < from || (uint32_t)t >= to || !starts[(uint32_t)t - base]) {
-                    free(starts); snprintf(err, errlen, "bad jump target at %u", pc); return NULL;
-                }
+                if (t < 0 || (uint32_t)t < from || (uint32_t)t >= to || !starts[(uint32_t)t - base]
+                    || (starts[(uint32_t)t - base] & START_ENTRY) || p->code[t] == ROP_RESULT
+                    || (p->code[t] == ROP_CATCH) != (rop_kinds[op][k] == RK_HANDLER_LABEL))
+                    REFUSE("bad jump target at %u", pc);
             }
         pc += rop_length(at);
     }
-    for (uint32_t i = first; i < p->nfuncs; i++)
-        if (!starts[p->funcs[i].code_offset - base]) { free(starts); fail(err, errlen, "function entry is not an instruction"); return NULL; }
+    {
+        int32_t *held;
+        uint32_t *work;
+        int any, ok = handlers_room(p, first, starts, &held, &work, &any) || fail(err, errlen, "out of memory");
+        for (uint32_t i = first; ok && any && i < p->nfuncs; i++)
+            if (starts[p->funcs[i].code_offset - base] & START_HANDLES) ok = handlers_walk(p, i, held, work, err, errlen);
+        free(held);
+        free(work);
+        if (!ok) { free(starts); return NULL; }
+    }
     /* the representations section, where the file has one: its blocks
        and loop heads begin at instructions of their functions, and each
        register's representation agrees with what the code writes into it,
        where the instruction says (docs/bytecode.md, The representations) */
     for (uint32_t fi = first; fi < p->nfuncs; fi++) {
         const Function *fn = &p->funcs[fi];
-        if (!fn->has_meta) continue;
+        if (!apply_sound(p, fi)) REFUSE("a function that %s cannot be", fn->name);
+        if (!fn->has_meta) {
+            /* compiled code goes by what the section says of every function */
+            if (first > 0 && p->funcs[0].has_meta) REFUSE("no representations section, which the program has");
+            continue;
+        }
+        if (fn->arity > fn->nlocals) REFUSE("%s has %u parameters and %u registers", fn->name, fn->arity, fn->nlocals);
+        for (uint32_t k = 0; k < fn->nlocals; k++) if (fn->reps[k] >= REP__COUNT) REFUSE("bad representations section");
+        for (uint32_t b = 0; b < fn->nblocks; b++)
+            for (uint32_t k = 0; k < fn->blocks[b].nparams; k++)
+                if (fn->blocks[b].params[k] >= fn->nlocals) REFUSE("bad representations section");
         for (uint32_t b = 0; b < fn->nblocks; b++)
             if (fn->blocks[b].pc < fn->code_offset || fn->blocks[b].pc >= fn->code_end || !starts[fn->blocks[b].pc - base]) {
                 free(starts); snprintf(err, errlen, "a block of %s begins at %u, which is no instruction of it", fn->name, fn->blocks[b].pc); return NULL;
@@ -246,7 +412,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case ROP_INT: case ROP_CONTAG: made = REP_INT; break;
             case ROP_UNIT: made = REP_UNIT; break;
             case ROP_CON0: made = REP_CON0; break;
-            case ROP_TUPLE: case ROP_CLOSURE: case ROP_CLOSUREN: case ROP_NEWEXN: case ROP_BUILTINEXN: case ROP_MKEXN:
+            case ROP_TUPLE: made = read_i32(p->code + at + 5) ? REP_PTR : REP_UNIT; break;   /* of nothing: unit */
+            case ROP_CLOSURE: case ROP_CLOSUREN: case ROP_NEWEXN: case ROP_BUILTINEXN: case ROP_MKEXN:
             case ROP_SELF: case ROP_EXNCON: case ROP_CON: case ROP_CONN: made = REP_PTR; break;
             case ROP_CONST: {
                 int32_t c = read_i32(p->code + at + 5);
@@ -286,6 +453,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             else at += l;
         }
     }
+#undef REFUSE
     return starts;
 }
 
@@ -369,7 +537,7 @@ void disassemble(const Program *p, FILE *out) {
         case CONST_WORD64: fprintf(out, "0wx%llX\n", (unsigned long long)val_word64(c)); break;
         case CONST_REAL: fprintf(out, "%g\n", val_real(c)); break;
         case CONST_CHAR: fprintf(out, "#%lld\n", (long long)val_char(c)); break;
-        case CONST_STRING: fprintf(out, "\"%.*s\"\n", (int)obj_len(val_ptr(c)), obj_bytes(val_ptr(c))); break;
+        case CONST_STRING: fputc('"', out); vm_print_string(out, val_ptr(c)); fputs("\"\n", out); break;
         default: fprintf(out, "?\n");
         }
     }
@@ -398,7 +566,8 @@ void disassemble(const Program *p, FILE *out) {
    Each global the code of function fi reads, along every way on from pc
    and from each handler the function installs (a call the frame waits on
    may raise into it), given to global; each function an operand names --
-   one it calls by name or makes a closure of -- given to callee. The room
+   one it calls by name or makes a closure of -- given to callee, and fi
+   itself where it takes its own closure for a value (SELF). The room
    of the walk is the caller's, kept from one walk to the next. */
 int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx) {
@@ -432,6 +601,7 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
         uint32_t pc = work[--nw];
         uint8_t op = p->code[pc];
         if (op >= ROP__COUNT) return -1;
+        if (op == ROP_SELF) callee(ctx, fi);   /* the closure as a value, which may be called from its start */
         uint32_t len = rop_length(p->code + pc);
         for (uint32_t k = 0; k < rop_nfixed[op]; k++) {
             int kind = rop_kinds[op][k];
@@ -803,8 +973,9 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     const Program *p = &vm->prog;
     size_t sp = vm->sp;
     for (size_t k = 0; k < n; k++) {
-        if (frames[k].func >= p->nfuncs || frames[k].base > sp) return 0;
-        if (k > 0 && frames[k].base < frames[k - 1].base + p->funcs[frames[k - 1].func].nlocals) return 0;
+        size_t end = k + 1 < n ? frames[k + 1].base : sp;
+        if (frames[k].func >= p->nfuncs || (k == 0 && frames[k].base != 0) || frames[k].base > end
+            || end - frames[k].base < p->funcs[frames[k].func].nlocals) return 0;
     }
     for (size_t i = 0; i < vm->hp; i++) {
         size_t k = vm->handlers[i].fp;
@@ -844,6 +1015,61 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     vm->barrier_at = 0;
     vm_frames_mark_low(vm, 0);
     return 1;
+}
+
+/* whether function f is the code that the VM makes for the debugger (debug.c) */
+static int is_debug(const Program *p, uint32_t f) {
+    uint8_t code[64];
+    uint32_t nlocals, n = debug_function_code(code, &nlocals);
+    const Function *fn = &p->funcs[f];
+    return fn->nlocals == nlocals && fn->code_end - fn->code_offset == n && memcmp(p->code + fn->code_offset, code, n) == 0;
+}
+/* Each frame waits at the RESULT of a call or, the one on top, of the
+   PRIMPUSH that wrote the image, whose argument lies above its registers;
+   above another's there is nothing. Its handlers are as many as its code
+   has installed there, in their order, each the one that the CATCH it goes
+   to is the handler of, and with nothing above the registers either. The
+   debugger's frame lies above one that waits at any instruction, to which it
+   does not return in a world read from an image (rt_debug_return). */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n) {
+    const Program *p = &vm->prog;
+    int32_t **held = calloc(p->nfuncs, sizeof *held);   /* handlers_walk's of the functions that frames are of */
+    uint32_t *work = NULL;
+    size_t room = 0, h = 0;
+    int ok = held ? 1 : -1;
+    for (size_t i = 0; i < n && ok > 0; i++) {
+        const FrameRef *f = &frames[i];
+        const Function *fn = &p->funcs[f->func];
+        const uint32_t from = fn->code_offset, len = fn->code_end - from;
+        int top = i + 1 == n, stopped = !top && is_debug(p, frames[i + 1].func);
+        uint32_t pc = top ? vm->pc : frames[i + 1].ret_pc;
+        size_t end = f->base + fn->nlocals;
+        if (top ? vm->sp != end + 1 : !stopped && frames[i + 1].head != end) ok = 0;
+        else if (!stopped && (pc < from || pc >= fn->code_end || p->code[pc] != ROP_RESULT)) ok = 0;
+        else if (!held[f->func]) {
+            if (len > room) {
+                free(work);
+                work = malloc((size_t)len * sizeof *work);
+                room = work ? len : 0;
+            }
+            held[f->func] = malloc((size_t)len * sizeof **held);
+            char why[8];
+            if (!work || !held[f->func]) ok = -1;
+            else if (!handlers_walk(p, f->func, held[f->func], work, why, sizeof why)) ok = 0;
+        }
+        if (ok <= 0) break;
+        int32_t k = 0;
+        for (; h < vm->hp && vm->handlers[h].fp == f->id && ok; h++, k++) {
+            uint32_t at = vm->handlers[h].pc;
+            ok = at >= from && at < fn->code_end && p->code[at] == ROP_CATCH && held[f->func][at - from] == k && vm->handlers[h].sp == end;
+        }
+        if (!stopped && held[f->func][pc - from] != k) ok = 0;
+    }
+    if (ok > 0 && h != vm->hp) ok = 0;
+    for (size_t i = 0; held && i < n; i++) { free(held[frames[i].func]); held[frames[i].func] = NULL; }
+    free(held);
+    free(work);
+    return ok;
 }
 
 /* (what another worker runs has its context in its struct while the world is
@@ -1001,9 +1227,9 @@ static void apply_table(VM *vm) {
     uint32_t kmax = 0, rmax = 0;
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        /* sscanf only on the names apply_function finds: it costs a few hundred
+        /* sscanf only on the names is_apply finds: it costs a few hundred
            instructions a name, and every program loaded pays for this */
-        if (apply_function(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
+        if (is_apply(p, f) && sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2) {
             if (k > kmax) kmax = k;
             if (r > rmax) rmax = r;
         }
@@ -1019,7 +1245,7 @@ static void apply_table(VM *vm) {
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {
         unsigned k, r;
-        if (!apply_function(p, f)) continue;
+        if (!is_apply(p, f)) continue;
         if (strcmp(p->funcs[f].name, "<apply return>") == 0) vm->apply_return = f;
         else if (sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) == 2 && k >= 1 && r >= 1)
             vm->apply_stubs[(size_t)(k - 1) * rmax + (r - 1)] = f;
@@ -1182,7 +1408,17 @@ void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
 void vm_isa_worker_release(VM *vm) { jit_worker_release(vm); }
 void vm_isa_forked(VM *vm) {
     JitProgram *jit = vm->shared->jit_program;
-    if (jit) jit->code_forked = jit->region == JIT_REGION_TWICE;
+    if (!jit) return;
+    jit->code_forked = jit->region == JIT_REGION_TWICE;
+    /* perf's map is of one process, by its number: the child has its own,
+       with what was compiled before it; what --jit-dump writes is the
+       parent's alone */
+    if (jit->perf_map) {
+        fclose(jit->perf_map);
+        jit->perf_map = NULL;
+        for (uint32_t f = 0; f < jit->nfuncs; f++) if (jit->codes[f].entry) jit_perf_map(vm, jit, f);
+    }
+    vm->shared->jit.dump = NULL;
 }
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {

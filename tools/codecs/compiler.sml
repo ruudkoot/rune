@@ -7,7 +7,7 @@
    Three families. basis: a unit's basis (UnitBasis), each field to its
    layer (D1) -- the layer being written, the ABI layer, or the sidecar --
    with its fingerprint, the canonical bytes of the fields a layer's hash
-   holds, and its sameness, what makes two bindings one (envDelta); a
+   holds, and its sameness, what makes two bindings one; a
    fingerprint's reads of the compiler's tables are a codec written by hand
    (valFacts), as is every table of a basis (staticTables, abiTables), and
    so are a type (keyed, its variables shared) and an environment written as
@@ -148,16 +148,14 @@ struct
     |> noFp |> noSame
 
   (* where a binding was written, in the sidecar: a definition of another unit
-     held by the key that outlasts its span (Held) is written as the place it
-     had *)
+     by the key that outlasts its span (Held), with the place it had *)
   val origin =
     sum ("origin", "Env.origin",
          [nullary "Env.Unknown",
           record ("Env.Named", [field ("unit", Leaf "string"), field ("kind", Leaf "string"), field ("name", Leaf "string"),
                                 field ("span", Type "span")]),
           args ("Env.Constrained", [field ("actual", Type "origin"), field ("spec", Type "origin")]),
-          record ("Env.Held", [field ("unit", Leaf "string"), field ("key", Leaf "string"), field ("last", Type "origin")])
-            |> writtenAs "last"])
+          record ("Env.Held", [field ("unit", Leaf "string"), field ("key", Leaf "string"), field ("last", Type "origin")])])
     |> noFp |> noSame
 
   (* a place in a source: its file as its family names files, its offsets by
@@ -169,8 +167,7 @@ struct
                 record ("", [field ("file", Leaf "file"), field ("start", Leaf "offset"), field ("stop", Leaf "offset")]) |> noted "position")
     |> noFp |> noSame
 
-  (* the types of the IRs, each type of Mid written once and then by its
-     number (MidCodec), a basis's whole *)
+  (* the types of the IRs, each written once and then by its number *)
   val irty =
     sum ("irty", "Ty.ty",
          [args ("Ty.Gen", [field ("i", Leaf "tvar")]) |> built "Ty.gen",
@@ -386,7 +383,9 @@ struct
      inst ("basis", "impl", [(Write, "impl"), (Read, "rimpl")], "not an operator"),
      inst ("basis", "literal", [(Write, "literal"), (Read, "rliteral")], "not a literal"),
      inst ("basis", "overload", [(Write, "overloadEntry"), (Read, "roverloadEntry")], ""),
-     inst ("basis", "irty", [(Write, "irTy"), (Read, "rirTy")], "not a type of the IRs"),
+     {family = "basis", ty = "irty", names = [(Write, "irTy"), (Read, "rirTy")],
+      share = SOME {tag = 8, id = "Ty.id", table = "#irTypes {e}", count = "#nirTypes {e}", rtable = "#irTypes {d}", rcount = "#nirTypes {d}"},
+      bad = "not a type of the IRs"},
      inst ("plain", "origin", [(Write, "writeOrigin'"), (Read, "readOrigin'")], "invalid binding origin"),
      inst ("plain", "span", [(Write, "writeSpan"), (Read, "readSpan")], ""),
      inst ("mid", "const", [(Write, "const"), (Read, "rconst")], "not a constant"),

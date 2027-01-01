@@ -416,18 +416,21 @@ struct
      2.2% fewer machine instructions, the compiler compiling itself 0.44%
      more, in 1% more code (docs/plans/performance.md, M5).
 
-     A type whose functions call one another without end (a list, a tree:
-     eqLoops) has a budget of steps (ir-and-optimization M2, the owner's
-     word of 2026-12-21): its worker takes the steps left and gives back
+     A type whose functions call one another without end (a list, a tree),
+     or more than eqShape times by its shape, as where each of forty
+     datatypes has two fields of the one before, whose values may be shared
+     (eqLoops), has a budget of steps (ir-and-optimization M2, the owner's word of
+     2026-12-21): its worker takes the steps left and gives back
      what is left where the values are equal, eqUnequal where they are
      not, and eqSpent where the budget ran out, which takes it out of
      every caller; the function `=` calls then gives the whole comparison
      to the runtime's walk (eq_walk, poly_eq to Lower). So compiled code
-     takes at most eqBudget steps of a comparison, and past them the walk
+     takes at most eqBudget steps of a comparison, each with what types
+     without a budget add to it, and past them the walk
      keeps what it promises: --equality-work's limit, pairs of shared
      values compared once, and the user's interrupt read as it goes, in
-     every engine. A type whose functions end by its shape alone has none
-     and gives a bool. *)
+     every engine. A type whose functions end sooner by its shape alone
+     has none and gives a bool. *)
   val equalities = ref false
   val () = CompilerState.cellRoot ("Simplify.equalities", equalities)
   (* each type's functions: the one `=` calls (top), and, for a type with a
@@ -443,6 +446,8 @@ struct
      as the walk takes before it remembers the pairs it compares
      (runtime/runtime.c, EQ_PLAIN) *)
   val eqBudget = 1048576
+  (* the most calls that a comparison at a type without a budget may take *)
+  val eqShape = 8
   (* what a worker with a budget gives where the values differ, and where
      its budget ran out; the steps left are never below 0 *)
   val eqUnequal = ~1
@@ -489,7 +494,7 @@ struct
     case Ty.view t of Ty.Con (stamp, _, _) => Ty.isOpen stamp | _ => false
 
   (* the largest type, in nodes as a tree (Ty.size), that = has a function
-     of its own at *)
+     of its own at, or is taken apart at in place *)
   val eqBound = 256
 
   fun eqKindOf (t : Ty.ty) : eqKind =
@@ -498,16 +503,21 @@ struct
     | NONE =>
         (case Ty.view t of
            Ty.Tuple [] => EqTrue
-         | Ty.Tuple ts => EqTuple ts
          (* a function of = for each type: past eqBound, the runtime's walk,
             since a datatype whose constructors name it at a bigger type
-            (a non-uniform one) gives a type at each level, without end *)
-         | _ => if groundTy t andalso Ty.size t <= eqBound andalso hasConsAt t andalso not (openLayout t) then EqFun
-                else EqPrim "poly_eq")
+            (a non-uniform one) gives a type at each level, without end, and
+            a tuple of two of a tuple of two, and so on, a test of each
+            field of the tree *)
+         | v => if Ty.size t > eqBound then EqPrim "poly_eq"
+                else
+                  case v of
+                    Ty.Tuple ts => EqTuple ts
+                  | _ => if groundTy t andalso hasConsAt t andalso not (openLayout t) then EqFun
+                         else EqPrim "poly_eq")
 
-  (* the datatypes whose functions t's worker calls: those of its fields,
-     through tuples *)
-  fun eqCallees (t : Ty.ty) : Ty.ty list =
+  (* the datatypes whose functions t's worker calls, for each constructor:
+     those of its fields, through tuples, each as often as it is called *)
+  fun eqCallees (t : Ty.ty) : Ty.ty list list =
     let
       fun parts (u, acc) =
         case eqKindOf u of
@@ -516,29 +526,35 @@ struct
         | _ => acc
     in
       case Ty.view t of
-        Ty.Tuple ts => List.foldl parts [] ts
-      | _ => List.foldl (fn ((_, SOME a), acc) => parts (a, acc) | (_, acc) => acc) [] (getOpt (consAt t, []))
+        Ty.Tuple ts => [List.foldl parts [] ts]
+      | _ => List.mapPartial (fn (_, arg) => Option.map (fn a => parts (a, [])) arg) (getOpt (consAt t, []))
     end
 
-  (* whether the functions of t may call one another without end: whether
-     a cycle is reached from t among the datatypes their workers call;
-     only such a type's has a budget *)
+  (* whether the functions of t may call one another more than eqShape
+     times in one comparison: without end, where a cycle is reached from t
+     among the datatypes their workers call, or by its shape, which bounds
+     the calls by those of the constructor with the most; only such a type's
+     has a budget *)
   fun eqLoops (t : Ty.ty) : bool =
     let
-      (* 1 on the path from t, 2 done *)
-      val seen : int StringMap.map ref = ref StringMap.empty
-      fun go u =
+      val most = eqShape + 1
+      (* the calls a comparison at each type takes at most, most or fewer:
+         those of a type on the path from t are without end *)
+      val calls : int StringMap.map ref = ref StringMap.empty
+      fun all us = List.foldl (fn (u, n) => if n = most then n else Int.min (most, n + go u)) 1 us
+      and go u =
         let val k = tyKey u
         in
-          case StringMap.find (!seen, k) of
-            SOME 1 => true
-          | SOME _ => false
+          case StringMap.find (!calls, k) of
+            SOME n => n
           | NONE =>
-              (seen := StringMap.insert (!seen, k, 1);
-               List.exists go (eqCallees u) before seen := StringMap.insert (!seen, k, 2))
+              let
+                val () = calls := StringMap.insert (!calls, k, most)
+                val n = List.foldl (fn (us, n) => Int.max (n, all us)) 1 (eqCallees u)
+              in calls := StringMap.insert (!calls, k, n); n end
         end
     in
-      go t
+      go t = most
     end
 
   fun eqTy t = Ty.arrow (Ty.tuple [t, t], Ty.bool)
@@ -877,40 +893,56 @@ struct
   (* A copy in which the variables free in e that s0 names are renamed too:
      the parameters of a function whose body is copied, renamed on the same
      walk. *)
-  and copyWith (s0 : var IntMap.map, e : exp) : exp = copyAt (s0, fn t => t, e)
+  and copyWith (s0 : var IntMap.map, e : exp) : exp = copyAt (s0, IntMap.empty, e)
 
-  (* A copy at the types sub makes of e's, which substTypes made them:
-     what sub makes of each exception's argument is its copy's (Ty.copyExn),
-     so that MidLint checks the copy's payloads as the original's *)
-  and copyAt (s0 : var IntMap.map, sub : Ty.ty -> Ty.ty, e : exp) : exp =
+  (* A copy at the types inst gives for e's type variables. Those that a
+     binder in e abstracts over are bound afresh too: the copy may be put
+     where they are in scope, in a copy of the same code, and inst's types
+     may name them. An exception's argument is made its copy's
+     (Ty.copyExn), so that MidLint checks the copy's payloads as the
+     original's. *)
+  and copyAt (s0 : var IntMap.map, inst : Ty.ty IntMap.map, e : exp) : exp =
     let
+      val types = ref inst
+      fun ty t = Ty.subst (!types) t
+      fun freshTy a = let val b = Ty.freshBound () in types := IntMap.insert (!types, a, Ty.gen b); b end
       (* the new name of each binder: one table for the whole copy, since
          stamps are unique and so no name is bound twice in it *)
       val t : var StampTable.table = StampTable.table 64
       val () = IntMap.appi (fn (x, y) => StampTable.insert (t, x, y)) s0
       fun fresh x = let val y = freshStamp () in StampTable.insert (t, x, y); y end
       fun name x = case StampTable.find (t, x) of SOME y => y | NONE => x
-      fun atom a = case a of Var (x, ts) => Var (name x, ts) | _ => a
-      val rhs = mapRhs atom
-      fun params ps = List.map (fn (x, ty) => (fresh x, ty)) ps
+      fun atom a =
+        case a of
+          Var (x, ts) => Var (name x, List.map ty ts)
+        | Global (_, []) => a
+        | Global (g, ts) => Global (g, List.map ty ts)
+        | Const (c, t) => Const (c, ty t)
+        | Con0 (tag, t) => Con0 (tag, ty t)
+        | Unit => Unit
+      val rhs = mapRhsWith {ty = ty, atom = atom, global = fn g => g}
+      fun params ps = List.map (fn (x, t) => (fresh x, ty t)) ps
       fun exp e =
         case e of
-          Let (x, sc, r, b) =>
+          Let (x, (tvs, t), r, b) =>
             let
+              val tvs = List.map freshTy tvs
+              val t = ty t
               val r = rhs r
               val y = fresh x
               (* an exception declared in the copy: its argument at the
                  copy's types *)
-              val () = case r of NewExn _ => Ty.copyExn (x, y, sub) | _ => ()
-            in Let (y, sc, r, exp b) end
+              val () = case r of NewExn _ => Ty.copyExn (x, y, ty) | _ => ()
+            in Let (y, (tvs, t), r, exp b) end
         | Fun (fs, b) =>
             let
               val () = List.app (fn f => ignore (fresh (#name f))) fs
               fun fundef ({name = f, label, place, tyvars, params = ps, result, body} : fundef) =
                 let
+                  val tyvars = List.map freshTy tyvars
                   val ps' = params ps
                 in
-                  {name = name f, label = label, place = place, tyvars = tyvars, params = ps', result = result, body = exp body}
+                  {name = name f, label = label, place = place, tyvars = tyvars, params = ps', result = ty result, body = exp body}
                 end
             in Fun (List.map fundef fs, exp b) end
         | Join (j, ps, body, sc) =>
@@ -1179,14 +1211,14 @@ struct
                 let
                   val l = freshStamp ()
                   val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k))
-                                    (selfJumps (g, l) (copyAt (renamed, Ty.subst inst, substTypes inst body)))
+                                    (selfJumps (g, l) (copyAt (renamed, inst, body)))
                 in
                   loopCount (if isSome k then "A-nontail" else "A-tail");
                   SOME (JoinRec (l, List.map (fn (_, y, t) => (y, t)) ps, retarget (k, body), Jump (l, args)))
                 end
               else
                 let
-                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, Ty.subst inst, substTypes inst body))
+                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, inst, body))
                 in SOME (ListPair.foldr (fn ((_, y, t), a, e) => Let (y, ([], t), Atom a, e)) (retarget (k, body)) (ps, args)) end
             end
         end
@@ -1232,8 +1264,14 @@ struct
      grew the compiler by 4% and made it slower. *)
   val specialisable : (fundef * int list * bool) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.specialisable", specialisable, StampTable.copy)
-  val globalFuns : unit StampTable.table ref = ref (StampTable.table 16)
+  (* the functions of the top level, with how many parameters each has *)
+  val globalFuns : int StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.globalFuns", globalFuns, StampTable.copy)
+  (* the program's globals that have no value yet where the definition being
+     simplified is: those a Val or a Do after it defines, or it itself, and
+     the functions after it (etaOf) *)
+  val later : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.later", later, StampTable.copy)
   val copies : var StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Simplify.copies", copies)
   val pendingCopies : fundef list ref = ref []
@@ -1288,9 +1326,13 @@ struct
                     (ListPair.zip (List.tabulate (List.length xs, fn i => i), xs))
 
   (* each local function made a function of the top level for a copy, by
-     its name, with what it captured *)
-  val liftedFuns : (var * Ty.ty list option) StampTable.table ref = ref (StampTable.table 16)
-  val () = CompilerState.refRoot ("Simplify.liftedFuns", liftedFuns, StampTable.copy)
+     its name and what it captured (givenKey): the copy's own parameters
+     are what it captured, which simplifying it changes *)
+  val liftedFuns : (var * Ty.ty list option) StringMap.map ref = ref StringMap.empty
+  val () = CompilerState.cellRoot ("Simplify.liftedFuns", liftedFuns)
+  (* the most parameters a function made here may have (Target.maxArgs) *)
+  val maxArgs = ref 0
+  val () = CompilerState.cellRoot ("Simplify.maxArgs", maxArgs)
   (* the types of the variables bound in the expression a round simplifies,
      and the parameters of its function, worked out where a local function
      given asks for them, once a round *)
@@ -1522,11 +1564,18 @@ struct
         | Case (a, arms, d) => no a andalso List.all exp (caseExps (arms, d))
     in exp e end
 
-  (* The local function f made a function of the top level (once): what it
-     captured, then its parameter -- or, where that is a tuple it only takes
-     apart, its fields, which a call then gives (the fields' types). *)
+  (* A local function given to a function that is copied for it, as the
+     copies' keys name it: with what it captures, in order, since a call of
+     the copy gives those, and a later round may find it capturing others. *)
+  fun givenKey (g : var, caps : (var * Ty.ty) list) : string =
+    String.concatWith "," (List.map Int.toString (g :: List.map #1 caps))
+
+  (* The local function f made a function of the top level (once for what it
+     captures): that, then its parameter -- or, where that is a tuple it only
+     takes apart, its fields, which a call then gives (the fields' types),
+     where those are no more parameters than a function may have. *)
   fun liftedOf (f as {name, params, result, body, ...} : fundef, caps : (var * Ty.ty) list) : var * Ty.ty list option =
-    case StampTable.find (!liftedFuns, name) of
+    case StringMap.find (!liftedFuns, givenKey (name, caps)) of
       SOME l => l
     | NONE =>
         let
@@ -1538,7 +1587,8 @@ struct
                 (* a polymorphic field a parameter of its forall's type
                    (rank-N types) *)
                 (case Ty.view t of
-                   Ty.Tuple (ts as _ :: _ :: _) => if selectedOnly (p, body) then SOME (p, ts) else NONE
+                   Ty.Tuple (ts as _ :: _ :: _) =>
+                     if List.length caps + List.length ts <= !maxArgs andalso selectedOnly (p, body) then SOME (p, ts) else NONE
                  | _ => NONE)
             | _ => NONE
           val ps' =
@@ -1557,10 +1607,10 @@ struct
           val f' = {name = g, label = SOME (nameOf f), place = #place f, tyvars = [], params = params', result = result, body = body'}
           val l = (g, Option.map #2 flat)
         in
-          StampTable.insert (!liftedFuns, name, l);
+          liftedFuns := StringMap.insert (!liftedFuns, givenKey (name, caps), l);
           StampTable.insert (!closureDepth, g, !currentDepth + 1);
           (* given to a copy as it is, where it captured nothing *)
-          StampTable.insert (!globalFuns, g, ());
+          StampTable.insert (!globalFuns, g, List.length params');
           pendingCopies := f' :: !pendingCopies;
           l
         end
@@ -1580,7 +1630,7 @@ struct
       val extraParams = List.concat (List.map #3 extra)
       val extraArgs = List.map (fn (y, _) => Var (y, [])) extraParams
       val renamed = List.foldl (fn ((x, y, _), m) => IntMap.insert (m, x, y)) IntMap.empty kept
-      val body = copyAt (renamed, Ty.subst inst, substTypes inst body)
+      val body = copyAt (renamed, inst, body)
       val body = List.foldl (fn ((i, FixAtom a), e) => substVar (#1 (List.nth (params, i)), a) e | (_, e) => e) body fixed
       (* a call of a local function given: of the function of the top level
          made of it, given what it captured *)
@@ -1671,8 +1721,9 @@ struct
          | SOME (f, is, _) =>
              let
                (* a local function given: one alone in its group, of
-                  closed types, which captures only variables of closed
-                  types, where the copy only calls it *)
+                  closed types, whose code names no type variable of what is
+                  around it, which captures only variables of closed types,
+                  where the copy only calls it *)
                fun closure (i, g) =
                  case (if closures andalso !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
                    NONE => NONE
@@ -1682,16 +1733,18 @@ struct
                        val caps = List.map (fn x => (x, typeOf x)) fvs
                      in
                        if not (List.exists (fn x => x = g) fvs)
+                          andalso List.length caps + List.length (#params lf) <= !maxArgs
                           andalso List.all (fn (_, SOME ([], t)) => closedTy t | _ => false) caps
                           andalso closedTy (funTy lf)
                           andalso onlyCalled (#1 (List.nth (#params f, i)), i, h, #body f)
+                          andalso not (openTypes (Funs [lf]))
                        then SOME (lf, List.map (fn (x, SOME (_, t)) => (x, t) | (x, NONE) => (x, Ty.unit)) caps)
                        else NONE
                      end
                val fixed =
                  List.mapPartial (fn i => case List.nth (args, i) of
                                             a as Global (g, ts') =>
-                                              if isSome (StampTable.find (!globalFuns, g)) andalso List.all closedTy ts'
+                                              if StampTable.find (!globalFuns, g) = SOME 1 andalso List.all closedTy ts'
                                               then SOME (i, a, NONE) else NONE
                                           | a as Var (g, []) =>
                                               (case closure (i, g) of
@@ -1700,13 +1753,16 @@ struct
                                           | _ => NONE) is
              in
                if null fixed orelse List.length args <> List.length (#params f)
-                  orelse List.length fixed = List.length args orelse not (List.all closedTy ts) orelse not (spend ())
+                  orelse List.length fixed = List.length args orelse not (List.all closedTy ts)
+                  orelse List.foldl (fn ((_, _, SOME (_, caps)), n) => n + List.length caps | (_, n) => n)
+                                    (List.length args - List.length fixed) fixed > !maxArgs
+                  orelse not (spend ())
                then r
                else
                  let
                    fun given (i, Global (g, ts'), _) =
                          Int.toString i ^ ":" ^ Int.toString g ^ "[" ^ String.concatWith "," (List.map tyKey ts') ^ "]"
-                     | given (i, Var (g, _), _) = Int.toString i ^ ":L" ^ Int.toString g
+                     | given (i, Var (g, _), SOME (_, caps)) = Int.toString i ^ ":L" ^ givenKey (g, caps)
                      | given _ = ""
                    val tysKey = String.concatWith ";" (List.map tyKey ts)
                    val key = String.concatWith ";" (Int.toString h :: List.map tyKey ts @ List.map given fixed)
@@ -2294,10 +2350,15 @@ struct
                  | (_, SOME (TagNot _)) => tagLeft (x, not', List.map #1 live, d)
                  | _ => NONE)
             | _ => NONE
+          fun armOf (is : int -> bool) = case List.find (fn (t, _) => is t) arms of SOME (_, e) => SOME e | NONE => d
           val taken =
-            case tag of
-              SOME t => (case List.find (fn (t', _) => t' = t) arms of SOME (_, e) => SOME e | NONE => d)
-            | NONE => NONE
+            case (a, tag) of
+              (_, SOME tag) => armOf (fn t => t = tag)
+            (* a number, which may be past any that an arm names *)
+            | (Const (Literal.CInt i, _), _) => armOf (fn t => IntInf.fromInt t = i)
+            | (Const (Literal.CWord w, _), _) => armOf (fn t => IntInf.fromInt t = w)
+            | (Const (Literal.CChar k, _), _) => armOf (fn t => t = k)
+            | _ => NONE
           (* a default that is a Case of the same variable is the rest of
              this one's arms (as Lower made one SWITCH of the tests of a
              value each in the else of the one before): its arms of tags
@@ -2382,12 +2443,20 @@ struct
           val a = simp (c, env, a)
         in here := saved; Mark (sp, a) end
 
+  (* whether a is a function of several parameters as a value, whose calls
+     may give it fewer, as no call of it by its name may *)
+  and ofSeveral (a : atom) : bool =
+    case a of
+      Global (g, _) => (case StampTable.find (!globalFuns, g) of SOME n => n > 1 | NONE => false)
+    | _ => false
+
   (* A step, now what is known of it is used: a variable bound to an atom is
      the atom, one nothing uses goes, and what made it is known. *)
   and letStep (c, env, x, s as (tvs, _), r, body) =
     case r of
       Atom a =>
-        if null tvs andalso spend () then (StampTable.insert (#subst env, x, a); simp (c, env, body))
+        if null tvs andalso not (ofSeveral a andalso uses (c, x) > 0) andalso spend ()
+        then (StampTable.insert (#subst env, x, a); simp (c, env, body))
         else Let (x, s, r, simp (c, env, body))
     | _ =>
         (* a tuple or a constructor whose value is returned at once: made
@@ -2496,7 +2565,11 @@ struct
   (* The one function of fs, where it abstracts over no type variables and
      its body only calls another function with its parameter: that
      function, which is an atom, so to use it for this one changes nothing
-     but that a call is saved. *)
+     but that a call is saved. Not a function of unit, which may be a
+     suspension's code (thunk_make): the other one's closure would then be
+     made the suspension, and is no function any more once it is forced.
+     And not a global that has no value yet: the call reads it when it is
+     made, and the closure in its place would now. *)
   and etaOf (fs : fundef list) : atom option =
     let
       (* the call the body ends in, past copies of the parameter, which it
@@ -2508,14 +2581,14 @@ struct
         | tail _ = NONE
     in
       case fs of
-        [{name, tyvars = [], params = [(x, _)], body, ...}] =>
-          (case tail (body, [x]) of
+        [{name, tyvars = [], params = [(x, t)], body, ...}] =>
+          (case if Ty.equal (t, Ty.unit) then NONE else tail (body, [x]) of
              SOME (App (g, [Var (y, [])]), xs) =>
                if not (List.exists (fn x => x = y) xs) then NONE
                else
                  (case g of
                     Var (h, _) => if h <> name andalso not (List.exists (fn x => x = h) xs) then SOME g else NONE
-                  | Global _ => SOME g
+                  | Global (h, _) => if isSome (StampTable.find (!later, h)) then NONE else SOME g
                   | _ => NONE)
            | _ => NONE)
       | _ => NONE
@@ -3137,13 +3210,6 @@ struct
       (owner, tail)
     end
 
-  (* a functor's function (Translate.functorFun
-     names it so), which is not put where it is called: that is the
-     expansion's (functors-units.md, M6), with its budget, and M5's
-     applications are calls *)
-  fun functorFun ({label, ...} : fundef) : bool =
-    case label of SOME n => String.isPrefix "functor " n | NONE => false
-
   (* The members of a group of functions, fs, that are put where they are
      called as a function alone in its group is (inline-once over groups;
      ir-and-optimization M1, D12 B): each called once, by calledOnce, not
@@ -3191,9 +3257,9 @@ struct
      is specialisation's copy of a function that does not call itself for
      the functions of the top level a call gives it (fspecOn). limits
      are the level's sizes, growth, rounds and flattenJoin
-     (MidOptions.limits). *)
+     (MidOptions.limits), and maxArgs the target's (Target.t). *)
   type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
-                  cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
+                  cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits, maxArgs : int}
 
   (* The tables of the program being simplified, empty, of the size given
      for each: reset, before it, and forget, once it is made. They hold
@@ -3207,16 +3273,16 @@ struct
       loopFuns := table 64; loopCounts := StringMap.empty; currentFun := ~1;
       eqFuns := StringMap.empty; pendingEqs := [];
       specialisable := table 64; copies := StringMap.empty; pendingCopies := [];
-      localFuns := table 256; liftedFuns := table 64;
+      localFuns := table 256; liftedFuns := StringMap.empty;
       closureDepth := table 64; currentDepth := 0; wrapperFuns := table 16;
       fspecChain := table 16; currentChain := [];
-      globalFuns := table 1024; exnGlobals := table 64;
+      globalFuns := table 1024; exnGlobals := table 64; later := table 1024;
       roundInput := Return (Atom Unit); roundParams := []; roundTypes := NONE; lastCase := NONE
     end
   fun reset () = tables (fn n => n)
   fun forget () = tables (fn _ => 1)
 
-  fun program ({inline, specialise, equality, once = onceOn, fspec, cse, concat, loopify, limits} : options)
+  fun program ({inline, specialise, equality, once = onceOn, fspec, cse, concat, loopify, limits, maxArgs = most} : options)
               (p : program) : program =
     let
       (* the summaries of p's functions, for the CSE; what Simplify makes
@@ -3228,7 +3294,7 @@ struct
       val () = inlining := inline
       val () = fspecOn := (specialise andalso fspec)
       val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits
-      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten; firstRound := roundsN)
+      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten; firstRound := roundsN; maxArgs := most)
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
       fun budgetOf n = (n div 100) * growth + ((n mod 100) * growth) div 100 + 32
@@ -3328,7 +3394,11 @@ struct
           end
       val () = equalities := equality
       val () = exnGlobals := exnGlobalsOf p
-      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
+      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, List.length (#params f))) fs | _ => ()) p
+      val () = List.app (fn Val (g, _, _) => StampTable.insert (!later, g, ())
+                          | Funs fs => List.app (fn f => StampTable.insert (!later, #name f, ())) fs
+                          | Do (gs, _) => List.app (fn (g, _) => StampTable.insert (!later, g, ())) gs) p
+      fun made g = StampTable.remove (!later, g)
       (* each definition may grow by inlining by the level's part of its
          size (growth): at -O1 about its size, since twice that ran the
          compiler no faster, in more code *)
@@ -3377,11 +3447,17 @@ struct
              andalso (isSome (StampTable.find (!inlinable, name)) orelse not (raises (#body f')))
              andalso not (functorFun f')
           then StampTable.insert (!inlinable, name, f')
+          (* small before and not now: what it was is still put where it is
+             called, and calls there what has gone into it since, a function
+             called once until then. So the short way of a lock is in line and
+             the long way a call (Lock.acquire): to copy none makes the
+             compiler 1% smaller, and each Mutex, MVar and Channel slower, up
+             to a seventh *)
           else if inline andalso sizeAtMost (#body f', takerLimit f') andalso not (names (name, #body f')) andalso not (raises (#body f'))
                   andalso not (functorFun f')
           then (case calledParams f' of [] => () | is => StampTable.insert (!takers, name, (f', is)))
           else ();
-          if specialise andalso size (#body f') <= !specialiseSize then
+          if specialise andalso size (#body f') <= !specialiseSize andalso not (functorFun f') then
             (case staticParams f' of
                [] => ()
              | is => StampTable.insert (!specialisable, name, (f', is, names (name, #body f'))))
@@ -3447,16 +3523,17 @@ struct
                           case (tvs, constantOf e') of
                             ([], SOME a) => if spend () then StampTable.insert (!constants, g, a) else ()
                           | _ => ();
+                          made g;
                           Val (g, s, e')
                         end
-                    | Funs fs => Funs (List.map fundef fs)
+                    | Funs fs => (List.app (fn f => made (#name f)) fs; Funs (List.map fundef fs))
                     | Do (gs, e) =>
                         (* a call in a Do may come before a global its
                            callee reads is set: none is shared *)
                         let
                           val () = Cse.calls := false
                           val e' = simplifyDef e
-                        in Cse.calls := true; Do (gs, e') end)
+                        in Cse.calls := true; List.app (fn (g, _) => made g) gs; Do (gs, e') end)
       val p' = List.concat (List.map simplified p)
       val () =
         if loopifying andalso !loopStats then

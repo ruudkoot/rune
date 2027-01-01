@@ -83,6 +83,12 @@ ForeignId foreign_symbol(Foreign *foreign, ForeignId library, const char *name, 
 ForeignId foreign_memory(Foreign *foreign, size_t length);
 int foreign_read(Foreign *foreign, ForeignId memory, size_t offset, void *data, size_t length);
 int foreign_write(Foreign *foreign, ForeignId memory, size_t offset, const void *data, size_t length);
+/* The bytes from offset to the end of the first code unit (of one byte or two)
+   that is zero: 0, or 1 where limit bytes, or the resource, end before one.
+   It reads one unit after another and none past the terminator. Of memory of
+   no known extent (a pointer, a symbol) the caller promises that it can be
+   read up to the terminator or the limit, whichever comes first. */
+int foreign_terminated(Foreign *foreign, ForeignId memory, size_t offset, size_t limit, size_t unit, size_t *length);
 ForeignId foreign_view(Foreign *foreign, ForeignId memory, size_t offset, size_t length);
 /* The function is a symbol, a native pointer or a callback's thunk; the
    prepared call retains it, so it cannot be released while the call lives. */

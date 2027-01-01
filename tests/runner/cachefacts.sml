@@ -11,17 +11,24 @@ struct
 
   (* what the edit does to the build *)
   datatype outcome = Compiles of string | Refused
-  (* a fact the build file holds says so: a.sml and b.sml are its files *)
-  type fact = {name : string, first : string, second : string, client : string, flags : string list, want : outcome,
-               marks : string * string}
+  (* a fact the build file holds says so: a.sml and b.sml are its files.
+     middle: b.sml, where the client is c.sml, which has the fact through it
+     alone; "" where the client is b.sml *)
+  type fact = {name : string, first : string, second : string, middle : string, client : string, flags : string list,
+               want : outcome, marks : string * string}
 
   val print' = "val () = print (Int.toString (A.g 1) ^ \"\\n\")"
   fun fact (name, first, second, client, flags, want) : fact =
-    {name = name, first = first, second = second, client = client, flags = flags, want = want, marks = ("", "")}
+    {name = name, first = first, second = second, middle = "", client = client, flags = flags, want = want, marks = ("", "")}
+  (* of a unit that a unit between them has the fact of *)
+  fun through middle ({name, first, second, client, flags, want, marks, ...} : fact) : fact =
+    {name = name, first = first, second = second, middle = middle, client = client, flags = flags, want = want, marks = marks}
   (* built from a build file, which says marks and then marks' *)
   fun marked (name, first, second, client, want, marks) : fact =
-    {name = name, first = first, second = second, client = client, flags = ["--build", "p.build"], want = want, marks = marks}
+    {name = name, first = first, second = second, middle = "", client = client, flags = ["--build", "p.build"], want = want,
+     marks = marks}
   val two = "files a.sml b.sml end"
+  val three = "files a.sml b.sml c.sml end"
   (* what a client prints of a function given one, and one of as many steps
      as n and more, past the size of a body a basis keeps from 64 *)
   fun twiceOf name = "val () = print (Int.toString (" ^ name ^ " (fn x => x + 1) 1) ^ \"\\n\")"
@@ -86,15 +93,30 @@ struct
            "val () = print (Int.toString (hd A.g) ^ \"\\n\")", [], Compiles "a.sml"),
      fact ("constant", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* how a function's worker takes its arguments (Workers.across): the
-        fields of a tuple, then the tuple, which another use of it keeps
-        whole; two arguments at once, then one and then the other. What a
-        call of it does is the same (fact-effects) *)
-     fact ("worker", structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
-           structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+        tuple, which another use of it keeps whole, then its fields; one
+        argument and then the other, then both at once. In this order the
+        client calls no worker that its entry would name by its scheme
+        (UnitBasis.schemeText). What a call of it does is the same
+        (fact-effects) *)
+     fact ("worker", structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+           structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
            "val () = print (Int.toString (A.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
-     fact ("workerlevels", structA ("fun g (x : int) y = " ^ long),
-           structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
+     fact ("workerlevels", structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
+           structA ("fun g (x : int) y = " ^ long),
            "val () = print (Int.toString (A.g 1 2) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     (* the same facts of a value that another unit's structure is or has:
+        the client names it by that structure alone, whose unit's identity
+        says every fact of what it names (UnitBasis.importStamp) *)
+     through "structure B = A"
+       (fact ("reexport", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString B.g ^ \"\\n\")", [],
+              Compiles "a.sml b.sml c.sml")),
+     through "structure B = struct open A end"
+       (fact ("reexportopen", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString B.g ^ \"\\n\")", [],
+              Compiles "a.sml b.sml c.sml")),
+     through "structure B = A"
+       (fact ("reexportworker", structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+              structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
+              "val () = print (Int.toString (B.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml c.sml")),
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by
         the old path would find the old value (build-cache issue 8) *)
@@ -153,6 +175,12 @@ struct
              "functor F (X : sig val n : int end) = struct fun f y = y + X.n + 1 end",
              "structure B = F (struct val n = 2 end) val () = print (Int.toString (B.f 1) ^ \"\\n\")",
              Compiles "a.sml b.sml", ("inline functor F end\n" ^ two, "inline functor F end\n" ^ two)),
+     (* and the constant a marked functor's body names, of a unit before it,
+        which the client's copy has in the name's place (UnitBasis.bodyHash) *)
+     through "functor F () = struct val n = A.k end"
+       (marked ("inlfunctorconstant", structA "val k = 1", structA "val k = 2",
+                "structure B = F () val () = print (Int.toString B.n ^ \"\\n\")", Compiles "a.sml b.sml c.sml",
+                ("inline functor F end\n" ^ three, "inline functor F end\n" ^ three))),
      marked ("inlvalue", structA "fun g x = x + 1", structA "fun g x = x + 2", print', Compiles "a.sml b.sml",
              ("inline val A.g end\n" ^ two, "inline val A.g end\n" ^ two)),
      (* the marks themselves: the configuration holds them, so every unit
@@ -171,7 +199,11 @@ struct
   fun run (s : state) (f : fact) =
     let
       val (marks, marks') = #marks f
-      val () = (own s (if marks = "" then "a.sml b.sml" else ""); put s "a.sml" (#first f); put s "b.sml" (#client f))
+      val between = #middle f <> ""
+      val () = (own s (if marks <> "" then "" else if between then "a.sml b.sml c.sml" else "a.sml b.sml");
+                put s "a.sml" (#first f);
+                if between then put s "b.sml" (#middle f) else ();
+                put s (if between then "c.sml" else "b.sml") (#client f))
       val () = if marks = "" then () else put s "p.build" marks
       val () = build s (#flags f)
       val () = check s "the project does not build before its edit" (#status (!(#result s)) = 0)

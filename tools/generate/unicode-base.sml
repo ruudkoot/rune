@@ -75,5 +75,7 @@ struct
                  val ()=if #status result=0 andalso exists pending andalso hash pending=digest then () else (rmTree pending;rmTree reservation;raise Failed ("Unicode input fetch/checksum failed: " ^ name))
              in OS.FileSys.rename {old=pending,new=file};rmTree reservation end end | _ => raise Failed "invalid Unicode source lock"
     in List.app one (object (field "FILES" cfg)) end
+  (* how a table of lib/unicode is read: built at its first use, by the library's own helper *)
+  fun numbers cfg="  val once : (unit -> 'a) -> unit -> 'a = UnicodeUtil.once\n\n" ^ text (field "NUMBERS" cfg)
   fun beginModule cfg name=["structure " ^ name ^ " =","struct","  val version = \"" ^ text (field "VERSION" cfg) ^ "\"",""]
 end

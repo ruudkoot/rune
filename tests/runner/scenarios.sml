@@ -252,6 +252,46 @@ struct
            ("lib/counted.build", "counted.sml"),
            ("use-twice.build", "use lib/counted.build use lib/counted.build use-c.sml"),
            ("use-c.sml", "val () = print (Int.toString C.c ^ \"\\n\")"),
+           (* a build file used again binds what its first use declared: names
+              bound to what they were, and to it under a narrower type *)
+           ("again/outer.sml", "structure S = struct fun id x = x  val s = \"outer\" end\nstructure T = S\ntype t = int"),
+           ("again/seal.sml", "structure S = S\nstructure T : sig val id : int -> int val s : string end = T\ntype t = t"),
+           ("again/in.build", "seal.sml"),
+           ("again/other.sml", "structure S = struct val s = \"other\" end\nstructure T = struct fun id x = x ^ \"!\" end\ntype t = string"),
+           ("again/client.sml", "val () = print (S.s ^ Int.toString (T.id 1 : t) ^ \"\\n\")"),
+           ("again/again.build", "outer.sml use in.build other.sml use in.build client.sml"),
+           ("again/wide.sml", "val s : string = T.id \"no int\""),
+           ("again/narrowed.build", "outer.sml use in.build other.sml use in.build wide.sml"),
+           (* and none of what an implements in it holds *)
+           ("again/foo_sig.sml", "signature FOO = sig val z : int end"),
+           ("again/foo.sml", "_export structure Foo : FOO = struct val z = 1 end"),
+           ("again/foo_decl.sml", "structure Foo = _virtual : FOO"),
+           ("again/names.sml", "structure A = struct val a = \"outer\" end\nsignature G = sig val g : int end\nfunctor F () = struct val g = 1 end"),
+           ("again/private.sml", "structure A = struct val a = \"private\" end\nsignature G = sig val g : bool end\nfunctor F () = struct val g = true end"),
+           ("again/others.sml", "structure A = struct val a = \"other\" end\nsignature G = sig val g : string end\nfunctor F () = struct val g = \" other\" end"),
+           ("again/holds.build", "foo_sig.sml implements Foo = private.sml foo.sml end foo_decl.sml"),
+           ("again/names-client.sml", "structure X : G = F ()\nval () = print (A.a ^ X.g ^ \"\\n\")"),
+           ("again/hidden.build", "names.sml use holds.build others.sml use holds.build names-client.sml"),
+           (* what a library with no boundary leaves its clients: a name it
+              binds to what it was, under a narrower type *)
+           ("narrow/rune.workspace", "roots . end"),
+           ("narrow/id/library.build", "annotate \"always\" in id.sml end"),
+           ("narrow/id/id.sml", "structure S = struct fun id x = x end\nopen S"),
+           ("narrow/int/library.build", "annotate \"always\" in int.sml end"),
+           ("narrow/int/int.sml", "structure T : sig val id : int -> int end = S\nopen T"),
+           ("narrow/scope/library.build", "exports (structure Own)\n../../boundary/own.sml"),
+           ("narrow/narrow.build", "libraries scope id int end\nwide.sml"),
+           ("narrow/wide.sml", "val s : string = id \"no int\""),
+           (* a library that passes on what it has of another, under the same
+              names and with more *)
+           ("pass/rune.workspace", "roots . end"),
+           ("pass/dep/library.build", "exports (structure Foo, signature FOO, functor Mk)\nannotate \"demand\" in foo.sml end"),
+           ("pass/dep/foo.sml", "signature FOO = sig val answer : int end\nstructure Foo = struct val answer = 40 end\nfunctor Mk (X : FOO) = struct val made = X.answer end"),
+           ("pass/more/library.build", "requires dep end\nexports (structure Foo, signature FOO, functor Mk)\nannotate \"demand\" in more.sml end"),
+           ("pass/more/more.sml", "structure Foo = struct open Foo val more = 1 end\nsignature FOO = sig include FOO val more : int end\n"
+                                  ^ "functor Mk (X : FOO) = struct structure Y = Mk (X) val made = Y.made + X.more + 1 end"),
+           ("pass/app.build", "libraries more end\napp.sml"),
+           ("pass/app.sml", "structure M = Mk (Foo)\nval () = print (Int.toString M.made ^ \"\\n\")"),
            ("prim.sml", "val ok = _prim \"rt_version\" : unit -> string"),
            ("prim.build", "prim.sml main.sml"),
            ("prim-allowed.build", "annotate \"allowPrim\" in prim.sml end a.sml b.sml main.sml"),
@@ -260,6 +300,34 @@ struct
            ("address.sml", "val peek = _prim \"address_peek_int\" : int * _prim \"word64\" -> int"),
            ("address.build", "annotate \"allowPrim\" in address.sml end a.sml b.sml main.sml"),
            ("address-allowed.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end a.sml b.sml main.sml"),
+           (* a file listed twice has each time what its annotations there say *)
+           ("address-twice.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end annotate \"allowPrim\" in address.sml end"),
+           (* --allow-prim is the program's, and no library's, whenever its file is compiled *)
+           ("final/library.build", "exports (structure P)\nannotate \"always\" in p.sml end\nannotate \"final\" in ../prim.sml end"),
+           ("final/p.sml", "structure P = struct end"),
+           ("final.build", "libraries ./final end\nmain-alone.sml"),
+           ("main-alone.sml", "val () = print \"alone\\n\""),
+           (* a program that takes a module as it runs *)
+           ("dynamic/sig.sml", "signature SHAPE = sig val v : int end"),
+           ("dynamic/taking.sml", "structure S = _dynamic \"impl.rbu\" : SHAPE\nval () = print \"units\\n\""),
+           ("marks/f.sml", "functor F (val n : int) = struct fun up x = x + n end"),
+           ("marks/use.sml", "structure M = F (val n = 1)\nval () = print (Int.toString (M.up 41) ^ \"\\n\")"),
+           ("marks/marked.build", "inline functor F end\nf.sml use.sml"),
+           ("marks/plain.build", "f.sml use.sml"),
+           ("search/parts/part.sml", "structure Part = struct fun f (x, y) = if x > 0 then (y, x) else f (x + 1, y) end"),
+           ("search/entry.sml", "exception E of int\nval r = ref 0\nval () = (r := #1 (Part.f (!r, 2)); if !r = 3 then raise E (!r) else print (Int.toString (!r) ^ \"\\n\"))"),
+           (* a signature of the name of a structure before it *)
+           ("kinds/slow.sml", "structure M = struct\n" ^ String.concat (List.tabulate (400, fn i => "fun f" ^ Int.toString i ^ " x = x + " ^ Int.toString i ^ "\n"))
+                              ^ "val answer = f399 1 end"),
+           ("kinds/sig.sml", "signature M = sig end"), ("kinds/first.sml", "structure First = struct end"),
+           ("kinds/use.sml", "val () = print (Int.toString M.answer ^ \"\\n\")"),
+           (* a file declared the prelude, and given again after as what it is *)
+           ("twice/values.sml", "val v = 1"), ("twice/use.sml", "val w = v + 1"),
+           ("twice/twice.build", "annotate \"prelude\" in values.sml end values.sml use.sml"),
+           (* a program that has a library's final file among its own *)
+           ("ends/rune.workspace", "roots . end"), ("ends/l/library.build", "annotate \"demand\" in l.sml end annotate \"final\" in end.sml end"),
+           ("ends/l/l.sml", "structure L = struct val x = 1 end"), ("ends/l/end.sml", "val () = print \"end\\n\""),
+           ("ends/app.build", "libraries l end\nl/end.sml\nm.sml"), ("ends/m.sml", "val () = print (Int.toString L.x ^ \"\\n\")"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -298,6 +366,7 @@ struct
            ("boundary/first.sml", "structure First = struct val v = Shared.s end"),
            ("boundary/shows.sml", "val () = print (First.v ^ \" \" ^ Other.v ^ \"\\n\")"),
            ("boundary/uses-own.sml", "val () = print Own.v"),
+           ("boundary/own.sml", "structure Own = struct val v = \"own\" end"),
            ("boundary/first/library.build", "requires shared end\nexports (structure First)\n../first.sml"),
            ("boundary/other/library.build", "requires shared end\nexports (structure Other)\n../uses-shared.sml"),
            ("boundary/diamond.build", "libraries first other end\nshows.sml"),
@@ -526,6 +595,21 @@ struct
          in success r; need (String.isSubstring "is up to date" (#errors r), "a step whose inputs did not change ran again: " ^ #errors r) end;
          put c "gen/spec.txt" "7";
          stepBuilds c "gen" "generate-edited" "7\n")
+    | "generate-elsewhere" =>
+        (* a step has run whatever directory the build is started in, and
+           its record is kept as long as builds take it *)
+        let
+          val () = readingFixture c "elsewhere" "generate /bin/sh (tool.sh, made.sml) inputs tool.sh spec.sml state.txt end outputs made.sml end\nmade.sml main.sml"
+          val dir = #directory c ^ "/elsewhere/"
+          val () = success (compiler c "elsewhere-above" "" ["--units", "--build", "elsewhere/gen.build", "--cache-dir", "elsewhere/cache", "-o", "elsewhere/gen.rbc"])
+          val steps = dir ^ "cache/steps"
+          val record = steps ^ "/" ^ hd (entries steps)
+          val () = OS.FileSys.setTime (record, SOME (Time.fromSeconds 1000000000))
+          val () = readingBuilds c "elsewhere" "elsewhere-in" "42a\n"
+        in
+          need (runsIn c "elsewhere" = 1, "the step ran again, from the build file's directory");
+          need (Time.> (OS.FileSys.modTime record, Time.fromSeconds 1000000000), "the step's record was not kept as one in use")
+        end
     | "generate-hand-edited" =>
         (* an output that is not what the step made is refused; removed, it is made again *)
         (stepFixture c "edited";
@@ -639,10 +723,115 @@ struct
         (builds c which "hostonly" [] "rune\n";
          output (compiler c (which ^ "-deps") "" ["--deps", "--build", "hostonly.build"]) "hostonly/rune.sml\nhostonly/main.sml\n")
     | "use-twice" => builds c which "use-twice" [] "once\n1\n"
+    | "use-rebound" =>
+        (builds c which "again/again" [] "outer1\n";
+         output (compiler c (which ^ "-typecheck") "" ["--build", "again/again.build", "--typecheck-only", "--no-cache"]) "")
+    | "use-narrowed" => buildRefused c "again/narrowed" "type mismatch between int and string"
+    | "use-hidden" =>
+        (* and in a build whose units are taken without their bases, which
+           reads a name through the unit that bound it *)
+        let
+          fun build label =
+            (success (compiler c (which ^ "-" ^ label) "again" ["--build", "hidden.build", "--cache-dir", "hidden-cache", "-o", "hidden.rbc"]);
+             output (program c (which ^ "-run-" ^ label) "again" ["hidden.rbc"]) "other other\n")
+        in
+          build "cold";
+          put c "again/names-client.sml" "structure X : G = F ()\nval () = print (A.a ^ X.g)\nval () = print \"\\n\"";
+          build "warm"
+        end
+    | "library-narrowed" => buildRefused c "narrow/narrow" "type mismatch between int and string"
+    | "library-passes-on" => builds c which "pass/app" [] "42\n"
     | "prim" => buildRefused c which "_prim"
     | "prim-allowed" => builds c which "prim-allowed" [] "42\n"
     | "address" => buildRefused c which "takes a raw address"
     | "address-allowed" => builds c which "address-allowed" [] "42\n"
+    | "address-twice" => buildRefused c which "takes a raw address"
+    | "prim-final" =>
+        refused (compiler c which "" ["--allow-prim", "--build", "final.build", "--no-cache", "-o", "final.rbc"]) "_prim is only allowed"
+    | "dynamic-whole" =>
+        (* a program is checked for what its build takes, and refused so
+           though the unit that loads the module comes from the cache *)
+        let
+          fun build label flags = compiler c (which ^ "-" ^ label) "dynamic"
+                                           (flags @ ["sig.sml", "taking.sml", "--cache-dir", "cache", "-o", "d.rbc"])
+          fun whole (label, flags) = refused (build label flags) "is built in units (rune --units), which the module links against, and not whole"
+        in
+          whole ("whole", []); whole ("typecheck", ["--typecheck-only"]); whole ("mid", ["--units", "--whole"]);
+          success (build "units" ["--units"]);
+          whole ("cached", ["--units", "--whole"]); whole ("cached-typecheck", ["--units", "--whole", "--typecheck-only"])
+        end
+    | "marks-left-out" =>
+        (* --no-inline-functors wins over what a build file marks *)
+        let
+          fun basis (name, flags) =
+            let val () = success (compiler c (which ^ "-" ^ name) "marks" (["--build", name ^ ".build", "--no-cache", "--emit-units", name ^ ".units"]
+                                                                            @ flags @ ["-o", name ^ ".rbc"]))
+                val dir = #directory c ^ "/marks/" ^ name ^ ".units/"
+            in read (dir ^ OS.Path.base (OS.Path.file (valOf (List.find (String.isSuffix "-f.rbu") (lines (read (dir ^ "units")))))) ^ ".rbi") end
+          val marked = basis ("marked", [])
+          val leftOut = basis ("marked", ["--no-inline-functors"])
+          val plain = basis ("plain", ["--no-inline-functors"])
+        in need (marked <> plain, "a marked functor's unit keeps no body");
+           need (leftOut = plain, "--no-inline-functors leaves a build file's marks in force") end
+    | "numbers-refused" =>
+        (* a number past an int is refused as any other word there is *)
+        let
+          val huge = "99999999999999999999999"
+          fun one (label, words, message) = refused (compiler c (which ^ "-" ^ label) "" (words @ ["a.sml", "-o", "a.rbc"])) message
+        in
+          List.app one [("fuel", ["--fuel=" ^ huge], "--fuel"), ("budget", ["--functor-budget=" ^ huge], "--functor-budget"),
+                        ("lex", ["--lex-count", huge], "--lex-count"), ("jobs", ["--units", "-j", huge], "-j"),
+                        ("jobs-long", ["--units", "--jobs", huge], "-j")];
+          success (execute c (which ^ "-parallel") "" ["/usr/bin/env", "RUNE_PARALLEL_MIN=" ^ huge, #compiler c, "--units", "-j", "2", "--no-cache",
+                                                      "a.sml", "-o", "a.rbc"])
+        end
+    | "no-temporary-file" =>
+        refused (execute c which "" ["/usr/bin/env", "TMPDIR=" ^ #directory c ^ "/none", #compiler c, "a.sml", "-o", "temporary.rbc"])
+                "rune: the system refuses what the compile needs of it"
+    | "no-children" =>
+        (* the system gives a build with -j no process more, and it compiles
+           every unit itself *)
+        let
+          val dir = #directory c ^ "/"
+          val rune = [#vm c, #compiler c ^ ".rbc", "--lib", fromRoot "lib"]
+          fun build (label, before') =
+            execute c (which ^ "-" ^ label) "" (["/usr/bin/env", "RUNE_PARALLEL_MIN=0"] @ before' @ rune
+                                                @ ["--units", "-j", "3", "--cache-dir", label ^ "-cache", "--build", "list.build", "-o", label ^ ".rbc"])
+        in
+          success (build ("alone", ["/bin/sh", "-c", "ulimit -u 1 2> /dev/null || ulimit -p 1; exec \"$@\"", "sh"]));
+          success (build ("helped", []));
+          need (read (dir ^ "alone.rbc") = read (dir ^ "helped.rbc"), "a build that is refused its children made another program")
+        end
+    | "include-again" =>
+        (* a compile made again, to say which pass made what the first check
+           refuses, finds what -I gives once more *)
+        refused (execute c which "search" ["/usr/bin/env", "RUNE_FAULT=translate:scope", #compiler c, "-O2", "--lint=1", "-I", "parts", "entry.sml",
+                                           "-o", "entry.rbc"]) "rune: lint after translate: internal compiler error: variable v999999937 is not in scope\n"
+    | "kinds-of-one-name" =>
+        (* a unit waits for the one that declares the structure it uses, and
+           no signature of that name is taken for it: a child that did not
+           wait fails, and is the compile's to do again *)
+        let val r = execute c which "kinds" ["/usr/bin/env", "RUNE_PARALLEL_MIN=0", "RUNE_PARALLEL_DEBUG=1", #compiler c, "--units", "-j", "4",
+                                             "--cache-dir", "cache", "first.sml", "slow.sml", "sig.sml", "use.sml", "-o", "kinds.rbc"]
+        in success r; need (String.isSubstring "compiled" (#errors r), "no child compiled a unit: " ^ #errors r);
+           need (not (String.isSubstring "status 1" (#errors r)), "a unit did not wait for the one it uses: " ^ #errors r) end
+    | "given-twice" =>
+        (* others depend on a file where they do on it at one of its places *)
+        let val r = compiler c which "twice" ["--deps", "--build", "twice.build"]
+        in success r; need (String.isSubstring "values.sml" (#errors r) andalso String.isSubstring "not well-formed" (#errors r),
+                            "no warning of the file: " ^ #errors r) end
+    | "final-given-twice" =>
+        (* the plan's names are the compile's, which comes to a library's
+           final file after the program *)
+        let
+          val r = compiler c which "ends" ["--no-warnings", "--build", "app.build", "--plan"]
+          val names = List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                                 "unit" :: name :: "l/end.sml" :: rest => SOME (name ^ " " ^ String.concatWith " " rest) | _ => NONE)
+                                      (lines (#output r))
+        in success r; need (names = ["l:end.sml#2 ascii final", "l:end.sml ascii"], "the plan's names: " ^ #output r) end
+    | "emit-units-nested" =>
+        (success (compiler c which "" ["--units", "--no-cache", "--emit-units", "made/here/units", "a.sml", "-o", "nested.rbc"]);
+         need (exists (#directory c ^ "/made/here/units/units"), "--emit-units wrote nothing"))
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1022,7 +1211,10 @@ struct
     | "self" => buildRefused c "self" "uses itself"
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
-                    "use-twice", "prim", "prim-allowed", "address", "address-allowed", "address-cache",
+                    "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
+                    "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
+                    "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
+                    "kinds-of-one-name", "given-twice", "final-given-twice", "emit-units-nested", "generate-elsewhere",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
@@ -1041,11 +1233,11 @@ struct
                       in if Word8Vector.length bytes = 0 then () else (BinIO.output (output, bytes); loop ()) end
         fun close () = (BinIO.closeIn input; BinIO.closeOut output)
     in (loop (); close ()) handle e => (close (); raise e) end
-  fun emit c name sources =
+  fun emitWith flags c name sources =
     let val dir = #directory c
         val () = rmTree (dir ^ "/" ^ name ^ ".units")
         val () = rmTree (dir ^ "/" ^ name ^ ".rbu")
-        val result = compiler c (name ^ "-module") "" (["--units", "--no-cache", "--emit-units", name ^ ".units"]
+        val result = compiler c (name ^ "-module") "" (flags @ ["--units", "--no-cache", "--emit-units", name ^ ".units"]
                                                     @ sources @ ["-o", name ^ ".whole.rbc"])
         val () = success result
         val unitList = dir ^ "/" ^ name ^ ".units/units"
@@ -1055,6 +1247,7 @@ struct
         val unit = case files of [file] => if OS.Path.isAbsolute file then file else dir ^ "/" ^ file
                              | _ => raise Failed "module compiler published an ambiguous entry unit"
     in bytecode unit; copy unit (dir ^ "/" ^ name ^ ".rbu") end
+  fun emit c name sources = emitWith [] c name sources
   val shape = "signature SHAPE =\nsig\n  type t\n  datatype kind = Round | Square of int\n  exception Bad of int\n"
       ^ "  val make : int -> t\n  val area : t -> int\n  val kindOf : t -> kind\n  val name : string\n  val twice : 'a -> 'a * 'a\nend"
   val implementation = "_export structure Impl : SHAPE =\nstruct\n  datatype kind = Square of int | Round\n"
@@ -1135,13 +1328,54 @@ struct
                ^ "val () = print (L.version () ^ \" \" ^ Int.toString (loop (10, 1)) ^ \" \" ^ kept () ^ \"\\n\")\n"
                ^ "val () = copy (\"v3.rbu\", \"live.rbu\")\n"
                ^ "val () = (Dynamic.reload \"live.rbu\"; print \"reloaded\\n\") handle Dynamic.Mismatch _ => print \"mismatch\\n\"\n"
-               ^ "val () = print (L.version () ^ \"\\n\")")]
+               ^ "val () = print (L.version () ^ \"\\n\")\n"
+               (* two declarations of it, and a module that only the first can take: neither does *)
+               ^ "signature NARROW = sig val version : unit -> string end\nstructure N = _dynamic \"live.rbu\" : NARROW\n"
+               ^ "val () = copy (\"v1.rbu\", \"live.rbu\")\n"
+               ^ "val () = (Dynamic.reload \"live.rbu\"; print \"reloaded\\n\") handle Dynamic.Mismatch _ => print \"mismatch\\n\"\n"
+               ^ "val () = print (L.version () ^ \" \" ^ N.version () ^ \"\\n\")")]
         val () = emit c "v1" ["live.sml", "v1.sml"]
         val () = emit c "v2" ["live.sml", "v2.sml"]
         val () = emit c "v3" ["v3.sml"]
         val () = linked c "reload" ["live.sml", "reload.sml"]
         val () = copy (dir ^ "/v1.rbu") (dir ^ "/live.rbu")
-    in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\n" end
+    in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\nmismatch\nv2 v3\n" end
+  (* What a program read of a module before a reload stays the old one's, and
+     what it reads after is the new one's, whatever is done with it: the same
+     functions in the unit of the declaration, in one after it and in one
+     that has the module from that, compiled with flags and run by vm *)
+  fun dynamicReads c (flags, vm) =
+    let
+      val dir = #directory c
+      val reads =
+        "struct\n  fun named r = let val f = C.step val () = r () in f 0 end\n"
+        ^ "  fun fields r = let val a = #1 C.pair val () = r () in 100 * a + #1 C.pair end\n"
+        ^ "  fun same r = let val a = C.x = 1 val () = r () in Bool.toString a ^ \",\" ^ Bool.toString (C.x = 1) end\n"
+        ^ "  fun held r = let val c = ref C.x val () = r () in !c end\n"
+        ^ "  fun given (h : int -> int) = fn n => h n\n  fun taken r = let val f = given C.step val () = r () in f 0 end\n"
+        ^ "  val late = fn n => C.step n\n  fun raised r = let val e = C.Stop val () = r () in (raise e) handle C.Stop => \"new\" | _ => \"old\" end\n"
+        ^ "  fun all (first, r) =\n    let fun int f = (first (); Int.toString (f r)) fun text f = (first (); f r)\n"
+        ^ "    in print (String.concatWith \" \" [int named, int fields, text same, int held, int taken, int (fn r => (r (); late 0)), text raised] ^ \"\\n\") end\n"
+        ^ "end\n"
+      fun module (n, stop) =
+        "_export structure V : CFG = struct val x = " ^ n ^ " val pair = (" ^ n ^ ", 0) fun step i = i + " ^ n ^ stop ^ " exception Stop end\n"
+      val () = List.app (fn (file, text) => put c file text)
+        [("sig.sml", "signature CFG = sig val x : int val pair : int * int val step : int -> int exception Stop end\n"),
+         ("v1.sml", module ("1", "")), ("v2.sml", module ("2", "00")),
+         ("cfg.sml", "structure C = _dynamic \"cfg.rbu\" : CFG\nstructure Here = " ^ reads),
+         ("there.sml", "structure There = " ^ reads ^ "structure D = C\n"),
+         ("reads.sml", "structure C = D structure Far = " ^ reads
+                       ^ "fun copy (a, b) =\n  let val i = BinIO.openIn a val v = BinIO.inputAll i val () = BinIO.closeIn i\n"
+                       ^ "      val out = BinIO.openOut b in BinIO.output (out, v); BinIO.closeOut out end\n"
+                       ^ "fun load file () = (copy (file, \"cfg.rbu\"); Dynamic.reload \"cfg.rbu\")\n"
+                       ^ "val () = Here.all (load \"v1.rbu\", load \"v2.rbu\")\nval () = There.all (load \"v1.rbu\", load \"v2.rbu\")\n"
+                       ^ "val () = Far.all (load \"v1.rbu\", load \"v2.rbu\")\n")]
+      val () = emitWith flags c "v1" ["sig.sml", "v1.sml"]
+      val () = emitWith flags c "v2" ["sig.sml", "v2.sml"]
+      val () = copy (dir ^ "/v1.rbu") (dir ^ "/cfg.rbu")
+      val () = linked c "reads" (flags @ ["sig.sml", "cfg.sml", "there.sml", "reads.sml"])
+      val expected = "1 102 true,false 1 1 200 old\n"
+    in output (execute c "reads-run" "" [fromRoot ("bin/" ^ vm), "reads.rbc"]) (expected ^ expected ^ expected) end
   (* A module loaded again and again while two fibers read its slots, on
      several workers: each sees those of one loading, for what it reads first
      is never of a later one than what it reads then, whichever slot that is *)
@@ -1229,6 +1463,9 @@ struct
          linked c "client" ["nest.sml", "client.sml"]; run "client" [] "nest 14\nBad 3\n")
     | "reload" => dynamicReload c false
     | "reload-jit" => dynamicReload c true
+    | "reload-reads" => dynamicReads c ([], "runevm")
+    | "reload-reads-stack" => dynamicReads c (["-O0", "--target=stack"], "runevm-stack")
+    | "reload-reads-O2" => dynamicReads c (["-O2"], "runevm")
     | "reload-fibers" => dynamicFibers c
     | "abstract-reload" =>
         (shapeModule c;
@@ -1288,7 +1525,7 @@ struct
          linked c "shapeclient" ["shape.sml", "shapeclient.sml"]; run "shapeclient" [] "impl 9 square 3 round\npoly\nBad ~4\n")
     | _ => raise Failed "unknown dynamic module scenario"
     end
-  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "reload-fibers", "abstract-reload",
+  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "reload-reads", "reload-reads-stack", "reload-reads-O2", "reload-fibers", "abstract-reload",
                       "nested", "functor-link", "functor-link-jit", "functor-param-mismatch", "functor-result-mismatch",
                       "functor-structure-mismatch", "functor-whole-refused", "functor-reload", "spelling"]
   val targets = ["registers", "stack"]

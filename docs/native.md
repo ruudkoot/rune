@@ -291,18 +291,19 @@ symbols too.
 
 ```text
 (gdb) bt
-#0  0x00005555555def80 in p_print ()
-#1  0x00005555555688c5 in leaf#3 () at frames.sml:2
-#2  0x0000555555568917 in leaf#3 () at frames.sml:4
-#3  0x0000555555568b2d in middle#4 () at frames.sml:6
-#4  0x0000555555568fb7 in fn#6 () at frames.sml:9
-#5  0x0000555555568d89 in each#5 () at frames.sml:8
-#6  0x0000555555567651 in <toplevel>#0 () at frames.sml:10
-#7  0x00005555555691a8 in rune_native_entered ()
-#8  0x000055555558f685 in jit_run ()
-#9  0x000055555557b661 in vm_loop ()
-#10 0x000055555556a81f in vm_main.constprop ()
-#11 0x000055555556ae8c in main ()
+#0  0x000055555561bb10 in p_file_write ()
+#1  0x000055555556a90a in fn#2 () at lib/basis/pervasive.sml:62
+#2  0x000055555556b2f9 in leaf#5 () at frames.sml:2
+#3  0x000055555556b3cb in leaf#5 () at frames.sml:4
+#4  0x000055555556b76d in middle#6 () at frames.sml:6
+#5  0x000055555556bba7 in fn#8 () at frames.sml:9
+#6  0x000055555556b97f in each#7 () at frames.sml:8
+#7  0x0000555555569747 in <toplevel>#0 () at frames.sml:10
+#8  0x000055555556bd98 in rune_native_entered ()
+#9  0x00005555555ac7d0 in jit_run ()
+#10 0x000055555557f059 in vm_loop ()
+#11 0x000055555556dc1a in vm_main.constprop ()
+#12 0x000055555556e76c in main ()
 ```
 
 The two tables answer the same question, who called this code, from two
@@ -328,8 +329,8 @@ on Windows.
 Its limits:
 
 * **An inlined function** is no frame of its own: the frame is the
-  function's it was put into, at the inlined function's line (`leaf#3` above,
-  in `say`).
+  function's it was put into, at the inlined function's line (the first
+  `leaf#5` above, in `say`).
 * **A function that is interpreted** has its name and line in a backtrace
   like any other, and no breakpoint in it is ever reached. Where the
   interpreter itself is what runs, or has called the C that runs, a backtrace
@@ -424,6 +425,10 @@ a part):
   apart and one of the fewest that take a table, no comparisons but the
   table's; and `native/verify`, what the verifier refuses of a
   table (`tests/compiler/native-verify.sml`).
+* **Room for a call's arguments:** `native/room` (and `room-aarch64`), a
+  function of 1,500 arguments called at 1,000 depths of the stack, made for
+  fibers and not: the arguments are above the frame that calls, which asks for
+  the room of the most that a call of it passes.
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the

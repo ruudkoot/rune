@@ -7,7 +7,7 @@
 | Signature | [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md) |
 | Status | optional |
 | Members | 21 |
-| Tests | 61 checks |
+| Tests | 63 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis
@@ -55,6 +55,10 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 > alarm, as POSIX has it, so it cancels the outstanding one and still
 > reports the time that was left of it.
 
+> **Reading** `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in
+> whole seconds, so a part of one is a whole one: the signal never comes
+> before `t` has passed, and a time that is not zero cancels nothing.
+
 ### exec
 
 > **Reading** `Posix.Process.exec/args-and-path`. The first item of `args` is
@@ -97,10 +101,14 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 
 > **Reading** `Posix.Process.sleep/time-left`. The page does not say what the
 > result is; it is POSIX's "time left", which is zero when the wait ran
-> out and the rest when a signal cut it short.
+> out. A signal cuts no wait short and has a rest left: one that the
+> program does not catch ends the program or is passed over, and the one
+> that it can catch, the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)), is
+> raised here. So the result is always zero.
 
-<details><summary>Other implementations (7)</summary>
+<details><summary>Other implementations (9)</summary>
 
+- **MLton** &mdash; alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
 - **MLKit** &mdash; exece (and so Unix.executeInEnv) with the environment \[\] passes on the environment of the process: the runtime installs the list only when it is not empty
 - **Poly/ML 5.9.2** &mdash; a forked child that calls Posix.Process.exit (or OS.Process.exit) never ends
 - **MLton** &mdash; fromStatus OS.Process.failure is W\_SIGNALED, not W\_EXITSTATUS of a non-zero value (docs/bugreport/mlton/OS.Process.status/two-representations)
@@ -108,6 +116,7 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 - **SML/NJ** &mdash; OS.Process.system returns failure (W\_EXITSTATUS 1) for a command that a signal ended
 - **MLKit** &mdash; the status of a process that did not succeed is W\_EXITSTATUS 0w255 whatever its exit status or signal: OS.Process.system and Unix.reap reduce every failure to OS.Process.failure (an int, \~1), which fromStatus maps to W\_EXITSTATUS 0wxFF
 - **Poly/ML** &mdash; a forked child that pauses is not ended by the signal (alrm, usr1) that ends the same pause in the main process
+- **Poly/ML** &mdash; wordToPid raises Overflow for the word that pidToWord makes of a negative number
 
 </details>
 

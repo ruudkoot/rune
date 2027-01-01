@@ -1,7 +1,8 @@
 (* Compiler driver. *)
 structure Main =
 struct
-  fun println s = print (s ^ "\n")
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun println s = TextIO.output (TextIO.stdOut, s ^ "\n")
   fun eprintln s = TextIO.output (TextIO.stdErr, s ^ "\n")
 
   fun libRoot () : string =
@@ -144,8 +145,9 @@ struct
       fun show l = String.concatWith " " l
       (* A file of the basis library is checked against the basis library;
          one of another library against it and all that comes before it, or
-         where the library has a header, against what it sees. *)
-      fun check provider (e : entry, earlier : names) : names =
+         where the library has a header, against what it sees. outside: the
+         names that the libraries before a file's own give it *)
+      fun check (provider, outside : names) (e : entry, earlier : names) : names =
         let
           val toks = loadTokens (Source.Ascii, BasisManifest.path e)
           val (prog, fx) = Parser.parseTokensWith (toks, !fixity)
@@ -162,15 +164,17 @@ struct
           val () = if #when e = Final then () else List.app (fn (kind,name) =>
             declaredKinds := StringMap.insert (!declaredKinds,declarationKey (#dir e,Deps.kindName kind,name),()))
             (#declares deps)
-          (* the names another file provides and this one does not *)
+          (* the names another file provides and this one does not; and one
+             it provides too, where it passes on what another library gave
+             it, signature S = S (LibraryIndex) *)
+          fun own n = List.exists (fn p => p = n) (#provides e)
           val used =
-            List.filter (fn n => not (List.exists (fn p => p = n) (#provides e))
-                                 andalso (case StringMap.find (provider, n) of
-                                            SOME files => List.exists (fn f => f <> BasisManifest.path e) files
-                                          | NONE => false))
-                        (StringMap.keys
-                           (List.foldl (fn ((_, n), m) => StringMap.insert (m, n, ())) StringMap.empty
-                                       (#uses deps)))
+            sorted (List.filter (fn n => not (own n)
+                                         andalso (case StringMap.find (provider, n) of
+                                                    SOME files => List.exists (fn f => f <> BasisManifest.path e) files
+                                                  | NONE => false))
+                                (List.map #2 (#uses deps))
+                    @ List.filter (fn n => own n andalso StringMap.member (outside, n)) (List.map #2 (#free deps)))
           (* -Name in the column: named, but not required *)
           fun plain n = if String.isPrefix "-" n then String.extract (n, 1, NONE) else n
           val () = if used = sorted (List.map plain (#requires e ())) then ()
@@ -197,20 +201,27 @@ struct
                                          libraries = libs, view = NONE}
                    handle BasisManifest.Usage why => raise Options.Usage why
       val walk = LibraryScope.walk (ref Env.initial, fixity, ref StringMap.empty, scopes)
-      val checkBasis = fn () => List.foldl (check (providers basisEntries)) StringMap.empty basisEntries
+      val checkBasis = fn () => List.foldl (check (providers basisEntries, StringMap.empty)) StringMap.empty basisEntries
       val earlier = if List.null basisEntries then checkBasis () else LibraryScope.group (walk, basisEntries, checkBasis)
       val all = basisEntries @ List.concat (List.map #2 libs)
-      (* what a file of a library may name of the others *)
+      (* what a file of a library may name of the others, and which names
+         those outside its library give (check) *)
       fun providersOf dir =
+        let
+          fun given names = List.foldl (fn (e : entry, m) => if #dir e = dir then m else
+                                          List.foldl (fn (n, m) => StringMap.insert (m, n, ())) m (names e)) StringMap.empty
+        in
         case BasisManifest.importsOf (scopes, dir) of
-          NONE => providers all
+          NONE => (providers all, given BasisManifest.public all)
         | SOME imports =>
             let
               fun visible (e as {dir = d, file, when, provides, requires, scope, header, view} : entry) =
                 if d = dir then e
                 else {dir = d, file = file, when = when, provides = BasisManifest.seenNames (imports, e),
                       requires = requires, scope = scope, header = header, view = view}
-            in providers (basisEntries @ List.map visible (List.concat (List.map #2 libs))) end
+              val seen = basisEntries @ List.map visible (List.concat (List.map #2 libs))
+            in (providers seen, given #provides seen) end
+        end
       fun library ((dir,[]),earlier) = earlier
         | library ((dir,es),earlier) =
         let val raw = LibraryScope.group (walk, es, fn () => List.foldl (check (providersOf dir)) earlier es)
@@ -334,6 +345,11 @@ struct
   datatype step = datatype CompilerProject.step
 
   val buildPlan : step list ref = ref []
+  (* whether the inputs are the plan's files, those that -I found too, as
+     they are in a compile made again from after its plan (compiledAgain);
+     one made again from before it (diagnosed) has those it was given *)
+  val planMade = ref false
+  val () = CompilerState.cellRoot ("Main.planMade", planMade)
   (* what of the Basis Library the plan takes, demand, all or none, and its
      view of it (CompilerProject.plan) *)
   val planBasis : {basis : string, view : string option} ref = ref {basis = "demand", view = NONE}
@@ -511,8 +527,11 @@ struct
             CompilerProject.ofFiles {libraries=[],files=
               case (!Options.includeDirs, !Options.inputs) of
                 ([], files) => files
-              | (_, [main]) => entryFiles main
-              | (_, files) => if !knownToLoad then files else raise Options.Usage "-I wants one input, the entry point"}
+              | (_, files) =>
+                  if !planMade then files
+                  else case files of
+                         [main] => entryFiles main
+                       | _ => raise Options.Usage "-I wants one input, the entry point"}
       (* what of the Basis Library a compile takes is the plan's too, the
          command line's part of it *)
       val project = CompilerProject.withBasis (project, {basis = if !Options.noPrelude then "none" else if !Options.basisAll then "all" else "demand",
@@ -618,22 +637,21 @@ struct
                 LibraryIndex.forget (); inputFacts := []; statMemo := NONE)
       (* files given by themselves: the first names their units, and the
          workspace above it has only libraries to give them *)
-      val () = if !knownToLoad then () else entryFile := (case !Options.inputs of first :: _ => SOME first | [] => NONE)
+      val () = if !planMade then () else entryFile := (case !Options.inputs of first :: _ => SOME first | [] => NONE)
       val () = storeHome ()
       (* the plan: the inputs are its files, and it is what the units driver
          follows *)
       val project = commandPlan ()
-      val () = if !knownToLoad then () else reachingIn {warn = true} project
+      val () = if !planMade then () else reachingIn {warn = true} project
       val () = Options.libraries := librariesOf project
-      (* the functors its build files mark to be inlined (M6b) *)
-      val () = Elaborate.inlineFunctors := List.foldl (fn (n,m) => StringMap.insert (m,n,()))
-                                                      (!Elaborate.inlineFunctors) (#inline project)
-      (* and the functions (functors-units M10) *)
-      val () = Elaborate.inlineValues := List.foldl (fn (n,m) => StringMap.insert (m,n,()))
-                                                    (!Elaborate.inlineValues) (#inlineValues project)
+      (* the functors its build files mark to be inlined (M6b), and the
+         functions (functors-units M10); none with --no-inline-functors *)
+      fun marked (table, names) =
+        if !Options.noInlineFunctors then () else table := List.foldl (fn (n,m) => StringMap.insert (m,n,())) (!table) names
+      val () = (marked (Elaborate.inlineFunctors, #inline project); marked (Elaborate.inlineValues, #inlineValues project))
       val () = buildPlan := #steps project
       val () = planBasis := {basis = #basis project, view = #view project}
-      val () = Options.inputs := filesOf (!buildPlan)
+      val () = (Options.inputs := filesOf (!buildPlan); planMade := true)
       val () = buildModes := List.foldl (fn ((p, anns), m) => if StringMap.member (m, p) then m
                                                               else StringMap.insert (m, p, modeOf anns))
                                         StringMap.empty (unitsOf (!buildPlan))
@@ -899,11 +917,21 @@ struct
          valOf (StringMap.find (!entryNames, BasisManifest.path e)), Source.Ascii)
       val () = List.app nameEntry basis
       val basisPart = List.map (fn e => file (e, inBasis e)) basis
-      val userPart = ListPair.map (fn (toks, name) => (name, toks, !Options.allowPrim,
-                                                       Workspace.fresh (ranks, Workspace.name (logical, name)), inputMode name))
-                                  (userToks, inputs)
+      (* the program's units by their places in the plan, each with its own
+         annotations: a file may be listed twice, under others, which say
+         what it may use there and its mode. Its tokens are as they were
+         read, but where it is read in two modes *)
+      val planned = List.map #2 (unitsOf (!buildPlan))
+      fun annotated a anns = List.exists (fn b => b = a) anns
+      val userPart =
+        ListPair.map (fn ((toks, name), anns) =>
+                        let val mode = modeOf anns
+                        in (name, if mode = inputMode name then toks else fn () => loadTokens (mode, name),
+                            !Options.allowPrim orelse annotated "allowPrim" anns,
+                            Workspace.fresh (ranks, Workspace.name (logical, name)), mode) end)
+                     (ListPair.zip (userToks, inputs), planned)
       val () = List.app nameEntry final
-      val finalPart = List.map (fn e => file (e, !Options.allowPrim)) final
+      val finalPart = List.map (fn e => file (e, inBasis e)) final
       val sources = basisPart @ userPart @ finalPart
       val buildContext=CompilerBuildContext.new (env,fixity)
       fun logDeclared result=CompilerBuildContext.note (buildContext,result)
@@ -1105,11 +1133,9 @@ struct
          raw-address family (docs/ffi/addresses.md, The interpreter's door):
          elaborated so, and keyed so, that a unit compiled with the
          annotation is not taken for one without it *)
-      val addressPaths =
-        List.map #1 (List.filter (fn (_, anns) => List.exists (fn a => a = "allowAddress") anns) (CompilerProject.units (!buildPlan)))
       val addressNames =
-        List.foldl (fn ((name, _, _, ident, _), m) => if List.exists (fn p => p = name) addressPaths then StringMap.insert (m, ident, ()) else m)
-                   StringMap.empty userPart
+        ListPair.foldl (fn ((_, _, _, ident, _), anns, m) => if annotated "allowAddress" anns then StringMap.insert (m, ident, ()) else m)
+                       StringMap.empty (userPart, planned)
       fun addressUnit ident = isSome (StringMap.find (addressNames, ident))
       (* and the unit's mode, where it is not the default: a unit read in
          one mode is not taken for one read in another (docs/plans/utf8.md,
@@ -1241,7 +1267,11 @@ struct
               val (found, against) =
                 case found of
                   UnitCache.Found (e as {usages, pickle, ...}) =>
-                    if not (UnitCache.verifying () orelse evicted) then (found, NONE)
+                    (* what --whole refuses is said of its place in the text
+                       (refuseDynamic) *)
+                    if !Options.wholeFromUnits andalso List.exists (fn (k, _) => k = "v RuneDynamic.load") usages
+                    then (UnitCache.Missed "it loads a dynamic module, which no whole program does", NONE)
+                    else if not (UnitCache.verifying () orelse evicted) then (found, NONE)
                     else if UnitBasis.exactEntry (usages, pickle) then (UnitCache.Missed "to verify its entry", SOME (e, NONE))
                     (* one taken across a unit that changed names the old
                        unit: what it comes to loaded here is what is
@@ -1378,7 +1408,7 @@ struct
                signatures and functors of a boundary's exports, from its syntax *)
             let val declared = #declares (Deps.analyse (name, decs))
                 fun named kind = List.mapPartial (fn (k, n) => if k = kind then SOME n else NONE) declared
-            in CompilerBuildContext.noteNames (buildContext, named Deps.Fun, named Deps.Sig); acc end
+            in CompilerBuildContext.noteNames (buildContext, !Elaborate.lastDelta, named Deps.Fun, named Deps.Sig); acc end
           else
             let
               val usages = timed "unit-usages" (fn () => UnitBasis.usagesOf names)
@@ -1502,7 +1532,7 @@ struct
                                 fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,inBasis e),acc)) acc group, acc)
       fun finals (es,acc) =
         LibraryScope.finals (libraryWalk, entryGroups es,
-                             fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,!Options.allowPrim),acc)) acc group, acc)
+                             fn (group,acc) => List.foldl (fn (e,acc) => unit (file (e,inBasis e),acc)) acc group, acc)
       val implemented : string list ref = ref []
       (* the plan's units, which its steps go through in order *)
       val remaining = ref userPart
@@ -1511,17 +1541,11 @@ struct
           u :: rest => (remaining := rest; u)
         | [] => raise Fail "a unit that is not among the inputs"
       fun elabSteps (steps : step list, acc) = List.foldl elabStep acc steps
-      and elabStep (SUnit (p, anns), acc) =
+      and elabStep (SUnit (_, anns), acc) =
             let
-              val (_, load, given, ident, read) = nextUnit ()
-              val allow = given orelse List.exists (fn a => a = "allowPrim") anns
               val quiet = !Options.noWarnings
-              val () = if List.exists (fn a => a = "noWarnings") anns then Options.noWarnings := true else ()
-              val mode = modeOf anns
-              (* its tokens as they were read, but for a file given twice in
-                 two modes *)
-              val load = if mode = read then load else fn () => loadTokens (mode, p)
-              val acc = unit ((p, load, allow, ident, mode), acc)
+              val () = if annotated "noWarnings" anns then Options.noWarnings := true else ()
+              val acc = unit (nextUnit (), acc)
                         handle e => (Options.noWarnings := quiet; raise e)
             in Options.noWarnings := quiet; acc end
         | elabStep (SLibrary (exports, ds), acc) =
@@ -1581,8 +1605,11 @@ struct
                               (ident, #provides e, List.filter (fn n => not (String.isPrefix "-" n)) (#requires e ()),
                                #when e = Always))
                            (basis, basisPart)
+            (* the index gives a library's names alone; the program's have
+               their kind too, which two of one name may differ in *)
             fun userUnit ((_, _, _, ident, _), {deps = f, ...} : LibraryIndex.facts) =
-              (ident, List.map #2 (#declares f), List.map #2 (#uses f), not (List.null (#breaks f)))
+              (ident, List.map Deps.key (#declares f), List.concat (List.map (fn n => [Deps.key n, #2 n]) (#uses f)),
+               not (List.null (#breaks f)))
             val described = Vector.fromList (basisPart @ userPart)
             fun hasEntry i =
               case cache of
@@ -1598,7 +1625,7 @@ struct
                   end
             (* a unit worth a child: its text at least RUNE_PARALLEL_MIN
                bytes, 16384 if not set *)
-            val least = case Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_PARALLEL_MIN") of
+            val least = case Option.mapPartial (fn n => Options.count (0, n)) (OS.Process.getEnv "RUNE_PARALLEL_MIN") of
                           SOME n => n | NONE => 16384
             fun worth i = let val (name, _, _, _, mode) = Vector.sub (described, i) in String.size (text (name, mode) ()) >= least end
           in
@@ -1618,6 +1645,7 @@ struct
                else ()
       val () = failIfReported ()
       val () = if !unverified > 0 then raise Reported else ()
+      val () = if !Options.wholeFromUnits then refuseDynamic () else ()
       val fingerprint = Pipeline.fingerprint ()
       val () =
         case !Options.emitUnits of
@@ -1629,7 +1657,6 @@ struct
       else if !Options.wholeFromUnits then
         (* one program of the units' Mid, with the passes of a whole one *)
         let
-          val () = refuseDynamic ()
           val prog = Pass.stage {name = "midcanon", showIn = NONE, show = MidText.show, check = fn p => (Pass.checkAt ("midconcat", 1) MidLint.check p; Pipeline.roundTrip "midconcat" p),
                                  size = Mid.size}
                                 MidCanon.concat (List.rev (!mids))
@@ -1694,7 +1721,7 @@ struct
      their sources. *)
   and emitUnitFiles (dir : string, fingerprint : int, names : string list, units : (Link.unitCode * string) list) : unit =
     let
-      val () = (OS.FileSys.mkDir dir handle OS.SysErr _ => ())
+      val () = UnitStore.mkdirs dir
       fun base n = OS.Path.base (OS.Path.file n)
       val files =
         ListPair.map (fn ((n, (u, pickle)), i) =>
@@ -1793,7 +1820,8 @@ struct
         (Elaborate.allowPrim := inBasis (hd es);
          LibraryScope.group (elaborating,es,fn () => Elaborate.elabTop (env,ds)))
       fun elabFinal (es : entry list,ds) =
-        LibraryScope.final (elaborating,es,fn () => Elaborate.elabTop (env,ds))
+        (Elaborate.allowPrim := inBasis (hd es);
+         LibraryScope.final (elaborating,es,fn () => Elaborate.elabTop (env,ds)))
       fun elaborate (progs as (b, l, u, fin)) =
         (lintWanted ();
          List.app elabLibrary (!syntaxGroups);
@@ -1814,6 +1842,7 @@ struct
       val _ = frontStage "elaborate" elaborate (basisProg, libraryProg, userProg, finalProg)
       val () = failIfReported ()
       val () = if !Options.noWarnings then Error.warnings := [] else Error.flushWarnings ()
+      val () = refuseDynamic ()
     in
       if !Options.typecheckOnly then NONE
       else
@@ -1824,9 +1853,7 @@ struct
 
   (* -O0 is the same stages with no optional pass *)
   and backEnd (_, NONE) = OS.Process.success
-    | backEnd (inputs, SOME lam) =
-        let val () = refuseDynamic ()
-        in emitLow (inputs, Pipeline.lowOf lam) end
+    | backEnd (inputs, SOME lam) = emitLow (inputs, Pipeline.lowOf lam)
 
   (* a whole program's Low, to the code of --target, in its file *)
   and emitLow (inputs : string list, low : Low.program) : OS.Process.status =
@@ -2021,4 +2048,6 @@ struct
          | Steps.Refused msg => (eprintln ("rune: " ^ msg); OS.Process.failure)
          | Error.Bug msg => (eprintln ("rune: " ^ msg); OS.Process.failure)
          | IO.Io {name, ...} => (eprintln ("rune: I/O error on " ^ name); OS.Process.failure)
+         (* what no file is the matter of: no temporary file to be had *)
+         | OS.SysErr (why, _) => (eprintln ("rune: the system refuses what the compile needs of it: " ^ why); OS.Process.failure)
 end

@@ -6,8 +6,8 @@
    sleep, and an interrupt for some, and the descriptors are closed: all of it with
    the calls still under way. Once the last worker runs the while, and once it
    sleeps; and once more with nothing to come but times, to workers that were away
-   before. A build without the foreign functions has nothing to show. Named libc.so.6, so
-   for this system alone. *)
+   before. A build without the foreign functions, or without a
+   libc.so.6, has nothing to show. *)
 structure R = RuneForeign
 val n = Fiber.workers ()
 fun upto k = List.tabulate (k, fn i => i)
@@ -81,6 +81,6 @@ fun signals library =
   in print (if one andalso Atomic.get right = 2 then "the signal is the program's\n" else "WRONG: a signal\n") end
 
 val () =
-  if n > 1 andalso R.available () then
+  if n > 1 andalso R.available () andalso ((ignore (R.openLibrary "libc.so.6"); true) handle R.Error _ => false) then
     let val library = R.openLibrary "libc.so.6" in round (library, false, true); round (library, true, true); round (library, true, false); signals library end
   else print "0 of all went wrong while the others were in C\n0 of all went wrong while the others were in C\n0 of all went wrong while the others were in C\nthe signal is the program's\n"

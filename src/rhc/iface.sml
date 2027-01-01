@@ -24,6 +24,9 @@
          `USAGE unit key => what it gives`, the entities by key *)
 structure RhcIface =
 struct
+  (* many lines, so into the block of stdOut: print would write each *)
+  fun print s = TextIO.output (TextIO.stdOut, s)
+
   structure M = StringMap
   structure Mo = HsModules
   structure G = RhcGraph

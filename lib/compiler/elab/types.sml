@@ -108,8 +108,7 @@ struct
 
   (* Mid's erased type (docs/ir.md, The erased type; D12 of the
      mid-proposals roadmap): what a value is cast to where its type is not
-     known, a record's slot of a functor compiled once or of a dynamic
-     module, and an existential's hidden field of rhc's. No datatype and no
+     known, as an existential's hidden field of rhc's. No datatype and no
      value of its own, so that Lower gives it no representation (RAny); made
      and taken apart only by a cast, and equal to itself alone, never a
      wildcard. No program of SML names it. Stamps 18 and 19 are Mid's arrows
@@ -142,7 +141,6 @@ struct
   val boolTy = TCon (boolTycon, [])
   val exnTy = TCon (exnTycon, [])
   val unitTy = TRecord []
-  val anyTy = TCon (anyTycon, [])
   fun listTy t = TCon (listTycon, [t])
   fun refTy t = TCon (refTycon, [t])
   fun arrayTy t = TCon (arrayTycon, [t])
@@ -217,7 +215,10 @@ struct
   (* The same name with another equality attribute. *)
   fun withEq (c : tycon, eq) : tycon = mk (#name c, #stamp c, #arity c, eq)
 
-  val tvarCounter = ref 0
+  (* The first type variables are kept for the foralls of the slots of
+     structures' records (Translate.polyTy) *)
+  val slotTvars = 32
+  val tvarCounter = ref slotTvars
   val () = CompilerState.cellRoot ("Types.tvarCounter", tvarCounter)
   val () = Pass.counter tvarCounter
   fun freshTvar (level, kind, eq) =
@@ -242,7 +243,7 @@ struct
 
   (* --- record labels --- *)
   fun isNumericLabel s =
-    String.size s > 0 andalso String.sub (s, 0) <> #"0" andalso List.all Char.isDigit (String.explode s)
+    String.size s > 0 andalso String.sub (s, 0) <> #"0" andalso CharVector.all Char.isDigit s
 
   fun labelCompare (a, b) =
     case (isNumericLabel a, isNumericLabel b) of
@@ -253,12 +254,21 @@ struct
     | (false, true) => GREATER
     | (false, false) => String.compare (a, b)
 
+  (* a record's fields in the order of its labels (of two of one label the
+     later first): as they are where they are in it, as most are *)
   fun sortFields (fields : (string * 'a) list) =
     let
-      fun ins (f, []) = [f]
-        | ins (f as (l, _), (g as (l', _)) :: rest) =
-          if labelCompare (l, l') = GREATER then g :: ins (f, rest) else f :: g :: rest
-    in List.foldl ins [] fields end
+      fun sorted ((l, _) :: (rest as (l', _) :: _)) = labelCompare (l, l') = LESS andalso sorted rest
+        | sorted _ = true
+    in if sorted fields then fields else ListSort.sort (fn ((a, _), (b, _)) => labelCompare (a, b)) (List.rev fields) end
+
+  (* xs sorted by less, by a merge sort: stable (of two neither of which is
+     less than the other, the first stays first, as an insertion after its
+     equals keeps it), in n log n steps, each loop a tail call. What sorts a
+     datatype's constructors, by name or by tag, so that a datatype of N
+     costs N log N and not N^2 (docs/plans/performance/big-adts.md) *)
+  fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
 
   (* --- the tags of a datatype's constructors --- *)
   (* The constructors of a datatype are numbered by their names sorted
@@ -278,14 +288,6 @@ struct
      TAG_IMM_MAX): 2^30 - 1, which a 31-bit int holds *)
   val maxBoxedTag = 65535
   val maxImmediateTag = 1073741823
-
-  (* xs sorted by less, by a merge sort: stable (of two neither of which is
-     less than the other, the first stays first, as an insertion after its
-     equals keeps it), in n log n steps, each loop a tail call. What sorts a
-     datatype's constructors, by name or by tag, so that a datatype of N
-     costs N log N and not N^2 (docs/plans/performance/big-adts.md) *)
-  fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
-    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
 
   (* the names of a datatype's constructors, given in their declaration's
      order, in the order of their tags *)
@@ -569,6 +571,9 @@ struct
   fun tyconName (c : tycon) = case !qualifier c of SOME p => p | NONE => #name c
 
   fun toStringWith (p : printer) t = toStringNamed (fn c => !qualifier c, p) t
+  (* a type name alone, as a type printed shows it *)
+  fun tyconNameWith ({tycons, ...} : printer) (c : tycon) =
+    case !qualifier c of SOME n => n | NONE => distinctName (tycons, #name c, #stamp c)
 
   fun toString t = toStringWith (newPrinter ()) t
 end

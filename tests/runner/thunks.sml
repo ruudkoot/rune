@@ -50,8 +50,10 @@
    whose suspension never goes under evaluation: k_outlive, k_outlive_int,
    k_outlive_raise, k_outlive_three and outlive_nullary, a body that outlives
    its own update, which the collector's pin keeps written (gc_pin_running),
-   and k_nested, a suspension of a suspension, which its guard keeps apart
-   (ind_may_shortcut); ordinary kernels, every build and every way. And
+   k_nested, a suspension of a suspension, which its guard keeps apart
+   (ind_may_shortcut), and k_selected, the selectors of a pair whose body
+   outlives its update, which gives them no field meanwhile (gc_select);
+   ordinary kernels, every build and every way. And
    cafnary, a CAF that the function of a closure of two parameters alone
    reaches: a closure of more parameters than one, on either VM, holds
    -2 - f in field 0 (item 24, option 1), and the CAF tables take its
@@ -59,7 +61,10 @@
    that only a suspension's code reads, the suspension forced while the
    low-pause collector's cycle marks and before it is marked: BLACKHOLE
    takes the globals its code reads (gc_barrier_code, runtime/vm.h), so
-   that the cycle's end keeps the CAF the code goes on to read. *)
+   that the cycle's end keeps the CAF the code goes on to read. And cafself,
+   a CAF that a function reads before the call its frame waits in, and reads
+   again when it is called through its own closure, handed out after that
+   call: SELF counts as a naming of the function (isa_caf_walk). *)
 structure Thunks =
 struct
   open Sh
@@ -67,8 +72,9 @@ struct
   val kernels = ["chain", "tailchain", "knot", "share", "reenter", "barrier", "image", "last", "leak", "wrongslot", "cast", "forget",
                  "results", "castin", "loopcatch", "caf",
                  (* lazy ML's reading (D57, M26): a body that outlives its own
-                    update, and a suspension of a suspension *)
-                 "k_outlive", "k_outlive_int", "k_outlive_raise", "k_outlive_three", "outlive_nullary", "k_nested",
+                    update, a suspension of a suspension, and the selectors of
+                    such a body's pair *)
+                 "k_outlive", "k_outlive_int", "k_outlive_raise", "k_outlive_three", "outlive_nullary", "k_nested", "k_selected",
                  (* suspensions of closures that capture nothing, made beside them (M9b) *)
                  "nullary_make",
                  (* an over-applied tail call through an apply stub, entered past the
@@ -77,12 +83,18 @@ struct
                  (* a CAF the function of a closure of two parameters alone reaches,
                     which the collector takes back from its field 0 (item 24) *)
                  "cafnary",
+                 (* a CAF that a frame's own closure alone reaches, taken as a value
+                    after the call the frame waits in (SELF) *)
+                 "cafself",
                  (* a CAF that a suspension forced while a cycle marks reads after
                     the cycle's end (the low-pause collector's code barrier) *)
                  "cafcycle",
                  (* what a suspension captured, which a cycle that marks while it is
                     under evaluation reaches by its shade alone *)
-                 "captured"]
+                 "captured",
+                 (* a suspension's code that goes under evaluation after a branch, and
+                    reads what it captured before that *)
+                 "late"]
   fun source k = "tests/thunks/" ^ k ^ ".sml"
   fun args k = words (fromRoot ("tests/thunks/" ^ k ^ ".args"))
 

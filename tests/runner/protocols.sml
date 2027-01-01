@@ -309,6 +309,20 @@ struct
       else ()
     end
 
+  (* RUNE_COLORS: of two styles for one role the last, as in GCC_COLORS *)
+  fun diagnosticsColours () =
+    let
+      val dir = run ^ "/diagnostics-colours"
+      val () = (rmTree dir; mkdirs dir)
+      val () = write (dir ^ "/a.sml", "val x : int = \"a\"\n")
+      val _ = execEnv (setEnv ("RUNE_COLORS", "light:error=31:dark:error=1;35"))
+                      {cmd = ["bin/rune", "--color=always", dir ^ "/a.sml", "-o", dir ^ "/a.rbc"], dir = NONE,
+                       stdin = "", stdout = "", stderr = dir ^ "/err", timeout = 120}
+    in
+      if String.isSubstring "\027[1;35merror" (read (dir ^ "/err")) then ()
+      else fail ("diagnostics.last-colour: " ^ String.toString (read (dir ^ "/err")))
+    end
+
   (* --diagnostics-json for a file whose name is not UTF-8, Latin-1's
      "caf\233.sml": the byte is written as the character of its number, and
      the report reads back *)
@@ -438,6 +452,24 @@ struct
                                                      SOME m => String.isSubstring "lone surrogate" m
                                                    | NONE => false))
       val () = List.app (fn k => ignore (request (10 + k, "diagnostics", buffer (q good, "")))) (List.tabulate (9, fn k => k))
+      (* what is no answer to a request is an error, and the service goes on *)
+      fun code r = num (field (r, ["error", "code"]))
+      fun wrong (what, r, wanted) = want (what, r, code r = SOME wanted)
+      fun files names = "{\"files\": [" ^ String.concatWith ", " names ^ "], \"path\": \"a.sml\", \"text\": " ^ q good
+      val () = wrong ("no-such-file", request (21, "diagnostics", files ["\"none.sml\""] ^ "}"), ~32603)
+      val () = wrong ("a-file-that-is-an-option", request (22, "diagnostics", files ["\"--version\"", "\"a.sml\""] ^ "}"), ~32602)
+      val () = wrong ("a-file-that-is-no-name", request (23, "diagnostics", files ["3", "\"a.sml\""] ^ "}"), ~32602)
+      val () = wrong ("no-files", request (24, "diagnostics", "{}"), ~32602)
+      val () = List.app (fn (i, offset) => wrong ("offset " ^ offset, request (i, "hover", buffer (q good, ", \"offset\": " ^ offset)), ~32602))
+                        [(25, "1.5"), (26, "-1"), (27, "2e1")]
+      val r = request (28, "hover", buffer (q good, ", \"offset\": 99999999999999999999999"))
+      val () = want ("hover-past-the-end", r, field (r, ["result"]) = SOME Json.Null)
+      val () = send "{}"
+      val r = case readLine () of SOME l => (Json.decode l handle JsonPos.JsonError _ => Json.Null) | NONE => Json.Null
+      val () = wrong ("no-method", r, ~32600)
+      val applied = "functor F (X : sig val n : int end) = struct val m = X.n end\nstructure M = F (struct val base = 20 val n = base + 1 end)\n"
+      val r = request (29, "hover", buffer (q applied, ", \"offset\": " ^ Int.toString (index (applied, "base + 1"))))
+      val () = want ("hover-in-an-argument", r, str (field (r, ["result", "name"])) = SOME "base" andalso str (field (r, ["result", "type"])) = SOME "int")
       val r = request (7, "nosuch", "{}")
       val () = want ("unknown-method", r, num (field (r, ["error", "code"])) = SOME ~32601)
       val r = request (8, "shutdown", "{}")
@@ -472,7 +504,9 @@ struct
   (* what a driver's script runs, made first: the programs of bin/ it
      names, those bin/rune-protocol-check drives (its faults the REPL and
      the kernel), and bin/rune-external, which the faults of
-     bin/rune-incremental run *)
+     bin/rune-incremental run; and for bin/rune-incremental the frozen Basis,
+     whose units, compiled by another path, its builds take: with that of
+     another compiler they pass and show nothing of it *)
   fun driven script =
     let
       val words = String.tokens Char.isSpace script
@@ -486,6 +520,7 @@ struct
     in
       List.filter (String.isPrefix "bin/") words
       @ (if named "bin/rune-protocol-check" then List.concat (List.map drives words) else [])
+      @ (if named "bin/rune-incremental" then ["lib/cache/indexes"] else [])
       @ (if named "bin/rune-incremental" andalso named "faults" then ["bin/rune-external"] else [])
     end
 
@@ -515,6 +550,7 @@ struct
     | ["repl-together", name] => SOME (fn () => together name)
     | ["diagnostics-one", n] => SOME (fn () => diagnosticsOne n)
     | ["diagnostics-latin1"] => SOME diagnosticsLatin1
+    | ["diagnostics-colours"] => SOME diagnosticsColours
     | ["diagnostics-names"] => SOME diagnosticsNames
     | ["serve"] => SOME serve
     | _ => NONE
@@ -545,6 +581,7 @@ struct
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))
                                        @ [job ("latin1-name", ["diagnostics-latin1"], [], 300, 600),
+                                          job ("last-colour", ["diagnostics-colours"], [], 300, 600),
                                           job ("escaped-names", ["diagnostics-names"], [], 300, 600)])),
        tagged ["check", "test-serve", "component:compiler"] (Test.describe "serve" [job ("rune", ["serve"], [], 500, 600)]),
        tagged ["check", "test-repl-protocol", "component:repl"]

@@ -7,6 +7,7 @@ nothing but a time: [] in time
 cut: interrupted in time
 two at one: each has one
 closed: []
+at its end: [0] in time, [1]
 datagrams wait: 2
 datagrams: one of the other, two of the other
 a closed one: error badf, then: another's of the other

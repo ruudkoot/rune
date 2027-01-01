@@ -111,20 +111,22 @@ val () =
     val () = List.app round (List.tabulate (8, fn r => r))
   in say ("lists: " ^ Int.toString (!made) ^ " elements made, " ^ Int.toString (!right) ^ " sums") end
 
+(* (a constructor's fields: a selector of a tuple is entered always, runtime/gc/gc.h, gc_select) *)
+datatype both = Both of int * int
 val () =
   let
-    val mark = _prim "thunk_selector" : int D.susp * (int * int) D.susp * int -> unit
+    val mark = _prim "thunk_selector" : int D.susp * both D.susp * int -> unit
     val pairs = ref 0 and right = ref 0
     fun field (p, i) =
       let
-        val a = if i = 0 then D.make (fn () => let val q = p val () = D.blackhole () val v = #1 (D.force q) val () = D.update v in v end)
-                else D.make (fn () => let val q = p val () = D.blackhole () val v = #2 (D.force q) val () = D.update v in v end)
+        val a = if i = 0 then D.make (fn () => let val q = p val () = D.blackhole () val v = case D.force q of Both (x, _) => x val () = D.update v in v end)
+                else D.make (fn () => let val q = p val () = D.blackhole () val v = case D.force q of Both (_, y) => y val () = D.update v in v end)
       in mark (a, p, i); a end
     fun round r =
       let
         val n = 20
         val s = Vector.tabulate (n, fn i =>
-                  let val p = D.delay (fn () => (ignore (add (pairs, 1)); (r + i, length (churn (i, []))))) in (field (p, 0), field (p, 1)) end)
+                  let val p = D.delay (fn () => (ignore (add (pairs, 1)); Both (r + i, length (churn (i, []))))) in (field (p, 0), field (p, 1)) end)
         fun one f = Vector.appi (fn (i, (a, b)) =>
                       let val (x, y) = if (f + i) mod 2 = 0 then (D.force a, D.force b) else let val y = D.force b in (D.force a, y) end
                       in if x = r + i andalso y = i then ignore (add (right, 1)) else () end) s

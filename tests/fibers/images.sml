@@ -5,8 +5,9 @@
    images: each image restored by the runner after it, in the order of their
    numbers, and the first by the program as its last act. *)
 val stat = _prim "fiber_stat" : int -> int
-val live = 0 val ready = 1
-fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
+val live = 0 val ready = 1 val outside = 10
+(* (one that waits for what it printed to be written, as on Windows, is not over) *)
+fun drain () = if stat ready > 0 orelse stat outside > 0 then (Fiber.yield (); drain ()) else ()
 fun say s = print (s ^ "\n")
 fun over s = (say s; OS.Process.exit OS.Process.success)
 fun refused f = f () handle OS.SysErr (_, SOME e) => OS.errorName e | OS.SysErr (s, NONE) => s

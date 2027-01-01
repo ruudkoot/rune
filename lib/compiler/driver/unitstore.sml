@@ -79,9 +79,11 @@ struct
   fun aboutText (settings : (string * string) list) : string =
     String.concat (List.map (fn (n, v) => n ^ " " ^ v ^ "\n") settings)
 
-  (* the hash of a configuration, of a key *)
+  (* the hash of a configuration, of a key. A setting by its name too: many
+     are there only where they are not their default, and two of one value
+     are not one configuration *)
   fun configuration (hash : string * string -> string, settings : (string * string) list) : string =
-    hash ("configuration", String.concatWith "\000" (List.map #2 settings))
+    hash ("configuration", String.concatWith "\000" (List.map (fn (n, v) => n ^ " " ^ v) settings))
   fun key (hash : string * string -> string, parts : string list) : string =
     hash ("key", String.concatWith "\000" parts)
 
@@ -331,8 +333,13 @@ struct
 
   (* every directory of a path, made where it is not there *)
   fun mkdirs (d : string) : unit =
-    if d = "" orelse d = "." orelse d = "/" orelse (OS.FileSys.isDir d handle OS.SysErr _ => false) then ()
-    else (mkdirs (OS.Path.dir d); OS.FileSys.mkDir d handle OS.SysErr _ => ())
+    if d = "" orelse (OS.FileSys.isDir d handle OS.SysErr _ => false) then ()
+    else
+      let val above = OS.Path.dir d
+      in
+        (* a root is its own: one that is not there, as a drive may be, is not made *)
+        if above = d then () else (mkdirs above; OS.FileSys.mkDir d handle OS.SysErr _ => ())
+      end
 
   (* The system reserves a name; the file to publish is beside its
      destination so that rename stays on one filesystem. Keep the
@@ -677,8 +684,11 @@ struct
      written there is not kept *)
   fun prune (dir : string, files : string list) : unit =
     let
+      (* the store's own, however its path is written: with a / at its end,
+         its directory is that without *)
+      val own = OS.Path.mkCanonical dir
       fun parents ps = List.foldl (fn (p, m) => let val d = OS.Path.dir p
-                                                in if d = dir orelse d = "" then m else StringMap.insert (m, d, ()) end)
+                                                in if d = "" orelse OS.Path.mkCanonical d = own then m else StringMap.insert (m, d, ()) end)
                                   StringMap.empty ps
       fun up m =
         if StringMap.isEmpty m then ()
@@ -698,14 +708,17 @@ struct
      that cannot be removed stays, and one another compile took or wrote
      since it was looked at may go: a compile that does not find what it
      looks for compiles it again. Never during a build: a compile trims
-     after its own work is done (StorePolicy.trimAfter) *)
+     after its own work is done (StorePolicy.trimAfter). What a
+     configuration is made of (about) no compile takes, so that its time says
+     nothing: it goes with the last of the configuration's other files *)
   fun trim ({age, size} : limits) (dir : string) : trimmed =
     let
       val now = Time.now ()
       val stamp = dir ^ "/memo/units/trimmed"
-      val files = List.filter (fn (p, _, _) => p <> stamp) (filesUnder (dir, []))
+      val all = List.filter (fn (p, _, _) => p <> stamp) (filesUnder (dir, []))
+      val (abouts, files) = List.partition (fn (p, _, _) => String.isSuffix "/units/about" p) all
       val zero = LargeInt.fromInt 0
-      val total = List.foldl (fn ((_, n, _), t) => LargeInt.+ (t, n)) zero files
+      val total = List.foldl (fn ((_, n, _), t) => LargeInt.+ (t, n)) zero all
       val removedFiles = ref []
       fun gone p = (OS.FileSys.remove p; removedFiles := p :: !removedFiles; true) handle OS.SysErr _ => false
       val old = case age of
@@ -729,9 +742,16 @@ struct
                         else shrink (sortBy (fn ((_, _, a), (_, _, b)) => Time.< (a, b)) (List.filter (not o old) files),
                                      removed, freed, left)
         | NONE => (removed, freed)
+      val () = prune (dir, !removedFiles)
+      val () = removedFiles := []
+      fun alone p = let val units = OS.Path.dir p
+                    in listDir units = ["about"] andalso listDir (OS.Path.dir units) = ["units"] end
+      val (removed, freed) =
+        List.foldl (fn ((p, n, _), (k, b)) => if alone p andalso gone p then (k + 1, LargeInt.+ (b, n)) else (k, b))
+                   (removed, freed) abouts
     in
       prune (dir, !removedFiles);
-      {files = List.length files, bytes = total, removed = removed, freed = freed}
+      {files = List.length all, bytes = total, removed = removed, freed = freed}
     end
 
   (* whether the overlay dir was last trimmed longer ago than every, or

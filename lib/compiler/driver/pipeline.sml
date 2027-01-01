@@ -112,8 +112,7 @@ struct
     let val {specialiseSize, inlineSize, ...} = MidOptions.limits (!Pass.level)
     in {bodySize = specialiseSize, calleeSize = inlineSize} end
   val midPasses : midPass list ref =
-    ref (pass ("expand", fn m => (Expand.knownFunction := (fn g => IntMap.member (!Lower.knownBefore, g));
-                                  Expand.program (expandOptions ()) m))
+    ref (pass ("expand", fn m => Expand.program (expandOptions ()) m)
          :: standardPasses)
   val () = CompilerState.cellRoot ("Pipeline.midPasses", midPasses)
   fun passNames () : string list = MidPipeline.passNames (!midPasses)
@@ -145,20 +144,11 @@ struct
       val () = if not (!Pass.whole) then Expand.keepMarked mid else ()
     in lowOfMid mid end
 
-  (* A unit, elaborated, made into its code and what the linker needs of it
-     (Link.sessionCode), with Pass.whole false; the units after it may call
-     its functions by name (Lower.knownBefore), knowing what each does
-     (Effects.imported). *)
-  fun unitOf (decs : Ast.dec list) : Link.sessionCode =
-    let
-      val lam = Pass.stage {name = "translate", showIn = NONE, show = Lambda.show, check = Pass.checkAt ("translate", 1) LambdaLint.check,
-                            size = Lambda.size}
-                           (fn decs => Fault.lambda ("translate", Translate.transProgram decs)) decs
-      val low = lowOf lam
-      (* what its functors' and applications' code was made of, which no
-         later unit's needs *)
-      val () = Elaborate.forgetUnitCode ()
-      val u = sessionCode low
+  (* A unit's code and what the linker needs of it (Link.sessionCode), of
+     its Low; the units after it may call its functions by name
+     (Lower.knownBefore), knowing what each does (Effects.imported). *)
+  fun codeOf (low : Low.program) : Link.sessionCode =
+    let val u = sessionCode low
     in
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);
@@ -168,6 +158,18 @@ struct
       Effects.clear ();
       u
     end
+
+  (* A unit, elaborated, made into that, with Pass.whole false *)
+  fun unitOf (decs : Ast.dec list) : Link.sessionCode =
+    let
+      val lam = Pass.stage {name = "translate", showIn = NONE, show = Lambda.show, check = Pass.checkAt ("translate", 1) LambdaLint.check,
+                            size = Lambda.size}
+                           (fn decs => Fault.lambda ("translate", Translate.transProgram decs)) decs
+      val low = lowOf lam
+      (* what its functors' and applications' code was made of, which no
+         later unit's needs *)
+      val () = Elaborate.forgetUnitCode ()
+    in codeOf low end
 
   (* unitThrough {start, name, file, text, mode, decs, delta, fixity, used}: the
      unit of decs, elaborated since start, which declared delta and left
@@ -202,7 +204,7 @@ struct
       val () = (Expand.declaredOrder := []; Expand.declaredSchemes := [])
       val sc = timed "unit-passes" (fn () => unitOf decs)
       val x = timed "unit-export" (fn () => UnitBasis.export {start = start, name = name, file = file, text = text, mode = mode,
-                                                             delta = delta, fixity = fixity})
+                                                             delta = delta, fixity = fixity, hold = fn origin => origin})
       val () = timed "unit-undo" (fn () => UnitBasis.undo start)
       val l = timed "unit-load" (fn () => UnitBasis.loadKnown ({pickle = #pickle x, sidecar = #sidecar x, file = file, at = #counters start},
                                                               SOME (if fresh then UnitBasis.unused (#identity x)

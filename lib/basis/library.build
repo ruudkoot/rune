@@ -25,9 +25,10 @@
    derives and keeps in its store (docs/build.md; rune --basis-index prints
    it). A name
    the library needs for itself and offers to nobody is written `RuneFoo` or
-   `RUNE_FOO`: the documentation leaves those out. A program can still name
-   one -- every declaration of a file that loads is in scope -- so the prefix
-   is how a reader tells them apart and not a wall. A demand file declares
+   `RUNE_FOO`: the documentation leaves those out, and a program that names
+   such a structure or functor is refused where it is not compiled with
+   --allow-prim (BasisManifest.ownName, which has the one exception); what a
+   program declares under such a name is its own. A demand file declares
    modules and types only, so that a program that mentions it loads it (a
    top-level value or fixity directive belongs in an always file); `rune
    --basis-check` checks that. `rune --basis-deps FILE...` prints the files a
@@ -63,12 +64,12 @@ annotate "always" in
 end
 annotate "demand" in
   general.sml
+  runebytes.sml
   stringcvt.sml
   bool.sml
   option.sml
   list.sml
   listpair.sml
-  runebytes.sml
   intinf.sml
   int.sml
   word64.sml
@@ -91,7 +92,9 @@ annotate "demand" in
   real.sml
   vector.sml
   array.sml
+  sig_vector_slice.sml
   vectorslice.sml
+  sig_array_slice.sml
   arrayslice.sml
   mono_sigs.sml
   mono_vector_fn.sml
@@ -101,6 +104,7 @@ annotate "demand" in
   mono_array_slice_fn.sml
   byte_array_slice_fn.sml
   charvector.sml
+  sig_substring.sml
   substring.sml
   charvectorslice.sml
   word8vector.sml
@@ -178,11 +182,13 @@ annotate "demand" in
   binio.sml
   runenet.sml
   runenetsys.sml
-  socket.sml
   netdb.sml
+  sig_socket.sml
+  socket.sml
   inetsock.sml
   inet6sock_sig.sml
   inet6sock.sml
+  runechild.sml
   unix.sml
   windows.sml
   commandline.sml
@@ -219,7 +225,6 @@ end
 (* ---- the signatures of the specification (scripts/gen-basis-sigs.sh) *)
 annotate "demand" in
   sig_array.sml
-  sig_array_slice.sml
   sig_bin_io.sml
   sig_bit_flags.sml
   sig_bool.sml
@@ -252,12 +257,10 @@ annotate "demand" in
   sig_sml90.sml
   sig_string.sml
   sig_string_cvt.sml
-  sig_substring.sml
   sig_text_stream_io.sml
   sig_timer.sml
   sig_unix_sock.sml
   sig_vector.sml
-  sig_vector_slice.sml
   sig_posix_tty.sml
   sig_posix_io.sml
   sig_real.sml
@@ -266,7 +269,6 @@ annotate "demand" in
   sig_text_io.sml
   sig_windows.sml
   sig_unix.sml
-  sig_socket.sml
   sig_posix_process.sml
   sig_posix_file_sys.sml
   sig_posix_error.sml
@@ -319,9 +321,6 @@ annotate "seal" in
   seal_real.sml
   seal_vector.sml
   seal_array.sml
-  seal_vectorslice.sml
-  seal_arrayslice.sml
-  seal_substring.sml
   seal_pack_word.sml
   seal_pack_real.sml
   seal_array2.sml

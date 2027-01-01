@@ -7,7 +7,7 @@
 | Signature | [`STRING`](../sig/STRING.md) |
 | Status | required |
 | Members | 31 |
-| Tests | 321 checks |
+| Tests | 322 checks |
 | Source | [lib/basis/string.sml](../../../../lib/basis/string.sml) |
 
 ## Synopsis
@@ -132,8 +132,9 @@ What each means is on [`STRING`](../sig/STRING.md); the types are this structure
 > "derived from s from left to right", and not how often `p` is asked:
 > `p` is applied once to each character, from left to right.
 
-<details><summary>Other implementations (9)</summary>
+<details><summary>Other implementations (10)</summary>
 
+- **Poly/ML** &mdash; extract (s, i, NONE) raises Overflow instead of Subscript for the smallest int (\|s\| - i overflows)
 - **MLton, SML/NJ, Poly/ML** &mdash; converts an unescaped double quote, which the specification says fromCString does not accept
 - **SML/NJ** &mdash; fromCString does not accept \\^c
 - **MLton** &mdash; SOME "" instead of NONE when no character can be converted

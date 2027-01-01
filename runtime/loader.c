@@ -2,6 +2,7 @@
 #include "vm.h"
 #include "world.h"
 #include "sys/sys.h"
+#include <fenv.h>
 
 typedef struct Reader {
     const uint8_t *data;
@@ -24,6 +25,18 @@ static int64_t rd_i64(Reader *r) {
     for (int i = 7; i >= 0; i--) v = (v << 8) | r->data[r->pos + i];
     r->pos += 8;
     return (int64_t)v;
+}
+
+/* Whether n things may follow that have `bytes` bytes each at the least: a
+   count that the file cannot bear out makes no table of its size. */
+static int counted(const Reader *r, uint64_t n, size_t bytes) { return !r->error && n <= (r->len - r->pos) / bytes; }
+
+/* n bytes that are there, as a string of its own; NULL where there is no
+   memory for it */
+static char *text_of(const uint8_t *bytes, uint32_t n) {
+    char *s = malloc((size_t)n + 1);
+    if (s) { memcpy(s, bytes, n); s[n] = 0; }
+    return s;
 }
 
 /* The line table's numbers, seven bits at a time, least significant first,
@@ -55,9 +68,19 @@ static int fail(char *err, size_t errlen, const char *msg) {
     return 0;
 }
 
+/* A real constant: the nearest to its numeral, whatever rounding the program
+   that loads another, or links a unit to itself, has set for its own. */
+static double real_of(const char *text) {
+    int mode = fegetround();
+    fesetround(FE_TONEAREST);
+    double x = strtod(text, NULL);
+    fesetround(mode);
+    return x;
+}
+
 /* The whole file, read to its end: its size is never asked, since ftell
    gives a long, which is 32 bits on Windows. */
-static uint8_t *read_file(FILE *f, size_t *size) {
+uint8_t *vm_read_file(FILE *f, size_t *size) {
     size_t cap = 1 << 16, n = 0;
     uint8_t *data = malloc(cap);
     while (data) {
@@ -81,15 +104,17 @@ static uint8_t *read_file(FILE *f, size_t *size) {
 static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char *err, size_t errlen) {
     /* functions */
     p->nfuncs = rd_u32(r);
-    if (r->error || p->nfuncs == 0 || p->nfuncs > 10000000) return fail(err, errlen, "bad function table");
+    if (r->error || p->nfuncs == 0 || p->nfuncs > 10000000 || !counted(r, p->nfuncs, 12)) return fail(err, errlen, "bad function table");
     p->funcs = calloc(p->nfuncs, sizeof(Function));
+    if (!p->funcs) return fail(err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nfuncs; i++) {
         p->funcs[i].code_offset = rd_u32(r);
         p->funcs[i].nlocals = rd_u32(r);
         uint32_t n = rd_u32(r);
         if (!need(r, n)) return fail(err, errlen, "bad function name");
-        p->funcs[i].name = malloc(n + 1);
-        memcpy(p->funcs[i].name, data + r->pos, n); p->funcs[i].name[n] = 0; r->pos += n;
+        p->funcs[i].name = text_of(data + r->pos, n);
+        if (!p->funcs[i].name) return fail(err, errlen, "out of memory");
+        r->pos += n;
         if (p->funcs[i].nlocals < 1 || p->funcs[i].nlocals > 1000000) return fail(err, errlen, "bad frame size");
         if (i > 0 && p->funcs[i].code_offset < p->funcs[i - 1].code_offset) return fail(err, errlen, "functions out of order");
     }
@@ -98,24 +123,25 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
     p->code_len = rd_u32(r);
     if (r->error || !need(r, p->code_len)) return fail(err, errlen, "truncated code");
     p->code = malloc(p->code_len ? p->code_len : 1);
+    if (!p->code) return fail(err, errlen, "out of memory");
     memcpy(p->code, data + r->pos, p->code_len);
     r->pos += p->code_len;
 
     /* debug information: the files, then the position of every instruction */
     p->nfiles = rd_u32(r);
-    if (r->error || p->nfiles > 1000000) return fail(err, errlen, "bad file table");
+    if (r->error || p->nfiles > 1000000 || !counted(r, p->nfiles, 4)) return fail(err, errlen, "bad file table");
     p->files = calloc(p->nfiles ? p->nfiles : 1, sizeof(char *));
     if (!p->files) return fail(err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nfiles; i++) {
         uint32_t n = rd_u32(r);
         if (!need(r, n)) return fail(err, errlen, "bad file name");
-        p->files[i] = malloc(n + 1);
+        p->files[i] = text_of(data + r->pos, n);
         if (!p->files[i]) return fail(err, errlen, "out of memory");
-        memcpy(p->files[i], data + r->pos, n); p->files[i][n] = 0; r->pos += n;
+        r->pos += n;
     }
     p->nlines = rd_u32(r);
     uint32_t table_len = rd_u32(r);
-    if (r->error || p->nlines > 100000000 || !need(r, table_len))
+    if (r->error || p->nlines > 100000000 || !need(r, table_len) || p->nlines > table_len / 5)
         return fail(err, errlen, "bad line table");
     p->lines = calloc(p->nlines ? p->nlines : 1, sizeof(LineEntry));
     if (!p->lines) return fail(err, errlen, "out of memory");
@@ -129,8 +155,12 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
                 !rd_svar(&q, end, &dline) || !rd_svar(&q, end, &dcol) || !rd_svar(&q, end, &dinl))
                 return fail(err, errlen, "bad line table");
             if (dpc > (uint64_t)p->code_len) return fail(err, errlen, "line table out of range");
+            /* what was is below 2^32, so that no sum leaves 64 bits */
+            const int64_t far = INT64_C(1) << 33;
+            if (dfile < -far || dfile > far || dline < -far || dline > far || dcol < -far || dcol > far || dinl < -far || dinl > far)
+                return fail(err, errlen, "line table out of range");
             pc += (int64_t)dpc; file += dfile; line += dline; col += dcol; inl += dinl;
-            if (pc >= (int64_t)p->code_len || file < 0 || (uint32_t)file >= p->nfiles ||
+            if (pc >= (int64_t)p->code_len || file < 0 || file >= (int64_t)p->nfiles ||
                 line < 1 || col < 1 || line > INT32_MAX || col > INT32_MAX || inl < 0 || inl > INT32_MAX)
                 return fail(err, errlen, "line table out of range");
             p->lines[i].pc = (uint32_t)pc;
@@ -147,7 +177,7 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
        once, then each frame's name, the place it was called from, and the
        frame that call is in, five natural numbers */
     uint32_t nnames = rd_u32(r);
-    if (r->error || nnames > 100000000) return fail(err, errlen, "bad table of inlined functions");
+    if (r->error || nnames > 100000000 || !counted(r, nnames, 4)) return fail(err, errlen, "bad table of inlined functions");
     size_t *name_at = calloc(nnames ? nnames : 1, sizeof(size_t));
     uint32_t *name_len = calloc(nnames ? nnames : 1, sizeof(uint32_t));
     if (!name_at || !name_len) { free(name_at); free(name_len); return fail(err, errlen, "out of memory"); }
@@ -158,7 +188,7 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
     }
     p->ninlines = rd_u32(r);
     uint32_t frames_len = rd_u32(r);
-    if (r->error || p->ninlines > 100000000 || !need(r, frames_len)) {
+    if (r->error || p->ninlines > 100000000 || !need(r, frames_len) || p->ninlines > frames_len / 5) {
         free(name_at); free(name_len);
         return fail(err, errlen, "bad table of inlined functions");
     }
@@ -177,10 +207,8 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
                 bad = "bad table of inlined functions";
                 break;
             }
-            p->inlines[i].name = malloc(name_len[name] + 1);
+            p->inlines[i].name = text_of(data + name_at[name], name_len[name]);
             if (!p->inlines[i].name) { bad = "out of memory"; break; }
-            memcpy(p->inlines[i].name, data + name_at[name], name_len[name]);
-            p->inlines[i].name[name_len[name]] = 0;
             p->inlines[i].file = (uint32_t)file;
             p->inlines[i].line = (uint32_t)line;
             p->inlines[i].col = (uint32_t)col;
@@ -209,24 +237,21 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
             if (!fn->reps) return fail(err, errlen, "out of memory");
             memcpy(fn->reps, data + r->pos, nregs);
             r->pos += nregs;
-            for (uint32_t k = 0; k < nregs; k++) if (fn->reps[k] >= REP__COUNT) return fail(err, errlen, "bad representations section");
+            /* (what they may be is the check's: validate_program_from) */
             fn->nblocks = rd_u32(r);
-            if (r->error || fn->nblocks > 10000000) return fail(err, errlen, "bad representations section");
+            if (r->error || fn->nblocks > 10000000 || !counted(r, fn->nblocks, 8)) return fail(err, errlen, "bad representations section");
             fn->blocks = calloc(fn->nblocks ? fn->nblocks : 1, sizeof(MetaBlock));
             if (!fn->blocks) return fail(err, errlen, "out of memory");
             for (uint32_t b = 0; b < fn->nblocks; b++) {
                 fn->blocks[b].pc = rd_u32(r);
                 fn->blocks[b].nparams = rd_u32(r);
-                if (r->error || fn->blocks[b].nparams > nregs) return fail(err, errlen, "bad representations section");
+                if (r->error || fn->blocks[b].nparams > nregs || !counted(r, fn->blocks[b].nparams, 4)) return fail(err, errlen, "bad representations section");
                 fn->blocks[b].params = calloc(fn->blocks[b].nparams ? fn->blocks[b].nparams : 1, sizeof(uint32_t));
                 if (!fn->blocks[b].params) return fail(err, errlen, "out of memory");
-                for (uint32_t k = 0; k < fn->blocks[b].nparams; k++) {
-                    fn->blocks[b].params[k] = rd_u32(r);
-                    if (fn->blocks[b].params[k] >= nregs) return fail(err, errlen, "bad representations section");
-                }
+                for (uint32_t k = 0; k < fn->blocks[b].nparams; k++) fn->blocks[b].params[k] = rd_u32(r);
             }
             fn->nloops = rd_u32(r);
-            if (r->error || fn->nloops > 10000000) return fail(err, errlen, "bad representations section");
+            if (r->error || fn->nloops > 10000000 || !counted(r, fn->nloops, 4)) return fail(err, errlen, "bad representations section");
             fn->loops = calloc(fn->nloops ? fn->nloops : 1, sizeof(uint32_t));
             if (!fn->loops) return fail(err, errlen, "out of memory");
             for (uint32_t k = 0; k < fn->nloops; k++) fn->loops[k] = rd_u32(r);
@@ -244,7 +269,7 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen) {
     FILE *f = sys_fopen(path, "rb");
     if (!f) return fail(err, errlen, "cannot open file");
     size_t size = 0;
-    uint8_t *data = read_file(f, &size);
+    uint8_t *data = vm_read_file(f, &size);
     fclose(f);
     if (!data) return fail(err, errlen, "cannot read file");
     int ok = load_program_mem(vm, data, size, 0, err, errlen);
@@ -297,9 +322,10 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
        above what it took before, so none is counted before it is there
        (runtime/gc/gc.h, MINOR_ROOTS) */
     uint32_t nconsts = rd_u32(&r);
-    if (r.error || nconsts > 10000000) return fail(err, errlen, "bad constant table");
+    if (r.error || nconsts > 10000000 || !counted(&r, nconsts, 2)) return fail(err, errlen, "bad constant table");
     p->consts = calloc(nconsts ? nconsts : 1, sizeof(Value));
     p->const_kinds = calloc(nconsts ? nconsts : 1, 1);
+    if (!p->consts || !p->const_kinds) return fail(err, errlen, "out of memory");
     p->nconsts = 0;
     vm->consts_minor = 0;
     vm_view(vm);   /* a constant made may collect */
@@ -330,7 +356,7 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
             if (!need(&r, n) || n > 64) return fail(err, errlen, "bad real constant");
             char buf[65];
             memcpy(buf, data + r.pos, n); buf[n] = 0; r.pos += n;
-            p->consts[i] = mk_real(vm, strtod(buf, NULL));
+            p->consts[i] = mk_real(vm, real_of(buf));
             break;
         }
         case CONST_STRING: {
@@ -351,6 +377,7 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     if (r.error || p->nglobals > 10000000) return fail(err, errlen, "bad global count");
     vm->shared->globals = calloc(p->nglobals ? p->nglobals : 1, sizeof(Value));
     vm->shared->global_set = calloc(p->nglobals ? p->nglobals : 1, 1);
+    if (!vm->shared->globals || !vm->shared->global_set) return fail(err, errlen, "out of memory");
     for (uint32_t i = 0; i < p->nglobals; i++) vm->shared->globals[i] = mk_unit();
 
     if (!read_code_and_tables(&r, p, data, err, errlen)) return 0;
@@ -393,9 +420,14 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     return vm_isa_after_load(vm, err, errlen);
 }
 
-/* The entry covering pc: the last one that begins at or before it, found by
-   halving the table, which is in order of pc. */
-uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, TraceFrame *out, uint32_t max) {
+uint32_t trace_frames(const Program *p, uint32_t f, uint32_t pc, TraceFrame *out, uint32_t max) {
+    if (is_apply(p, f)) return 0;
+    const char *name = f < p->nfuncs ? p->funcs[f].name : "?";
+    const LineEntry *e = line_in(p, f, pc);
+    if (!e || e->file >= p->nfiles) {
+        out[0] = (TraceFrame){ name, UINT32_MAX, 0, 0 };
+        return 1;
+    }
     uint32_t k = 0;
     const char *cur = name;
     uint32_t file = e->file, line = e->line, col = e->col, n = e->inl;
@@ -417,6 +449,8 @@ uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, Tr
     return k < max ? k : max;
 }
 
+/* The entry covering pc: the last one that begins at or before it, found by
+   halving the table, which is in order of pc. */
 const LineEntry *line_at(const Program *p, uint32_t pc) {
     uint32_t lo = 0, hi = p->nlines;
     if (hi == 0 || p->lines[0].pc > pc) return NULL;
@@ -529,6 +563,7 @@ static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out) {
 
 /* The program's arrays grown to hold n more of their elements, or 0 */
 static int grow(void **a, size_t elem, size_t have, size_t more) {
+    if (more > SIZE_MAX / elem - have) return 0;   /* (32 bits) */
     void *g = realloc(*a, (have + more ? have + more : 1) * elem);
     if (!g) return 0;
     *a = g;
@@ -571,11 +606,16 @@ static int grow_code(Program *p, size_t more) {
 /* What a unit brought that the program keeps, put back as it was when the
    unit's code fails its check: the program as before, its tables no
    longer counting what came after (the constants made are garbage). */
-typedef struct Mark { uint32_t nfuncs, code_len, nconsts, nglobals, nfiles, nlines, ninlines; } Mark;
+typedef struct Mark {
+    uint32_t nfuncs, code_len, nconsts, nglobals, nfiles, nlines, ninlines;
+    int reruns, suspends, spawns;   /* what the check of the code raises */
+    uint32_t apply_amax, apply_nmax;
+} Mark;
 
 static Mark mark_of(const VM *vm) {
     const Program *p = &vm->prog;
-    return (Mark){p->nfuncs, p->code_len, p->nconsts, p->nglobals, p->nfiles, p->nlines, p->ninlines};
+    return (Mark){p->nfuncs, p->code_len, p->nconsts, p->nglobals, p->nfiles, p->nlines, p->ninlines,
+                  p->reruns, p->suspends, p->spawns, p->apply_amax, p->apply_nmax};
 }
 
 static void undo(VM *vm, Mark m) {
@@ -593,7 +633,13 @@ static void undo(VM *vm, Mark m) {
        the next unit's, in their places, are new (runtime/gc/gc.h, MINOR_ROOTS) */
     if (vm->consts_minor > p->nconsts) vm->consts_minor = p->nconsts;
     p->nfiles = m.nfiles; p->nlines = m.nlines; p->ninlines = m.ninlines;
+    p->reruns = m.reruns; p->suspends = m.suspends; p->spawns = m.spawns;
+    p->apply_amax = m.apply_amax; p->apply_nmax = m.apply_nmax;
     if (p->nfuncs) p->funcs[p->nfuncs - 1].code_end = p->code_len;
+    /* and what finds a function of the VM's own by its number */
+    if (vm->shared->sched.start >= p->nfuncs) vm->shared->sched.start = 0;
+    vm->apply_nfuncs = UINT32_MAX;
+    caf_reset(vm);
     vm_view(vm);
 }
 
@@ -671,7 +717,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     const uint8_t *identity_bytes = data + r.pos;
     r.pos += slen;
     uint32_t nnamed = rd_u32(&r);
-    if (r.error || nnamed > 100000) { fail(err, errlen, "bad table of units"); return -1; }
+    if (r.error || nnamed > 100000 || !counted(&r, nnamed, 4)) { fail(err, errlen, "bad table of units"); return -1; }
     size_t named_at = r.pos;
     for (uint32_t i = 0; i < nnamed; i++) {
         uint32_t n = rd_u32(&r);
@@ -682,7 +728,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     /* its constants, found and checked now and made once the program has
        room for them, where the collector sees them */
     uint32_t nconsts = rd_u32(&r);
-    if (r.error || nconsts > 10000000) { fail(err, errlen, "bad constant table"); return -1; }
+    if (r.error || nconsts > 10000000 || !counted(&r, nconsts, 2)) { fail(err, errlen, "bad constant table"); return -1; }
     size_t *const_at = malloc((nconsts ? nconsts : 1) * sizeof *const_at);
     if (!const_at) { fail(err, errlen, "out of memory"); return -1; }
     const char *bad = NULL;
@@ -716,7 +762,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     }
     if (bad) { free(const_at); fail(err, errlen, bad); return -1; }
     uint32_t nglobals = rd_u32(&r);
-    if (r.error || nglobals > 10000000) { free(const_at); fail(err, errlen, "bad global count"); return -1; }
+    if (r.error || nglobals > 10000000 || !counted(&r, nglobals, 8)) { free(const_at); fail(err, errlen, "bad global count"); return -1; }
 
     /* its functions, code and tables, as a program's file has them */
     Program u;
@@ -742,7 +788,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
         if (places[i] > nnamed) FAIL("bad table of the unit's globals");
     }
     nimports = rd_u32(&r);
-    if (r.error || nimports > 10000000) FAIL("bad table of imports");
+    if (r.error || nimports > 10000000 || !counted(&r, nimports, 12)) FAIL("bad table of imports");
     import_ix = malloc((nimports ? nimports : 1) * sizeof *import_ix);
     import_place = malloc((nimports ? nimports : 1) * sizeof *import_place);
     import_stamp = malloc((nimports ? nimports : 1) * sizeof *import_stamp);
@@ -850,6 +896,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     }
 
     /* its code renumbered for where it goes */
+    if ((uint64_t)p->code_len + u.code_len > INT32_MAX) FAIL("a program too large");
     Relocation rel = { u.nfuncs, p->nfuncs, nslots, imports, nglobals, global_map,
                        nconsts, p->nconsts, u.code_len, p->code_len };
     if (!relocate_code(u.code, &rel, err, errlen)) goto done;
@@ -919,7 +966,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
             uint32_t n = rd_u32(&c);
             char buf[65];
             memcpy(buf, data + c.pos, n); buf[n] = 0;
-            v = mk_real(vm, strtod(buf, NULL));
+            v = mk_real(vm, real_of(buf));
             break;
         }
         case CONST_STRING: { uint32_t n = rd_u32(&c); v = mk_ptr(vm_string_from(vm, (const char *)data + c.pos, n)); break; }
@@ -940,7 +987,13 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
         caf_reset(vm);   /* the CAF tables made again, with its code and globals (runtime/gc/caf.c) */
     }
 
-    /* what it exports: the functions its file names, and every global it sets */
+    /* the general path's functions its code needs that the program has not
+       (D15 C: a closure of more parameters, or a call of more arguments,
+       than any before it) */
+    if (!vm_isa_after_load(vm, err, errlen)) { undo(vm, m); goto done; }
+
+    /* what it exports: the functions its file names, and every global it
+       sets; last, so that nothing names what an error takes back */
     {
         Reader e = { data, size, exports_at, 0 };
         for (uint32_t i = 0; i < nexports; i++) {
@@ -956,10 +1009,6 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     /* The reserved top-level export also records an empty, successfully
        linked unit. Merely interning a referenced name above is not enough. */
     if (!unit_export(vm, session, -1, 0, func_base)) { undo(vm, m); FAIL("out of memory"); }
-    /* the general path's functions its code needs that the program has not
-       (D15 C: a closure of more parameters, or a call of more arguments,
-       than any before it) */
-    if (!vm_isa_after_load(vm, err, errlen)) { undo(vm, m); goto done; }
     result = func_base;
 done:
 #undef FAIL

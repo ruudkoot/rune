@@ -294,7 +294,7 @@ struct
          {name = "real_tanh", arity = 1, ty = "real -> real", effects = [RoundingMode],
           doc = "Hyperbolic tangent."},
          {name = "file_read_vec", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
-          doc = "Read at most n bytes; \"\" at end of file. Raises Size for a negative n."},
+          doc = "Read at most n bytes; \"\" at end of file (file_errno says 0) and where that fails. Raises Size for a negative n."},
          {name = "file_avail", arity = 1, ty = "int -> int", effects = anything,
           doc = "Bytes that can be read without waiting, ~1 when that cannot be told."},
          {name = "sys_errno", arity = 1, ty = "unit -> int", effects = anything,
@@ -346,13 +346,13 @@ struct
          {name = "os_access", arity = 3, ty = "string * int * int -> int", effects = anything,
           doc = "Whether the file can be read, written or run (the flags are 1 for the third argument's bits 1, 2 and 4); 1, 0 or ~1."},
          {name = "os_file_kind", arity = 1, ty = "string -> int", effects = anything,
-          doc = "0 file, 1 directory, 2 symbolic link, 3 other, ~1 on failure; follows links."},
+          doc = "0 file, 1 directory, 2 symbolic link, 4 named pipe, 5 socket, 6 character device, 7 block device, 3 any other, ~1 on failure; follows links."},
          {name = "os_link_kind", arity = 1, ty = "string -> int", effects = anything,
           doc = "The same without following the last link."},
          {name = "os_file_size", arity = 1, ty = "string -> int", effects = anything,
           doc = "The size of a file in bytes; ~1 on failure."},
          {name = "os_mod_time", arity = 1, ty = "string -> int", effects = anything,
-          doc = "When a file was last changed, in seconds since the epoch; ~1 on failure."},
+          doc = "When a file was last changed, in seconds since the epoch, below 0 before it; the smallest int on failure."},
          {name = "os_set_time", arity = 3, ty = "string * int * int -> int", effects = anything,
           doc = "Set that time, or the present when the third argument is 1."},
          {name = "os_read_link", arity = 1, ty = "string -> string", effects = anything,
@@ -410,7 +410,7 @@ struct
          {name = "posix_setgid", arity = 1, ty = "int -> int", effects = anything,
           doc = "Set the group."},
          {name = "posix_getgroups", arity = 1, ty = "unit -> int list", effects = anything,
-          doc = "The groups the user is in."},
+          doc = "The groups the user is in; [~1] with the reason in sys_errno."},
          {name = "posix_getlogin", arity = 1, ty = "unit -> string", effects = Switches :: anything,
           doc = "The name of the user; \"\" on failure."},
          {name = "posix_getpgrp", arity = 1, ty = "unit -> int", effects = anything,
@@ -467,6 +467,8 @@ struct
           doc = "Make a symbolic link."},
          {name = "posix_mkfifo", arity = 2, ty = "string * int -> int", effects = anything,
           doc = "Make a named pipe."},
+         {name = "posix_mkdir", arity = 2, ty = "string * int -> int", effects = anything,
+          doc = "Make a directory with the permissions given that the umask leaves; 0, or ~1 with the reason in sys_errno."},
          {name = "posix_umask", arity = 1, ty = "int -> int", effects = anything,
           doc = "Set the mask of new files; the one before."},
          {name = "posix_getpw", arity = 2, ty = "string * int -> string list", effects = Switches :: anything,
@@ -715,7 +717,7 @@ struct
           doc = "Greater than or equal."},
          {name = "int64_order", arity = 2, ty = "Int64.int * Int64.int -> order", effects = [],
           doc = "LESS, EQUAL or GREATER: how the first compares with the second."},
-         {name = "int64_to_string", arity = 1, ty = "Int64.int -> string", effects = [],
+         {name = "int64_to_string", arity = 1, ty = "Int64.int -> string", effects = [Allocates],
           doc = "Decimal digits, ~ for a negative number."},
          {name = "int64_to_int", arity = 1, ty = "Int64.int -> int", effects = [Raises],
           doc = "The same number as an int; raises Overflow where int has not the bits."},
@@ -770,7 +772,7 @@ struct
           doc = "The word, zero-extended."},
          {name = "word64_from_word_x", arity = 1, ty = "word -> Word64.word", effects = [],
           doc = "The word, its top bit extended as a sign."},
-         {name = "word64_to_string", arity = 1, ty = "Word64.word -> string", effects = [],
+         {name = "word64_to_string", arity = 1, ty = "Word64.word -> string", effects = [Allocates],
           doc = "Hexadecimal digits, upper case."},
          {name = "word64_to_int64", arity = 1, ty = "Word64.word -> Int64.int", effects = [],
           doc = "The same 64 bits as a signed number."},
@@ -1230,12 +1232,14 @@ struct
           doc = "The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
-     functors, of dynamic modules' slots and of open constructors, and
-     Lower makes others of (unsafe_cast, imm_eq, a constant): no VM has
-     them, so they have no number and are in no fingerprint; they have no
-     effect, and Simplify and Shake may drop one nothing uses
-     (Prims.removable). A cast of its own, each by its origin, is checked
-     by its origin's rule (IrRules.cast), the program's unsafe_cast not.
+     functors and of open constructors, and Lower makes others of
+     (unsafe_cast, imm_eq, a constant): no VM has them, so they have no
+     number and are in no fingerprint; they have no effect, and Simplify and
+     Shake may drop one nothing uses (Prims.removable). Its own cast,
+     open_cast, is checked by a rule (IrRules.cast), the program's
+     unsafe_cast not. functor_view is a structure's record, its argument,
+     as one whose slots are less general (IrRules.marker), which Lower makes
+     no instruction for.
      unreachable, of no argument and of any result, is a branch a front end
      knows cannot happen, which Lower makes the raise of Match a failed
      match is (D12 of the mid-proposals roadmap): it raises, so it is not
@@ -1243,8 +1247,10 @@ struct
      walk, where Simplify's equality function of a type gives it a
      comparison whose budget of steps ran out (docs/ir.md, equality;
      ir-and-optimization M2): Simplify makes a call of that function of
-     every poly_eq at the type, and of no eq_walk *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable",
-                     "eq_walk"]
+     every poly_eq at the type, and of no eq_walk. global_read is the value
+     a global holds that is set again (a dynamic module's slot,
+     Ty.setAgain), which Lower makes a read of the global *)
+  val compilerOwn = ["functor_view", "open_fits", "open_layout", "open_cast", "unreachable",
+                     "eq_walk", "global_read"]
   val compilerOwnRaises = ["unreachable"]
 end

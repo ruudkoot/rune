@@ -41,21 +41,21 @@ struct
          an end-of-stream leaves the stream after it. *)
       fun inputLine strm =
         let
-          fun index (v, i) =
-            if i >= size v then NONE else if String.sub (v, i) = #"\n" then SOME i else index (v, i + 1)
+          (* the place after the first newline from i, or 0 *)
+          fun after (v, i) =
+            if i >= size v then 0 else if String.sub (v, i) = #"\n" then i + 1 else after (v, i + 1)
           fun go (strm, acc) =
-            let val (v, strm') = input strm
-            in
-              if size v = 0 then
-                case acc of
-                  [] => NONE
-                | _ => SOME (String.concat (List.rev ("\n" :: acc)), strm')
-              else
-                case index (v, 0) of
-                  SOME k => SOME (String.concat (List.rev (String.extract (v, 0, SOME (k + 1)) :: acc)),
-                                  #2 (inputN (strm, k + 1)))
-                | NONE => go (strm', v :: acc)
-            end
+            case chunk (strm, "inputLine") of
+              NONE =>
+                (case acc of
+                   [] => NONE
+                 | _ => SOME (String.concat (List.rev ("\n" :: acc)), #2 (input strm)))
+            | SOME (v, i, strm) =>
+                case after (v, i) of
+                  0 => go (past (strm, size v), String.extract (v, i, NONE) :: acc)
+                | k =>
+                    let val l = String.extract (v, i, SOME (k - i))
+                    in SOME (case acc of [] => l | _ => String.concat (List.rev (l :: acc)), past (strm, k)) end
         in go (strm, []) end
 
       (* "This is equivalent to: output (strm, Substring.string ss)" *)
@@ -63,13 +63,14 @@ struct
     end
   end
 
-  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = CharVector)
+  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = CharVector
+                                             val chunk = StreamIO.chunk val past = StreamIO.past)
 
   type vector = string
   type elem = char
   type substring = Substring.substring
-  datatype instream = datatype Imperative.instream
-  datatype outstream = datatype Imperative.outstream
+  type instream = Imperative.instream
+  type outstream = Imperative.outstream
 
   val input = Imperative.input
   fun input1 strm = Imperative.input1With (#"\000", strm)
@@ -185,21 +186,22 @@ struct
     val stdErr = standardOut (2, "<stdErr>", IO.NO_BUF)
   end
 
-  fun inputLine (InStream r) =
+  fun inputLine strm =
     let
       (* "" for none, which no line is *)
       val l =
-        if !RuneLock.fibers then Imperative.shared (r, fn s => getOpt (StreamIO.inputLine s, ("", s)))
-        else case StreamIO.inputLine (!r) of SOME (l, s) => (r := s; l) | NONE => ""
+        if !RuneLock.fibers then Imperative.shared (strm, fn s => getOpt (StreamIO.inputLine s, ("", s)))
+        else case StreamIO.inputLine (getInstream strm) of SOME (l, s) => (setInstream (strm, s); l) | NONE => ""
     in if size l = 0 then NONE else SOME l end
 
   fun outputSubstr (strm, ss) = output (strm, Substring.string ss)
 
   (* "print s = (output (stdOut, s); flushOut stdOut)" *)
   fun print s = (output (stdOut, s); flushOut stdOut)
+  val () = RunePrint.print := print
 
   (* The scanner reads from the functional stream and the imperative one is
      left where it stopped. *)
-  fun scanStream scan (InStream r) =
-    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
+  fun scanStream scan strm =
+    Imperative.shared (strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

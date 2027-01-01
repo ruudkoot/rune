@@ -463,6 +463,13 @@
     },
     {
      "kind": "val",
+     "name": "identifier",
+     "spec": "val identifier : string -> bool",
+     "doc": "`identifier name` is whether `name` is an SML identifier, and so may be\nthe name of a type or the label of a record.\n\n",
+     "page": "sig/FOREIGN_POLICY.md#val-identifier"
+    },
+    {
+     "kind": "val",
      "name": "rawName",
      "spec": "val rawName : string -> string",
      "doc": "`rawName name` escapes foreign identifiers into legal SML value names.\nA projection consumer must check collisions across its complete API.\n\n",
@@ -539,8 +546,8 @@
     {
      "kind": "val",
      "name": "emit",
-     "spec": "val emit : {policy : ForeignPolicy.policy, profile : ForeignTarget.profile,\n  declarations : CParse.declaration list} -> output",
-     "doc": "`emit {policy, profile, declarations}` generates complete selected wrappers.\n\nExplicit adapters are recorded by the outer generator and excluded from\nthis automatic projection. Native ownership is established before a\ndeferred callback exception can escape. Unsupported policies fail here.\n\n",
+     "spec": "val emit : {policy : ForeignPolicy.policy, profile : ForeignTarget.profile,\n  declarations : CParse.declaration list, macros : CPreprocess.macro list} -> output",
+     "doc": "`emit {policy, profile, declarations, macros}` generates complete selected wrappers.\n\nExplicit adapters are recorded by the outer generator and excluded from\nthis automatic projection. Native ownership is established before a\ndeferred callback exception can escape. The macros are those of the\nheaders, which an expression of the policy may name. Unsupported policies\nfail here.\n\n",
      "page": "sig/FOREIGN_PUBLIC.md#val-emit"
     }
    ]

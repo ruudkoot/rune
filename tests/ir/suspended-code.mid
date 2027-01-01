@@ -1,0 +1,40 @@
+(* run: alone *)
+(* A suspension's code that only calls another function with its unit is
+   not that function (Simplify.etaOf): the closure given to thunk_make is
+   the suspension from then on, and holds its value once it is forced,
+   where the other function, called before and after, stays one. *)
+(funs
+  (fn g1 ((v1 : int)) : unit -> int "adder"
+    (fun
+      (fn v2 ((v3 : unit)) : int
+        (return (prim int_add v1 1 : (int * int) -> int)))
+    (return v2)))
+  (fn g2 ((v4 : unit -> int)) : int susp "delay"
+    (fun
+      (fn v5 ((v6 : unit)) : int "code"
+        (return (app v4 v6)))
+    (return (prim thunk_make v5 : (unit -> int) -> int susp)))))
+(funs
+  (fn g3 ((v7 : int)) : unit "say"
+    (let (v8 : string) (prim int_to_string v7 : int -> string)
+    (let (v9 : unit) (prim print v8 : string -> unit)
+    (return (prim print "\n" : string -> unit))))))
+(val g4 : int ref
+  (return (prim ref_new 10 : int -> int ref)))
+(val g5 : (unit -> int) ref
+  (let (v10 : unit) (prim ref_set g4 20 : (int ref * int) -> unit)
+  (let (v11 : int) (prim ref_get g4 : int ref -> int)
+  (let (v12 : unit -> int) (app g1 v11)
+  (return (prim ref_new v12 : (unit -> int) -> (unit -> int) ref))))))
+(val g6 : int susp
+  (let (v13 : unit -> int) (prim ref_get g5 : (unit -> int) ref -> unit -> int)
+  (return (app g2 v13))))
+(do ()
+  (let (v14 : unit -> int) (prim ref_get g5 : (unit -> int) ref -> unit -> int)
+  (let (v15 : int) (app v14 ())
+  (let (v16 : unit) (app g3 v15)
+  (let (v17 : int) (prim thunk_force g6 : int susp -> int)
+  (let (v18 : unit) (app g3 v17)
+  (let (v19 : unit -> int) (prim ref_get g5 : (unit -> int) ref -> unit -> int)
+  (let (v20 : int) (app v19 ())
+  (return (app g3 v20))))))))))

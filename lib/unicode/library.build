@@ -43,6 +43,9 @@ annotate "demand" in
   code_point_data.sml
   code_point_sig.sml
   code_point.sml
+  word_break_data.sml
+  word_break_sig.sml
+  word_break.sml
   case_fold_data.sml
   case_fold_sig.sml
   case_fold.sml
@@ -59,9 +62,6 @@ annotate "demand" in
   script.sml
   bcp47_sig.sml
   bcp47.sml
-  word_break_data.sml
-  word_break_sig.sml
-  word_break.sml
   sentence_break_data.sml
   sentence_break_sig.sml
   sentence_break.sml

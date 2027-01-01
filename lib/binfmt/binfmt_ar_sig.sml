@@ -51,6 +51,9 @@ sig
 
      Automatically scans ELF, COFF, and Mach-O member object files to build the
      GNU `/` or BSD `__.SYMDEF` symbol index so `ld`/`gcc`/`llvm-ar` link it
-     directly. *)
+     directly, or both of a COFF library's linker members, which it has where
+     no member defines a symbol too: `parse` tells such a library by the second.
+
+     Raises: `BinfmtError.Error` (`LimitExceeded`) of a COFF library of more than 65,535 members. *)
   val encode : {variant : variant, members : (string * Word8Vector.vector) list} -> Word8Vector.vector
 end

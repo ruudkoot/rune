@@ -36,6 +36,7 @@ struct
       [row ("depth", "levels of a value printed (Compiler.printDepth)", int RuneCompiler.printDepth),
        row ("length", "items of a list, an array or a vector printed (Compiler.printLength)", int RuneCompiler.printLength),
        row ("string", "characters of a string printed (Compiler.stringLength)", int RuneCompiler.stringLength),
+       row ("parts", "parts of a value printed in all", int RuneCompiler.printNodes),
        row ("width", "columns a value is laid out in without a terminal (Compiler.lineLength)", int RuneCompiler.lineLength),
        row ("feedback", "what is said of a declaration: normal, concise, verbose or silent",
             named (RuneCompiler.feedback, ["normal", "concise", "verbose", "silent"])),

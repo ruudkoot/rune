@@ -91,26 +91,23 @@ struct
       ^ u32 (List.length reads) ^ String.concat (List.map u32 reads)
     end
 
+  (* beside the file, and then in its place, as a program's: who reads it
+     meanwhile has the old one or the new *)
   fun write (path : string, fingerprint : int, u : Link.unitCode) : unit =
-    let val out = BinIO.openOut path
-    in
-      (List.app (fn s => BinIO.output (out, Byte.stringToBytes s)) (chunks (fingerprint, u));
-       BinIO.closeOut out)
-      handle e => (BinIO.closeOut out handle _ => (); raise e)
-    end
+    Emit.writeChunks (path, chunks (fingerprint, u))
 
   (* ---- reading ---- *)
 
   type reader = {s : string, pos : int ref}
 
-  fun need ({s, pos} : reader, n) = if n < 0 orelse !pos + n > String.size s then raise Bad "the file is cut short" else ()
+  fun need ({s, pos} : reader, n) = if n < 0 orelse n > String.size s - !pos then raise Bad "the file is cut short" else ()
   fun u8 (r as {s, pos} : reader) = (need (r, 1); Char.ord (String.sub (s, !pos)) before pos := !pos + 1)
   (* a number of four bytes, signed: a stamp may be negative (Link.next),
-     and every other number is far below 2^30, which every host's int holds *)
+     and every number is within 2^30 of 0, which every host's int holds *)
   fun i32 r =
     let val a = u8 r val b = u8 r val c = u8 r val d = u8 r
     in
-      if d >= 128 then a + 256 * (b + 256 * (c + 256 * (d - 256)))
+      if d >= 192 then a + 256 * (b + 256 * (c + 256 * (d - 256)))
       else if d >= 64 then raise Bad "a number out of range"
       else a + 256 * (b + 256 * (c + 256 * d))
     end
@@ -279,7 +276,7 @@ struct
       fun word pc =
         let val a = byte pc val b = byte (pc + 1) val c = byte (pc + 2) val d = byte (pc + 3)
         in
-          if d >= 128 then a + 256 * (b + 256 * (c + 256 * (d - 256)))
+          if d >= 192 then a + 256 * (b + 256 * (c + 256 * (d - 256)))
           else if d >= 64 then raise Bad "an operand out of range"
           else a + 256 * (b + 256 * (c + 256 * d))
         end
@@ -354,7 +351,10 @@ struct
        {code = code, identity = self,provenance=provenance, globals = ListPair.zip (globals, List.tabulate (nglobals, fn i => i)),
         imports = imports, exports = exports})
     end
+    (* a table of a length, or a place in the code, that no file has *)
     handle Subscript => raise Bad "the file is cut short"
+         | Size => raise Bad "a count out of range"
+         | Overflow => raise Bad "a number out of range"
 
   (* u with the source the files of its code name old named new: a unit
      from the cache whose source has moved *)

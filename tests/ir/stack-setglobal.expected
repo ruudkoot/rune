@@ -1,0 +1,44 @@
+(* after stack *)
+globals 4
+function 0 <toplevel> (locals 1)
+  L0:
+    INT 1
+    SETGLOBAL 0
+    CLOSURE 1 0
+    SETGLOBAL 1
+    CLOSURE 2 0
+    SETGLOBAL 2
+    CLOSURE 3 0
+    SETGLOBAL 3
+    UNIT 
+    RET 
+function 1 change (locals 1)
+  L1:
+    LOCAL 0
+    SETGLOBAL 0
+    UNIT 
+    TEELOCAL 0
+    RET 
+function 2 before (locals 2)
+  L2:
+    GLOBAL 0
+    PRIM 292
+    SETLOCAL 1
+    LOCAL 0
+    CALLK 1 1
+    POP 
+    LOCAL 1
+    RET 
+function 3 twice (locals 2)
+  L3:
+    GLOBAL 0
+    PRIM 292
+    SETLOCAL 1
+    LOCAL 0
+    SETGLOBAL 0
+    LOCAL 1
+    GLOBAL 0
+    PRIM 292
+    TUPLE 2
+    RET 
+

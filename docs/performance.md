@@ -975,8 +975,8 @@ keeps*).
 |---|---|---:|---:|---:|
 | Bootstrap | Register | 3,657,425,348 | 4,057,434,920 | 144,929,346 |
 | Bootstrap | Stack | 7,286,709,126 | 4,031,236,096 | 144,728,306 |
-| Compile hello | Register | 1,865,692 | 3,623,624 | 82,974 |
-| Compile hello | Stack | 3,484,256 | 3,622,432 | 82,916 |
+| Compile hello | Register | 2,281,483 | 4,147,704 | 100,541 |
+| Compile hello | Stack | 4,308,722 | 4,136,904 | 100,091 |
 | Compile signatures | Register | 29,878,406 | 30,719,000 | 1,074,545 |
 | Compile signatures | Stack | 56,058,904 | 30,691,632 | 1,073,688 |
 | Sharing specifications (`share 200 16`) | Register | 22,050,087 | 17,808,464 | 483,772 |
@@ -985,7 +985,7 @@ keeps*).
 | Large signature (`sig 2000`) | Register | 14,509,008 | 16,528,568 | 507,430 |
 | Functor applications (`funapp 40 80`) | Register | 42,040,963 | 54,735,944 | 1,767,410 |
 | Nested functors (`funnest 8 2 8`) | Register | 121,113,420 | 141,660,816 | 4,453,376 |
-| Exponential functor input (`expo 20`) | Register | 2,308,174 | 3,924,360 | 94,179 |
+| Exponential functor input (`expo 20`) | Register | 2,619,877 | 4,356,248 | 109,449 |
 
 ## HOL4
 
@@ -1586,14 +1586,14 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `r := !r + 1` | 11 | 403 | 67 | 41 | 20 |
 | `TextIO.output` of a line | 44 | 1,752 | 474 | 350 | 272 |
 | `TextIO.output1` of a character | 37 | 1,312 | 380 | 285 | 220 |
-| `print` of a line | 9 | 359 | 145 | 137 | 121 |
+| `print` of a line, which it writes at once | 74 | 3,431 | 1,036 | 819 | 718 |
 | `TextIO.output` of a line to a file | 26.20 | 1,203 | 318 | 254 | 191 |
 | `TextIO.output1` of a character to a file | 27.01 | 949 | 199 | 94 | 52 |
 | `BinIO.output1` of a byte to a file | 27.01 | 949 | 199 | 94 | 52 |
-| `TextIO.input1` of a file | 34.02 | 1,488 | 270 | 174 | 125 |
-| `BinIO.input1` of a file | 38.02 | 1,636 | 289 | 185 | 127 |
-| `TextIO.inputLine` of a line of 15 characters | 310 | 14,036 | 3,892 | 2,953 | 2,571 |
-| `TextIO.inputAll`, of 4,000 characters | 113 | 6,956 | 3,809 | 3,709 | 2,333 |
+| `TextIO.input1` of a file | 20.03 | 706 | 144 | 70 | 48 |
+| `BinIO.input1` of a file | 24.03 | 849 | 163 | 80 | 50 |
+| `TextIO.inputLine` of a line of 15 characters | 227 | 8,921 | 1,840 | 1,122 | 846 |
+| `TextIO.inputAll`, of 4,000 characters | 117 | 7,208 | 3,899 | 3,792 | 2,371 |
 | a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 684 | 97 | 73 | 38 |
 | the same on an element of an array | 18 | 756 | 133 | 91 | 49 |
 | `Atomic.fetchAdd` | 9 | 341 | 55 | 41 | 24 |
@@ -1641,6 +1641,10 @@ line printed kept its 9 and went from 246 to 136. No operation of the table beca
 dearer. Opening a file for output did: to open one, write a line and close it went
 from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
 buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
+Since 2026-12-31 `print` is `TextIO.print`, which writes its line at once: 74
+instructions for 9, 819 for 137 at tier 2, and a call of the system's. A program
+that prints much should use `TextIO.output` and flush once. The compile of a program
+that prints takes some 355,000 bytecode instructions more for it, a fifth of hello's.
 
 What the streams do for a program with several fibers (docs/runtime.md, *The
 library's locks*) costs one without them a look at one word for each read of a
@@ -1648,6 +1652,14 @@ character: 2 bytecode instructions and 9 of the machine's at tier 2. Once a prog
 has spawned a fiber, a line printed takes 139, a line and a character written to the
 standard output 330 and 267, as before; those written to a file, which take the
 stream's lock, 676 and 445, and a character read 200 (2026-12-27).
+
+Since 2026-12-31 what `TextIO.input1` leaves of a stream is a place in the piece
+that was read, which the next one moves on, where each made a functional stream and
+an option of its own, 33 bytes a character: a character read went from 34 bytecode
+instructions to 20 and from 173 to 70 of the machine's at tier 2, and a line read
+from 310 to 227 and from 2,951 to 1,122, since `inputLine` looks for the newline
+where the piece lies and copies the line alone. A character written by `output1` to
+a program's own writer, which took a vector of one, went from 572 to 284.
 
 The first rows of fibers are of the forms that the programs of the benchmark suite have
 between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`). The rows

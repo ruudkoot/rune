@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure NetSys : NET_SYS
+structure NetSys :> NET_SYS
 ```
 
 NetSys: the system's networking calls, over the primitives `net_*`
@@ -43,7 +43,7 @@ What each means is on [`NET_SYS`](../sig/NET_SYS.md); the types are this structu
 | val | [`dgram`](../sig/NET_SYS.md#val-dgram) | `int` |
 | val | [`dontRoute`](../sig/NET_SYS.md#val-dontroute) | `int` |
 | val | [`dontWait`](../sig/NET_SYS.md#val-dontwait) | `int` |
-| val | [`error`](../sig/NET_SYS.md#val-error) | `int -> RuneError.syserror` |
+| val | [`error`](../sig/NET_SYS.md#val-error) | `int -> RuneFailure.syserror` |
 | val | [`failed`](../sig/NET_SYS.md#val-failed) | `int` |
 | val | [`fromSocket`](../sig/NET_SYS.md#val-fromsocket) | `('a, 'b) RuneSocket.sock -> int` |
 | val | [`getOpt`](../sig/NET_SYS.md#val-getopt) | `int * int -> int` |

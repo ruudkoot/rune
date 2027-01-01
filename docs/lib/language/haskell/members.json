@@ -2216,7 +2216,7 @@
      "kind": "val",
      "name": "toHaskell",
      "spec": "val toHaskell : HsDsCore.texp * Core.ty -> HsDsCore.texp",
-     "doc": "`toHaskell (x, want)` is `x`, a value of a type of Core's own making,\nas a value of `want`, the Core type of a Haskell type.\n\nA primitive's `!` parameters are forced, and an action\n`World -> (utuple World a)` is made `IO a`.\n\n**Raises** `Fail` where the two differ otherwise.\n\n",
+     "doc": "`toHaskell (x, want)` is `x`, a value of a type of Core's own making,\nas a value of `want`, the Core type of a Haskell type.\n\nA primitive's `!` parameters are forced, once every argument is\ngiven, so that given fewer it is a value; and an action\n`World -> (utuple World a)` is made `IO a`.\n\n**Raises** `Fail` where the two differ otherwise.\n\n",
      "page": "sig/HS_DS_ENV.md#val-tohaskell"
     },
     {

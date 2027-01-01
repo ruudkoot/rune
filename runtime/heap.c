@@ -83,7 +83,7 @@ void heap_init(VM *vm, size_t size) {
 #ifdef RUNE_CENSUS
     vm->census_used_stock = 0;
 #endif
-    vm->shared->heap_fill = 50;
+    if (!vm->shared->heap_fill) vm->shared->heap_fill = 50;
     vm->shared->gc_count = 0;
     vm->live_last = 0;
     vm->live_before = 0;
@@ -257,6 +257,13 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int fields, int may_fai
     return o;
 }
 
+/* what the heap takes before a collection where there is no nursery: nothing
+   once it holds more than its size, as after a limit's exception */
+static size_t heap_room(const VM *vm) {
+    size_t used = USED_STOCK(vm);
+    return used < vm->gc.size ? vm->gc.size - used : 0;
+}
+
 /* An allocation that its room does not hold, or that a collection comes with.
    C's errno is what it was after it: a primitive that failed answers with an
    object -- the empty string, for a read -- and is asked for its reason
@@ -274,7 +281,7 @@ static Obj *made_room(VM *vm, size_t size, int stress, uint8_t kind, int may_fai
     int why = sys_errno(), fields = kind_has_fields(kind);
     Obj *o = NULL;
     if (vm->gc.nursery) o = alloc_young(vm, size, stress, fields, may_fail);
-    else if (!(STOCK(size) > vm->gc.size - USED_STOCK(vm) || stress || CENSUS_FORCED()) || full_for(vm, STOCK(size), may_fail)) {
+    else if (!(STOCK(size) > heap_room(vm) || stress || CENSUS_FORCED()) || full_for(vm, STOCK(size), may_fail)) {
         if (size <= vm->alloc.size - vm->alloc.used) {
             o = (Obj *)(vm->alloc.from + vm->alloc.used);
             vm->alloc.used += size;
@@ -295,7 +302,7 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     int stress = vm->gc_stress && (vm->objects_allocated + vm->boxes_allocated) % vm->gc_stress == 0, large = 0;
     Obj *o;
     if (!stress && size <= vm->alloc.size - vm->alloc.used
-        && (vm->gc.nursery ? size < vm->gc.los_min : STOCK(size) <= vm->gc.size - USED_STOCK(vm) && !CENSUS_FORCED())) {
+        && (vm->gc.nursery ? size < vm->gc.los_min : STOCK(size) <= heap_room(vm) && !CENSUS_FORCED())) {
         o = (Obj *)(vm->alloc.from + vm->alloc.used);
         vm->alloc.used += size;
     } else {
@@ -321,7 +328,7 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
         if (remember && obj_has_fields(o)) gc_born(vm, o);
         heap_give(vm);
     }
-    CENSUS_ALLOC(vm, o, size);
+    if (len < LEN_ESCAPE) CENSUS_ALLOC(vm, o, size);   /* (a longer one's when it has its length, long_length) */
     return o;
 }
 
@@ -357,7 +364,11 @@ static size_t request_size32(uint8_t kind, uint32_t len) {
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
-static void long_length(Obj *o, uint64_t len) { obj_init_long(o, obj_kind(o), obj_contag(o), len); }
+static void long_length(VM *vm, Obj *o, uint64_t len) {
+    obj_init_long(o, obj_kind(o), obj_contag(o), len);
+    CENSUS_ALLOC(vm, o, obj_size_huge(o));
+    (void)vm;
+}
 
 /* a request of a length of the escape, out of line, so that every other
    request is the 32-bit one it was */
@@ -368,7 +379,7 @@ static Obj *try_long(VM *vm, uint8_t kind, uint16_t contag, uint64_t len) {
     if (request_size(kind, len) == SIZE_MAX) return NULL;
     Obj *o = allocate(vm, kind, contag, LEN_ESCAPE, obj_payload_bytes_long(kind, len), 1, 1);
     if (!o) return NULL;
-    long_length(o, len);
+    long_length(vm, o, len);
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
         for (uint64_t i = 0; i < len; i++) f[i] = mk_unit();
@@ -419,9 +430,9 @@ Obj *vm_try_array(VM *vm, uint64_t n, size_t slot) {
        D4: 100M fields, 167 ms, at a 0.8 GB array's first minor) */
     Value v = vm->stack[slot];
     int young = val_is_ptr(v) && heap_is_young(vm, val_ptr(v));
-    Obj *a = allocate(vm, K_ARRAY, 0, (uint32_t)n, obj_payload_bytes_long(K_ARRAY, n), young, 1);
+    Obj *a = allocate(vm, K_ARRAY, 0, n < LEN_ESCAPE ? (uint32_t)n : LEN_ESCAPE, obj_payload_bytes_long(K_ARRAY, n), young, 1);
     if (!a) return NULL;
-    if (n >= LEN_ESCAPE) long_length(a, n);
+    if (n >= LEN_ESCAPE) long_length(vm, a, n);
     v = vm->stack[slot];   /* where a collection moved it */
     Value *f = obj_fields(a);
     for (uint64_t i = 0; i < n; i++) f[i] = v;
@@ -540,8 +551,10 @@ void vm_let_go(VM *vm, size_t held) {
    of it (gc_shortcut_walk, gc.h) -- that tuple's field, through a chain of
    such selectors, under M26's guard where the program has lazy ML's
    suspensions (a field that is a suspension or an indirection is not
-   taken), a cycle stopped by Brent's method -- and v itself where it is no
-   such selector. FORCE takes it before it would ENTER a selector (each
+   taken, nor any of a tuple behind an indirection, which may be written
+   again: the selector is entered, and keeps the value it had first), a
+   cycle stopped by Brent's method -- and v itself where it is no such
+   selector. FORCE takes it before it would ENTER a selector (each
    engine: the register loop, the JIT's FORCE, the stack loop), so that a
    selector the collector reduced costs what one it did not costs: a
    selector's code runs only where its tuple is not evaluated, which no
@@ -549,7 +562,9 @@ void vm_let_go(VM *vm, size_t held) {
    its code the program did not run, and since the engines collect at
    different points (tier 2's boxes of reals fill the nursery otherwise),
    --count differed between --jit=off and tier 2
-   (hs/jit/lib.complex.realpart_literal). Nothing is allocated or written. */
+   (hs/jit/lib.complex.realpart_literal). A program with both selectors and
+   lazy ML's suspensions, which no front end makes, still counts otherwise
+   where a collection came between. Nothing is allocated or written. */
 Value vm_selected(const VM *vm, Value v) {
     int guard = vm->prog.reruns;
     uint64_t power = 1, lam = 0;
@@ -558,7 +573,7 @@ Value vm_selected(const VM *vm, Value v) {
         Obj *o = val_ptr(v);
         if (obj_kind_first(o) != K_THUNK || !thunk_is_selector(obj_contag(o))) break;
         Value to;
-        if (!gc_select(o, &to)) break;
+        if (!gc_select(o, &to, guard)) break;
         if (guard && val_is_ptr(to) && (obj_kind_first(val_ptr(to)) == K_THUNK || obj_kind_first(val_ptr(to)) == K_IND)) break;
         v = to;
         if (v == tortoise) break;   /* a cycle: its code, run, raises Loop */

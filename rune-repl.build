@@ -17,7 +17,9 @@ files
   src/driver/serve.sml
 end
 use src/repl/common/repl_common.build
-files
+(* the REPL is the other side of structures that the Basis Library keeps for
+   itself (RuneCompiler, RuneShow, RuneRuntime) *)
+annotate "allowPrim" in
   src/repl/show.sml
   src/repl/session.sml
   src/repl/scan.sml

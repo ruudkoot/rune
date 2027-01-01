@@ -58,6 +58,17 @@ struct
 
   fun instream (pieces : string list) : S.instream = S.mkInstream (#1 (R.reader ("script", pieces)), "")
   fun line (f : S.instream) : string option = Option.map #1 (S.inputLine f)
+
+  (* inputLine and scanStream after k calls of input1 (Imperative.leaves) *)
+  val () = T.eq (T.list T.int) ("TextIO.input1/then-inputLine", [],
+             fn () => Imperative.leaves (fn i => getOpt (TextIO.inputLine i, "none"), fn s => getOpt (S.inputLine s, ("none", s))))
+  val () = T.eq (T.list T.int) ("TextIO.input1/then-scanStream", [],
+             fn () => let
+                        (* two characters, or none and nothing is taken *)
+                        fun two rd s = case rd s of
+                                         NONE => NONE
+                                       | SOME (a, s) => (case rd s of NONE => NONE | SOME (b, s) => SOME (implode [a, b], s))
+                      in Imperative.leaves (fn i => getOpt (TextIO.scanStream two i, "none"), fn s => getOpt (two S.input1 s, ("none", s))) end)
   (* lines (f, k): the lines inputLine returns along the stream, up to NONE. *)
   fun lines (f : S.instream, k : int) : string option list =
     if k = 0 then []
@@ -66,6 +77,18 @@ struct
     let val (w, log) = R.writer "memory" in (S.mkOutstream (w, mode), log) end
 
   (* ==== inputLine ==== *)
+  (* "the name of the function raising the exception" (io.html), which is
+     inputLine, whatever it is made of *)
+  val () = T.eq (T.list T.string) ("TextIO.StreamIO.inputLine/Io-function", ["inputLine", "inputLine"],
+                 fn () => let
+                            fun broken () =
+                              TextIO.StreamIO.mkInstream
+                                (#1 (R.scripted {name = "broken", chunkSize = 1000, pieces = ["ab"], broken = ref true,
+                                                 blocked = ref false, nonBlocking = false}), "")
+                          in
+                            [R.ioFunction (fn () => ignore (TextIO.StreamIO.inputLine (broken ()))),
+                             R.ioFunction (fn () => ignore (TextIO.inputLine (TextIO.mkInstream (broken ()))))]
+                          end)
   (* "ln returns all characters from the current position up to and
      including the next newline (#"\n") character. If it detects an
      end-of-stream before the next newline, it returns the characters read

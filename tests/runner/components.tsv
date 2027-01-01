@@ -117,12 +117,14 @@ tests/concurrency/*	runtime
 tests/fibers/*	runtime
 tests/runner/platformfaults.sml	runtime
 tests/runner/vmchecks.sml	runtime
+tests/runner/vmcrafted.sml	runtime
 tests/runner/vmoracles.sml	runtime
 tests/runner/portability.sml	runtime
 tests/runner/concurrency.sml	runtime
 tests/runner/fibers.sml	runtime
 tests/runner/concurrent.sml	runtime
 tests/runner/vmstate.sml	runtime
+tests/runner/vmfiles.sml	runtime
 tests/runner/iotests.sml	runtime
 tests/runner/schedulertests.sml	runtime
 tests/runner/models.sml	runtime

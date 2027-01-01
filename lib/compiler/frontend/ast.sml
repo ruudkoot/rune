@@ -72,10 +72,12 @@ struct
      (functor F = _virtual (X : A) : B) and of no other *)
   datatype dynamicFrom = DynamicFile of string | DynamicVirtual of string | DynamicFunctor of dynamicFrom
   (* a dynamic module's record (D3): its values and exceptions, a slot each
-     by name -- each a global, its type, and whether it is an exception's --
-     then a record of its own for each substructure, by name, as a functor's
-     records are *)
-  datatype dynamicRecord = DynRecord of (int * Types.ty * bool) list * dynamicRecord list
+     by name -- each a global, and what it is: a value of a type, an
+     exception, or the function of a functor, the one slot of a dynamic
+     functor's (D22) -- then a record of its own for each substructure, by
+     name, as a functor's records are *)
+  datatype dynamicSlot = DynValue of Types.ty | DynExn | DynFunctor
+  datatype dynamicRecord = DynRecord of (int * dynamicSlot) list * dynamicRecord list
 
   datatype exp =
       EScon of scon * Types.ty option ref * span * id   (* the type of an int or word constant, filled by elaboration *)
@@ -120,7 +122,9 @@ struct
 
   and dec =
       DVal of tyvarseq * (pat * exp) list * span * id
-    | DValRec of tyvarseq * (pat * exp) list * span * id
+    (* val p = e and ... and rec f = fn ...: the plain bindings before the
+       `rec`, mostly none, and the recursive ones after it *)
+    | DValRec of tyvarseq * (pat * exp) list * (pat * exp) list * span * id
     | DFun of tyvarseq * fundef list * span * id
     | DType of typbind list * span * id
     | DDatatype of datbind list * typbind list * span * id
@@ -250,7 +254,7 @@ struct
 
   fun spanOfDec d =
     case d of
-      DVal (_, _, s, _) => s | DValRec (_, _, s, _) => s | DFun (_, _, s, _) => s | DType (_, s, _) => s
+      DVal (_, _, s, _) => s | DValRec (_, _, _, s, _) => s | DFun (_, _, s, _) => s | DType (_, s, _) => s
     | DDatatype (_, _, s, _) => s | DDatatypeRepl (_, _, s, _) => s | DAbstype (_, _, _, s, _) => s | DException (_, s, _) => s
     | DLocal (_, _, s, _) => s | DOpen (_, s, _) => s | DInfix (_, _, s, _) => s | DInfixr (_, _, s, _) => s
     | DNonfix (_, s, _) => s | DOverload {span = s, ...} => s | DStructure (_, s, _) => s | DSignature (_, s, _) => s | DFunctor (_, s, _) => s
@@ -300,7 +304,7 @@ struct
     | TyArrow (_, _, _, n) => n
   fun idOfDec d =
     case d of
-      DVal (_, _, _, n) => n | DValRec (_, _, _, n) => n | DFun (_, _, _, n) => n | DType (_, _, n) => n
+      DVal (_, _, _, n) => n | DValRec (_, _, _, _, n) => n | DFun (_, _, _, n) => n | DType (_, _, n) => n
     | DDatatype (_, _, _, n) => n | DDatatypeRepl (_, _, _, n) => n | DAbstype (_, _, _, _, n) => n
     | DException (_, _, n) => n | DLocal (_, _, _, n) => n | DOpen (_, _, n) => n | DInfix (_, _, _, n) => n
     | DInfixr (_, _, _, n) => n | DNonfix (_, _, n) => n | DOverload {id = n, ...} => n | DStructure (_, _, n) => n
@@ -395,7 +399,8 @@ struct
     in
       case d of
         DVal (tvs, bs, _, _) => "val " ^ tyvars tvs ^ binds bs
-      | DValRec (tvs, bs, _, _) => "val " ^ tyvars tvs ^ "rec " ^ binds bs
+      | DValRec (tvs, plain, recs, _, _) =>
+          "val " ^ tyvars tvs ^ (case plain of [] => "" | _ => binds plain ^ " and ") ^ "rec " ^ binds recs
       | DFun (tvs, fs, _, _) =>
           "fun " ^ tyvars tvs ^
           String.concatWith " and "

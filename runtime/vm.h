@@ -145,6 +145,16 @@ typedef struct Program {
        functions it needs, vm_isa_after_load) */
     uint32_t apply_amax, apply_nmax;
 } Program;
+/* The most parameters of such a closure, and arguments of such a call, that
+   the check of the code lets by: the general path's functions are as many
+   as the one times the other, and the compiler makes neither of more than 8
+   (Uncurry.maxArity, lib/compiler/core/workers.sml), what is left of a
+   function's parameters being the next closure's. A call by name has no such
+   bound. */
+#define APPLY_MOST 64
+/* and what the lowest word of a SWITCHWORD's table is below, as the compiler
+   makes them (MatchComp.keyMax) */
+#define SWITCHWORD_MOST (1u << 30)
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */
@@ -418,6 +428,7 @@ typedef struct GcState {
     uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
+    uint8_t *begins;     /* and where in it an object begins: a bit for each 8 bytes */
 } GcState;
 
 enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VMShared.processors */
@@ -1625,9 +1636,11 @@ void file_took(OpenFile *f, size_t n);
 /* The fiber waits until more of the file was read ahead, by a read of n
    bytes or by the one that another waits for: what the primitive prim
    returns at once, which is called again, and then asks file_ended whether
-   the read brought nothing, as at the end. Where it need not wait: 0, there
-   is more, or FILE_ENDS */
+   the read brought nothing: FILE_ENDS at the end, FILE_FAILED (errno) where
+   it failed, else 0. Where it need not wait: 0, there is more, or one of
+   these two */
 #define FILE_ENDS (-1)
+#define FILE_FAILED(e) (FILE_ENDS - (e))
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n);
 int file_ended(VM *vm);
 void file_read_back(OpenFile *f);              /* what was read ahead given back, where the file seeks */
@@ -1934,6 +1947,11 @@ void vm_frame_unwind(VM *vm, size_t id, uint32_t func);
    frame by its index -- which the instruction set makes its own; 0 where
    there is no memory or the frames are not sound, and err says which */
 typedef struct FrameRecord { uint32_t func, ret_pc; size_t base; Obj *closure; } FrameRecord;
+/* Whether an image's frames, the top level's first, and its handlers are
+   what the code of the program, which has been checked, has where each frame
+   stopped: the caller's before the call returns, the one on top in the
+   primitive that wrote the image. -1: there was no memory to say. */
+int isa_frames_sound(VM *vm, const FrameRef *frames, size_t n);
 int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **err);
 /* every frame made to return to the interpreter: the debugger's debug
    mode (runtime/debug.c) */
@@ -1976,6 +1994,7 @@ void vm_start(VM *vm);                       /* the builtin exceptions, and func
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */
 int values_equal(VM *vm, Value a, Value b);  /* 1 or 0; -1 where it gave up for the user's interrupt (vm_interrupted), which the caller raises */
 void vm_print_trace(VM *vm, FILE *out);
+void vm_print_string(FILE *out, Obj *s);   /* the bytes of a string, whatever they are */
 int vm_release(VM *vm);                      /* -1 preserves VM roots on active/failed FFI teardown */
 int vm_destroy(VM *vm);                      /* frees VM only after successful release */
 
@@ -1991,7 +2010,10 @@ int vm_destroy(VM *vm);                      /* frees VM only after successful r
    its next poll (bit 2 of VM.interrupt). */
 enum { DBG_BREAK = 1, DBG_STEP = 2, DBG_PAUSE = 3, DBG_RAISE = 4, DBG_UNCAUGHT = 5 };
 enum { DBG_GO = 0, DBG_STEP_IN = 1, DBG_STEP_OVER = 2, DBG_STEP_OUT = 3, DBG_ABORT = 4 };
-#define DBG_NOKEY UINT32_MAX
+/* a line of a file, as one number: (file + 1) << 32 | line, 0 for none */
+typedef uint64_t LineKey;
+#define LINE_KEY(file, line) (((LineKey)(file) + 1) << 32 | (line))
+#define DBG_NOKEY UINT64_MAX
 typedef struct Debugger {
     int on;                  /* debug mode */
     int running;             /* the debug loop runs: a raise stops only there */
@@ -2012,18 +2034,19 @@ typedef struct Debugger {
     uint32_t user_files;     /* files from this one on are the user's; before it the library's */
     int event;               /* the stop: what, of which frame, at which pc, and the REPL's frame below the user's */
     size_t stop_fp;
+    const Fiber *stop_of;    /* and of whose */
     uint32_t stop_pc;
     size_t stop_floor;
-    /* lines: per function, a key per byte of its code, (file + 1) << 20 |
-       line, made the first time the debug loop runs it; per frame, the key
+    /* lines: per function, a key per byte of its code, made the first time
+       the debug loop runs it; per frame, the key
        last seen there (DBG_NOKEY in a frame just made); the breakpoints,
        sorted keys */
     uint32_t nfuncs;
-    uint32_t **keys;
+    LineKey **keys;
     size_t nframe_keys;
-    uint32_t *frame_key;
+    LineKey *frame_key;
     uint32_t nbreaks, breaks_cap;
-    uint32_t *breaks;
+    LineKey *breaks;
     /* the collector's liveness, put aside in debug mode: every register a
        root, so that a variable dead where its frame waits keeps its value
        for the debugger to show */
@@ -2034,14 +2057,15 @@ void dbg_free(VM *vm);
 void dbg_update(Debugger *d);                /* check, from the rest */
 void dbg_set_on(VM *vm, int on);
 int dbg_pause(VM *vm);                       /* a poll's: the user's interrupt as a pause, debug mode on; 1 when it is one */
-uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc);
-static inline uint32_t dbg_key(VM *vm, Debugger *d, uint32_t func, uint32_t pc) {
+LineKey dbg_key_slow(VM *vm, uint32_t func, uint32_t pc);
+static inline LineKey dbg_key(VM *vm, Debugger *d, uint32_t func, uint32_t pc) {
     if (func < d->nfuncs && d->keys[func]) return d->keys[func][pc - vm->prog.funcs[func].code_offset];
     return dbg_key_slow(vm, func, pc);
 }
 void dbg_new_frame(VM *vm);                  /* the debug loop's call: the frame on top is new */
-int dbg_event(VM *vm, uint32_t pc, uint32_t key);   /* the debug loop at an instruction it looks at: 1 when it stopped */
+int dbg_event(VM *vm, uint32_t pc, LineKey key);   /* the debug loop at an instruction it looks at: 1 when it stopped */
 int dbg_raise(VM *vm, Value exn);            /* vm_raise's: 1 when it stopped */
+void dbg_unwound(VM *vm);                    /* and once it has unwound, where the hook ran: whether that went with it */
 int dbg_in_user(const VM *vm);               /* the user's code runs: a frame above the REPL's handler */
 /* whether a poll leaves for the debug loop (bit 2), or makes the user's
    interrupt a pause */
@@ -2096,12 +2120,16 @@ int vm_jit_env(const char *mode, int *out);
 
 /* image.c: fork as a second VM that is handed this one's state */
 int64_t vm_fork(VM *vm);                     /* the child's pid in the parent, or -1 */
+void vm_run_options(VM *vm, const VM *from);   /* what the command line says of a run, whose heap is not made yet */
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen);   /* in the child */
 int vm_save(VM *vm, const char *path);       /* the whole VM in a file (Runtime.save); 0 on failure */
 int vm_restore(VM *vm, const char *path, char *err, size_t errlen);  /* runevm --restore FILE */
 int vm_become(VM *vm, const char *path);     /* Runtime.restore: this world becomes that one; 0 on failure */
 
 /* loader.c */
+/* what is left of a file, which the caller frees, and how much it is; NULL
+   where it cannot be read */
+uint8_t *vm_read_file(FILE *f, size_t *size);
 int load_program(VM *vm, const char *path, char *err, size_t errlen);
 /* A program from the bytes of a .rbc, which stay the caller's. Its code is
    checked (validate_program), as that of a .rbc's file, of an image and of
@@ -2208,14 +2236,21 @@ const LineEntry *line_at(const Program *p, uint32_t pc);
    start>): a function of the program's begins with an entry of its own */
 const LineEntry *line_in(const Program *p, uint32_t f, uint32_t pc);
 
-/* The frames a trace shows for a VM frame of the function `name` stopped at
-   the line entry e: the functions inlined there and its own, innermost
-   first, at most max of them in out; how many. */
+/* Whether function f is one that the VM calls closures through, <apply
+   return> or an <apply K R> (docs/bytecode.md, The general path). */
+static inline int is_apply(const Program *p, uint32_t f) {
+    return f < p->nfuncs && p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
+}
+/* The frames a trace shows for a VM frame of function f that is in the
+   instruction at pc: the functions inlined there and its own, innermost
+   first, at most max of them in out; how many. None for the VM's own
+   between a call and the function called (is_apply), which a program has at
+   one level of the optimiser and not at another. */
 typedef struct TraceFrame {
     const char *name;
-    uint32_t file, line, col;
+    uint32_t file, line, col;   /* file UINT32_MAX, and 0: no position is known */
 } TraceFrame;
-uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, TraceFrame *out, uint32_t max);
+uint32_t trace_frames(const Program *p, uint32_t f, uint32_t pc, TraceFrame *out, uint32_t max);
 void disassemble(const Program *p, FILE *out);
 
 /* prims.c */

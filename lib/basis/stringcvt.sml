@@ -1,5 +1,6 @@
 (* StringCvt: the types and helpers of the fmt and scan functions. Written on
-   primitives, without another structure, because most others require it.
+   primitives, without another structure but RuneBytes, which is primitives
+   too, because most others require it.
 
    Implements: STRING_CVT where type char = char where type string = string *)
 structure StringCvt =
@@ -15,11 +16,10 @@ struct
 
   local
     val sub = _prim "string_sub" : string * int -> char
-    (* n copies of c, for n > 0 *)
-    fun copies (c, n) =
-      let fun go (0, acc) = acc
-            | go (k, acc) = go (k - 1, c :: acc)
-      in implode (go (n, [])) end
+    (* s in i characters, i >= size s, from place at on, and c in the others *)
+    fun among (c, i, s, at) =
+      let val b = RuneBytes.new (i, ord c)
+      in RuneBytes.blitString (s, 0, b, at, size s); RuneBytes.extract (b, 0, i) end
     fun isSpace c =
       c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\v" orelse c = #"\f"
   in
@@ -27,9 +27,9 @@ struct
        size of the resulting string would be greater" *)
     val maxSize = (_prim "rt_max_length" : int -> int) 1
     fun padLeft c i s =
-      if size s >= i then s else if i > maxSize then raise Size else copies (c, i - size s) ^ s
+      if size s >= i then s else if i > maxSize then raise Size else among (c, i, s, i - size s)
     fun padRight c i s =
-      if size s >= i then s else if i > maxSize then raise Size else s ^ copies (c, i - size s)
+      if size s >= i then s else if i > maxSize then raise Size else among (c, i, s, 0)
 
     fun splitl p (getc : (char, 'a) reader) src =
       let

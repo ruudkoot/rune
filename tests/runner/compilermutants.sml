@@ -579,8 +579,8 @@ struct
       val srcs = List.map source (List.filter (not o String.isSubstring "lib/basis/") (lines (read (fromRoot "bin/rune-repl.units/sources"))))
       fun remove n = rmTree (bin ^ "/" ^ n)
       val () = List.app remove ["rune-repl", "rune-repl.img"]
-      val code = execute (900, compiler good @ ["--units", "--basis", "all", "--cache-dir", d ^ "/cache", "--emit-units", units,
-                                                "-o", bin ^ "/rune-repl.rbc"] @ srcs,
+      val code = execute (900, compiler good @ ["--allow-prim", "--units", "--basis", "all", "--cache-dir", d ^ "/cache",
+                                                "--emit-units", units, "-o", bin ^ "/rune-repl.rbc"] @ srcs,
                           root, "", err, err)
       val () = need (code = 0, "the mutant's REPL does not build: " ^ errLine (read err))
       val code = execute (300, [vm, "--heap-size", "67108864", fromRoot "bin/rune-repl.load.rbc", units ^ "/units", "--make-image",
@@ -739,6 +739,9 @@ struct
       val ms = List.map #id (selected ())
       val cms = List.map (fn c => #id (#mutant c : CompilerMutantList.mutant)) (cacheSelected ())
       val cacheTier = Test.tag "test-cache-mutants" o Test.tag "test-compiler-mutants"
+      (* a unit not relocated shows by those of the frozen Basis, compiled by
+         another path, which are taken only where this compiler made them *)
+      val frozen = Test.needs ["lib/cache/indexes"]
     in
       Test.tag "component:compiler"
         (Test.describe "compiler-mutants"
@@ -748,7 +751,7 @@ struct
                 (List.map (fn p => job ("good-" ^ p, ["compiler-mutants-good", p], ["compiler-mutants/prepare"], 2000)) parts
                  @ List.map (fn i => job (i, ["compiler-mutant", i], goods, 2500)) ms
                  @ [job ("final", ["compiler-mutants-final"], List.map (fn i => "compiler-mutants/" ^ i) ms, 300)])
-            @ List.map cacheTier
+            @ List.map (cacheTier o frozen)
                 (job ("cache-control", ["cache-mutants-control"], ["compiler-mutants/prepare"], 2000)
                  :: List.map (fn i => job ("cache-" ^ i, ["cache-mutant", i], ["compiler-mutants/cache-control"], 2500)) cms
                  @ [job ("cache-final", ["cache-mutants-final"], List.map (fn i => "compiler-mutants/cache-" ^ i) cms, 300)])))

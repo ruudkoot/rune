@@ -54,8 +54,8 @@ struct
      its number among the VM's (Prims.find), or one below 0 of the
      compiler's own. fx, reads and writes are its effects and the kinds it
      reads and writes: the VM's from its description (Prims.effectsOf),
-     and the compiler's own (IrRules.own) none -- casts, markers, a test of
-     a layout, eq_walk, the runtime's walk, and unreachable, which nothing
+     and the compiler's own (IrRules.own) none -- a cast, a view of
+     a record, a test of a layout, eq_walk, the runtime's walk, and unreachable, which nothing
      reaches. poly_eq may loop: Simplify's equality makes it a call of a
      function of the type's equality, which calls itself where the type
      recurses. A primitive neither knows has every effect. vm is the
@@ -63,6 +63,9 @@ struct
      the VM does not know (Gvn's, on Low). A name is hashed by its size and
      three of its characters. *)
   type primFacts = {id : int, fx : int, reads : int, writes : int, vm : int}
+  (* the kind of a global that is set again (Ty.setAgain), one of the rest:
+     global_read reads it, and SetGlobal writes it *)
+  val ofGlobals = 16
   val primCache : (string * primFacts) list array = Array.array (512, [])
   val () = CompilerState.arrayRoot ("Effects.primCache", primCache)
   (* the numbers given the primitives the VM does not know *)
@@ -75,7 +78,8 @@ struct
       case Prims.effectsOf name of
         SOME (b, r, w) => {id = id, fx = if name = "poly_eq" then orb (b, loops) else b, reads = r, writes = w, vm = b}
       | NONE =>
-          if IrRules.own name then {id = id, fx = 0, reads = 0, writes = 0, vm = everything}
+          if name = "global_read" then {id = id, fx = reads, reads = ofGlobals, writes = 0, vm = everything}
+          else if IrRules.own name then {id = id, fx = 0, reads = 0, writes = 0, vm = everything}
           else {id = id, fx = everything, reads = allKinds, writes = allKinds, vm = everything}
     end
   fun primFacts (name : string) : primFacts =
@@ -183,7 +187,7 @@ struct
             | Con _ => fx := orb (!fx, allocates)
             | MkExn _ => fx := orb (!fx, allocates)
             | NewExn _ => fx := orb (!fx, newExn)
-            | SetGlobal _ => fx := orb (!fx, setGlobal)
+            | SetGlobal _ => add (setGlobal, 0, ofGlobals)
             | _ => ()
           fun go e =
             case e of
@@ -258,17 +262,19 @@ struct
       (* a component, its members' indices: its summary, from its callees' *)
       fun component (members : int list) : unit =
         let
-          val inside = case members of [_] => false | _ => true
-          fun member j = List.exists (fn m => m = j) members
-          val recursive = inside orelse List.exists (fn i => List.exists (fn j => j = i) (Array.sub (callees, i))) members
+          val recursive =
+            case members of
+              [i] => List.exists (fn j => j = i) (Array.sub (callees, i))
+            | _ => true
           val fx = ref 0
           val rd = ref 0
           val wr = ref 0
           val term = ref (not recursive)
+          (* one of the component itself adds nothing: its results are not
+             written yet, and term is false where there is one *)
           fun callee j =
-            if (not inside andalso j = hd members) orelse (inside andalso member j) then ()
-            else (fx := orb (!fx, Array.sub (fxA, j)); rd := orb (!rd, Array.sub (readsA, j));
-                  wr := orb (!wr, Array.sub (writesA, j)); if Array.sub (termA, j) then () else term := false)
+            (fx := orb (!fx, Array.sub (fxA, j)); rd := orb (!rd, Array.sub (readsA, j));
+             wr := orb (!wr, Array.sub (writesA, j)); if Array.sub (termA, j) then () else term := false)
           val () =
             List.app (fn i => (fx := orb (!fx, Array.sub (ownFx, i)); rd := orb (!rd, Array.sub (ownReads, i));
                                wr := orb (!wr, Array.sub (ownWrites, i)); if Array.sub (ownTerm, i) then () else term := false;

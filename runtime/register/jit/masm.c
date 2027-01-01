@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void store_top_live(Masm *m);
+static void store_top_live(Masm *m, uint32_t pc);
 #define SLOT(k) slot(m, k)
 
 /* The layout as the code here writes it (runtime/value.h has it in C; this
@@ -318,7 +318,7 @@ static void slot_to_home(Masm *m, int32_t s, const Home *h) {
     }
     as_ld64(&m->a, h->reg, BASER, SLOT(s));
 }
-void ms_begin(Masm *m, uint32_t pc) { m->cur_pc = pc; m->cur_reals = 0; m->cur_def = 0; }
+void ms_begin(Masm *m, uint32_t pc) { m->cur_pc = pc; m->cur_reals = m->in_slow ? 0 : m->slots; m->cur_def = 0; }
 void ms_need_word(Masm *m, int32_t s) {
     const Home *h = ms_home(m, s);
     if (is_xmm(h)) real_to_slot(m, s, h, 0, m->cur_pc);
@@ -1040,6 +1040,7 @@ void ms_store_counts(Masm *m) {
     store_count(m);
     store_alloc(m);
 }
+static int in_slot(const Masm *m, uint32_t r) { return !m->in_slow && r < 64 && ((m->slots >> r) & 1); }
 static void writeback(Masm *m, uint32_t pc, int pushed) {
     if (!m->homes) return;
 #ifdef RUNE_JIT_CONV
@@ -1048,7 +1049,7 @@ static void writeback(Masm *m, uint32_t pc, int pushed) {
 #endif
     for (uint32_t r = 0; r < m->nlocals; r++) {
         const Home *h = &m->homes[r];
-        if (h->kind == HOME_SLOT || !live_at(m, pc, r)) continue;
+        if (h->kind == HOME_SLOT || !live_at(m, pc, r) || in_slot(m, r)) continue;
         if (h->kind == HOME_XMM) real_to_slot(m, (int32_t)r, h, pushed, pc);
         else if (is_raw_gpr(h)) num_to_slot(m, (int32_t)r, h, pushed, pc);
         else home_to_slot(m, (int32_t)r, h);
@@ -1075,7 +1076,7 @@ void ms_writeback_call(Masm *m, uint32_t pc, uint32_t after, int32_t result) {
 #endif
     for (uint32_t r = 0; r < m->nlocals; r++) {
         const Home *h = &m->homes[r];
-        if (h->kind == HOME_SLOT || !live_at(m, after, r) || (int32_t)r == result) continue;
+        if (h->kind == HOME_SLOT || !live_at(m, after, r) || (int32_t)r == result || in_slot(m, r)) continue;
         if (h->kind == HOME_XMM) real_to_slot(m, (int32_t)r, h, 0, pc);
         else if (is_raw_gpr(h)) num_to_slot(m, (int32_t)r, h, 0, pc);
         else home_to_slot(m, (int32_t)r, h);
@@ -1121,7 +1122,7 @@ void ms_emit_box(Masm *m, Slow *sp) {
     as_st32i(&m->a, VMR, OFF(pc), (int32_t)s.pc);
     ms_store_fp(m, m->nlocals + (uint32_t)s.c);
     store_count(m);
-    store_top_live(m);
+    store_top_live(m, live);   /* (after the instruction, where --deopt-stress leaves) */
     store_alloc(m);
     as_mov_ri(&m->a, ms_arg(m, 1), s.a);
     as_ld64(&m->a, ms_arg(m, 2), VMR, at);
@@ -1146,14 +1147,19 @@ void ms_emit_box(Masm *m, Slow *sp) {
    are live at the instruction's start or at after wait in the VM's
    cells as they are, the double or the 64 bits, and are loaded again
    (those at the start too: a slow path after the call writes them back
-   for the primitive's C to read). d's does not: the result goes there.
+   for the primitive's C to read). d's does not where it holds a real raw,
+   which takes the result as it is, nor where it is not live at the start:
+   the result goes there.
    The call is through the function's trampoline, whose move of the VM
    into the first general argument the function never reads. */
 /* a home that waits in its cell around a lean call: live at the start or
-   at after, not d, and in a register C does not keep */
+   at after, d's at the start alone and no raw real, and in a register C does
+   not keep */
 static int waits(const Masm *m, uint32_t r, uint32_t after, int32_t d) {
     const Home *h = &m->homes[r];
-    return h->kind != HOME_SLOT && (int32_t)r != d && !kept(m, h) && (live_at(m, m->cur_pc, r) || live_at(m, after, r));
+    if (h->kind == HOME_SLOT || kept(m, h)) return 0;
+    if ((int32_t)r == d) return !is_xmm(h) && live_at(m, m->cur_pc, r);
+    return live_at(m, m->cur_pc, r) || live_at(m, after, r);
 }
 void ms_save_volatile(Masm *m, uint32_t after, int32_t d) {
     for (uint32_t r = 0; m->homes && r < m->nlocals; r++) {
@@ -1190,8 +1196,12 @@ void ms_reload_clobbered(Masm *m, uint32_t pc) {
 }
 void ms_reload_homes_but(Masm *m, uint32_t pc, int32_t d) {
     if (!m->homes) return;
-    for (uint32_t r = 0; r < m->nlocals; r++)
-        if (m->homes[r].kind != HOME_SLOT && (int32_t)r != d && live_at(m, pc, r)) slot_to_home(m, (int32_t)r, &m->homes[r]);
+    m->slots = 0;
+    for (uint32_t r = 0; r < m->nlocals; r++) {
+        if (m->homes[r].kind == HOME_SLOT || (int32_t)r == d || !live_at(m, pc, r)) continue;
+        slot_to_home(m, (int32_t)r, &m->homes[r]);
+        if (r < 64) m->slots |= (uint64_t)1 << r;
+    }
 }
 void ms_frame_back(Masm *m) {
     as_sub_ri(&m->a, BASER, VALUE_SIZE * (int32_t)(m->nlocals + MS_HEADER));
@@ -1660,11 +1670,11 @@ void ms_jump_unless_tag(Masm *m, int32_t s, int32_t c, AsmLabel *target, AsmLabe
    the way into the interpreter and in the stubs: C's VM.fp, the frame's
    base as an index into the stack, and VM.func are the truth only there,
    and after a call into C r14 is made from VM.fp again (ms_reload). */
-/* the registers live at the instruction's entry and the frame, for a
+/* the registers live at pc, the instruction's entry, and the frame, for a
    collection the call into C may make: VM.top_live (M6); R_S0 clobbered */
-static void store_top_live(Masm *m) {
+static void store_top_live(Masm *m, uint32_t pc) {
     if (!m->sync_live) return;
-    as_mov_ri(&m->a, R_S0, (int64_t)m->sync_live[m->cur_pc - m->from]);
+    as_mov_ri(&m->a, R_S0, (int64_t)m->sync_live[pc - m->from]);
     as_st64(&m->a, VMR, OFF(top_live), R_S0);
     as_st64(&m->a, VMR, OFF(top_frame), BASER);
 }
@@ -1684,7 +1694,7 @@ void ms_sync(Masm *m, uint32_t pc, int pushed) {
     as_st32i(&m->a, VMR, OFF(pc), (int32_t)pc);
     ms_store_fp(m, m->nlocals + (uint32_t)pushed);
     store_count(m);
-    store_top_live(m);
+    store_top_live(m, m->cur_pc);
     store_alloc(m);
     if (m->verify) {   /* for the check after the call (ms_reload, M7) */
         as_ld64(&m->a, R_S0, VMR, OFF(shared));
@@ -1936,6 +1946,11 @@ void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i) {
     ms_load_value(m, d, obj, FIELD_OFF(i));
 }
 void ms_load_len(Masm *m, int r, int obj) { as_ld32(&m->a, r, obj, (int32_t)offsetof(Obj, len)); }
+void ms_load_length(Masm *m, int r, int obj, AsmLabel *escape) {
+    as_cmp32_mi(&m->a, obj, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(&m->a, CC_E, escape);
+    ms_load_len(m, r, obj);
+}
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
     as_cmp32_mi(&m->a, obj, (int32_t)offsetof(Obj, len), (int32_t)n);
     as_jcc(&m->a, CC_NE, unless);
@@ -2244,15 +2259,26 @@ Slow *ms_slow(Masm *m, int kind, uint32_t pc) {
     s->ahead = m->ahead;
     return s;
 }
+/* Those that something jumps to: a primitive done in line has one whether
+   it leaves C a case or not, as the arithmetic of reals in their homes does
+   not. A slow path may be jumped to from another alone, before it in the
+   list or after, or be added by one, so the list is gone through until
+   nothing more is asked for: one that is written has its label bound, and
+   what jumps there later asks for nothing. */
 void ms_emit_slow_paths(Masm *m, void (*emit)(Masm *m, Slow *s)) {
     ms_role(m, MR_SLOW);
     m->in_slow = 1;
-    for (int i = 0; i < m->nslow; i++) {
-        as_bind(&m->a, &m->slow[i]->here);
-        m->cur_pc = m->slow[i]->cur;
-        m->ahead = m->slow[i]->ahead;
-        ms_mark_pc(m, m->slow[i]->cur);
-        emit(m, m->slow[i]);
+    for (int more = 1; more && !m->a.failed; ) {   /* (a label is not bound once the code has failed) */
+        more = 0;
+        for (int i = 0; i < m->nslow; i++) {
+            if (!as_dangling(&m->slow[i]->here)) continue;
+            more = 1;
+            as_bind(&m->a, &m->slow[i]->here);
+            m->cur_pc = m->slow[i]->cur;
+            m->ahead = m->slow[i]->ahead;
+            ms_mark_pc(m, m->slow[i]->cur);
+            emit(m, m->slow[i]);
+        }
     }
     m->in_slow = 0;
 }
@@ -2387,11 +2413,13 @@ void ms_emit_select(Asm *a, int win, MsHelper helper) {
 #else
     as_sub_ri(&m.a, R_SP, 8);               /* the stack as at a call of compiled code, which the call of the stub moved */
 #endif
+    as_call_room(&m.a, win, 1);             /* what compiled code keeps for a call's home space lies past the stub's return */
     as_mov_rr(&m.a, ms_arg(&m, 1), R_S0);
     as_mov_rr(&m.a, ms_arg(&m, 0), VMR);
     uint64_t at = 0;
     memcpy(&at, &helper, sizeof helper);
     as_call_c(&m.a, win, at);
+    as_call_room(&m.a, win, 0);
 #if JIT_TARGET == 2
     as_ld64(&m.a, X30, VMR, gspill(X30));
 #else

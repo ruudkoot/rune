@@ -27,28 +27,12 @@ struct
       val bindings = ForeignValidate.resolve {declarations=callModel, policy=p}
       val analysis = CAnalysis.create {target= #analysis profile, declarations=declarations}
       val target = #objects (#analysis profile)
-      fun strip (CParse.Attributed (base, _)) = strip base | strip ty = ty
-      fun functionName (CParse.Declaration {name=SOME other, ctype, storage, location, ...}) =
-            if List.exists (fn word => word="typedef") storage then NONE
-            else (case strip ctype of CParse.Function _ => SOME (other, ctype, location) | _ => NONE)
-        | functionName _ = NONE
-      val originals = List.mapPartial functionName declarations
+      fun declaredName (CParse.Declaration {name=SOME other, ctype, storage, location, ...}) =
+            if List.exists (fn word => word="typedef") storage then NONE else SOME (other, ctype, location)
+        | declaredName _ = NONE
+      val originals = List.mapPartial declaredName declarations
       fun original foreign position = case List.find (fn (other, _, location) => other=foreign andalso location=position) originals of
           SOME (_, ty, _) => ty | NONE => fail position ("missing original C function: " ^ foreign)
-      val callWords=["cdecl","__cdecl","stdcall","__stdcall","WINAPI","CALLBACK","__fastcall","fastcall",
-        "__vectorcall","vectorcall","__thiscall","thiscall","__regcall","regcall","ms_abi","sysv_abi",
-        "regparm","__regparm__","pcs","__pcs__","aarch64_vector_pcs","preserve_most","preserve_all"]
-      fun stripCallAttributes(CParse.Attributed(ty,attributes))=
-            let fun calling (tokens:CLex.token list)=let val words=List.filter(fn token=> #kind token=CLex.Identifier)tokens
-                  in List.exists(fn token=>List.exists(fn word=>word= #text token)callWords)words andalso
-                    List.all(fn token=>List.exists(fn word=>word= #text token)(callWords @ ["__attribute__","__attribute","__declspec"]))words end
-                val retained=List.filter(fn tokens=>not(calling tokens))attributes
-                val base=stripCallAttributes ty
-            in if null retained then base else CParse.Attributed(base,retained) end
-        | stripCallAttributes ty=ty
-      fun callFunction {result,parameters,variadic,prototype}=
-        {result=stripCallAttributes result,parameters=List.map(fn CParse.Parameter{name,ctype}=>
-          CParse.Parameter{name=name,ctype=stripCallAttributes ctype})parameters,variadic=variadic,prototype=prototype}
       fun resolve ty = CAnalysis.resolve analysis ty
       fun integer ty = CAnalysis.integer analysis ty
       fun scalar position ty =
@@ -65,18 +49,23 @@ struct
               (if signed then "SInt" else "UInt") ^ Int.toString width
             else fail position "selected integer width requires a C adapter"
           | NONE => fail position "selected by-value C object requires a C adapter") end
-      fun attributeWords ty = case ty of CParse.Attributed (base, attrs) =>
-            List.concat (List.map (fn tokens => String.tokens (fn c => not (Char.isAlphaNum c orelse c= #"_"))
-              (CLex.spelling tokens)) attrs) @ attributeWords base
-        | CParse.Function{result,...}=>attributeWords result
-        | _ => []
-      val nonstandard=["__fastcall","fastcall","__vectorcall","vectorcall","__thiscall","thiscall","__regcall","regcall",
-        "ms_abi","sysv_abi","regparm","__regparm__","pcs","__pcs__","aarch64_vector_pcs","preserve_most","preserve_all"]
-      fun convention ty = if #abi profile="win32" andalso
-          List.exists(fn a=>a="__stdcall" orelse a="stdcall" orelse a="WINAPI" orelse a="CALLBACK")(attributeWords ty) then 1 else 0
+      fun convention ty = ForeignConvention.convention {profile=profile, analysis=analysis, ty=ty}
       fun aggregate ty=case resolve ty of CParse.Record _=>true | _=>false
+      fun qualifier tokens=case tokens of [token:CLex.token]=> #text token="const" | _=>false
+      fun constant ty=case ty of
+          CParse.Attributed(base,attributes)=>List.exists qualifier attributes orelse constant base
+        | CParse.Named name=>(case CAnalysis.lookup analysis{namespace="typedef",name=name} of
+            SOME ty=>constant ty | NONE=>false)
+        | CParse.Pointer{qualifiers,...}=>List.exists(fn word=>word="const")qualifiers
+        | CParse.Array{element,...}=>constant element
+        | _=>false
+      (* a result that the shim writes through a pointer: the caller's storage is not const, whatever the value is *)
+      fun writableResult ty=case ty of
+          CParse.Attributed(base,attributes)=>
+            (case List.filter(not o qualifier)attributes of []=>writableResult base | rest=>CParse.Attributed(writableResult base,rest))
+        | _=>ty
       fun lower foreign position ty force =
-        let val native=case resolve ty of CParse.Function native=>callFunction native
+        let val native=case resolve ty of CParse.Function native=>ForeignConvention.strip native
               | _=>fail position "selected declaration is not a C function"
             val ()=if #prototype native andalso not (#variadic native) then ()
               else fail position "dynamic variadic or unprototyped selection requires a fixed typed C adapter"
@@ -88,14 +77,15 @@ struct
                   List.exists(fn value=>value="static" orelse value="inline" orelse value="__inline" orelse value="__inline__" orelse value="__forceinline")storage
               | _=>false)declarations
             val shim=force orelse indirectResult orelse List.exists(fn b=>b)indirectArguments orelse localLinkage orelse
-              List.exists(fn word=>List.exists(fn unsupported=>word=unsupported)nonstandard)(attributeWords ty)
+              convention ty=ForeignConvention.Special
             val symbol=if shim then "rf_call_" ^ ForeignPolicy.rawName foreign else foreign
             val result=if indirectResult then "Void" else scalar position (#result native)
             val arguments=(if indirectResult then ["Pointer"] else []) @
               ListPair.map(fn(ty,indirect)=>if indirect then "Pointer" else scalar position ty)(parameters,indirectArguments)
-            val code=if shim then (ForeignShim.call{name=symbol,foreign=foreign,result= #result native,parameters=parameters,
+            val code=if shim then (ForeignShim.call{name=symbol,foreign=foreign,
+              result=if indirectResult then writableResult(#result native) else #result native,parameters=parameters,
               indirectResult=indirectResult,indirectArguments=indirectArguments} handle ForeignShim.Error msg => fail position msg) else ""
-        in {native=native,result=result,arguments=arguments,symbol=symbol,abi=if shim then 0 else convention ty,
+        in {native=native,result=result,arguments=arguments,symbol=symbol,abi=if not shim andalso convention ty=ForeignConvention.Stdcall then 1 else 0,
           code=code,mechanism=if shim then "typed-c-shim" else "libffi-fixed"} end
       fun describe (b:ForeignValidate.binding) =
         let val f= #policy b val position= #source(#declaration b)
@@ -123,11 +113,14 @@ struct
         in loop values end
       val ()=unique "raw member" (["openSession","closeSession","prepare","call","callDeferred"] @ List.map #raw functions)
       val publicReserved=["openSession","closeSession","ForeignFailure","Session","nativeSession","rawHandle","closeHandle","retired",
-        "retainHandle","borrowHandle","makeHandle","scopedBuffer","inputText","readText","enterCall"] @
+        "retainHandle","borrowHandle","makeHandle","scopedBuffer","inputText","readText","failureText","checkedExtent","releaseRetained","enterCall"] @
+        (* what a wrapper names of the Basis: one that is called `not` would hide it from the wrappers after it *)
+        ["not","isSome","SOME","NONE","Fail"] @
         List.concat(List.map(fn resource=>["release_" ^ resource,"raw_" ^ resource,"unpack_" ^ resource,"Handle_" ^ resource])(#resources p))
       val ()=unique "public member" (publicReserved @ List.map (fn f=> #name (#policy f))functions)
       val ()=List.app(fn resource=>if List.exists(fn reserved=>resource=reserved)
-        ["session","handleState","native_pointer","unit","int","word","real","char","string","bool","list","option","vector","array","exn","order"]
+        (["session","handleState","native_pointer","unit","int","word","real","char","string","bool","list","option","vector","array","exn","order"] @
+          List.map(fn cb:ForeignPolicy.callbackPolicy=>"callback_" ^ ForeignPolicy.rawName(#foreign cb))(#callbacks p))
         then fail source("reserved generated resource type: " ^ resource) else ())(#resources p)
       fun descriptor (foreign, symbol, abi, result, arguments) =
         "{name=" ^ quote foreign ^ ", symbol=" ^ quote symbol ^ ", abi=" ^ Int.toString abi ^
@@ -139,12 +132,23 @@ struct
                     (case CAnalysis.lookup analysis {namespace=case kind of CParse.Struct=>"struct" | CParse.Union=>"union",name=tag} of
                        SOME ty=>resolve ty | NONE=>fail source ("incomplete field adapter aggregate: " ^ tag))
                 | ty=>ty
+            (* Anonymous aggregates promote their members into the containing object. *)
+            fun promoted seen ty part=case object ty of
+                  record as CParse.Record {fields=SOME members,...}=>
+                    if List.exists(fn previous=>previous=record)seen then []else
+                    List.concat(List.map(fn CParse.Field{name,ctype,...}=>case name of
+                      SOME name=>if name=part then [ctype]else[]
+                    | NONE=>promoted(record::seen)ctype part)members)
+                |_=>[]
             fun member ty []=ty
               | member ty (part::rest) = case object ty of
-                  CParse.Record {fields=SOME members,...} =>
-                    (case List.find (fn CParse.Field {name,...}=>name=SOME part) members of
-                       SOME (CParse.Field {ctype,...})=>member ctype rest
-                     | NONE=>fail source ("unknown selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path))
+                  CParse.Record {fields=SOME _,...} =>
+                    (case promoted [] ty part of
+                       [ctype]=>(if writable andalso constant ctype then
+                         fail source ("a const field has no setter: " ^ aggregate ^ "." ^ String.concatWith "." path) else ();
+                         member ctype rest)
+                     | []=>fail source ("unknown selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path)
+                     | _=>fail source ("ambiguous selected C field: " ^ aggregate ^ "." ^ String.concatWith "." path))
                 | _=>fail source "field adapter path enters a non-aggregate"
             val fieldType=member ty path
             val getter="rf_field_" ^ aggregate ^ "_" ^ String.concatWith "_" path
@@ -200,6 +204,7 @@ struct
         "  val closeSession = ForeignGenerated.close\n  val prepare = ForeignGenerated.prepare\n  val call = ForeignGenerated.invoke\n  val callDeferred = ForeignGenerated.invokeDeferred\n" ^
         String.concat (List.map (fn {raw,foreign,...}=>"  fun " ^ raw ^ " session arguments = call session " ^ quote foreign ^ " arguments\n") functions) ^ "end\n"
       fun layoutName original = ForeignPolicy.rawName original
+      (* the SML name of each measurement, the C one that `sizeOf` and `offset` look for, and its value *)
       fun layoutArtifact original =
         let val value=CAnalysis.layout analysis {ty=CParse.Named original,source=source}
             fun fields prefix base (CLayout.Aggregate {fields=members,...}) = List.concat (List.map
@@ -208,15 +213,18 @@ struct
                         val own=case name of NONE=>[] | SOME _=>[(String.concatWith "_" parts,base+offset)]
                     in own @ fields parts (base+offset) layout end) members)
               | fields _ _ _ = []
-            val constants=("sizeof_" ^ layoutName original,CLayout.size value) ::
-              ("alignment_" ^ layoutName original,IntInf.fromInt (CLayout.alignment value)) ::
-              List.map (fn (path,offset)=>("offset_" ^ layoutName original ^ "_" ^ path,offset)) (fields [] 0 value)
+            (* a member's name may hold what no SML name does: gcc's `a$b` *)
+            fun member path=ForeignPolicy.rawName("offset_" ^ layoutName original ^ "_" ^ path)
+            val constants=("sizeof_" ^ layoutName original,"sizeof_" ^ original,CLayout.size value) ::
+              ("alignment_" ^ layoutName original,"alignment_" ^ original,IntInf.fromInt (CLayout.alignment value)) ::
+              List.map (fn (path,offset)=>(member path,
+                "offset_" ^ original ^ "_" ^ path,offset)) (fields [] 0 value)
         in constants end
       val layoutValues=List.concat (List.map layoutArtifact layouts)
       val ()=unique "layout member" (List.map #1 layoutValues)
       val ()=unique "constant" (List.map #1 constants)
       val layoutSignature=prefix ^ "(* Target C object measurements.\n\n   Area: Foreign interfaces *)\nsignature " ^
-        signatureName ^ "_LAYOUT =\nsig\n" ^ String.concat (List.map (fn (n,_)=>"  (* Target byte measurement from the original declaration. *)\n  val " ^ n ^ " : int\n") layoutValues) ^ "end\n"
+        signatureName ^ "_LAYOUT =\nsig\n" ^ String.concat (List.map (fn (n,_,_)=>"  (* Target byte measurement from the original declaration. *)\n  val " ^ n ^ " : int\n") layoutValues) ^ "end\n"
       val queries="  (* Target native pointer width in bytes. *)\n  val pointerBytes : int\n" ^
         "  (* Target native byte order. *)\n  val littleEndian : bool\n" ^
         "  (* Whether the target ABI represents nonnegative ordinary C enums as signed int. *)\n  val enumSigned : bool\n" ^
@@ -228,14 +236,14 @@ struct
         signatureName ^ "_LAYOUT =\nstruct\n  val pointerBytes = " ^ Int.toString (#size (#pointer target)) ^
         "\n  val littleEndian = " ^ Bool.toString (#byteOrder profile=ForeignModel.Little) ^ "\n" ^
         "  val enumSigned = " ^ Bool.toString (#enumRule (#analysis profile)=CAnalysis.SignedEnums) ^ "\n" ^
-        String.concat (List.map (fn(n,v)=>"  val " ^ n ^ " = " ^ natural v ^ "\n") layoutValues) ^
+        String.concat (List.map (fn(n,_,v)=>"  val " ^ n ^ " = " ^ natural v ^ "\n") layoutValues) ^
         "  fun lookup values name = case List.find (fn (other, _) => other = name) values of SOME (_, value) => value | NONE => raise Fail (\"unselected C layout or constant: \" ^ name)\n" ^
-        "  val measurements = " ^ list(List.map(fn(n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")layoutValues) ^ "\n" ^
+        "  val measurements = " ^ list(List.map(fn(_,n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")layoutValues) ^ "\n" ^
         "  fun sizeOf name = lookup measurements (\"sizeof_\" ^ name)\n" ^
         "  fun offset (name, path) = lookup measurements (\"offset_\" ^ name ^ \"_\" ^ String.concatWith \"_\" path)\n" ^
         "  val constants : (string * IntInf.int) list = " ^ list(List.map(fn(n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")constants) ^ "\n" ^
         "  fun constant name = lookup constants name\nend\n"
-      val projected=ForeignPublic.emit {policy=p,profile=profile,declarations=declarations}
+      val projected=ForeignPublic.emit {policy=p,profile=profile,declarations=declarations,macros=macros}
       val publicSignature=prefix ^ #signatureText projected
       val publicStructure=prefix ^ #structureText projected
       val adapters=List.filter(fn f=>isSome(#adapter(#policy f)))functions
@@ -260,7 +268,7 @@ struct
         ("helpers",Json.Array(List.map(fn f=>Json.Object[("foreign",Json.String(#foreign f)),("symbol",Json.String(#symbol f)),("mechanism",Json.String(#mechanism f)),("source",sourceJson(#source f))])helpers)),
         ("coverage",ForeignCoverage.json coverage),
         ("layouts",Json.Array(List.map Json.String layouts)),
-        ("measurements",Json.Object(List.map(fn(n,v)=>(n,Json.Number(IntInf.toString v)))layoutValues)),
+        ("measurements",Json.Object(List.map(fn(n,_,v)=>(n,Json.Number(IntInf.toString v)))layoutValues)),
         ("constants",Json.Object(List.map(fn(n,v)=>(n,Json.Number(if v<0 then "-" ^ IntInf.toString(IntInf.~ v) else IntInf.toString v)))constants))]
       val files=[{path="raw_sig.sml",text=rawSignature},{path="raw.sml",text=rawStructure},
         {path="layout_sig.sml",text=layoutSignature},{path="layout.sml",text=layoutStructure},

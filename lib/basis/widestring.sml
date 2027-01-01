@@ -27,9 +27,12 @@ struct
   fun explode s = V.foldr (fn (c, acc) => c :: acc) [] s
   val empty = implode []
   fun concatWith sep [] = empty
-    | concatWith sep (s :: rest) = concat (s :: List.foldr (fn (x, acc) => sep :: x :: acc) [] rest)
+    | concatWith sep (s :: rest) = concat (List.rev (List.foldl (fn (x, acc) => x :: sep :: acc) [s] rest))
   val map = V.map
-  fun translate f s = concat (List.map f (explode s))
+  (* what f makes of each character, made from the end of the list, as a string
+     may be longer than the stack is deep (String.translate) *)
+  fun each f s = List.rev (V.foldl (fn (c, acc) => f c :: acc) [] s)
+  fun translate f s = concat (each f s)
 
   (* fields: every delimiter separates; tokens: runs of delimiters collapse
      and the empty pieces vanish *)
@@ -41,7 +44,14 @@ struct
           go (Int.+ (i, 1), Int.+ (i, 1), substring (s, start, Int.- (i, start)) :: acc)
         else go (Int.+ (i, 1), start, acc)
     in go (0, 0, []) end
-  fun tokens isDelim s = List.filter (fn t => Int.> (size t, 0)) (fields isDelim s)
+  fun tokens isDelim s =
+    let
+      fun add (start, i, acc) = if Int.> (i, start) then substring (s, start, Int.- (i, start)) :: acc else acc
+      fun go (i, start, acc) =
+        if Int.>= (i, size s) then List.rev (add (start, i, acc))
+        else if isDelim (sub (s, i)) then go (Int.+ (i, 1), Int.+ (i, 1), add (start, i, acc))
+        else go (Int.+ (i, 1), start, acc)
+    in go (0, 0, []) end
 
   fun isPrefix p s =
     Int.<= (size p, size s) andalso
@@ -53,11 +63,22 @@ struct
       val d = Int.- (size s, size p)
       fun go i = Int.>= (i, size p) orelse (sub (p, i) = sub (s, Int.+ (i, d)) andalso go (Int.+ (i, 1)))
     in go 0 end
-  fun isSubstring p s =
+  (* matches (p, s) i: whether p is what s has from i on, which is as long at
+     least (as in string.sml); and the first such place from i to last, or
+     ~1 *)
+  fun matches (p, s) =
+    let val n = size p
+    in
+      fn i =>
+        let fun go k = Int.>= (k, n) orelse (sub (s, Int.+ (i, k)) = sub (p, k) andalso go (Int.+ (k, 1)))
+        in go 0 end
+    end
+  fun search (p, s, i, last) =
     let
-      val last = Int.- (size s, size p)
-      fun go i = Int.<= (i, last) andalso (isPrefix p (extract (s, i, SOME (size p))) orelse go (Int.+ (i, 1)))
-    in Int.>= (last, 0) andalso go 0 end
+      val here = matches (p, s)
+      fun go i = if Int.> (i, last) then ~1 else if here i then i else go (Int.+ (i, 1))
+    in go i end
+  fun isSubstring p s = Int.>= (search (p, s, 0, Int.- (size s, size p)), 0)
 
   val collate = V.collate
   val compare = collate RuneWideCharImpl.compare
@@ -67,8 +88,8 @@ struct
   fun op >= (a, b) = compare (a, b) <> LESS
 
   (* ---- text ---- *)
-  fun toString s = String.concat (List.map RuneWideCharImpl.toString (explode s))
-  fun toCString s = String.concat (List.map RuneWideCharImpl.toCString (explode s))
+  fun toString s = String.concat (each RuneWideCharImpl.toString s)
+  fun toCString s = String.concat (each RuneWideCharImpl.toCString s)
 
   local
     (* As many characters as can be read, as RuneEscape.scanString does for
@@ -135,7 +156,7 @@ struct
                | NONE => NONE)
             (* a double quote that no backslash precedes prints, and converts
                to itself as it does for String.scan *)
-            else if RuneWideCharImpl.isPrint c orelse Int.> (RuneWideCharImpl.ord c, 255) then
+            else if RuneWideCharImpl.isPrint c orelse Int.>= (RuneWideCharImpl.ord c, 160) then
               SOME (c, #2 (wideSkip (getc, rest)))
             else NONE
       end
@@ -166,18 +187,31 @@ struct
   fun isEmpty ss = size ss = 0
   val getc = VS.getItem
   fun first ss = case getc ss of SOME (c, _) => SOME c | NONE => NONE
-  fun triml k ss =
+  (* "This exception is raised when triml k is evaluated." *)
+  fun triml k =
     if Int.< (k, 0) then raise Subscript
-    else slice (ss, Int.min (k, size ss), NONE)
-  fun trimr k ss =
+    else fn ss => slice (ss, Int.min (k, size ss), NONE)
+  fun trimr k =
     if Int.< (k, 0) then raise Subscript
-    else slice (ss, 0, SOME (Int.max (0, Int.- (size ss, k))))
+    else fn ss => slice (ss, 0, SOME (Int.max (0, Int.- (size ss, k))))
   fun concat l = V.concat (List.map string l)
   fun concatWith sep l = RuneWideString.concatWith sep (List.map string l)
   fun explode ss = VS.foldr (fn (c, acc) => c :: acc) [] ss
-  fun isPrefix s ss = RuneWideString.isPrefix s (string ss)
-  fun isSubstring s ss = RuneWideString.isSubstring s (string ss)
-  fun isSuffix s ss = RuneWideString.isSuffix s (string ss)
+  (* the first place of p in ss, or ~1, looked for where ss lies *)
+  fun search (p, ss) =
+    let
+      val (s, i, n) = base ss
+      val k = RuneWideString.search (p, s, i, Int.- (Int.+ (i, n), RuneWideString.size p))
+    in if Int.< (k, 0) then ~1 else Int.- (k, i) end
+  fun isPrefix p ss =
+    let val (s, i, n) = base ss
+    in Int.<= (RuneWideString.size p, n) andalso RuneWideString.matches (p, s) i end
+  fun isSubstring p ss = Int.>= (search (p, ss), 0)
+  fun isSuffix p ss =
+    let
+      val (s, i, n) = base ss
+      val np = RuneWideString.size p
+    in Int.<= (np, n) andalso RuneWideString.matches (p, s) (Int.- (Int.+ (i, n), np)) end
   val collate = VS.collate
   val compare = collate RuneWideCharImpl.compare
 
@@ -200,15 +234,7 @@ struct
   (* "the pair (pref, suff) where suff is the longest suffix of ss that has s
      as a prefix, and pref the prefix before it"; ss itself and the empty
      suffix when s does not occur *)
-  fun position s ss =
-    let
-      val n = RuneWideString.size s
-      val last = Int.- (size ss, n)
-      fun go i =
-        if Int.> (i, last) then size ss
-        else if RuneWideString.isPrefix s (string (slice (ss, i, SOME n))) then i
-        else go (Int.+ (i, 1))
-    in splitAt (ss, go 0) end
+  fun position p ss = splitAt (ss, case search (p, ss) of ~1 => size ss | k => k)
 
   (* "span (ss, ss') ... the substring from the start of ss to the end of
      ss'"; they must come from the same string *)
@@ -221,7 +247,7 @@ struct
       else slice (full s, i, SOME (Int.- (Int.+ (i', n'), i)))
     end
 
-  fun translate f ss = RuneWideString.concat (List.map f (explode ss))
+  fun translate f ss = RuneWideString.concat (List.rev (VS.foldl (fn (c, acc) => f c :: acc) [] ss))
   fun fields isDelim ss =
     let
       fun go (i, start, acc) =
@@ -230,7 +256,14 @@ struct
           go (Int.+ (i, 1), Int.+ (i, 1), slice (ss, start, SOME (Int.- (i, start))) :: acc)
         else go (Int.+ (i, 1), start, acc)
     in go (0, 0, []) end
-  fun tokens isDelim ss = List.filter (fn t => Int.> (size t, 0)) (fields isDelim ss)
+  fun tokens isDelim ss =
+    let
+      fun add (start, i, acc) = if Int.> (i, start) then slice (ss, start, SOME (Int.- (i, start))) :: acc else acc
+      fun go (i, start, acc) =
+        if Int.>= (i, size ss) then List.rev (add (start, i, acc))
+        else if isDelim (sub (ss, i)) then go (Int.+ (i, 1), Int.+ (i, 1), add (start, i, acc))
+        else go (Int.+ (i, 1), start, acc)
+    in go (0, 0, []) end
   val app = VS.app
   val foldl = VS.foldl
   val foldr = VS.foldr

@@ -348,7 +348,9 @@ Posix.IO.FLock.* | SML/NJ development 2026.2 | FLock.start returns garbage (a la
 *StreamIO.closeIn/truncated-stream-closes-the-reader | MLton | closeIn of a stream that getReader truncated does not close the reader ("one can close a truncated or terminated string")
 *StreamIO.closeOut/terminated-closes-the-writer | MLton | closeOut of a stream that getWriter terminated does not close the writer ("one can close a truncated or terminated string")
 *IO.StreamIO.filePosIn/Io-truncated | MLton | filePosIn of a truncated stream raises nothing
+*IO.input/Io-function | MLton | inputAll and endOfStream raise Io with the function "input"
 *StreamIO.output1/Io-when-the-writer-fails | MLton | output1 lets the exception of the writer through instead of raising Io with it as the cause (output raises Io)
+*PrimIO.openVector/setPos-beyond-every-int | MLton | setPos takes a position past the end of the vector
 OS.Process.exit/[ks]* | MLton | exit of the status of a command raises (the exit code must be below 256), where the specification's implementation note asks that the command's exit code be passed on, and failure for a command that a signal ended (docs/bugreport/mlton/OS.Process.status/two-representations)
 *IO.[gs]etOutstream/flushes* | SML/NJ | getOutstream and setOutstream do not flush the stream ("flushes strm and returns the underlying StreamIO output stream", "flushes the stream underlying strm, and then assigns")
 *IO.StreamIO.canInput/* | SML/NJ | canInput on a stream whose reader would block answers SOME 0 (end-of-stream), not NONE, and the elements it reads ahead are lost to the stream
@@ -379,6 +381,8 @@ TextIO.StreamIO.getBufferMode/openAppend-is-BLOCK_BUF | SML/NJ | openAppend make
 *StreamIO.inputAll/is-input-to-end-of-stream | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it as the definition by input does
 *StreamIO.inputN/allAndN-random-* | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it, so that inputN and inputAll disagree (allAndN)
 *StreamIO.inputN/exactly-n-before-end-of-stream | Poly/ML | inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it
+*IO.input/Io-function | Poly/ML | the functions that read let the exception of the reader through instead of raising Io with it as the cause
+*IO.StreamIO.inputLine/Io-function | Poly/ML | inputLine lets the exception of the reader through instead of raising Io with it as the cause
 OS.Process.exit/keeps-the-exit-code-of-a-command | Poly/ML | a child that calls exit with the status of a command has not ended after 5 seconds, when the check kills it (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 Real32.Math.* | Poly/ML | where the result of a function of Real32.Math is a NaN it gives 0.0: asin 2.0, acos ~2.0, ln ~1.0, log10 ~1.0, pow (nan, 1.0)
 TextIO.StreamIO.outputSubstr/LINE_BUF | Poly/ML | outputSubstr does not flush a line-buffered stream at a newline, which output does ("equivalent to: output (strm, Substring.string ss)")
@@ -490,3 +494,39 @@ Int64.* | SML/NJ (32-bit) | Int64.+ and Int64.- get the carry and the borrow wro
 PackWord*.update/* | SML/NJ (32-bit) | update writes the wrong bytes: the low half of the word for PackWord64, and the second byte of a PackWord16 or PackWord32 element unchanged
 Real.fromString/minus-exponent | SML/NJ (32-bit) | fromString "1.5e~2" is not the real nearest 0.015: it rounds with Word64 shifts, which the 32-bit build gets wrong for a shift by 0 (docs/bugreport/smlnj/Word64/shifts-and-negation; smlnj/legacy#373); under xc1 through the shim's real_from_string, which is the host's Real.fromString
 Posix.IO.SEEK_[CE]*/negative | SML/NJ (32-bit) | lseek with a negative offset from the current position or the end gives a position of its own (2^30 + the offset), not the one it moved to: the release's boot files are cross-compiled on amd64, which builds their IntInf constants with 62-bit digits; a native fixed point of 110.99.9 is right (docs/bugreport/smlnj/Word64-low-half)
+Date.fmt/a-NUL-in-the-format | Poly/ML | what follows a NUL in the format is lost
+Date.scan/not-as-toString-writes-it | MLton | another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
+Date.toTime/fields-out-of-range | MLton | toTime of a date that scan gave with fields that no calendar has raises an exception, where C's mktime carries them
+Date.*/local-last-second-of-1969 | MLton | takes the answer -1 of C's mktime, which is the second before 1970, for a failure
+OS.Path.mkRelative/an-empty-arc-first | MLton | mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
+OS.Path.mkRelative/an-empty-arc-first | Poly/ML | mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
+String.extract/NONE-Subscript-minInt | Poly/ML | extract (s, i, NONE) raises Overflow instead of Subscript for the smallest int (|s| - i overflows)
+Real*.fromLargeInt/TO_*INF-negative-beyond | Poly/ML | a negative number beyond the largest real is rounded as its absolute value is, so towards the wrong infinity in the modes TO_POSINF and TO_NEGINF
+Real*.fromDecimal/least-exponent* | MLton | fromDecimal raises Overflow for the smallest int as the exponent
+Real.fmt/*-TO_*INF-negative | MLton | another reading of the specification: the digits of a negative number are rounded as those of its absolute value; the test takes the rounding mode to be of the number with its sign (Real.fmt/in-the-rounding-mode)
+OS.IO.poll/negative-SysErr | Poly/ML | another reading of the specification: poll takes a negative time as no wait; the specification says nothing of one (OS.IO.poll/negative-SysErr)
+OS.IO.poll/writer-gone | MLton | another reading of the specification: poll says of a descriptor whose other end is closed only what the system's poll says; the test takes it to be ready for what is asked, since neither a read nor a write waits (OS.IO.poll/at-the-end)
+OS.IO.poll/writer-gone | Poly/ML | another reading of the specification: poll says of a descriptor whose other end is closed only what the system's poll says; the test takes it to be ready for what is asked, since neither a read nor a write waits (OS.IO.poll/at-the-end)
+OS.IO.poll/reader-gone | MLton | another reading of the specification: the same, of a pipe that nobody reads
+OS.IO.poll/reader-gone | Poly/ML | another reading of the specification: the same, of a pipe that nobody reads
+OS.IO.poll/nothing-asked | MLton | another reading of the specification: the same, of a descriptor of which nothing is asked
+OS.IO.poll/nothing-asked | Poly/ML | another reading of the specification: the same, of a descriptor of which nothing is asked
+OS.FileSys.modTime/*before-1970 | Poly/ML | another reading of the specification: modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+Posix.IO.mk*er/closed | MLton | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+Posix.IO.mk*er/closed | Poly/ML | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+Posix.IO.mkBinReader/getPos-after-close | Poly/ML | getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
+Posix.Process.wordToPid/of-a-negative-number | Poly/ML | wordToPid raises Overflow for the word that pidToWord makes of a negative number
+Posix.Signal.fromWord/of-a-negative-number | Poly/ML | fromWord raises Overflow for the word that SysWord.fromInt makes of a negative number
+Posix.Process.alarm/part-of-a-second | MLton | alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
+Posix.Error.syserror/of-errorName-of-any-number | MLton | errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+Posix.Error.syserror/of-errorName-of-any-number | Poly/ML | errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
+*IO.*/Io-directory | Poly/ML | the exception SysErr of the reader comes through, not as the cause of an Io
+Unix.reap/closes-the-stream | Poly/ML | the stream to a process that was reaped takes more output
+Unix.textInstreamOf/of-a-reaped-process | MLton | another reading of the specification: textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
+Unix.textInstreamOf/of-a-reaped-process | Poly/ML | another reading of the specification: textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
+Unix.binInstreamOf/asked-twice | Poly/ML | the second stream of a process does not have what the first read ahead
+*PrimIO.openVector/setPos-beyond-every-int | Poly/ML | setPos takes a position past the end of the vector
+*IO.input1/then-closeIn | MLton | another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+*IO.input1/then-closeIn | Poly/ML | another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+*IO.input1/reader-that-raises | Poly/ML | the exception of the reader comes through, not as the cause of an Io
+TextIO.input1/then-inputLine | Poly/ML | another reading of the specification: inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM_IO model (TextIO.inputLine/*end-of-stream)

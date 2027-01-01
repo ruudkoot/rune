@@ -10,11 +10,11 @@
    lower (Low). RegVerify has its own (RUNE_REGVERIFY_INJECT). The kinds,
    by representation, each aimed at a rule:
      Lambda: scope twice jump jump-out con select const-type const-kind
-             const-range mkexn prim-name cast functor-cast dynamic-cast
-             open-cast inst letrec global
+             const-range mkexn prim-name functor-view open-cast names inst
+             letrec global
      Mid:    scope twice jump jump-out type poly rebind tyargs select con mkexn
              mkexn-copy prim-name const-kind const-range do-drop do-unset
-             nary cast functor-cast dynamic-cast open-cast
+             nary functor-view open-cast names
      Low:    twice undef jump nojump pop push callk closure env rep select
              loop
    (Low's select, a field past a tuple's, is LowShapes' to refuse, the
@@ -53,10 +53,8 @@ struct
 
   fun exnStamp (c : int) = isSome (Ty.exnArgOf c)
   fun copyStamp (c : int) = isSome (StampTable.find (Ty.exnCopies, c))
-  fun isCast p = List.exists (fn c => c = p) IrRules.casts
-  (* cast: any of the compiler's casts; functor-cast, dynamic-cast,
-     open-cast: that one *)
-  fun castOf (kind, p) = isCast p andalso (kind = "cast" orelse kind = String.map (fn #"_" => #"-" | c => c) p)
+  (* functor-view, open-cast: that primitive, given a type its rule refuses *)
+  fun mistyped (kind, p) = (kind = "functor-view" andalso p = "functor_view") orelse (kind = "open-cast" andalso p = "open_cast")
 
   (* ---- Lambda ---- *)
   structure L = Lambda
@@ -107,11 +105,12 @@ struct
               | L.Prim (p, t, args) =>
                   if kind = "prim-name" andalso p = "int_add" andalso hit "int_add made word_add at its type"
                   then L.Prim ("word_add", t, args)
-                  else if castOf (kind, p) andalso hit (p ^ " made from string to int")
+                  else if mistyped (kind, p) andalso hit (p ^ " made from string to int")
                   then L.Prim (p, SOME (Ty.arrow (Ty.string, Ty.int)), args)
                   else L.Prim (p, t, List.map go args)
               | L.Inst (a, t) =>
                   if kind = "inst" andalso hit "a use at an instance made one at no instance" then L.Inst (a, Ty.exn)
+                  else if kind = "names" andalso Ty.isNames t andalso hit "an application's names left out" then a
                   else L.Inst (go a, t)
               | L.Fn (x, t, b) => L.Fn (x, t, go b)
               | L.LetRec (bs, b) =>
@@ -162,7 +161,9 @@ struct
                   then M.Var (x, tl args)
                   else a
               | M.Global (g, args) =>
-                  if kind = "tyargs" andalso not (null args) andalso hit ("g" ^ Int.toString g ^ " given one type fewer")
+                  if kind = "names" andalso (case args of [t] => Ty.isNames t | _ => false) andalso hit "an application's names left out"
+                  then M.Global (g, [])
+                  else if kind = "tyargs" andalso not (null args) andalso hit ("g" ^ Int.toString g ^ " given one type fewer")
                   then M.Global (g, tl args)
                   else a
               | M.Const (c as Literal.CInt i, t) =>
@@ -179,7 +180,7 @@ struct
               | M.Prim (name, t, xs) =>
                   if kind = "prim-name" andalso name = "int_add" andalso hit "int_add made word_add at its type"
                   then M.Prim ("word_add", t, xs)
-                  else if castOf (kind, name) andalso hit (name ^ " made from string to int")
+                  else if mistyped (kind, name) andalso hit (name ^ " made from string to int")
                   then M.Prim (name, Ty.arrow (Ty.string, Ty.int), xs)
                   else M.Prim (name, t, List.map atom xs)
               | M.Tuple xs => M.Tuple (List.map atom xs)

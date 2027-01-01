@@ -7,7 +7,7 @@
 | Signature | [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md) |
 | Status | required |
 | Members | 26 |
-| Tests | 187 checks |
+| Tests | 188 checks |
 | Source | [lib/basis/os.sml](../../../../lib/basis/os.sml) |
 
 ## Synopsis
@@ -60,6 +60,12 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > [`OS.SysErr`](../sig/OS.md#exn-syserr) carrying the reason the system gave; no operation here has an
 > exception of its own.
 
+> **Implementation** `OS.FileSys/no-name-has-a-NUL`. The system's names end at
+> a NUL, so that no file has one in its name. A path that has one raises
+> [`OS.SysErr`](../sig/OS.md#exn-syserr) with `inval`, and nothing is done; so does every other name
+> that a program gives the system: a file to open, a command and its
+> arguments, an environment, the address of a socket.
+
 ### access
 
 > **Implementation** `OS.FileSys.access/depends-on-the-process`. Whether a
@@ -88,6 +94,9 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
+> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before
+> 1970 is less than [`Time.zeroTime`](../sig/TIME.md#val-zerotime).
+
 ### readDir
 
 > **Reading** `OS.FileSys.readDir/empty-stays-empty`. Once the stream is
@@ -100,6 +109,12 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > of a [`Time.time`](../sig/TIME.md#type-time) is the implementation's, so the suite builds the times
 > it sets inside the checks; and because the file system may keep whole
 > seconds only, "now" is checked with a second of slack either way.
+
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+
+</details>
 
 ---
 

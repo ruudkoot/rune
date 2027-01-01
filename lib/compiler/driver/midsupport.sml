@@ -270,20 +270,17 @@ struct
   fun fileExists (p : string) : bool =
     OS.FileSys.access (p, []) handle OS.SysErr _ => false
 
+  (* A layer's file, as its manifest names it: from the layer's directory,
+     or in it whatever directory the name says, as --emit-units writes one,
+     from where the compile ran; and only where the layer has none of that
+     name, as it is written, from here *)
   fun resolveUnitPath (dir : string, raw : string) : string =
-    if fileExists raw then raw
-    else
-      let
-        val base = OS.Path.joinDirFile {dir = dir, file = OS.Path.file raw}
-      in
-        if fileExists base then base
-        else
-          let
-            val rel = if OS.Path.isAbsolute raw then raw else OS.Path.concat (dir, raw)
-          in
-            if fileExists rel then rel else base
-          end
-      end
+    let
+      val base = OS.Path.joinDirFile {dir = dir, file = OS.Path.file raw}
+      val rel = if OS.Path.isAbsolute raw then raw else OS.Path.concat (dir, raw)
+    in
+      getOpt (List.find fileExists [rel, base, raw], base)
+    end
 
   fun readManifestText (manifest : string) : string =
     let val ins = TextIO.openIn manifest in
@@ -374,14 +371,9 @@ struct
   fun formatManifest (l : layer) : string = formatManifestFor "mid" l
 
   fun writeManifestFor (tool : string) (l : layer, path : string) : unit =
-    let
-      val out = BinIO.openOut path
-      val text = formatManifestFor tool l
-    in
-      (BinIO.output (out, Byte.stringToBytes text); BinIO.closeOut out)
-      handle e => (BinIO.closeOut out handle _ => (); raise e)
-    end
-    handle IO.Io {name, ...} => raise SupportError ("cannot write support manifest " ^ name)
+    UnitStore.publish (path, formatManifestFor tool l)
+    handle IO.Io _ => raise SupportError ("cannot write support manifest " ^ path)
+         | OS.SysErr _ => raise SupportError ("cannot write support manifest " ^ path)
 
   fun writeManifest (l : layer, path : string) : unit =
     writeManifestFor "mid" (l, path)

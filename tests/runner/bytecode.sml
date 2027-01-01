@@ -53,6 +53,11 @@ struct
   fun definitions file =
     List.map (String.tokens Char.isSpace)
       (List.filter (fn s => not (String.isPrefix "#" s) andalso not (CharVector.all Char.isSpace s)) (lines (read (fromRoot file))))
+  (* an instruction's first byte, by its name *)
+  fun opcode (opdefs, name) =
+    let fun go (_, []) = raise Bad ("unknown opcode " ^ name)
+          | go (n, fields :: rest) = if hd fields = name then str (Char.chr n) else go (n + 1, rest)
+    in go (0, definitions opdefs) end
   fun withoutComment line = Substring.string (#1 (Substring.position "#" (Substring.full line)))
   fun literal raw =
     let fun go (i, acc) =
@@ -60,6 +65,11 @@ struct
           else if i + 1 < size raw andalso String.sub (raw, i) = #"\\" andalso String.sub (raw, i + 1) = #"n"
           then go (i + 2, #"\n" :: acc) else go (i + 1, String.sub (raw, i) :: acc)
     in go (0, []) end
+  (* The program of a listing: its constants, its globals and its functions,
+     `function NAME LOCALS`, or `function NAME LOCALS ARITY` for all of them,
+     which writes the representations section -- nothing known of any
+     register, no blocks and no loops --, without which the JIT's tier 2
+     gives a function no homes. *)
   fun assemble {opdefs, primdefs, listing} =
     let
       val ops = ListPair.zip (definitions opdefs, List.tabulate (length (definitions opdefs), fn i => i))
@@ -72,7 +82,7 @@ struct
                                     SOME (_, n) => n | NONE => raise Bad ("unknown " ^ what ^ " " ^ key)
       val constants = ref [] : (string * string) list ref
       val globals = ref 0
-      val functions = ref [] : (string * int * int) list ref
+      val functions = ref [] : (string * int * int * int option) list ref
       val labels = ref [] : (string * int) list ref
       val instructions = ref [] : (string * string list) list ref
       val pc = ref 0
@@ -92,7 +102,9 @@ struct
                   val value = literal raw
               in constants := !constants @ [(name, str (Char.chr 3) ^ text value)] end
           | ["globals", n] => globals := IntInf.toInt (number n)
-          | ["function", name, locals] => functions := !functions @ [(name, !pc, IntInf.toInt (number locals))]
+          | ["function", name, locals] => functions := !functions @ [(name, !pc, IntInf.toInt (number locals), NONE)]
+          | ["function", name, locals, arity] =>
+              functions := !functions @ [(name, !pc, IntInf.toInt (number locals), SOME (IntInf.toInt (number arity)))]
           | [label] =>
               if String.isSuffix ":" label then labels := (String.substring (label, 0, size label - 1), !pc) :: !labels
               else instruction fields
@@ -123,11 +135,16 @@ struct
               else le 4 (number s)
         in str (Char.chr opcode) ^ String.concat (List.map arg (ListPair.zip (List.tabulate (length args, fn i => i), args))) end
       val code = String.concat (List.map emit (List.rev (!instructions)))
+      fun representations (_, _, locals, SOME arity) =
+            u32 arity ^ u32 locals ^ CharVector.tabulate (locals, fn _ => Char.chr 0) ^ u32 0 ^ u32 0
+        | representations (name, _, _, NONE) = raise Bad ("a function without its arity, where another has one: " ^ name)
+      val known = List.exists (fn (_, _, _, arity) => isSome arity) (!functions)
     in
       header opdefs ^ u32 (length (!constants)) ^ String.concat (List.map #2 (!constants))
       ^ u32 (!globals) ^ u32 (length (!functions))
-      ^ String.concat (List.map (fn (name, offset, locals) => u32 offset ^ u32 locals ^ text name) (!functions))
-      ^ u32 (size code) ^ code ^ String.concat (List.tabulate (7, fn _ => u32 0))
+      ^ String.concat (List.map (fn (name, offset, locals, _) => u32 offset ^ u32 locals ^ text name) (!functions))
+      ^ u32 (size code) ^ code ^ String.concat (List.tabulate (6, fn _ => u32 0))
+      ^ (if known then u32 (length (!functions)) ^ String.concat (List.map representations (!functions)) else u32 0)
     end
 
   (* C's default %g: six significant digits, scientific notation below

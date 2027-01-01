@@ -50,7 +50,7 @@ struct
           | "int64" => "Int64.int" | "word64" => "Word64.word" | "real" => "real" | "string" => "string" | "bytes" => "Word8Vector.vector"
           | _ => raise Fail ("unknown SML scalar projection: " ^ name)
         fun checked name =
-          if ForeignPolicy.rawName name = name then name else raise Fail ("unchecked SML projection name: " ^ name)
+          if ForeignPolicy.identifier name then name else raise Fail ("unchecked SML projection name: " ^ name)
         fun atom (ForeignPolicy.Scalar name) = scalar name
           | atom (ForeignPolicy.Resource name) = checked name
           | atom other = "(" ^ render other ^ ")"

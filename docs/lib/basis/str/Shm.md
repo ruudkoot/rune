@@ -7,13 +7,13 @@
 | Signature | [`SHM`](../sig/SHM.md) |
 | Status | extension |
 | Members | 13 |
-| Tests | 21 checks |
+| Tests | 22 checks |
 | Source | [lib/basis/shm.sml](../../../../lib/basis/shm.sml) |
 
 ## Synopsis
 
 ```sml
-structure Shm : SHM
+structure Shm :> SHM
 ```
 
 Shared memory-mapped file regions over the system-layer Shm operations.
@@ -37,6 +37,16 @@ What each means is on [`SHM`](../sig/SHM.md); the types are this structure's own
 | val | [`withRegion`](../sig/SHM.md#val-withregion) | `{fd : int, length : int, offset : Position.int, writable : bool} -> (region -> 'a) -> 'a` |
 | val | [`writable`](../sig/SHM.md#val-writable) | `region -> bool` |
 | val | [`write`](../sig/SHM.md#val-write) | `region * int * Word8Vector.vector -> unit` |
+
+## Notes
+
+### map
+
+> **Limitation** `Shm.map/file-cut-afterwards`. A file that is made shorter
+> while a region of it is mapped leaves part of the region without
+> anything behind it, and what touches that part ends the program with the
+> system's signal (SIGBUS) and no exception, as a program in C would end.
+> Windows does not let a mapped file be cut.
 
 ---
 

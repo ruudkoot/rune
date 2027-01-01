@@ -71,7 +71,11 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "slips", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows", "readers"] @ ordered
+  (* of these a fiber is busy until the others are done: on Windows, where a
+     fiber waits for the write of each print, for as long as that takes, so
+     that what they count there is the clock's *)
+  val busy = ["rings", "lazyrings"]
   val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does
      not send: there the helper is left in the call. leftlocks shows what that
@@ -355,11 +359,11 @@ struct
          ("exit", 0, "begins\nexits\n", []),
          ("atexit", 0, "begins\nreturns\na fiber of the exit's\nat the exit\n", []),
          ("once", 1, "begins\nanother exits\nan action\nthe first returns\nthe third exits\nits end\n", []),
-         ("nested", 1, "begins\nan action exits\n", []),
+         ("nested", 1, "begins\nan action exits\nthe first action\n", []),
          ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
          ("caught", 0, "begins\nlost 7\n", []),
          ("cut", 1, "begins\n", ["uncaught exception Lost", "wait", "<fiber start>"]),
-         ("interrupt", 128 + 2, "", []),
+         ("interrupt", 128 + 2, "begins\n", []),
          ("first", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("spawned", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("ended", 2, "begins\nover\n", ["deadlock: no fiber can run", "wait"])]
@@ -669,6 +673,11 @@ struct
       val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
       val (inEvery, clock) = let val (file, args) = clocked k in (read (fromRoot ("tests/fibers/" ^ file)), args) end
       fun member l = List.exists (fn x => x = k) l
+      (* on Windows not how often it switched: a fiber does so for the write
+         of a print that is not over at once *)
+      fun held e =
+        if name <> "windows-native" then counted e
+        else String.concatWith "\n" (List.filter (not o String.isPrefix "runevm: fibers: ") (String.fields (fn c => c = #"\n") (counted e)))
       val outside = member (waiting @ ["interrupts"])   (* (what a run counts is not its own) *)
       val itself = member ["behind", "lines"]
       (* every collector with the heap checked, and as many allocations to a
@@ -709,7 +718,7 @@ struct
                     List.app (fn (w, (c, o', e)) =>
                                 if c <> c0 then say (w, "exit " ^ Int.toString c ^ ", and " ^ Int.toString c0 ^ " " ^ w0 ^ ": " ^ String.toString e)
                                 else if o' <> o0 then say (w, "prints " ^ String.toString o' ^ ", and " ^ String.toString o0 ^ " " ^ w0)
-                                else if counted e <> counted e0 then say (w, "says " ^ String.toString e ^ ", and " ^ String.toString e0 ^ " " ^ w0)
+                                else if held e <> held e0 then say (w, "says " ^ String.toString e ^ ", and " ^ String.toString e0 ^ " " ^ w0)
                                 else ()) rest
               (* every collection where turns are shortest and where there are
                  none, a small heap elsewhere *)
@@ -721,7 +730,7 @@ struct
                 in
                   if n = 0 orelse member (ordered @ turning @ ["errnos", "cells", "selectors", "thunkdead", "cuts", "cutwaits", "parked", "cycle", "deep"]) orelse itself
                   then List.app prints runs else ();
-                  if outside orelse k = "naps" then () else alike runs
+                  if outside orelse k = "naps" orelse name = "windows-native" andalso member busy then () else alike runs
                 end
             in
               if member turning then () else turned 0;
@@ -908,16 +917,26 @@ struct
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", calm :: "--jit=off" :: counted, dir ^ "/" ^ k ^ "/O2.rbc", [])))
-                         else ""
+              (* what the counts are held to, and whose it is: this machine's
+                 VM's, but on Windows, where a fiber waits for the write of
+                 each print, some steps more than here, the first way's *)
+              val first = ref (if counts andalso not windows
+                               then SOME ("here", countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", calm :: "--jit=off" :: counted, dir ^ "/" ^ k ^ "/O2.rbc", []))))
+                               else NONE)
+              val counts = counts andalso not (windows andalso List.exists (fn b => b = k) busy)
             in
               List.app (fn (w, opts) =>
                           let val (status, out, err) = go (k ^ "-" ^ w, if counts then counted @ opts else opts, rbc, [])
                           in
                             if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
                             else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
-                            else if counts andalso plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
-                            else ()
+                            else if not counts then ()
+                            else
+                              case !first of
+                                NONE => first := SOME (w, plain (countOf err))
+                              | SOME (w0, count) =>
+                                  if plain (countOf err) = count then ()
+                                  else fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and " ^ w0 ^ " " ^ count)
                           end)
                        ways
             end

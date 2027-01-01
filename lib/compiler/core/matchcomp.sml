@@ -184,15 +184,47 @@ struct
     | PLayered (_, _, p, _, _, _) => refutable p
     | POr (ps, _, _) => List.all refutable ps
 
+  (* The local variables a rule binds, in order, with their types; with
+     global, its global ones (a top-level val binding's) instead. *)
+  fun boundVars (global : bool) (ps : pat list) : (int * Ty.ty) list =
+    let
+      fun ty stamp =
+        case StampTable.find (Ty.binders, stamp) of
+          SOME t => Ty.fromTypes t
+        | NONE => Error.bug ("pattern variable v" ^ Int.toString stamp ^ " has no type")
+      fun localVar (slot, sp, acc) =
+        case info (slot, sp) of
+          PIVar (stamp, g) => if g = global then (stamp, ty stamp) :: acc else acc
+        | _ => acc
+      fun go (p, acc) =
+        case p of
+          PWild (_, _) => acc
+        | PScon _ => acc
+        | PVar (_, slot, sp, _) => localVar (slot, sp, acc)
+        | PRecord (fields, _, _, _, _) => List.foldl (fn ((_, p, _), acc) => go (p, acc)) acc fields
+        | PTuple (ps, _, _) => List.foldl go acc ps
+        | PList (ps, _, _) => List.foldl go acc ps
+        | PApp (_, _, arg, _, _) => go (arg, acc)
+        | PTyped (p, _, _, _) => go (p, acc)
+        | PLayered (_, _, p, slot, sp, _) => go (p, localVar (slot, sp, acc))
+        | POr (p :: _, _, _) => go (p, acc)       (* every alternative binds the same *)
+        | POr ([], _, _) => acc
+    in List.rev (List.foldl go [] ps) end
+
+  val varsOf = boundVars false
+
   (* compilePat (p, v, k): test/destructure the value in variable v against
      p, binding its variables, then continue with k. *)
-  fun compilePat (p : pat, v : int, k : lexp) : lexp =
+  fun compilePat (p : pat, v : int, k : lexp) : lexp = compilePatWith bindVar (p, v, k)
+
+  (* the same, each variable bound by bind *)
+  and compilePatWith bind (p : pat, v : int, k : lexp) : lexp =
     case p of
       PWild (_, _) => k
     | PScon (sc, slot, _, _) => testEq (Var v, sconExp (sc, slot), sconTy (sc, slot), k)
     | PVar (_, slot, sp, _) =>
         (case info (slot, sp) of
-           PIVar (stamp, g) => bindVar (stamp, g, Var v, k)
+           PIVar (stamp, g) => bind (stamp, g, Var v, k)
          | PICon i => if #ncons i <= 1 then k else testTag (v, #tag i, k)
          | PIExn i => testExn (v, exnConExp i, k))
     | PRecord (fields, flex, slot, sp, _) =>
@@ -204,11 +236,11 @@ struct
               SOME i => i
             | NONE => Error.bug ("record label " ^ lab ^ " missing")
         in
-          compileFields (List.map (fn (l, p) => (index l, p)) fields, v, k)
+          compileFields bind (List.map (fn (l, p) => (index l, p)) fields, v, k)
         end
     | PTuple ([], _, _) => k
     | PTuple (ps, _, _) =>
-        compileFields (ListPair.zip (List.tabulate (List.length ps, fn i => i), ps), v, k)
+        compileFields bind (ListPair.zip (List.tabulate (List.length ps, fn i => i), ps), v, k)
     | PList ([], _, _) => testTag (v, Types.nilTag (), k)
     | PList (p :: rest, sp, _) =>
         let
@@ -220,38 +252,58 @@ struct
             Let (cell, Decon (Types.consTag (), Var v),
               Let (hd, Select (0, Var cell),
                 Let (tl, Select (1, Var cell),
-                  compilePat (p, hd, compilePat (PList (rest, sp, noId), tl, k))))))
+                  compilePatWith bind (p, hd, compilePatWith bind (PList (rest, sp, noId), tl, k))))))
         end
     | PApp (_, slot, arg, sp, _) =>
         (case info (slot, sp) of
            PICon i =>
              let val w = freshVar ()
              in
-               if #isRef i then Let (w, Prim ("ref_get", NONE, [Var v]), compilePat (arg, w, k))
+               if #isRef i then Let (w, Prim ("ref_get", NONE, [Var v]), compilePatWith bind (arg, w, k))
                else
-                 let val inner = Let (w, Decon (#tag i, Var v), compilePat (arg, w, k))
+                 let val inner = Let (w, Decon (#tag i, Var v), compilePatWith bind (arg, w, k))
                  in if #ncons i <= 1 then inner else testTag (v, #tag i, inner) end
              end
          | PIExn i =>
              let val w = freshVar ()
-             in testExn (v, exnConExp i, Let (w, ExnArg (exnArgTy i, Var v), compilePat (arg, w, k))) end
+             in testExn (v, exnConExp i, Let (w, ExnArg (exnArgTy i, Var v), compilePatWith bind (arg, w, k))) end
          | PIVar _ => Error.bug "constructor application pattern annotated as variable")
-    | PTyped (p, _, _, _) => compilePat (p, v, k)
+    | PTyped (p, _, _, _) => compilePatWith bind (p, v, k)
     | PLayered (_, _, p, slot, sp, _) =>
         (case info (slot, sp) of
-           PIVar (stamp, g) => bindVar (stamp, g, Var v, compilePat (p, v, k))
+           PIVar (stamp, g) => bind (stamp, g, Var v, compilePatWith bind (p, v, k))
          | _ => Error.bug "layered pattern annotated as constructor")
-    | POr _ => Error.bug "an or-pattern matched rule by rule"
+    | POr (ps, _, _) =>
+        (* what follows is a join point of what the pattern binds, for the
+           first alternative that matches to jump to: what follows asks
+           nothing of which did, so that where it fails no other is tried,
+           but the next rule *)
+        let
+          val vars = List.map (fn (s, t) => (s, false, t)) (varsOf [p]) @ List.map (fn (s, t) => (s, true, t)) (boundVars true [p])
+          val j = freshVar ()
+          val params = List.map (fn (_, _, t) => (freshVar (), t)) vars
+          val rest = ListPair.foldr (fn ((s, g, _), (x, _), k) => bind (s, g, Var x, k)) k (vars, params)
+          fun alternative q () =
+            let
+              val mine = List.map (fn (s, _, _) => (s, freshVar ())) vars
+              fun mineOf s = case List.find (fn (s', _) => s' = s) mine of
+                               SOME (_, x) => x
+                             | NONE => Error.bug "a variable that one alternative alone binds"
+            in compilePatWith (fn (s, _, e, k) => Let (mineOf s, e, k)) (q, v, Jump (j, List.map (Var o #2) mine)) end
+          fun first [] = Error.bug "an or-pattern of no alternative"
+            | first [q] = alternative q ()
+            | first (q :: qs) = if refutable q then tried (alternative q, fn () => first qs) else alternative q ()
+        in Join (j, params, rest, first ps) end
 
-  and compileFields (fields : (int * pat) list, v : int, k : lexp) : lexp =
+  and compileFields bind (fields : (int * pat) list, v : int, k : lexp) : lexp =
     case fields of
       [] => k
     | (i, p) :: rest =>
         (case p of
-           PWild (_, _) => compileFields (rest, v, k)
+           PWild (_, _) => compileFields bind (rest, v, k)
          | _ =>
            let val w = freshVar ()
-           in Let (w, Select (i, Var v), compilePat (p, w, compileFields (rest, v, k))) end)
+           in Let (w, Select (i, Var v), compilePatWith bind (p, w, compileFields bind (rest, v, k))) end)
 
   (* Match the value in v against rules in order; `failure` runs if none
      matches. *)
@@ -320,35 +372,6 @@ struct
         ListPair.foldl (fn (p, v, (acc, bs)) => let val (p', bs') = strip (p, v, bs) in (p' :: acc, bs') end)
                        ([], binds) (pats, cols)
     in {pats = List.rev pats', binds = binds', rule = rule} end
-
-  (* The local variables a rule binds, in order, with their types; with
-     global, its global ones (a top-level val binding's) instead. *)
-  fun boundVars (global : bool) (ps : pat list) : (int * Ty.ty) list =
-    let
-      fun ty stamp =
-        case StampTable.find (Ty.binders, stamp) of
-          SOME t => Ty.fromTypes t
-        | NONE => Error.bug ("pattern variable v" ^ Int.toString stamp ^ " has no type")
-      fun localVar (slot, sp, acc) =
-        case info (slot, sp) of
-          PIVar (stamp, g) => if g = global then (stamp, ty stamp) :: acc else acc
-        | _ => acc
-      fun go (p, acc) =
-        case p of
-          PWild (_, _) => acc
-        | PScon _ => acc
-        | PVar (_, slot, sp, _) => localVar (slot, sp, acc)
-        | PRecord (fields, _, _, _, _) => List.foldl (fn ((_, p, _), acc) => go (p, acc)) acc fields
-        | PTuple (ps, _, _) => List.foldl go acc ps
-        | PList (ps, _, _) => List.foldl go acc ps
-        | PApp (_, _, arg, _, _) => go (arg, acc)
-        | PTyped (p, _, _, _) => go (p, acc)
-        | PLayered (_, _, p, slot, sp, _) => go (p, localVar (slot, sp, acc))
-        | POr (p :: _, _, _) => go (p, acc)       (* every alternative binds the same *)
-        | POr ([], _, _) => acc
-    in List.rev (List.foldl go [] ps) end
-
-  val varsOf = boundVars false
 
   (* What a column's tests are, from a pattern of it that tests something. *)
   datatype kind =
@@ -590,12 +613,36 @@ struct
                      List.map (fn (len, g) => (len, byChars (len, g))) groups))
     end
 
-  (* limit: a tree too big for the rules raises TooBig, for them to be
-     matched rule by rule instead (which a match with an or-pattern cannot
-     be: a rule of one is a row for each of its alternatives, which all jump
-     to its body) *)
-  fun trees (vars : int list, rules : (pat list * lexp) list, failure : lexp, limit : bool) : lexp =
+  (* the rows that rules' patterns make, one for each choice of an
+     alternative of each or-pattern (Ast.alternatives): most, where there
+     are as many or more *)
+  fun rowsIn (most : int) (pats : pat list) : int =
     let
+      fun ways p =
+        case p of
+          POr (ps, _, _) => List.foldl (fn (p, n) => Int.min (most, n + ways p)) 0 ps
+        | PRecord (fields, _, _, _, _) => all (List.map #2 fields)
+        | PTuple (ps, _, _) => all ps
+        | PList (ps, _, _) => all ps
+        | PApp (_, _, arg, _, _) => ways arg
+        | PTyped (q, _, _, _) => ways q
+        | PLayered (_, _, q, _, _, _) => ways q
+        | _ => 1
+      and all ps = List.foldl (fn (p, n) => if n = most then n else Int.min (most, n * ways p)) 1 ps
+    in all pats end
+
+  (* A tree too big for the rules raises TooBig, for them to be matched
+     rule by rule instead: one whose or-patterns add too many rows to one
+     for each rule (a rule with or-patterns is a row for each choice of
+     their alternatives, which all jump to its body), or one of too many
+     tests for its rows. *)
+  val mostAdded = 1024
+  fun trees (vars : int list, rules : (pat list * lexp) list, failure : lexp) : lexp =
+    let
+      val most = List.length rules + mostAdded
+      (* (a rule of mostAdded + 2 rows is past most whatever the others are) *)
+      val nrows = List.foldl (fn ((pats, _), n) => if n > most then n else n + rowsIn (mostAdded + 2) pats) 0 rules
+      val () = if nrows > most then raise TooBig else ()
       (* A rule's join: its label, parameters and body, the stamps whose
          values a jump to it passes, and whether the leaf sets the rule's
          globals. A rule with an or-pattern has a leaf for each alternative,
@@ -614,8 +661,8 @@ struct
       (* the leaves made of each rule: one reached by a single leaf has its
          body there (below), no join point *)
       val leaves = Array.array (Vector.length joins, 0)
-      val budget = ref (64 + 16 * List.length rules)
-      fun spend () = if limit then (budget := !budget - 1; if !budget < 0 then raise TooBig else ()) else ()
+      val budget = ref (64 + 16 * nrows)
+      fun spend () = (budget := !budget - 1; if !budget < 0 then raise TooBig else ())
 
       (* the rule of the first row matches: its globals set, and a jump to
          its body with the values of its variables *)
@@ -900,45 +947,13 @@ struct
                   in
                     If (Prim ("poly_eq", SOME (eqTy t), [Var v, sconExp (sc, slot)]), yes, no)
                   end
-                (* a column of strings written as constants, where it names
-                   many: split by every one at once, the value found among
-                   them by stringSwitch, and the rows of none a join point
-                   it jumps to (performance M5) *)
-                fun stringOf q =
-                  case q of
-                    PScon (sc' as SString s, slot', _, _) => if itself (sc', slot') then SOME s else NONE
-                  | _ => NONE
-                fun everyString strings =
-                  let
-                    val rest = replace (cols, c, [])
-                    fun branch s =
-                      tree (rest, List.mapPartial (fn r => case stringOf (cell r) of
-                                                             SOME s' => if s' = s then SOME (put (r, [])) else NONE
-                                                           | NONE => SOME (put (r, []))) rows)
-                    val none = tree (rest, List.mapPartial (fn r => if isWild (cell r) then SOME (put (r, [])) else NONE) rows)
-                    val j = freshVar ()
-                  in
-                    Join (j, [], none, stringSwitch (v, List.map (fn s => (s, branch s)) strings, Jump (j, [])))
-                  end
-                fun throughFunctions () =
-                  let
-                    val strings =
-                      List.foldl (fn (r, acc) => case stringOf (cell r) of
-                                                   SOME s => if List.exists (fn s' => s' = s) acc then acc else acc @ [s]
-                                                 | NONE => acc) [] rows
-                  in
-                    if List.length strings >= stringSwitchMin andalso Ty.equal (sconTy (sc, slot), Ty.string)
-                       andalso List.all (fn r => isWild (cell r) orelse isSome (stringOf (cell r))) rows
-                    then everyString strings
-                    else oneConstant ()
-                  end
               in
                 case groupConstants (List.map cell rows) of
                   SOME cs =>
                     if manyStrings cs then stringCases cs
                     else if manyValues cs then valueCases cs
                     else oneByOne cs
-                | NONE => throughFunctions ()
+                | NONE => oneConstant ()
               end
         end
 
@@ -989,19 +1004,21 @@ struct
   (* A match with an or-pattern is a decision tree at every level. *)
   fun anyOr (rules : (pat list * lexp) list) = List.exists (fn (pats, _) => List.exists hasOr pats) rules
 
+  (* The tree, or the rules in turn where it is too big: the wide constants
+     made for the tree are then named by nothing, and set by nothing. *)
+  fun treeOr (vars, clauses, failure, inTurn : unit -> lexp) : lexp =
+    let val made = !hoisted
+    in trees (vars, clauses, failure) handle TooBig => (hoisted := made; inTurn ()) end
+
   (* Match the value in v against rules in order; `failure` runs if none matches. *)
   fun compileMatch (v : int, rules : (pat * lexp) list, failure : lexp) : lexp =
-    let val clauses = List.map (fn (p, b) => ([p], b)) rules
-    in
-      if anyOr clauses then trees ([v], clauses, failure, false)
-      else if useTrees rules then
-        trees ([v], clauses, failure, true) handle TooBig => backtrack (v, rules, failure)
-      else backtrack (v, rules, failure)
-    end
+    let
+      val clauses = List.map (fn (p, b) => ([p], b)) rules
+      fun inTurn () = backtrack (v, rules, failure)
+    in if anyOr clauses orelse useTrees clauses then treeOr ([v], clauses, failure, inTurn) else inTurn () end
 
   (* Multi-argument clauses (fun declarations): each clause has one pattern per parameter. *)
   fun compileClauses (vars : int list, clauses : (pat list * lexp) list, failure : lexp) : lexp =
-    if anyOr clauses then trees (vars, clauses, failure, false)
-    else if useTrees clauses then trees (vars, clauses, failure, true) handle TooBig => backtrackClauses (vars, clauses, failure)
-    else backtrackClauses (vars, clauses, failure)
+    let fun inTurn () = backtrackClauses (vars, clauses, failure)
+    in if anyOr clauses orelse useTrees clauses then treeOr (vars, clauses, failure, inTurn) else inTurn () end
 end

@@ -26,6 +26,7 @@ struct
   val mn = "src/driver/main.sml"
   val st = "lib/compiler/state.sml"
   val li = "lib/compiler/driver/libraryindex.sml"
+  val ls = "lib/compiler/driver/libraryscope.sml"
 
   fun m (id, class, issue, repl, note, catches, file, old, new) : mutant =
     {mutant = CompilerMutantList.m (id, class, "cache", file, note, issue, [(file, old, new)]),
@@ -45,8 +46,8 @@ struct
     m ("F2", "valFacts: knownBefore dropped", "", false, "",
        [("fact-known", "compiled [a.sml], wanted [a.sml b.sml]"), ("fp-oracle", "the oracle found fingerprints")],
        ub,
-       "     P.bool (w, IntMap.member (!Lower.knownBefore, stamp));\n     (* the global it is",
-       "     P.bool (w, false);\n     (* the global it is"),
+       "     P.bool (w, IntMap.member (!Lower.knownBefore, stamp));\n     P.bool (w, isSome (StampTable.find (Ty.setAgain, stamp)));\n     (* the global it is",
+       "     P.bool (w, false);\n     P.bool (w, isSome (StampTable.find (Ty.setAgain, stamp)));\n     (* the global it is"),
     m ("F3", "valFacts: globalAliases dropped", "", false, "",
        [("fact-alias", "compiled [a.sml], wanted [a.sml b.sml]"), ("fp-oracle", "the oracle found fingerprints")],
        ub,
@@ -115,6 +116,19 @@ struct
        ub,
        "(fn s => (workerFact (w, s); constantFact (w, s)))",
        "(fn s => workerFact (w, s))"),
+    (* the same facts in the hashes that say them of a global by the unit or
+       the body that names it (globalFacts) *)
+    m ("F19", "globalFacts: the constant a global is dropped", "", false, "",
+       [("fact-reexport", "compiled [a.sml b.sml], wanted [a.sml b.sml c.sml]"),
+        ("fact-inlfunctorconstant", "compiled [a.sml b.sml], wanted [a.sml b.sml c.sml]"), ("fp-oracle", "import.constantsBefore")],
+       ub,
+       "         workerFact (w, g); constantFact (w, g))\n    in\n      one g;",
+       "         workerFact (w, g))\n    in\n      one g;"),
+    m ("F20", "globalFacts: how a worker takes its arguments dropped", "", false, "",
+       [("fact-reexportworker", "compiled [a.sml b.sml], wanted [a.sml b.sml c.sml]"), ("fp-oracle", "import.across")],
+       ub,
+       "         workerFact (w, g); constantFact (w, g))\n    in\n      one g;",
+       "         constantFact (w, g))\n    in\n      one g;"),
     m ("U1", "usage: fixity not recorded", "1", false, "",
        [("S13", "expected compilation failure")],
        fx,
@@ -196,16 +210,31 @@ struct
        uc,
        "    @ (if not (StringMap.isEmpty (!Elaborate.inlineFunctors))\n       then [(\"inline\", String.concatWith \",\" (StringMap.keys (!Elaborate.inlineFunctors)))] else [])",
        "    @ []"),
+    m ("K11", "configuration: the settings' names dropped", "", false, "",
+       [("flag-alike", "shares a configuration with another setting of its value")],
+       us,
+       "(List.map (fn (n, v) => n ^ \" \" ^ v) settings)",
+       "(List.map #2 settings)"),
+    m ("K12", "a library's index: --or-patterns dropped", "", false, "",
+       [("flag-lib-or-patterns-unneeded", "exit 0 through the cache, 1 without")],
+       li,
+       "                              @ (if !Parser.orPatterns then [\"or-patterns\"] else []))",
+       "                              @ [])"),
     m ("C1", "broken: a unit still in the session no bar to a fingerprint", "21, 23", true, "",
        [("S75", "a cached unit linked against a unit the session replaced")],
        ub,
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)",
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)",
        "          b = i orelse (fp <> \"-\" andalso fingerprintAt (k, b) = SOME fp)"),
     m ("C2", "broken: a usage holds whatever its fingerprint", "", false, "",
        [("S3", "wanted [a.sml b.sml d.sml main.sml]"), ("mutate", "cache differential disagreements")],
        ub,
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)",
-       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, i))))"),
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)",
+       "          b = i orelse (fp <> \"-\" andalso not (isSome (StringMap.find (!byIdentity, unit))))"),
+    m ("C15", "a renamed name's binder: what its unit calls it dropped", "", false, "",
+       [("S135", "compiled [], wanted [main.sml]")],
+       ls,
+       "StringMap.insert (m, prefix ^ from, renamedBinder (unit, from))",
+       "StringMap.insert (m, prefix ^ from, unit)"),
     m ("C3", "absent: the units an entry's code names not looked for", "4", false, "",
        [("S99", "a global is set by no unit")],
        ub,
@@ -316,8 +345,8 @@ struct
     m ("A1", "a functor's ABI: another version", "", false, "",
        [("S128", "did not load into bin/rune's client")],
        el,
-       "  val functorAbiVersion = \"functor ABI 1\"",
-       "  val functorAbiVersion = \"functor ABI 2\""),
+       "  val functorAbiVersion = \"functor ABI 2\"",
+       "  val functorAbiVersion = \"functor ABI 3\""),
     m ("A2", "a functor's ABI: another calling convention", "", false, "",
        [("S128", "did not load into bin/rune's client")],
        el,
@@ -350,10 +379,12 @@ struct
        "())))"),
     (* the settings every file is lexed and parsed under, in the key of the
        input files' units alone, as before the owner's ruling of 2026-11-05:
-       a library's unit made under --or-patterns is taken without it *)
+       a library's unit made under --no-unicode-lints is taken without it.
+       One made under --or-patterns is not, whatever its key says: the
+       library's index is apart (K12), so that a build without the option
+       reads the file itself and refuses it (flag-lib-or-patterns) *)
     m ("K10", "unit settings: --or-patterns and --no-unicode-lints of the input files alone", "", false, "",
-       [("flag-lib-or-patterns", "exit 0 through the cache, 1 without"),
-        ("flag-lib-no-unicode-lints", "it prints other text through the cache")],
+       [("flag-lib-no-unicode-lints", "it prints other text through the cache")],
        mn,
        "((if isSome (StringMap.find (userNames, ident)) then inputSettings else [])\n                                  @ fileSettings @",
        "((if isSome (StringMap.find (userNames, ident)) then inputSettings @ fileSettings else [])\n                                  @"),

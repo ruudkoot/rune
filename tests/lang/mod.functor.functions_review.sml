@@ -5,7 +5,7 @@
    constructor of a parameter's datatype with an open constructor is no
    descriptor's test: the expansion kept its first branch (1 0 200 100 was
    5 0 200 100). An open constructor's test is a primitive of its own
-   (open_boxed). *)
+   (open_fits). *)
 functor OpenF (X : sig type s datatype t = C of s | E of int end) = struct
   fun f (n : int) = if n = 0 then X.E n else X.E 1
   fun g (n : int) = case n of 0 => X.E 100 | _ => X.E 200
@@ -105,17 +105,17 @@ structure H5 = HidesUnder (struct val k = 1 end)
 structure H6 = HidesUnder (struct val k = 5 end)
 val () = print (Int.toString (H5.run () + 10 * H6.run ()) ^ "\n")
 
-(* 5. A value of the program's own of the shape of an application's
-   marker was taken for one (a compiler crash). A marker is a primitive
-   of its own (functor_marker). *)
+(* 5. A value of the program's own of the type an application's names are
+   written as was taken for one's (a compiler crash). The names are the
+   type its function is used at. *)
 functor MarkF (X : sig val n : int end) = struct val m = X.n + 1 end
 structure MarkA = MarkF (struct val n = 1 end)
 val weird : (unit * unit) * (unit * unit) = RuneDynamic.cast ()
 val () = print (Int.toString MarkA.m ^ "\n")
 
 (* 6. A cast through unit and back at another type in the program's own
-   code, what RuneDynamic.cast is for, failed MidLint's rule of a record's
-   casts (D3), which holds of functor_cast alone. *)
+   code, what RuneDynamic.cast is for, failed MidLint's rule of the casts a
+   record's slots had (D3), which have none now. *)
 fun viaUnit (x : int * int) =
   let val u : unit = RuneDynamic.cast x val back : int * string = RuneDynamic.cast u in #1 back end
 val () = print (Int.toString (viaUnit (7, 8)) ^ "\n")

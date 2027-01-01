@@ -95,7 +95,7 @@ struct
             else if WideCharVector.sub (v, i) = newline then SOME i
             else index (v, Int.+ (i, 1))
           fun go (strm, acc) =
-            let val (v, strm') = input strm
+            let val (v, strm') = inputFor (strm, "inputLine")
             in
               if WideCharVector.length v = 0 then
                 case acc of
@@ -115,13 +115,14 @@ struct
     end
   end
 
-  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = WideCharVector)
+  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = WideCharVector
+                                             val chunk = StreamIO.chunk val past = StreamIO.past)
 
   type vector = WideString.string
   type elem = WideChar.char
   type substring = WideSubstring.substring
-  datatype instream = datatype Imperative.instream
-  datatype outstream = datatype Imperative.outstream
+  type instream = Imperative.instream
+  type outstream = Imperative.outstream
 
   val input = Imperative.input
   val any = WideChar.chr 0   (* no constant of WideChar.char: another compiler refuses one *)
@@ -154,13 +155,13 @@ struct
     fun notUtf8 (name, function) = raise IO.Io {name = name, function = function, cause = Fail "UTF-8"}
     fun isSurrogate n = Int.>= (n, 0xD800) andalso Int.<= (n, 0xDFFF)
     fun byte n = Char.chr (Int.mod (n, 256))
-    fun encode name c =
+    fun encode (name, function) c =
       let val n = WideChar.ord c
       in
         if Int.< (n, 0x80) then String.str (Char.chr n)
         else if Int.< (n, 0x800) then
           String.implode [byte (Int.+ (0xC0, Int.div (n, 64))), byte (Int.+ (0x80, Int.mod (n, 64)))]
-        else if isSurrogate n then notUtf8 (name, "output")
+        else if isSurrogate n then notUtf8 (name, function)
         else if Int.< (n, 0x10000) then
           String.implode [byte (Int.+ (0xE0, Int.div (n, 4096))),
                           byte (Int.+ (0x80, Int.mod (Int.div (n, 64), 64))),
@@ -172,7 +173,8 @@ struct
                           byte (Int.+ (0x80, Int.mod (n, 64)))]
       end
     (* the whole vector is encoded before a byte of it is written *)
-    fun encodeString (name, v) = String.concat (List.map (encode name) (WideString.explode v))
+    fun encodeString (name, v) =
+      String.concat (List.rev (WideCharVector.foldl (fn (c, acc) => encode (name, "output") c :: acc) [] v))
     val empty = WideCharVector.fromList []
 
     (* the reader of a stream of TextIO, in UTF-8: the bytes come in the
@@ -188,6 +190,12 @@ struct
         val bytes = ref ""            (* read from ins, decoded up to !at *)
         val at = ref 0
         val bad = ref false           (* what !at begins is not UTF-8 *)
+        val closed = ref false
+        (* "A reader is required to raise IO.Io if any of its functions, except
+           close or getPos, is invoked after a call to close": what is still in
+           bytes is not given then *)
+        fun opened function =
+          if !closed then raise IO.Io {name = name, function = function, cause = IO.ClosedStream} else ()
         fun malformed () = (bad := true; notUtf8 (name, "input"))
         fun readVec n =
           if Int.< (n, 0) then raise Size
@@ -210,10 +218,10 @@ struct
                 end
             end
       in
-        WideTextPrimIO.RD {name = name, chunkSize = 4096, readVec = SOME readVec, readArr = NONE,
-                           readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
-                           avail = fn () => NONE, getPos = NONE, setPos = NONE, endPos = NONE,
-                           verifyPos = NONE, close = fn () => TextIO.closeIn ins, ioDesc = NONE}
+        WideTextPrimIO.RD {name = name, chunkSize = 4096, readVec = SOME (fn n => (opened "readVec"; readVec n)),
+                           readArr = NONE, readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                           avail = fn () => (opened "avail"; NONE), getPos = NONE, setPos = NONE, endPos = NONE,
+                           verifyPos = NONE, close = fn () => (closed := true; TextIO.closeIn ins), ioDesc = NONE}
       end
     fun writer (outs, name) =
       let
@@ -229,14 +237,18 @@ struct
             notUtf8 raises; a vector too long to encode is the cause of one
             (streamio_fn.sml, the device) *)
          {write = fn v => (TextIO.output (outs, encodeString (name, v)); NONE) handle Size => SOME Size,
-          put = fn c => (TextIO.output (outs, encodeString (name, WideCharVector.fromList [c])); NONE)
-                        handle Size => SOME Size,
+          put = fn c => (TextIO.output (outs, encode (name, "output1") c); NONE)
+                        handle Size => SOME Size
+                             | IO.Io {name, cause, ...} => raise IO.Io {name = name, function = "output1", cause = cause},
           flush = fn () => TextIO.flushOut outs})
       end
     fun instreamOf (ins, name) = mkInstream (StreamIO.mkInstream (reader (ins, name), empty))
     fun outstreamOf (outs, name) =
       let val (w, device) = writer (outs, name)
-      in mkOutstream (StreamIO.mkOutstreamOver (w, IO.NO_BUF, device)) end
+      in
+        (* outs keeps what is written, in the mode that TextIO gave it *)
+        mkOutstream (StreamIO.mkOutstreamOver (w, TextIO.StreamIO.getBufferMode (TextIO.getOutstream outs), device))
+      end
   in
     fun openIn name = instreamOf (TextIO.openIn name, name)
     fun openOut name = outstreamOf (TextIO.openOut name, name)
@@ -249,13 +261,13 @@ struct
     val stdErr = outstreamOf (TextIO.stdErr, "<stdErr>")
   end
 
-  fun inputLine (InStream r) =
-    Imperative.shared (r, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
+  fun inputLine strm =
+    Imperative.shared (strm, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
 
   fun outputSubstr (strm, ss) = output (strm, WideSubstring.string ss)
 
   fun print s = (output (stdOut, s); flushOut stdOut)
 
-  fun scanStream scan (InStream r) =
-    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
+  fun scanStream scan strm =
+    Imperative.shared (strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

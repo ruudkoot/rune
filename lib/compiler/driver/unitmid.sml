@@ -21,8 +21,9 @@ struct
   val magic = "RBM"
   (* 6: a record's slots and a dynamic module's of the erased type, any,
      a cast's target (D12 of the mid-proposals roadmap); 7: Mid's JoinRec,
-     a tag of its own in MidCodec (mid-proposals M4) *)
-  val version = 7
+     a tag of its own in MidCodec (mid-proposals M4); 8: a record's slots
+     of their own types, and a functor's application at its names *)
+  val version = 8
 
   exception Bad of string
 
@@ -130,6 +131,7 @@ struct
       val () = (P.bytes (h, magic); P.nat (h, version); P.list P.string (h, identities);
                 List.app (fn n => P.nat (h, n)) counts; P.list P.string (h, List.map file files))
     in P.contents h ^ String.extract (s, !(#pos r), NONE) end
+    handle P.Bad m => raise Bad m
 
   (* ---- reading ---- *)
 
@@ -184,6 +186,7 @@ struct
       if P.atEnd r then () else raise Bad "bytes after a unit's Mid";
       um
     end
-    handle Overflow => raise Bad "a number out of range"
+    handle P.Bad m => raise Bad m
+         | Overflow => raise Bad "a number out of range"
          | Subscript => raise Bad "out of range"
 end

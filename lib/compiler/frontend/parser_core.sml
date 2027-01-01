@@ -61,6 +61,8 @@ struct
               else go rest
         in go names end
 
+      fun isGrouped (sp : Source.span) = Option.isSome (StampTable.find (groupedPatHeads, #start sp))
+
       fun isInfixId s =
         case M.lookupFixity (!fixenv, s) of
           Fixity.Nonfix => false
@@ -115,8 +117,26 @@ struct
                | _ => Error.bug "resolve: leftover items")
         end
 
+      (* the name a structure, a signature or a functor is declared or
+         specified by: alphanumeric (Sections 2.4 and 3.2) *)
+      fun moduleName what =
+        case next () of
+          ID s =>
+            if Ident.isSymbolic s then errAt (prevSpan (), "'" ^ s ^ "' cannot be the name of a " ^ what ^ ", which is alphanumeric")
+            else s
+        | t => errAt (prevSpan (), "expected " ^ what ^ " name but found '" ^ toString t ^ "'")
+
       (* ---------------------------------------------------------------- *)
       (* Types                                                             *)
+
+      (* the name a type is declared or specified by: not *, which stands
+         between the types of a tuple's (Section 2.4) *)
+      fun tyconName () =
+        case next () of
+          ID "*" => errAt (prevSpan (), "'*' cannot be the name of a type")
+        | ID s => s
+        | t => errAt (prevSpan (), "expected type constructor name but found '" ^ toString t ^ "'")
+
       fun parseTy () : ty =
         let
           val start = peekSpan ()
@@ -176,11 +196,8 @@ struct
                 fun field () =
                   let val lsp = peekSpan () val lab = parseLabel ()
                   in expect COLON; (lab, parseTy (), lsp) end
-                fun loop acc =
-                  if peek () = RBRACE then List.rev acc
-                  else let val f = field ()
-                       in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
-                val fields = loop []
+                fun loop acc = if peek () = COMMA then (advance (); loop (field () :: acc)) else List.rev acc
+                val fields = if peek () = RBRACE then [] else loop [field ()]
               in expect RBRACE; TyRecord (fields, spanFrom start, freshId ()) end
           | LPAREN =>
               let
@@ -206,7 +223,15 @@ struct
         case next () of
           ID s => if CharVector.all (fn c => Char.ord c < 128) s then s
                   else errAt (prevSpan (), "a record label is ASCII, and " ^ s ^ " is not")
-        | INT i => if IntInf.> (i, IntInf.fromInt 0) then IntInf.toString i else err "record label must be a positive integer"
+        | INT i =>
+            (* a numeral that does not start with 0 (Section 2.4): as long as it is written in decimal *)
+            let
+              val sp = prevSpan ()
+              val text = IntInf.toString i
+            in
+              if IntInf.> (i, IntInf.fromInt 0) andalso String.size text = #stop sp - #start sp then text
+              else errAt (sp, "a numeric record label is a decimal numeral that does not start with 0")
+            end
         | t => errAt (prevSpan (), "expected record label but found '" ^ toString t ^ "'")
 
       (* a sequence of type variables, each with its span *)
@@ -255,8 +280,9 @@ struct
           if peek () = AS then
             let
               val () = advance ()
-              fun asVar (PVar (([], v), _, _, _)) = SOME (v, NONE)
-                | asVar (PTyped (PVar (([], v), _, _, _), t, _, _)) = SOME (v, SOME t)
+              fun asVar (PVar (([], v), _, sp, _)) = if isGrouped sp then NONE else SOME (v, NONE)
+                | asVar (PTyped (p as PVar _, t, sp, _)) =
+                    if isGrouped sp then NONE else Option.map (fn (v, _) => (v, SOME t)) (asVar p)
                 | asVar _ = NONE
             in
               case asVar p of
@@ -280,7 +306,7 @@ struct
           fun app (f, a) =
             case f of
               PVar (id, _, sp, _) =>
-                if Option.isSome (StampTable.find (groupedPatHeads, #start sp)) then
+                if isGrouped sp then
                   errAt (sp, "only an unparenthesized constructor identifier can be applied in a pattern")
                 else PApp (id, ref NONE, a, Source.join (sp, spanOfPat a), freshId ())
             | _ => errAt (spanOfPat f, "only a constructor can be applied in a pattern")
@@ -302,7 +328,9 @@ struct
           | WIDESTRING s => (advance (); PScon (SWideString s, ref NONE, start, freshId ()))
           | CHAR c => (advance (); PScon (SChar c, ref NONE, start, freshId ()))
           | REAL _ => err "real constants are not allowed in patterns"
-          | ID s => (advance (); PVar (([], s), ref NONE, start, freshId ()))
+          | ID s =>
+              if isInfixId s then err ("infix identifier '" ^ s ^ "' must be prefixed with 'op' here")
+              else (advance (); PVar (([], s), ref NONE, start, freshId ()))
           | LONGID (p, s) => (advance (); PVar ((p, s), ref NONE, start, freshId ()))
           | OP =>
               (advance ();
@@ -320,8 +348,11 @@ struct
                   | _ =>
                     let
                       val fstart = peekSpan ()
+                      val numeric = case peek () of INT _ => true | _ => false
                       val lab = parseLabel ()
                     in
+                      (* a label alone, or with a type, is a variable too *)
+                      if numeric andalso peek () <> EQUALS then expect EQUALS else ();
                       if peek () = EQUALS then (advance (); SOME (lab, parsePat (), fstart))
                       else
                         let
@@ -334,13 +365,11 @@ struct
                           else SOME (lab, var, fstart)
                         end
                     end
-                fun loop (acc, flex) =
-                  if peek () = RBRACE then (List.rev acc, flex)
-                  else
-                    case field () of
-                      NONE => if peek () = RBRACE then (List.rev acc, true) else err "'...' must be the last field of a record pattern"
-                    | SOME f => if peek () = COMMA then (advance (); loop (f :: acc, flex)) else (List.rev (f :: acc), flex)
-                val (fields, flex) = loop ([], false)
+                fun loop acc =
+                  case field () of
+                    NONE => if peek () = RBRACE then (List.rev acc, true) else err "'...' must be the last field of a record pattern"
+                  | SOME f => if peek () = COMMA then (advance (); loop (f :: acc)) else (List.rev (f :: acc), false)
+                val (fields, flex) = if peek () = RBRACE then ([], false) else loop []
               in
                 expect RBRACE; PRecord (fields, flex, ref NONE, spanFrom start, freshId ())
               end
@@ -362,7 +391,10 @@ struct
                             val ps = loop [p]
                         in expect RPAREN; POr (ps, spanFrom start, freshId ()) end
                     else (expect RPAREN;
-                          (case p of PVar (_, _, sp, _) => StampTable.insert (groupedPatHeads, #start sp, true) | _ => ()); p)
+                          (case p of
+                             PVar _ => StampTable.insert (groupedPatHeads, #start (spanOfPat p), true)
+                           | PTyped (PVar _, _, _, _) => StampTable.insert (groupedPatHeads, #start (spanOfPat p), true)
+                           | _ => ()); p)
                   end
               end
           | LBRACKET =>
@@ -476,8 +508,10 @@ struct
                   in advance (); collect (Oper (s, M.lookupFixity (!fixenv, s), sp) :: acc) end
                 else collect (Atom (parseAtExp ()) :: acc)
             | EQUALS =>
-                let val sp = peekSpan ()
-                in advance (); collect (Oper ("=", M.lookupFixity (!fixenv, "="), sp) :: acc) end
+                if isInfixId "=" then
+                  let val sp = peekSpan ()
+                  in advance (); collect (Oper ("=", M.lookupFixity (!fixenv, "="), sp) :: acc) end
+                else collect (Atom (parseAtExp ()) :: acc)
             | t => if startsAtExp t then collect (Atom (parseAtExp ()) :: acc) else List.rev acc
           val items = collect []
           fun app (f, a) = EApp (f, a, Source.join (spanOfExp f, spanOfExp a), freshId ())
@@ -500,7 +534,8 @@ struct
           | CHAR c => (advance (); EScon (SChar c, ref NONE, start, freshId ()))
           | ID s => (advance (); EVar (([], s), ref NONE, start, freshId ()))
           | LONGID (p, s) => (advance (); EVar ((p, s), ref NONE, start, freshId ()))
-          | EQUALS => err "infix operator '=' used without arguments; use 'op ='"
+          (* made nonfix: where it is infix it is no atomic expression *)
+          | EQUALS => (advance (); EVar (([], "="), ref NONE, start, freshId ()))
           | OP =>
               (advance ();
                case next () of
@@ -514,11 +549,8 @@ struct
                 fun field () =
                   let val lsp = peekSpan () val lab = parseLabel ()
                   in expect EQUALS; (lab, parseExp (), lsp) end
-                fun loop acc =
-                  if peek () = RBRACE then List.rev acc
-                  else let val f = field ()
-                       in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
-                val fields = loop []
+                fun loop acc = if peek () = COMMA then (advance (); loop (field () :: acc)) else List.rev acc
+                val fields = if peek () = RBRACE then [] else loop [field ()]
               in
                 expect RBRACE;
                 (case fields of [] => ETuple ([], spanFrom start, freshId ()) | _ => ERecord (fields, spanFrom start, freshId ()))
@@ -682,20 +714,10 @@ struct
                 val plainBinds = List.rev (!plain)
                 val recBinds = List.rev (!recs)
                 val sp = spanFrom start
-                (* val pat = exp and rec valbind: the recursive bindings are
-                   elaborated before the others (they see the outer environment),
-                   then both are exported *)
-                fun recVars p =
-                  case recBindVars p of
-                    SOME (vs, _) => List.map (fn (v, _, vsp) => (v, vsp)) vs
-                  | NONE => errAt (spanOfPat p, "val rec requires a variable on the left-hand side")
-                val reexport =
-                  List.map (fn (v, vsp) => (PVar (([], v), ref NONE, vsp, freshId ()), EVar (([], v), ref NONE, vsp, freshId ())))
-                           (List.concat (List.map (fn (p, _) => recVars p) recBinds))
               in
-                if isRec then DValRec (tvs, plainBinds @ recBinds, sp, freshId ())
+                if isRec then DValRec (tvs, [], plainBinds @ recBinds, sp, freshId ())
                 else if List.null recBinds then DVal (tvs, plainBinds, sp, freshId ())
-                else DLocal ([DValRec (tvs, recBinds, sp, freshId ())], [DVal (tvs, plainBinds @ reexport, sp, freshId ())], sp, freshId ())
+                else DValRec (tvs, plainBinds, recBinds, sp, freshId ())
               end
           | FUN =>
               let
@@ -710,7 +732,7 @@ struct
               in
                 if peekAt 1 = EQUALS andalso peekAt 2 = DATATYPE then
                   let
-                    val name = case next () of ID s => s | _ => err "expected type constructor name"
+                    val name = tyconName ()
                     val () = expect EQUALS
                     val () = expect DATATYPE
                     val rhs = case next () of
@@ -794,7 +816,10 @@ struct
                             | _ => err "expected a structure name in _overload"
                 val literal =
                   case peek () of
-                    INT i => (advance (); OvBits (IntInf.toInt i))
+                    INT i =>
+                      if IntInf.< (i, IntInf.fromInt 1) orelse IntInf.> (i, IntInf.fromInt 64)
+                      then err "the width of an _overload must be between 1 and 64 bits"
+                      else (advance (); OvBits (IntInf.toInt i))
                   | ID "via" =>
                       (advance ();
                        case next () of
@@ -815,7 +840,7 @@ struct
                     STRUCTURE =>
                       let
                         val () = advance ()
-                        val name = case next () of ID s => s | _ => err "expected structure name"
+                        val name = moduleName "structure"
                         val () = expect COLON
                         val sg = parseSigexp ()
                         val () = expect EQUALS
@@ -834,7 +859,7 @@ struct
                       let
                         val () = advance ()
                         val bstart = peekSpan ()
-                        val name = case next () of ID s => s | _ => err "expected functor name"
+                        val name = moduleName "functor"
                         val (param, paramSig) = parseFunctorParam ()
                         val () = expect COLON
                         val sg = parseSigexp ()
@@ -856,7 +881,7 @@ struct
                   fun bind () : strbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected structure name"
+                      val name = moduleName "structure"
                       val ascription =
                         case peek () of
                           COLON => (advance (); SOME (parseSigexp (), false))
@@ -892,7 +917,7 @@ struct
                   fun bind () : sigbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected signature name"
+                      val name = moduleName "signature"
                       val () = expect EQUALS
                       val sg = parseSigexp ()
                     in {name = name, sigexp = sg, span = spanFrom bstart, id = freshId ()} end
@@ -910,7 +935,7 @@ struct
                   fun bind () : funbind =
                     let
                       val bstart = peekSpan ()
-                      val name = case next () of ID s => s | _ => err "expected functor name"
+                      val name = moduleName "functor"
                     in
                       if peek () = EQUALS then
                         (* functor F = _virtual (X : A) : B, a virtual functor,
@@ -970,10 +995,10 @@ struct
                 val dbs = loop [parseDatbind ()]
                 val tbs = if peek () = WITHTYPE then (advance (); parseTypbinds ()) else []
                 val () = expect WITH
-                val saved = !fixenv
+                (* its fixity directives hold after it too: Section 2.6 ends
+                   the scope of those of let and local alone *)
                 val decs = parseDecs Let
                 val () = expect END
-                val () = fixenv := saved
               in DAbstype (dbs, tbs, decs, spanFrom start, freshId ()) end
           | t =>
               if ctx = Top andalso (startsAtExp t orelse isPrefixStart t) then
@@ -1044,7 +1069,7 @@ struct
           val () = expect LPAREN
           val p =
             case (peek (), peekAt 1) of
-              (ID s, COLON) => (advance (); advance (); (SOME s, parseSigexp ()))
+              (ID _, COLON) => let val s = moduleName "structure" in advance (); (SOME s, parseSigexp ()) end
             | _ =>
               let
                 val sstart = peekSpan ()
@@ -1150,7 +1175,6 @@ struct
               ID s => s
             | OP => (case next () of ID s => s | EQUALS => "=" | _ => err "expected identifier after 'op'")
             | t => errAt (prevSpan (), "expected identifier but found '" ^ toString t ^ "'")
-          fun tyconName () = case next () of ID s => s | t => errAt (prevSpan (), "expected type constructor name but found '" ^ toString t ^ "'")
           fun andList f = let fun loop acc = if peek () = AND then (advance (); loop (f () :: acc)) else List.rev acc in loop [f ()] end
         in
           case peek () of
@@ -1230,7 +1254,7 @@ struct
                [SpecStructure (andList (fn () =>
                                            let
                                              val s = peekSpan ()
-                                             val n = case next () of ID s => s | _ => err "expected structure name"
+                                             val n = moduleName "structure"
                                              val () = expect COLON
                                              val sg = parseSigexp ()
                                            in (n, sg, spanFrom s) end), spanFrom start, freshId ())])
@@ -1292,7 +1316,7 @@ struct
             let
               val start = peekSpan ()
               val tvs = parseTyvarSeq ()
-              val name = case next () of ID s => s | _ => err "expected type constructor name"
+              val name = tyconName ()
               val () = expect EQUALS
               val t = parseTy ()
             in {tyvars = tvs, name = name, ty = t, span = spanFrom start, id = freshId ()} end
@@ -1303,9 +1327,8 @@ struct
         let
           val start = peekSpan ()
           val tvs = parseTyvarSeq ()
-          val name = case next () of ID s => s | _ => err "expected type constructor name"
+          val name = tyconName ()
           val () = expect EQUALS
-          val () = if peek () = BAR then advance () else ()
           fun conbind () =
             let
               val cstart = peekSpan ()
@@ -1397,10 +1420,12 @@ struct
             in
               case items of
                 [Atom a, Oper (s, _, _), Atom b] => (s, [PTuple ([a, b], Source.join (spanOfPat a, spanOfPat b), freshId ())])
-              | Atom (PVar (([], f), _, _, _)) :: rest =>
-                  (case rest of
-                     [] => err "function clause needs at least one argument pattern"
-                   | _ => (f, atoms rest))
+              | Atom (PVar (([], f), _, sp, _)) :: rest =>
+                  if isGrouped sp then errAt (sp, "expected function name")
+                  else
+                    (case rest of
+                       [] => err "function clause needs at least one argument pattern"
+                     | _ => (f, atoms rest))
               | Atom p :: _ => errAt (spanOfPat p, "expected function name")
               | Oper (s, _, sp) :: _ => errAt (sp, "infix identifier '" ^ s ^ "' must be prefixed with 'op' here")
               | [] => err "expected function clause"

@@ -164,6 +164,7 @@ handler:
   INT 1 1
   INT 2 0
   PRIM int_div 3 1 2
+  POPHANDLER
   JUMP @bad
 handler2:
   CATCH 4
@@ -220,6 +221,7 @@ f3:
   INT 1 0
   TAILCALLK &finish 1 1
 never:
+  CATCH 4
   JUMP @bad
 bad:
   CONST 1 %bad

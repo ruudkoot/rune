@@ -275,8 +275,11 @@ sig
 
   (* `print s` writes `s` to `stdOut` and flushes it.
 
-     The `print` of the top-level environment writes to the same block of
-     `stdOut`, but does not flush it at once (its note `print/kept`). *)
+     So each call is a write of the system's, and slow. A program that prints
+     much should use `output (stdOut, s)` and flush once: what it writes waits
+     in the stream's block, which is written when it is full, at a flush and
+     when the program ends. A buffered print is left for later. The `print` of
+     the top-level environment is this one. *)
   val print : vector -> unit
 
   (* `scanStream scan f` runs a scanner over `f` and moves `f` to where it stopped.

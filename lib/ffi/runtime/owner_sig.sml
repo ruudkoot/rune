@@ -24,6 +24,10 @@ sig
   val adopt : {pointer : RuneForeign.resource, destructor : destructor} -> owner
   (* `isClosed owner` refreshes its shared state from the native registry. *)
   val isClosed : owner -> bool
+  (* `destroys call` is whether an owner that is not closed has the prepared
+     `call` for its destructor, so that releasing `call` would leave it with
+     none. *)
+  val destroys : RuneForeign.resource -> bool
   (* `withBorrow owner body` guards one synchronous use of its raw identity.
 
      The borrowed identity must not outlive this use without an explicit raw

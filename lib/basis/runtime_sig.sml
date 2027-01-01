@@ -282,6 +282,12 @@ sig
      top-level export. *)
   val linkedUnits : unit -> string list
 
+  (* `linkedUnitSources ()` is the units of `linkedUnits ()` that say what
+     source they are of, each with the hash of it, in hexadecimal digits.
+
+     A unit made by an older compiler does not say. *)
+  val linkedUnitSources : unit -> (string * string) list
+
   (* `catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise
      `SML90.Interrupt` in the fiber that calls it from now on rather than
      end the program.

@@ -49,9 +49,10 @@ struct
               SOME t => let val t = Ty.fromTypes t in (gens t, t) end
             | NONE =>
                 if isSome (StampTable.find (Ty.exnArgs, g)) then ([], Ty.exnCon)
-                else case StampTable.find (!importedSchemes, g) of
-                       SOME s => s
-                     | NONE => bug ("global g" ^ Int.toString g ^ " has no type")
+                else case (StampTable.find (Ty.records, g), StampTable.find (!importedSchemes, g)) of
+                       (SOME t, _) => ([], t)
+                     | (NONE, SOME s) => s
+                     | (NONE, NONE) => bug ("global g" ^ Int.toString g ^ " has no type")
         in globalSchemes := IntMap.insert (!globalSchemes, g, s); s end
 
   (* What the translation of an expression is in:
@@ -72,8 +73,22 @@ struct
   fun own ({scope, ...} : state, t : Ty.ty) : int list =
     List.filter (fn a => not (IntMap.member (scope, a))) (gens t)
 
-  (* A value: an atom, or one step that makes it. *)
+  (* A value: an atom, or one step that makes it. Its type is a forall where
+     it is polymorphic as it is, not at types of its own: a slot of a
+     structure's record. *)
   datatype value = A of M.atom * Ty.ty | R of M.rhs * Ty.ty
+
+  (* The scheme a variable bound to a polymorphic value has, its forall's,
+     by other names than those in scope, which no binder binds again *)
+  fun schemeOf ({scope, ...} : state, t : Ty.ty) : M.scheme =
+    case Ty.view t of
+      Ty.Forall (vs, b) =>
+        if List.exists (fn v => IntMap.member (scope, v)) vs then
+          let val ws = List.map (fn _ => Ty.freshBound ()) vs
+          in (ws, Ty.subst (ListPair.foldl (fn (v, w, s) => IntMap.insert (s, v, Ty.gen w)) IntMap.empty (vs, ws)) b) end
+        else (vs, b)
+    | _ => ([], t)
+  fun isForall t = case Ty.view t of Ty.Forall _ => true | _ => false
 
   (* Where a value goes:
      * Ret: it is the value of the enclosing expression;
@@ -100,6 +115,7 @@ struct
     | M.Con _ => true
     | M.Select _ => true
     | M.Decon _ => true
+    | M.Prim ("global_read", _, _) => true
     | _ => false
 
   (* The value as an atom: a step is named first -- abstracting, where it
@@ -110,6 +126,8 @@ struct
     case v of
       A (a, t) => k (a, t)
     | R (r, t) =>
+        if isForall t then let val x = fresh () in M.Let (x, schemeOf (st, t), r, k (M.Var (x, []), t)) end
+        else
         let
           val x = fresh ()
           val tvs = if poly andalso isValue r then own (st, t) else []
@@ -137,6 +155,20 @@ struct
       fun scheme (st, x, t, value) =
         if value orelse isSome (StampTable.find (Ty.binders, x)) then (own (st, t), t) else ([], t)
 
+      (* what a join point of the program's takes: the schemes of its
+         parameters, a variable of the program's polymorphic there too (a
+         rule's, which several rows of its patterns reach), so that it is of
+         a forall's type *)
+      val joins : M.scheme list StampTable.table = StampTable.table 64
+      (* a jump there, each value abstracted over the variables its
+         parameter's scheme does *)
+      fun jump (j, xs) : M.exp =
+        let
+          fun go (a :: xs, ([], _) :: ss, given) = go (xs, ss, a :: given)
+            | go (a :: xs, s :: ss, given) = let val y = fresh () in M.Let (y, s, M.Atom a, go (xs, ss, M.Var (y, []) :: given)) end
+            | go (_, _, given) = M.Jump (j, List.rev given)
+        in go (xs, valOf (StampTable.find (joins, j)), []) end
+
       fun deliver (ctx : ctx, st : state, v : value) : M.exp =
         case ctx of
           Ret => M.Return (case v of A (a, _) => M.Atom a | R (r, _) => r)
@@ -145,7 +177,7 @@ struct
         | Bind (x, k) =>
             let
               val r = case v of A (a, _) => M.Atom a | R (r, _) => r
-              val s = scheme (st, x, typeOf v, isValue r)
+              val s = if isForall (typeOf v) then schemeOf (st, typeOf v) else scheme (st, x, typeOf v, isValue r)
             in M.Let (x, s, r, k s) end
         | Then k => k v
 
@@ -168,19 +200,42 @@ struct
         | NONE => bug ("v" ^ Int.toString x ^ " is not in scope")
       and use (make, x, (tyvars, t) : M.scheme, inst) : value =
         case (tyvars, inst) of
-          ([], _) => A (make (x, []), t)
+          ([], SOME i) =>
+            if Ty.isNames i andalso (case Ty.view t of Ty.Arrow _ => true | _ => false)
+            (* a functor's function, at the names of an application *)
+            then A (make (x, [i]), Ty.realise i t)
+            (* a slot of a record's type that abstracts over what the value
+               does not name *)
+            else if isForall i then R (M.Atom (make (x, [])), i)
+            else A (make (x, []), t)
+        | ([], NONE) => A (make (x, []), t)
         | (_, NONE) => A (make (x, List.map Ty.gen tyvars), t)
+        (* a slot of a record's, a forall: the polymorphic value itself, or
+           bound at that one, less general *)
         | (_, SOME i) =>
+            if isForall i then
+              if Ty.equal (Ty.forall (tyvars, t), i) then A (make (x, []), i)
+              else case Ty.instanceAt (Ty.forall (tyvars, t), i) of
+                     SOME ts => R (M.Atom (make (x, ts)), i)
+                   | NONE => bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString t ^ " used at " ^ Ty.toString i)
+            else
             (case Ty.match (t, i) of
                SOME s => A (make (x, List.map (fn a => case IntMap.find (s, a) of SOME u => u | NONE => Ty.gen a) tyvars), i)
              | NONE => bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString t ^ " used at " ^ Ty.toString i))
+      (* a global: a constant, but one that is set again (Ty.setAgain), whose
+         value is what it holds as the program comes there: a step, the
+         primitive global_read *)
+      and global (g, inst) : value =
+        case (use (M.Global, g, globalScheme g, inst), StampTable.find (Ty.setAgain, g)) of
+          (A (a, t), SOME ()) => R (M.Prim ("global_read", Ty.arrow (t, t), [a]), t)
+        | (v, _) => v
 
       fun exp (e : L.lexp, st : state, ctx : ctx) : M.exp =
         case e of
           L.Var x => deliver (ctx, st, varAtom (st, x, NONE))
-        | L.Global g => deliver (ctx, st, use (M.Global, g, globalScheme g, NONE))
+        | L.Global g => deliver (ctx, st, global (g, NONE))
         | L.Inst (L.Var x, t) => deliver (ctx, st, varAtom (st, x, SOME t))
-        | L.Inst (L.Global g, t) => deliver (ctx, st, use (M.Global, g, globalScheme g, SOME t))
+        | L.Inst (L.Global g, t) => deliver (ctx, st, global (g, SOME t))
         | L.Inst _ => bug "an instance of what is no variable"
         | L.Const (c, t) => deliver (ctx, st, A (M.Const (c, t), t))
         | L.Unit => deliver (ctx, st, A (M.Unit, Ty.unit))
@@ -215,7 +270,8 @@ struct
                                 case v of
                                   A _ => exp (b, st, ctx)
                                 | R (r, t) => M.Let (fresh (), ([], t), r, exp (b, st, ctx))))
-        | L.SetGlobal (g, a) => atom (a, st, fn (aa, _) => deliver (ctx, st, R (M.SetGlobal (g, aa), Ty.unit)))
+        | L.SetGlobal (g, a) =>
+            atom (a, st, fn (aa, t) => deliver (ctx, st, R (M.SetGlobal (g, instance (aa, t, #2 (globalScheme g))), Ty.unit)))
         | L.Tuple es => atoms (es, st, fn (xs, ts) => deliver (ctx, st, R (M.Tuple xs, Ty.tuple ts)))
         | L.Select (i, a) =>
             atom (a, st, fn (aa, t) =>
@@ -226,8 +282,7 @@ struct
             atom (a, st, fn (aa, at) =>
                             case openOf (t, tag) of
                               NONE => deliver (ctx, st, R (M.Con (tag, t, aa), t))
-                            | SOME {desc, con, ...} =>
-                                opened (ctx, st, desc, R (M.Con (tag, t, aa), t), con, Ty.arrow (at, t), aa, t))
+                            | SOME (con as {con = f, ...}) => opened (ctx, st, con, M.Con (tag, t, aa), (f, Ty.arrow (at, t)), aa, t))
         | L.Decon (tag, a) =>
             atom (a, st, fn (aa, t) =>
                             case Ty.view t of
@@ -236,8 +291,8 @@ struct
                                    SOME (SOME arg) =>
                                      (case openOf (t, tag) of
                                         NONE => deliver (ctx, st, R (M.Decon (tag, t, aa), arg))
-                                      | SOME {desc, decon, ...} =>
-                                          opened (ctx, st, desc, R (M.Decon (tag, t, aa), arg), decon, Ty.arrow (t, arg), aa, arg))
+                                      | SOME (con as {decon = f, ...}) =>
+                                          opened (ctx, st, con, M.Decon (tag, t, aa), (f, Ty.arrow (t, arg)), aa, arg))
                                  | _ => bug ("constructor " ^ Int.toString tag ^ " of " ^ Ty.toString t))
                             | _ => bug ("a deconstruction of what has type " ^ Ty.toString t))
         | L.ConTag a => atom (a, st, fn (aa, _) => deliver (ctx, st, R (M.ConTag aa, Ty.int)))
@@ -278,10 +333,15 @@ struct
                 let val arms = List.map (fn (k, e) => (k, exp (e, st, ctx))) arms
                 in M.Case (xa, arms, SOME (exp (d, st, ctx))) end))
         | L.Join (j, ps, b, sc) =>
-            branch (ctx, fn ctx =>
-                           M.Join (j, ps, exp (b, List.foldl (fn ((x, t), st) => bindLocal (st, x, ([], t))) st ps, ctx),
-                                   exp (sc, st, ctx)))
-        | L.Jump (j, args) => atoms (args, st, fn (xs, _) => M.Jump (j, xs))
+            let
+              val ps = List.map (fn (x, t) => (x, scheme (st, x, t, false))) ps
+              val () = StampTable.insert (joins, j, List.map #2 ps)
+            in
+              branch (ctx, fn ctx =>
+                             M.Join (j, List.map (fn (x, s) => (x, Ty.forall s)) ps,
+                                     exp (b, List.foldl (fn ((x, s), st) => bindLocal (st, x, s)) st ps, ctx), exp (sc, st, ctx)))
+            end
+        | L.Jump (j, args) => atoms (args, st, fn (xs, _) => jump (j, xs))
         | L.Raise a => atom (a, st, fn (aa, _) => M.Raise aa)
         | L.Handle (a, x, h) =>
             branch (ctx, fn ctx =>
@@ -306,41 +366,51 @@ struct
         | L.Mark (sp, a) => mark (sp, exp (a, at (sp, st), ctx))
         | L.Rest _ => bug "the rest of the program inside an expression"
 
-      (* (D4) a constructor whose layout a functor's
-         parameter leaves open, made or taken apart where its descriptor
-         is 0 as the specification reads it (fast), else by the body's
-         function for it (Translate.openFuns) *)
+      (* (D4) a constructor whose layout a functor's parameter leaves open,
+         made or taken apart as the specification reads it (fast) where its
+         descriptor says that it lies so, else by the body's function for it
+         (Translate.openFuns). open_fits, the test of a descriptor (an
+         imm_eq, Lower), only this makes: the expansion folds it
+         (Expand.openTest) *)
       and openOf (t : Ty.ty, tag : int) : Elaborate.openCon option =
         case Ty.view t of
           Ty.Con (stamp, _, _) => if Elaborate.hasOpen stamp then Elaborate.openAt (stamp, tag) else NONE
         | _ => NONE
-      and opened (ctx, st, desc, fast : value, f : int, fty : Ty.ty, aa : M.atom, res : Ty.ty) : M.exp =
+      and opened (ctx, st, {desc, fields, ...} : Elaborate.openCon, fast : M.rhs, (f, fty), aa : M.atom, res : Ty.ty) : M.exp =
         let
-          fun fa () = case varAtom (st, f, SOME fty) of A (a, _) => a | R _ => bug "a function of no atom"
+          val call = M.App ((case varAtom (st, f, SOME fty) of A (a, _) => a | R _ => bug "a function of no atom"), [aa])
+          val c = fresh ()
+          fun test (a, b) =
+            M.Let (c, ([], Ty.bool),
+                   M.Prim ("open_fits", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool),
+                           [M.Var (desc, []), M.Const (L.CInt (IntInf.fromInt fields), Ty.int)]),
+                   M.If (M.Var (c, []), a, b))
         in
-          case ctx of
-            (* a polymorphic variable bound to it, which a join point's
-               parameter could not be: the function alone, which tests the
-               descriptor itself *)
-            Bind (x, _) =>
-              if isSome (StampTable.find (Ty.binders, x)) andalso not (null (own (st, res)))
-              then deliver (ctx, st, R (M.App (fa (), [aa]), res))
-              else tested (ctx, st, desc, fast, fa (), aa, res)
-          | _ => tested (ctx, st, desc, fast, fa (), aa, res)
+          case own (st, res) of
+            [] => branch (ctx, fn ctx => test (deliver (ctx, st, R (fast, res)), deliver (ctx, st, R (call, res))))
+          (* a value over type variables that no binder around it binds: each
+             way gives it abstracted over them, to a join point whose
+             parameter is of the forall's type *)
+          | tvs =>
+              let
+                val j = fresh ()
+                val y = fresh ()
+                fun give r = let val z = fresh () in M.Let (z, (tvs, res), r, M.Jump (j, [M.Var (z, [])])) end
+              in
+                M.Join (j, [(y, Ty.forall (tvs, res))], deliver (ctx, st, A (M.Var (y, List.map Ty.gen tvs), res)),
+                        test (give fast, give call))
+              end
         end
-      and tested (ctx, st, desc, fast, fa, aa, res) =
-        branch (ctx, fn ctx =>
-                       let
-                         val c = fresh ()
-                       in
-                         (* open_boxed: the descriptor is 0 (an imm_eq, Lower),
-                            which only this makes, the test the expansion
-                            folds (Expand.openTest) *)
-                         M.Let (c, ([], Ty.bool),
-                                M.Prim ("open_boxed", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool),
-                                        [M.Var (desc, []), M.Const (L.CInt (IntInf.fromInt 0), Ty.int)]),
-                                M.If (M.Var (c, []), deliver (ctx, st, fast), deliver (ctx, st, R (M.App (fa, [aa]), res))))
-                       end)
+
+      (* a of type t at the type u: a polymorphic value of a variable's at
+         the types it has there *)
+      and instance (a : M.atom, t : Ty.ty, u : Ty.ty) : M.atom =
+        if not (isForall t) then a
+        else
+          case (a, Ty.instanceAt (t, u)) of
+            (M.Var (x, []), SOME ts) => M.Var (x, ts)
+          | (M.Global (g, []), SOME ts) => M.Global (g, ts)
+          | _ => bug ("a value of type " ^ Ty.toString t ^ " used at " ^ Ty.toString u)
 
       and atom (e, st, k) = exp (e, st, Then (fn v => atomize (st, true, v, k)))
 
@@ -446,11 +516,22 @@ struct
             | L.Unit => SOME (List.rev acc)
             | _ => NONE
           fun global (g, v) =
-            let val s as (tyvars, t) = globalScheme g
+            let
+              val s as (tyvars, t) = globalScheme g
+              val st = inFunction (top, tyvars)
+              (* a polymorphic slot of a record: the step where the slot is
+                 of the global's scheme, else bound first *)
+              fun slot v =
+                case v of
+                  R (r, u) =>
+                    if not (isForall u) orelse Ty.equal (u, Ty.forall s) then M.Return r
+                    else atomize (st, false, v, fn (a, u) => M.Return (M.Atom (instance (a, u, t))))
+                | A (a, _) => M.Return (M.Atom a)
             in
-              case fnOf v of
-                SOME (sp, p, _, body) => (true, M.Funs [fundef (sp, inFunction (top, tyvars), g, tyvars, p, t, body)])
-              | NONE => (false, M.Val (g, s, exp (v, inFunction (top, tyvars), Ret)))
+              case (fnOf v, v) of
+                (SOME (sp, p, _, body), _) => (true, M.Funs [fundef (sp, st, g, tyvars, p, t, body)])
+              | (NONE, L.Select _) => (false, M.Val (g, s, exp (v, st, Then slot)))
+              | (NONE, _) => (false, M.Val (g, s, exp (v, st, Ret)))
             end
           fun group ([], acc) = List.rev acc
             | group ((true, M.Funs [f]) :: rest, M.Funs fs :: acc) = group (rest, M.Funs (fs @ [f]) :: acc)
@@ -488,8 +569,7 @@ struct
                 case List.filter (fn a => not (IntMap.member (s, a))) gs of
                   [] => t
                 | out => Ty.subst (List.foldl (fn (a, m) => IntMap.insert (m, a, Ty.unit)) IntMap.empty out) t
-          fun outside (s, t) = case Ty.gens t of [] => false | gs => List.exists (fn a => not (IntMap.member (s, a))) gs
-        in if M.existsTypeIn outside d then #1 (M.mapTypesIn fix d) else d end
+        in if M.openTypes d then #1 (M.mapTypesIn fix d) else d end
 
       fun spine (e : L.lexp, acc : M.def list) : M.def list =
         case e of

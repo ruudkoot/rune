@@ -252,11 +252,31 @@ struct
                            ^ " --require " ^ required],
        env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 4500, pools = [],
        exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
+  (* The same on four files of a line each, over a store of their own that a
+     compile of them makes, from which the units come that no edit touches:
+     and again with a line more above the structure, when its unit comes from
+     the store too, and the alias's as it was written before; and again with
+     the alias made of another structure of one interface, which its client's
+     sidecar was not written under *)
+  val oracleAlias =
+    Test.needs ["bin/rune"]
+      (Test.it "alias"
+        {program = "/bin/sh",
+         args = ["sh", "-c", "r=\"$RUNE_TEST_ROOT\"; o=\"$r\"/tests/lsp/oracle; d=\"$RUNE_TEST_RUN\"/lsp-oracle; mkdir -p \"$d\";"
+                             ^ " cp -r \"$o\"/alias \"$d\"/ && for i in 1 2 3; do"
+                             ^ " [ $i = 3 ] && echo 'structure S = B' > \"$d\"/alias/alias.sml;"
+                             ^ " \"$r\"/bin/rune --units --build \"$d\"/alias/alias.build --cache-dir \"$d\"/alias/store -o \"$d\"/alias/alias.rbc"
+                             ^ " && \"$r\"/bin/runevm --jit=opt \"$r\"/bin/rune-lsp-oracle.rbc --lib \"$r\"/lib --build \"$d\"/alias/alias.build"
+                             ^ " --scenarios \"$o\"/alias.tsv --out \"$d\"/alias-$i.jsonl --focus --store \"$d\"/alias/store"
+                             ^ " --require stored,byneed,loaded || exit 1;"
+                             ^ " { echo '(* a line more *)'; cat \"$o\"/alias/defines.sml; } > \"$d\"/alias/defines.sml; done"],
+         env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 1000, pools = [],
+         exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree)
   val lspOracle =
     Test.tag "check"
       ((Components.tag ["lsp"] o Test.needs ["bin/runevm", "bin/rune-lsp-oracle.rbc"])
         (Test.describe "lsp-oracle"
-           [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE]))]))
+           [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE])), oracleAlias]))
 
   (* what tests require of the machine (D18; docs/testing.md, Requirements),
      with scripts/doctor.sh's hints *)
@@ -424,7 +444,8 @@ struct
       (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   (* a filtered run makes what its tests need and no more (testing-time's
      M8): what a dry run of heap/* and of one program of tests/lang on the
-     VM of gcbits would make *)
+     VM of gcbits would make; and the frozen Basis, for those that count on
+     its units *)
   val dryRunNeeds =
     Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
       [Test.it "dry-run-needs"
@@ -436,7 +457,10 @@ struct
                  ^ "case \" $h\" in *' bin/rune-heap-check '*) ;; *) echo \"FAIL heap/* would not make bin/rune-heap-check: $h\";; esac\n"
                  ^ "case \" $h\" in *' bin/rhc '*) echo \"FAIL heap/* would make bin/rhc: $h\";; esac\n"
                  ^ "g=$(\"$t\" run --dry-run 'lang/register-gcbits/basis.array_ops' | made) || exit 1\n"
-                 ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"],
+                 ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"
+                 ^ "set -- incremental/S1 cache-random/compiler compiler-mutants/cache-C8 scenarios/dist/frozen\n"
+                 ^ "c=$(\"$t\" run --dry-run \"$@\") || exit 1\n"
+                 ^ "for f; do echo \"$c\" | grep \"^run $f .* lib/cache/indexes[ )]\" > /dev/null || echo \"FAIL $f does not need lib/cache/indexes\"; done\n"],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 300,
          pools = [], exclusive = false, after = [], judge = Sh.failLines} : Run.command Test.tree]))
   (* the run's make (Run.prepare), in a tree of its own (--root) whose
@@ -522,7 +546,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), VMFiles.tree, IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -634,6 +658,7 @@ val () =
       case Workers.command args of SOME action => action () | NONE =>
       case Concurrency.command args of SOME action => action () | NONE =>
       case VMState.command args of SOME action => action () | NONE =>
+      case VMFiles.command args of SOME action => action () | NONE =>
       case PlChecks.command args of SOME action => action () | NONE =>
       case ScmChecks.command args of SOME action => action () | NONE =>
       case ClChecks.command args of SOME action => action () | NONE =>

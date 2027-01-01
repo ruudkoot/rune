@@ -208,7 +208,7 @@ struct
               val base=hex "140000000"
               val code=List.mapPartial (fn [at,kind,name] => if kind="T" orelse kind="t" then SOME (hex at-base,name) else NONE | _ => NONE)
                                        (said ("symbols",[tool "nm"]))
-              val at=case List.find (fn (_,name) => name="p_print") code of SOME (at,_) => at | NONE => raise Failed "no p_print"
+              val at=case List.find (fn (_,name) => name="p_file_write") code of SOME (at,_) => at | NONE => raise Failed "no p_file_write"
               val (jit,jitEnd)=case List.find (fn _ :: ".jit" :: _ => true | _ => false) (said ("sections",[tool "objdump","-h"])) of
                         SOME (_ :: _ :: size :: from :: _) => (hex from-base,hex from-base+hex size) | _ => raise Failed "no .jit"
               val (status,dir)=executeIn (setEnv ("RUNEVM_OPTIONS",options)) ("exe/@unwind/" ^ label) stage ""
@@ -222,7 +222,7 @@ struct
               val frames=List.map named (lines (read (dir ^ "/stdout")))
               val ()=write (dir ^ "/frames",String.concatWith "\n" frames ^ "\n")
               fun after (name : string) names = case names of [] => NONE | n :: rest => if n=name then SOME rest else after name rest
-          in need (case frames of "p_print" :: next :: _ => inner next | _ => false,label ^ ": the caller of p_print is not SML code: " ^ String.concatWith " " frames);
+          in need (case frames of "p_file_write" :: next :: _ => inner next | _ => false,label ^ ": the caller of p_file_write is not SML code: " ^ String.concatWith " " frames);
              need (isSome (Option.mapPartial (after "main") (after "jit_run" frames)),label ^ ": the walk does not go on to jit_run and main: " ^ String.concatWith " " frames) end
     in walk ("native",fn e => e,"",String.isSubstring "#");
        walk ("jit",setEnv ("RUNE_NATIVE_ONLY","1-1"),"--jit=all --jit-tier=2",fn n => n="(jit)") end

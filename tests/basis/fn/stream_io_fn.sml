@@ -180,6 +180,17 @@ struct
   val () = eqS (lab "input/Io-name-is-the-reader's", "broken",
                 fn () => let val (f, broken) = brokenInstream ["abc"]
                          in broken := true; R.ioName (fn () => ignore (S.input f)) end)
+  (* "the name of the function raising the exception": the one that is called,
+     also where it is made of another. *)
+  val () = eqSL (lab "input/Io-function", ["input", "input1", "inputN", "inputAll", "endOfStream"],
+                 fn () => let
+                            fun called g =
+                              let val (f, broken) = brokenInstream ["abc"]
+                              in broken := true; R.ioFunction (fn () => g f) end
+                          in
+                            [called (ignore o S.input), called (ignore o S.input1), called (fn f => ignore (S.inputN (f, 2))),
+                             called (ignore o S.inputAll), called (ignore o S.endOfStream)]
+                          end)
   (* "if an exception occurs during any Stream I/O operation, then the stream
      must leave itself in a consistent state, without losing or duplicating
      data" *)

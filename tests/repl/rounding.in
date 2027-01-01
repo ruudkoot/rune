@@ -1,0 +1,6 @@
+Real.fmt (StringCvt.SCI (SOME 20)) 0.3;
+IEEEReal.setRoundingMode IEEEReal.TO_POSINF;
+val x = 0.3;
+IEEEReal.setRoundingMode IEEEReal.TO_NEAREST;
+Real.fmt (StringCvt.SCI (SOME 20)) x;
+Real.== (x, 0.3);

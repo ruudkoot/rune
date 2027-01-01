@@ -14,6 +14,12 @@
                                                        or null
      shutdown     {}                                -> null, and the service ends
 
+   A request that is not answered so gets an error: -32700 where the line is
+   no JSON, -32600 where it names no method, -32601 for a method that is not
+   there, -32602 for parameters that are not as above, and -32603 where the
+   compile ended with nothing to say of a file, as where it cannot be read or
+   the options are wrong; standard error says why.
+
    Offsets are bytes of the text. Each request is answered by a child,
    forked for it: it compiles the program in units through the cache with
    the options the service was started with, as far as types (the Basis
@@ -218,21 +224,25 @@ struct
   fun field (Obj fs, k) = (case List.find (fn (k', _) => k' = k) fs of SOME (_, v) => v | NONE => Null)
     | field _ = Null
   fun int n = Num (JsonEmit.formatInt n)
-  fun strings j = case j of Arr js => List.mapPartial (fn Str s => SOME s | _ => NONE) js | _ => []
 
   (* ---- the answers ---- *)
 
   (* the program compiled as far as types, its file `path` the text given *)
   fun check (options : string list, params : json) : unit =
     let
-      val files = strings (field (params, "files"))
+      (* no option, which a name beginning with - would be read as *)
+      fun name (Str s) = if s = "" orelse String.isPrefix "-" s then raise Bad ("no file " ^ s) else s
+        | name _ = raise Bad "a file's name that is no string"
+      val files = case field (params, "files") of Arr (js as _ :: _) => List.map name js | _ => raise Bad "a request wants files"
       val () = case (field (params, "path"), field (params, "text")) of
                  (Str p, Str t) => Source.overlays := StringMap.insert (!Source.overlays, p, t)
                | _ => ()
       val () = Error.keep := true
       val () = Main.keepSyntax := true
+      val status = Main.main ("rune", options @ ["--units", "--typecheck-only"] @ files)
     in
-      ignore (Main.main ("rune", options @ ["--units", "--typecheck-only"] @ files))
+      if OS.Process.isSuccess status orelse List.exists (fn (severity, _, _) => severity = "error") (!Error.kept) then ()
+      else raise Fail "nothing was said of a file; standard error has why"
     end
 
   fun position (sp : Source.span) =
@@ -283,7 +293,7 @@ struct
       and dec d =
         case d of
           Ast.DVal (_, bs, _, _) => List.app (exp o #2) bs
-        | Ast.DValRec (_, bs, _, _) => List.app (exp o #2) bs
+        | Ast.DValRec (_, plain, recs, _, _) => List.app (exp o #2) (plain @ recs)
         | Ast.DFun (_, fs, _, _) => List.app (fn (f : Ast.fundef) => List.app (exp o #body) (#clauses f)) fs
         | Ast.DAbstype (_, _, ds, _, _) => List.app dec ds
         | Ast.DLocal (a, b, _, _) => (List.app dec a; List.app dec b)
@@ -295,6 +305,7 @@ struct
           Ast.StrStruct (ds, _, _) => List.app dec ds
         | Ast.StrAscribe (s, _, _, _, _) => strexp s
         | Ast.StrLet (ds, s, _, _) => (List.app dec ds; strexp s)
+        | Ast.StrApp (_, s, _, _) => strexp s
         | Ast.StrExport (_, _, s, _, _, _) => strexp s
         | _ => ()
       val () = List.app (fn (n, ds) => if n = path then List.app dec ds else ()) syntax
@@ -315,9 +326,13 @@ struct
                            ("methods", Arr (List.map Str ["diagnostics", "hover", "shutdown"]))]
     | "diagnostics" => (check (options, params); diagnostics ())
     | "hover" =>
-        (check (options, params);
-         case (field (params, "path"), field (params, "offset")) of
-           (Str p, Num off) => hover (p, valOf (Int.fromString off) handle Option => raise Bad "an offset")
+        (case (field (params, "path"), field (params, "offset")) of
+           (Str p, Num off) =>
+             if not (CharVector.all Char.isDigit off) then raise Bad "an offset"
+             else
+               (check (options, params);
+                (* past the end of any text there is nothing *)
+                case (Int.fromString off handle Overflow => NONE) of SOME n => hover (p, n) | NONE => Null)
          | _ => raise Bad "hover wants a path and an offset")
     | m => raise Bad ("no method " ^ m)
 
@@ -327,25 +342,28 @@ struct
 
   (* a request answered by a child of its own *)
   fun request (options : string list, line : string) : bool =
+    case SOME (parse line) handle Bad why => (failure (Null, ~32700, "not JSON: " ^ why); NONE) of
+      NONE => true
+    | SOME msg =>
     let
-      val msg = parse line handle Bad why => (failure (Null, ~32700, "not JSON: " ^ why); Obj [])
       val id = field (msg, "id")
       val method = case field (msg, "method") of Str m => m | _ => ""
     in
-      if method = "" then (if msg = Obj [] then () else failure (id, ~32600, "no method"); true)
+      if method = "" then (failure (id, ~32600, "no method"); true)
       else if method = "shutdown" then (reply (id, Null); false)
       else if not (List.exists (fn m => m = method) ["initialize", "diagnostics", "hover"])
       then (failure (id, ~32601, "no method " ^ method); true)
       else
         (TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr;
-         case Posix.Process.fork () of
-           NONE =>
+         case SOME (Posix.Process.fork ()) handle OS.SysErr (why, _) => (failure (id, ~32603, "no process to compile in: " ^ why); NONE) of
+           NONE => ()
+         | SOME NONE =>
              (reply (id, answer (options, method, field (msg, "params")))
               handle Bad why => failure (id, ~32602, why)
                    | e => failure (id, ~32603, "the compiler failed: " ^ exnMessage e);
               TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr;
               Posix.Process.exit 0w0)
-         | SOME pid =>
+         | SOME (SOME pid) =>
              (case Posix.Process.waitpid (Posix.Process.W_CHILD pid, []) of
                 (_, Posix.Process.W_EXITED) => ()
               | _ => failure (id, ~32603, "the compiler ended without an answer"));
@@ -364,8 +382,11 @@ struct
             end
     in loop () end
 
-  (* the entry point: --serve, else the compiler *)
+  (* the entry point: --serve, first but for the library's place, which the
+     wrapper gives before what it is given, else the compiler *)
   fun main (name : string, args : string list) : OS.Process.status =
-    if List.exists (fn a => a = "--serve") args then serve (List.filter (fn a => a <> "--serve") args)
-    else Main.main (name, args)
+    case args of
+      "--serve" :: options => serve options
+    | "--lib" :: dir :: "--serve" :: options => serve ("--lib" :: dir :: options)
+    | _ => Main.main (name, args)
 end

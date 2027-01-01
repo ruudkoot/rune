@@ -7,7 +7,7 @@
 | Signature | [`STREAM_IO`](../sig/STREAM_IO.md) |
 | Status | required |
 | Members | 29 |
-| Tests | 130 checks |
+| Tests | 131 checks |
 | Source | [lib/basis/binio.sml](../../../../lib/basis/binio.sml) |
 
 ## Synopsis
@@ -55,7 +55,7 @@ What each means is on [`STREAM_IO`](../sig/STREAM_IO.md); the types are this str
 | val | [`setBufferMode`](../sig/STREAM_IO.md#val-setbuffermode) | `outstream * IO.buffer_mode -> unit` |
 | val | [`setPosOut`](../sig/STREAM_IO.md#val-setposout) | `out_pos -> outstream` |
 
-<details><summary>Other implementations (21)</summary>
+<details><summary>Other implementations (23)</summary>
 
 - **MLton** &mdash; canInput on a stream whose elements input has already read answers SOME 0, which means end-of-stream (the noBlock predicate of stream-io.html)
 - **SML/NJ** &mdash; canInput on a stream whose reader would block answers SOME 0 (end-of-stream), not NONE, and the elements it reads ahead are lost to the stream
@@ -66,7 +66,9 @@ What each means is on [`STREAM_IO`](../sig/STREAM_IO.md); the types are this str
 - **MLKit** &mdash; filePosIn of a closed stream raises nothing (docs/bugreport/mlkit/TextIO.StreamIO.filePosIn/truncated-no-Io)
 - **SML/NJ** &mdash; getReader of a closed or truncated stream raises nothing
 - **SML/NJ** &mdash; getWriter of a closed stream raises nothing
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
 - **Poly/ML** &mdash; input lets the exception of the reader through instead of raising Io with it as the cause
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 - **Poly/ML** &mdash; inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it: the example of stream-io.html ("abc", end-of-stream, "defg") gives "abc" and then "" for good
 - **Poly/ML** &mdash; inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it as the definition by input does
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again

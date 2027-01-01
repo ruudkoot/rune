@@ -1,0 +1,38 @@
+(* after mid *)
+(abstract t 0)
+(abstract t/2 0)
+(funs
+  (fn g1 ((v1 : (t -> t) * t)) : t * unit "functor Mono"
+    (let (v2 : t) (select 1 v1)
+    (let (v3 : t -> t) (select 0 v1)
+    (let (v4 : t) (app v3 v2)
+    (return (tuple v4 ())))))))
+(funs
+  (fn g2 ((v5 : (forall ['a] 'a -> 'a) * t/2)) : int * (t/2 * unit) "functor Both"
+    (let (v6 : ['a] 'a -> 'a) (select 0 v5)
+    (let (v7 : (t/2 -> t/2) * t/2) (prim functor_view v5 : ((forall ['a] 'a -> 'a) * t/2) -> (t/2 -> t/2) * t/2)
+    (let (v8 : t/2 * unit) (app g1[{t -> t/2} * unit] v7)
+    (let (v9 : int) (app v6[int] 7)
+    (return (tuple v9 v8))))))))
+(funs
+  (fn g3 ['b] ((v10 : 'b)) : 'b "A.id"
+    (let (v11 : 'b) v10
+    (return v11))))
+(val g4 : int
+  (return 5))
+(val g5 : int * (int * unit)
+  (let (v12 : (forall ['a] 'a -> 'a) * int) (tuple g3 g4)
+  (return (app g2[{t/2 -> int} * unit] v12))))
+(val g6 : int
+  (return (select 0 g5)))
+(val g7 : int * unit
+  (return (select 1 g5)))
+(val g8 : int
+  (return (select 0 g7)))
+(val g9 : int * unit
+  (let (v13 : (int -> int) * int) (tuple g3[int] g4)
+  (return (app g1[{t -> int} * unit] v13))))
+(val g10 : int
+  (return (select 0 g9)))
+(val g11 : int
+  (return (prim int_add g8 g10 : (int * int) -> int)))

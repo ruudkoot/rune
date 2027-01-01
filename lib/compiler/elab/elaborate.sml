@@ -66,6 +66,14 @@ struct
                   code : int}   (* the global of its function *)
   val funs : funinfo StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Elaborate.funs", funs)
+
+  (* The structures and functors that the Basis Library keeps for itself, by
+     their names (LibraryScope.keep). They do what no program may:
+     RuneDynamic.cast gives a value whatever type is asked. Only a source that
+     may write _prim names one; a program's own structure or functor of such a
+     name is another, and is the program's. *)
+  val kept : {strs : env StringMap.map, funs : funinfo StringMap.map} ref = ref {strs = StringMap.empty, funs = StringMap.empty}
+  val () = CompilerState.cellRoot ("Elaborate.kept", kept)
   (* by a functor binding's id, for AstLint: the functor's signature, and
      the type counter where its body began, from which T' is the names E'
      has (generatedDeep) *)
@@ -254,6 +262,25 @@ struct
   fun deferCheck (f : unit -> unit) = if !reportMatches then pendingChecks := f :: !pendingChecks else ()
 
   fun err (sp, msg) = Error.error (sp, msg)
+
+  fun keptBack (what, name, sp) =
+    err (sp, what ^ " " ^ name ^ " is the Basis Library's own: only a file compiled with --allow-prim may name it")
+  (* path is that of a long name, from its first structure *)
+  fun keptStr (env, path, sp) =
+    case path of
+      s :: _ =>
+        if !allowPrim then ()
+        else (case StringMap.find (#strs (!kept), s) of
+                SOME own => (case StringMap.find (strs env, s) of
+                               SOME found => if sameStr (found, own) then keptBack ("structure", s, sp) else ()
+                             | NONE => ())
+              | NONE => ())
+    | [] => ()
+  fun keptFun (funid, code, sp) =
+    if !allowPrim then ()
+    else case StringMap.find (#funs (!kept), funid) of
+           SOME (FunInfo {code = own, ...}) => if code = own then keptBack ("functor", funid, sp) else ()
+         | NONE => ()
   (* An error after which the declaration is elaborated all the same, so
      that what it binds is bound and no use of it errs again: reported
      where errors are (recover), and the compile fails once the front end
@@ -261,15 +288,20 @@ struct
   fun errOn (sp, msg) = if !recover then Error.report (sp, msg) else err (sp, msg)
 
   fun unifyAt (sp, t1, t2, context) =
-    Unify.unify (t1, t2)
-    handle Unify.Unify reason =>
-      let
-        val printer = newPrinter ()
-        val s1 = toStringWith printer t1
-        val s2 = toStringWith printer t2
-      in
-        err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ reason ^ ")")
-      end
+    let
+      fun mismatch e =
+        let
+          val printer = newPrinter ()
+          val s1 = toStringWith printer t1
+          val s2 = toStringWith printer t2
+        in
+          err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ Unify.reasonWith printer e ^ ")")
+        end
+    in
+      Unify.unify (t1, t2)
+      handle e as Unify.Unify _ => mismatch e
+           | e as Unify.Tycons _ => mismatch e
+    end
 
   (* int and word constants awaiting the resolution of their type, for the
      check that the type can represent them *)
@@ -500,9 +532,10 @@ struct
   (* The type variables of a binding's type that Clos may generalise, before
      it does (those above the declaration's level, not generic), each once;
      and those of them it did, after: Witness.generalised. Taken so for a
-     binding of a group of several (val rec, fun ... and), where the
-     group's first generalisation marks the variables it shares with the
-     others generic; one alone notes them as it generalises (generalised) *)
+     binding of a declaration of several (... and ...), where the
+     declaration's first generalisation marks the variables it shares with
+     the others generic; one alone notes them as it generalises
+     (generalised) *)
   fun candidates (level : int, t : ty) : tvar ref list =
     let
       val found : tvar ref list ref = ref []
@@ -529,9 +562,23 @@ struct
       generalizeNoting (fn r => acc := r :: !acc) (level, t, sp);
       case !acc of [] => () | rs => Witness.generalisation (node, nodeSpan, List.rev rs)
     end
+  (* the bindings of one declaration generalised, all of it elaborated and
+     its expansive bindings' types lowered: of each its type, the span an
+     error is reported at, its node and the node's span; its candidates
+     taken before the declaration's first generalisation *)
+  fun generaliseAll (level : int, bindings : (ty * span * int * span) list) : unit =
+    case bindings of
+      [(t, sp, node, nodeSpan)] => generalised (level, t, sp, node, nodeSpan)
+    | _ =>
+        let val vss = List.map (fn (t, _, _, _) => candidates (level, t)) bindings
+        in
+          List.app (fn (t, sp, _, _) => generalizeBinding (level, t, sp)) bindings;
+          ListPair.app (fn ((_, _, node, nodeSpan), vs) => noteGeneralised (node, nodeSpan, vs)) (bindings, vss)
+        end
 
-  (* Section 2.9 and 3.5: identifiers that no binding or description may (re)bind. *)
-  val reservedVids = ["true", "false", "nil", "::", "ref"]
+  (* Section 2.9 and 3.5: identifiers that no binding or description may
+     (re)bind, and =, which Section 2.4 lets no program bind again. *)
+  val reservedVids = ["true", "false", "nil", "::", "ref", "="]
   fun checkBindable (name, sp, allowIt : bool) =
     if List.exists (fn r => r = name) reservedVids orelse (not allowIt andalso name = "it") then
       err (sp, "'" ^ name ^ "' cannot be rebound")
@@ -539,10 +586,12 @@ struct
 
   fun checkDupLabels (fields : (string * 'a * span) list, sp) =
     let
-      fun go [] = ()
-        | go ((l, _, _) :: rest) =
-          if List.exists (fn (l2, _, _) => l2 = l) rest then err (sp, "duplicate record label '" ^ l ^ "'") else go rest
-    in go fields end
+      (* the first that comes again *)
+      val (_, twice) =
+        List.foldr (fn ((l, _, _), (after, twice)) =>
+                       if StringMap.member (after, l) then (after, SOME l) else (StringMap.insert (after, l, ()), twice))
+                   (StringMap.empty, NONE) fields
+    in case twice of SOME l => err (sp, "duplicate record label '" ^ l ^ "'") | NONE => () end
 
   (* The type of a special constant. An int, word or real constant is
      overloaded over the types of its kind (Appendix E: the classes Int, Word
@@ -581,7 +630,9 @@ struct
     | TyCon (args, _, _, _) => List.foldl tyvarsOfTy acc args
     | TyArrow (a, b, _, _) => tyvarsOfTy (b, tyvarsOfTy (a, acc))
 
-  fun minusTyvars (vs, bound) = List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs
+  (* those of vs that a tyvarseq does not bind, before acc *)
+  fun addFree (vs, bound, acc) =
+    List.foldr addTyvar acc (List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs)
 
   (* The type variables occurring unguarded in a value declaration: those
      in it that are not inside a smaller value declaration. Variables bound
@@ -630,11 +681,11 @@ struct
     | DValRec _ => acc
     | DFun _ => acc
     | DType (tbs, _, _) =>
-        List.foldl (fn (tb : typbind, acc) => minusTyvars (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb)) @ acc) acc tbs
+        List.foldl (fn (tb : typbind, acc) => addFree (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb), acc)) acc tbs
     | DDatatype (dbs, tbs, _, _) =>
         List.foldl (fn (db : datbind, acc) =>
-                       minusTyvars (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
-                                    List.map #1 (#tyvars db)) @ acc)
+                       addFree (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
+                                List.map #1 (#tyvars db), acc))
                    (unguardedDec (DType (tbs, Source.noSpan, noId), acc)) dbs
     | DException (ebs, _, _) =>
         List.foldl (fn (ExnDecl (_, SOME t, _, _, _), acc) => tyvarsOfTy (t, acc) | (_, acc) => acc) acc ebs
@@ -647,7 +698,8 @@ struct
   fun unguardedValDec (d : dec) : string list =
     case d of
       DVal (_, binds, _, _) => List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] binds
-    | DValRec (_, binds, _, _) => List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] binds
+    | DValRec (_, plain, recs, _, _) =>
+        List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) [] (plain @ recs)
     | DFun (_, fs, _, _) =>
         List.foldl (fn (f : fundef, acc) =>
                        List.foldl (fn ({pats, resty, body, ...}, acc) =>
@@ -945,8 +997,8 @@ struct
   val () = CompilerState.cellRoot ("Elaborate.inBody", inBody)
   fun globalAt (top : bool) : bool = top andalso not (!inBody)
 
-  (* A structure's record at run time (D3): a tuple of its slots, each
-     cast to unit -- its values, exceptions (their constructors), and the
+  (* A structure's record at run time (D3): a tuple of its slots, each of
+     its own type (Translate.recordTy) -- its values, exceptions (their constructors), and the
      constructors, exceptions and primitives a value specification gave as
      values, by name; then each substructure's record, by name, a record of
      its own; at least two. A structure has one where it reaches a
@@ -954,14 +1006,14 @@ struct
      slots is in reach (shared); the parameter, the function's argument; a
      result, the body's, from which the application's variables are set.
      A reach is where a record is in reach: the variable that holds one,
-     and the substructures to go through, each by its place in the record
-     and the number of slots of its own *)
+     and the substructures to go through, each by its place in the record *)
   datatype record = Record of {vals : (string * valstatus) list, descs : desc list, strs : (string * record) list,
                                id : int option, shared : reach option}
   (* A parameter's record holds, after its values, a descriptor for each
-     constructor of a datatype it specifies whose layout it leaves open
-     (D4, openConstructors): the number of fields of the argument's
-     constructor, 0 where it boxes its argument. An argument's gives it, a
+     constructor of a datatype it specifies that the argument may lay out
+     otherwise than the specification reads it (D4, openConstructors): the
+     number of fields of the argument's constructor, 0 where it boxes its
+     argument. An argument's gives it, a
      constant, or the descriptor of the body it is made in where the
      argument's datatype is that body's parameter's; the parameter's are
      the function's variables *)
@@ -971,14 +1023,7 @@ struct
      datatype has then -- the one the expansion may have given it since
      (the review of M6, finding 2) *)
   and desc = DescLayout of {stamp : int, name : string, arity : int, tag : int} | DescVar of int
-  withtype reach = {var : int, global : bool, path : (int * int) list}
-
-  fun slotsOf (Record {vals, descs, strs, ...}) : int = List.length vals + List.length descs + List.length strs
-  (* a record of n slots: each slot of the erased type (anyTy), what the
-     slot's value is cast to, then units to make two, which the record's
-     tuple pads with *)
-  fun recordTyOf (n : int) : ty = tupleTy (List.tabulate (Int.max (n, 2), fn i => if i < n then anyTy else unitTy))
-  fun recordTy (r : record) : ty = recordTyOf (slotsOf r)
+  withtype reach = {var : int, global : bool, path : int list}
 
   (* the values of an environment that are slots: all but the
      constructors, which are the datatype's, the same in every instance *)
@@ -1019,7 +1064,7 @@ struct
         let
           val ss = List.map slot vals
           val cs = List.map sub strs
-          val key = case (ss, cs) of (x :: _, _) => x | ([], c :: _) => ~1000000000 - c | ([], []) => ~999999999
+          val key = case (ss, cs) of (x :: _, _) => x | ([], c :: _) => ~2 - c | ([], []) => ~1
           val same = List.find (fn (_, ss', ds', cs') => ss' = ss andalso ds' = descs andalso cs' = cs)
                                (getOpt (IntMap.find (!records, key), []))
         in
@@ -1038,6 +1083,11 @@ struct
 
   fun recordOf (e : env) : record =
     mkRecord (valSlots e, [], List.map (fn (n, s) => (n, recordOf s)) (StringMap.toList (strs e)), NONE)
+  (* the same of a signature's environment, for its slots' types alone,
+     never in reach *)
+  fun specRecord (e : env, descs : desc list) : record =
+    Record {vals = valSlots e, descs = descs, strs = List.map (fn (n, s) => (n, specRecord (s, []))) (StringMap.toList (strs e)),
+            id = NONE, shared = NONE}
 
   (* the record of an environment, each of its substructures' one in reach
      where there is one, and itself: a body's result, which gives back what
@@ -1061,17 +1111,16 @@ struct
         SOME i => if IntMap.member (!inReach, i) then () else inReach := IntMap.insert (!inReach, i, h)
       | NONE => ());
      ignore (List.foldl (fn ((_, sub), i) =>
-                           (register (sub, {var = #var h, global = #global h, path = #path h @ [(i, slotsOf sub)]}); i + 1))
+                           (register (sub, {var = #var h, global = #global h, path = #path h @ [i]}); i + 1))
                         (List.length vals + List.length descs) strs))
 
   (* The record an argument makes, its environment thinned to the
      parameter's signature (specE, as SigMatch.match realised it), with
      the descriptors given: one in reach where there is one. Each slot is
-     the argument's own -- a variable at its own scheme, which is cast to
-     unit -- as SigMatch.mergeInfo would give it but for the
-     specification's type, which is the argument's realised and would only
-     be kept (all but a primitive's, whose type at the specification picks
-     it) *)
+     the argument's own -- a variable at its own scheme, which Translate
+     makes the instance that the functor's function wants -- as
+     SigMatch.mergeInfo would give it but for the specification's type (all
+     but a primitive's, whose type at the specification picks it) *)
   fun argRecordOf (specE : env, actual : env, descs : desc list) : record =
     let
       fun get (m, n) = case StringMap.find (m, n) of SOME x => x | NONE => Error.bug ("argRecordOf: missing " ^ n)
@@ -1102,7 +1151,7 @@ struct
      the parameter's datatype and the tag, the variable of its descriptor,
      the functions that make and take apart such a constructor by it (con,
      decon), the datatype at its parameters and the constructor's argument *)
-  type openCon = {tycon : int, tag : int, desc : int, con : int, decon : int, dataTy : ty, argTy : ty, used : bool ref}
+  type openCon = {tycon : int, tag : int, fields : int, desc : int, con : int, decon : int, dataTy : ty, argTy : ty, used : bool ref}
   type functorCode = {func : int, param : int, paramRecord : record, result : record, opens : openCon list}
   (* an application's: the function, the argument's record (and the
      variable it is in reach by), the result's variable, whether a global,
@@ -1331,12 +1380,16 @@ struct
       | NONE => ()))
 
   (* The constructors whose layout a parameter's signature leaves open
-     (D4): of a datatype it specifies, one whose argument is one of its
+     (D4), of the datatypes it specifies: one whose argument is one of its
      abstract types, which the argument may realise as a tuple, laid out
-     flat where the specification reads it boxed. In the order of the
-     signature's types, then its structures', by name, each datatype's by
-     tag: the datatype, the tag and the constructor's scheme *)
-  fun openConstructors ({bound, env = pe, ...} : SigMatch.sigma) : (tycon * int * ty) list =
+     flat where the specification reads it boxed; and one whose argument is
+     a tuple, which it reads flat, and which boxes it where the argument's
+     datatype is one that a functor declared with a type of its parameter's
+     in that place (D5: instance). In the order of the signature's types,
+     then its structures', by name, each datatype's by tag: the datatype,
+     the tag, the constructor's scheme and the number of fields the
+     specification reads, 0 where it reads the argument boxed *)
+  fun constructorsRead ({bound, env = pe, ...} : SigMatch.sigma) : (tycon * int * ty * int) list =
     let
       val boundSet = List.foldl (fn (b : tycon, m) => IntMap.insert (m, #stamp b, ())) IntMap.empty bound
       fun isBound (c : tycon) = IntMap.member (boundSet, #stamp c)
@@ -1353,10 +1406,13 @@ struct
         List.mapPartial (fn (_, Con {scheme, info}) =>
                               (case prune scheme of
                                  TArrow (arg, _) =>
-                                   (case prune arg of
-                                      TCon (u, _) => if isBound u andalso not (isDatatype u) then SOME (#tag info, (c, #tag info, scheme))
-                                                     else NONE
-                                    | _ => NONE)
+                                   let fun of' fields = SOME (#tag info, (c, #tag info, scheme, fields))
+                                   in
+                                     case (prune arg, Ty.shapeOf arg) of
+                                       (_, SOME n) => of' n
+                                     | (TCon (u, _), NONE) => if isBound u andalso not (isDatatype u) then of' 0 else NONE
+                                     | _ => NONE
+                                   end
                                | _ => NONE)
                           | _ => NONE) cs
       fun byTag l = Types.sortBy (fn ((t, _), (u, _)) => t < u) l
@@ -1377,6 +1433,11 @@ struct
                        (seen, acc) (StringMap.toList tys)
         in List.foldl (fn ((_, e), x) => go (e, x)) (seen, acc) (StringMap.toList strs) end
     in List.rev (#2 (go (pe, (IntMap.empty, [])))) end
+  (* All but one read flat of a tag past those a descriptor's functions can
+     build: an argument that boxes that one is refused (descriptors), and
+     one that is read boxed is where the functor is declared *)
+  fun isOpenCon (_ : tycon, tag : int, _ : ty, fields : int) : bool = tag < Ty.flatTags orelse fields = 0
+  val openConstructors : SigMatch.sigma -> (tycon * int * ty * int) list = List.filter isOpenCon o constructorsRead
 
   (* What a virtual or dynamic functor's ABI is that its signatures do not
      say (D22), in its fingerprint with them: the ABI's version; the
@@ -1388,7 +1449,7 @@ struct
      constructor (openConstructors), then each substructure's record. A
      program and a module compiled by two compilers that make them
      otherwise are two ABIs, refused at link or load *)
-  val functorAbiVersion = "functor ABI 1"
+  val functorAbiVersion = "functor ABI 2"
   val functorConvention = "the function of the parameter's record to the result's, the one slot of the record exported"
   fun recordShape (e : env, descs : string list) : string =
     "(" ^ String.concatWith " " (List.map #1 (valSlots e) @ descs
@@ -1396,16 +1457,8 @@ struct
   fun functorShape (param : SigMatch.sigma, result : SigMatch.sigma) : string =
     String.concatWith "\000"
       [functorAbiVersion, functorConvention,
-       recordShape (#env param, List.map (fn (c, tag, _) => "#" ^ #name c ^ "." ^ Int.toString tag) (openConstructors param)),
+       recordShape (#env param, List.map (fn (c, tag, _, _) => "#" ^ #name c ^ "." ^ Int.toString tag) (openConstructors param)),
        recordShape (#env result, [])]
-  (* the type of a virtual or dynamic functor's function: of a record of the
-     parameter's slots, its descriptors' and its structures', to one of the
-     result's *)
-  fun functorTy (param : SigMatch.sigma, result : env) : ty =
-    TArrow (recordTyOf (List.length (valSlots (#env param)) + List.length (openConstructors param)
-                        + StringMap.size (strs (#env param))),
-            recordTyOf (List.length (valSlots result) + StringMap.size (strs result)))
-
   (* How the constructors of a datatype lie, by tag (Ty.elabLayout): what
      its specification's constructors give, an abstract type's argument
      boxed, or what the datatype that matched it was fixed to *)
@@ -1429,16 +1482,9 @@ struct
                                SOME (TyStr {fcn = TName c, cons = cs' as _ :: _}) =>
                                  let
                                    val wanted = consLayout cs
-                                   (* the datatype that matched, through an opaque name
-                                      for it: its layout fixed, or what its realised
-                                      types give *)
-                                   fun fixed (c : tycon) =
-                                     case IntMap.find (!Ty.pinned, #stamp c) of
-                                       SOME l => SOME l
-                                     | NONE => (case StampTable.find (Ty.realizations, #stamp c) of
-                                                  SOME (TName c') => fixed c'
-                                                | _ => NONE)
-                                   val given = case fixed c of SOME l => l | NONE => consLayout cs'
+                                   (* the layout of the datatype that matched: fixed, or
+                                      what its realised types give *)
+                                   val given = case Ty.pinnedLayout (#stamp c) of SOME l => l | NONE => consLayout cs'
                                  in
                                    case List.find (fn ((t, a), (_, b)) => a <> b) (ListPair.zip (wanted, given)) of
                                      SOME ((t, a), (_, b)) =>
@@ -1491,9 +1537,10 @@ struct
      datatype's layout of each (phi), or, where its datatype is the
      parameter's of the body the application is in, that body's
      descriptor *)
-  (* a functor's open constructors, by the global of its function, worked
-     out once: its parameter's signature does not change *)
-  val openMemo : (tycon * int * ty) list StampTable.table ref = ref (StampTable.table 64)
+  (* how a functor's parameter reads its constructors (constructorsRead), by
+     the global of its function, worked out once: its parameter's signature
+     does not change *)
+  val openMemo : (tycon * int * ty * int) list StampTable.table ref = ref (StampTable.table 64)
   val () = CompilerState.refRoot ("Elaborate.openMemo", openMemo, StampTable.copy)
   (* how a datatype's constructors lie, as the code's tables say
      (Ty.elabLayout); where no code is made a datatype a functor's parameter
@@ -1524,25 +1571,33 @@ struct
                                            IntMap.empty (layoutAt stamp)
                 in layouts := IntMap.insert (!layouts, stamp, byTag); byTag end
         in IntMap.find (byTag, tag) end
+      fun one (con as (c, tag, _, fields)) =
+        let
+          (* the argument's datatype, not a name an opaque ascription gave it *)
+          val a = case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
+                    SOME a => Ty.behind a
+                  | NONE => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c)
+          val outer = openAt (#stamp a, tag)
+          val given = case outer of
+                        SOME {fields, ...} => fields
+                      | NONE => (case layoutOfTag (#stamp a, tag) of SOME (SOME n) => n | _ => 0)
+        in
+          if fields = 0 andalso given > Ty.maxFlat then
+            err (sp, "the argument lays out a constructor of " ^ #name c ^ " in " ^ Int.toString given
+                     ^ " fields, more than the " ^ Int.toString Ty.maxFlat ^ " a descriptor may give")
+          else if not (isOpenCon con) then
+            if given = fields then NONE
+            else err (sp, "the argument boxes the argument of constructor " ^ Int.toString tag ^ " of " ^ #name c
+                          ^ ", which is past what a descriptor can build")
+          else SOME (case outer of
+                       SOME {desc, ...} => DescVar desc
+                     | NONE => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag})
+        end
     in
-      List.map (fn (c, tag, _) =>
-                  case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
-                    SOME a =>
-                      (case openAt (#stamp a, tag) of
-                         SOME {desc, ...} => DescVar desc
-                       | NONE =>
-                           (case layoutOfTag (#stamp a, tag) of
-                              SOME (SOME n) =>
-                                if n > Ty.maxFlat then
-                                  err (sp, "the argument lays out a constructor of " ^ #name c ^ " in "
-                                           ^ Int.toString n ^ " fields, more than the " ^ Int.toString Ty.maxFlat
-                                           ^ " a descriptor may give")
-                                else DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}
-                            | _ => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}))
-                  | _ => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c))
-               (case StampTable.find (!openMemo, code) of
-                  SOME l => l
-                | NONE => let val l = openConstructors paramSig in StampTable.insert (!openMemo, code, l); l end)
+      List.mapPartial one
+        (case StampTable.find (!openMemo, code) of
+           SOME l => l
+         | NONE => let val l = constructorsRead paramSig in StampTable.insert (!openMemo, code, l); l end)
     end
 
   (* ------------------------------------------------------------------ *)
@@ -1568,7 +1623,7 @@ struct
                 else ()
             | _ => ()
         in
-          (Env.noteUse (env,"t",longid,sp);case findTy (env, longid) of
+          (Env.noteUse (env,"t",longid,sp);keptStr (env, #1 longid, sp);case findTy (env, longid) of
             NONE => err (sp, "unbound type constructor: " ^ longidToString longid)
           | SOME (TyStr {fcn, ...}) =>
               if List.length args' <> fcnArity fcn then
@@ -1593,14 +1648,14 @@ struct
     List.foldl (fn ((n, v), e) => bindVal (e, n, v)) Env.empty bindings
 
   fun lookupCon (env, longid, sp) =
-    case findVal (env, longid) of
+    (keptStr (env, #1 longid, sp);case findVal (env, longid) of
       SOME (Con c) => (Env.noteUse (env,"v",longid,sp);SOME (Con c))
     | SOME (Exn e) => (Env.noteUse (env,"v",longid,sp);SOME (Exn e))
     | SOME _ => NONE                       (* values, including constructors that lost their status *)
     | NONE =>
         (case longid of
            ([], _) => NONE
-         | _ => err (sp, "unbound constructor: " ^ longidToString longid))
+         | _ => err (sp, "unbound constructor: " ^ longidToString longid)))
 
   fun elabPat (env, level, scope, isGlobal, p : pat, bound : (string * span) list ref)
       : ty * (string * valstatus) list =
@@ -1707,6 +1762,11 @@ struct
         | PLayered (name, tyopt, p, slot, sp, _) =>
             let
               val (stamp, tv, b) = bindVar (name, sp)
+              (* rule 43: an identifier of value status, or of none *)
+              val () = case findVal (env, ([], name)) of
+                         SOME (Con _) => err (sp, "constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | SOME (Exn _) => err (sp, "exception constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | _ => ()
               val () = slot := SOME (PIVar (stamp, isGlobal))
               val (tp, bs) = elab p
               val () = unifyAt (sp, tv, tp, "layered pattern")
@@ -1770,7 +1830,7 @@ struct
     (Env.noteExpression (e,env);case e of
       EScon (sc, slot, sp, n) => sconTy (level, sc, slot, sp, n)
     | EVar (longid, slot, sp, n) =>
-        (Env.noteUse (env,"v",longid,sp);case findVal (env, longid) of
+        (Env.noteUse (env,"v",longid,sp);keptStr (env, #1 longid, sp);case findVal (env, longid) of
            NONE => err (sp, "unbound variable or constructor: " ^ longidToString longid)
          | SOME (Val {scheme, stamp, global}) =>
              let val t = Unify.instantiate (level, scheme)
@@ -1809,12 +1869,28 @@ struct
         List.foldl (fn (e, _) => elabExp (env, level, scope, e)) unitTy es
     | ELet (decs, body, sp, _) =>
         let
-          val first = !tyconCounter
-          val delta = elabDecs (env, level, false, scope, decs)
-          val result = elabExp (plus (env, delta), level, scope, body)
-          val () = if !tyconCounter = first then ()
-                   else (Types.noEscape (first, sp, result); Env.noEscape (first, sp, env))
-        in result end
+          fun inside () =
+            let val delta = elabDecs (env, level, false, scope, decs)
+            in elabExp (plus (env, delta), level, scope, body) end
+          (* a let inside sees to its own names *)
+          fun declares d =
+            case d of
+              DDatatype _ => true
+            | DAbstype _ => true
+            | DLocal (a, b, _, _) => List.exists declares a orelse List.exists declares b
+            | _ => false
+        in
+          if not (List.exists declares decs) then inside ()
+          else
+            let
+              val first = !tyconCounter
+              val (result, bound) = Unify.bindingOuter inside
+            in
+              Types.noEscape (first, sp, result);
+              List.app (fn r => Types.noEscape (first, sp, TVar r)) bound;
+              result
+            end
+        end
     | EApp (f, a, sp, _) =>
         let
           val tf = elabExp (env, level, scope, f)
@@ -1935,24 +2011,33 @@ struct
       | _ => elabDecIn args
     end
 
+  (* Rule 25: the bindings pat = exp of a value declaration in scope, what
+     they bind and those of them to generalise (generaliseAll). The type of
+     an expansive one is lowered here, before any binding of the declaration
+     is generalised: they may share an explicit type variable *)
+  and plainBindings (env, level, top, scope, binds) =
+    let
+      val each =
+        List.map (fn (p, e) =>
+                     let
+                       val te = elabExp (env, level + 1, scope, e)
+                       val bound = ref []
+                       val (tp, bindings) = elabPat (env, level + 1, scope, globalAt top, p, bound)
+                       val () = unifyAt (spanOfPat p, tp, te, "val binding")
+                       val closes = nonexpansive e
+                       val () = if closes then () else Unify.lowerLevels (level, tp)
+                       (* 4.11: reported except for components of a top-level declaration *)
+                       val () = if top then () else deferCheck (fn () => Exhaust.checkBinding (p, spanOfPat p))
+                     in (bindings, if closes then [(tp, spanOfPat p, idOfPat p, spanOfPat p)] else []) end) binds
+    in (List.concat (List.map #1 each), List.concat (List.map #2 each)) end
+
   and elabDecIn (env, level, top, outerScope : scope, d : dec) : env =
     case d of
       DVal (tvs, binds, sp, _) =>
         let
           val (scope, scoped) = valScope (outerScope, tvs, d, level + 1, sp)
-          val allBindings =
-            List.map (fn (p, e) =>
-                         let
-                           val te = elabExp (env, level + 1, scope, e)
-                           val bound = ref []
-                           val (tp, bindings) = elabPat (env, level + 1, scope, globalAt top, p, bound)
-                           val () = unifyAt (spanOfPat p, tp, te, "val binding")
-                           val () = if nonexpansive e then generalised (level, tp, spanOfPat p, idOfPat p, spanOfPat p)
-                                    else Unify.lowerLevels (level, tp)
-                           (* 4.11: reported except for components of a top-level declaration *)
-                           val () = if top then () else deferCheck (fn () => Exhaust.checkBinding (p, spanOfPat p))
-                         in bindings end) binds
-          val flat = List.concat allBindings
+          val (flat, closing) = plainBindings (env, level, top, scope, binds)
+          val () = generaliseAll (level, closing)
           fun checkDups [] = ()
             | checkDups ((n, _) :: rest) =
               if List.exists (fn (m, _) => m = n) rest then err (sp, "duplicate variable '" ^ n ^ "' in val declaration")
@@ -1962,9 +2047,12 @@ struct
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv flat
         end
-    | DValRec (tvs, binds, sp, _) =>
+    | DValRec (tvs, plain, recs, sp, _) =>
         let
           val (scope, scoped) = valScope (outerScope, tvs, d, level + 1, sp)
+          (* rules 25 and 26: the plain bindings see nothing of the
+             declaration, the recursive ones each other alone *)
+          val (plainVars, closing) = plainBindings (env, level, top, scope, plain)
           fun isFn (EFn _) = true
             | isFn (ETyped (e, _, _, _)) = isFn e
             | isFn _ = false
@@ -1988,29 +2076,22 @@ struct
                                             slot := SOME (PIVar (stamp, globalAt top));
                                             (name, Val {scheme = tv, stamp = stamp, global = globalAt top})
                                           end) vars
-                         in (bindings, tv, tys, e, spanOfPat p, idOfPat p) end) binds
-          val allBindings = List.concat (List.map #1 prepared)
+                         in (bindings, tv, tys, e, spanOfPat p, idOfPat p) end) recs
+          val recVars = List.concat (List.map #1 prepared)
+          val allBindings = plainVars @ recVars
           fun checkDups [] = ()
             | checkDups ((n, _) :: rest) =
               if List.exists (fn (m, _) => m = n) rest then err (sp, "duplicate variable '" ^ n ^ "' in val rec declaration")
               else checkDups rest
           val () = checkDups allBindings
-          val env' = plus (env, bindingsToEnv allBindings)
+          val env' = plus (env, bindingsToEnv recVars)
         in
           List.app (fn (_, tv, tys, e, psp, _) =>
                        let
                          val () = List.app (fn t => unifyAt (psp, elabTy (env, scope, level + 1, t), tv, "val rec type annotation")) tys
                          val te = elabExp (env', level + 1, scope, e)
                        in unifyAt (spanOfExp e, tv, te, "val rec binding") end) prepared;
-          (case prepared of
-             [(_, tv, _, _, psp, node)] => generalised (level, tv, psp, node, psp)
-           | _ =>
-               (* each binding's candidates before the group's first generalisation *)
-               let val vss = List.map (fn (_, tv, _, _, _, _) => candidates (level, tv)) prepared
-               in
-                 List.app (fn (_, tv, _, _, psp, _) => generalizeBinding (level, tv, psp)) prepared;
-                 ListPair.app (fn ((_, _, _, _, psp, node), vs) => noteGeneralised (node, psp, vs)) (prepared, vss)
-               end);
+          generaliseAll (level, closing @ List.map (fn (_, tv, _, _, psp, node) => (tv, psp, node, psp)) prepared);
           checkGeneralised (scope, scoped, level, sp);
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv allBindings
@@ -2055,14 +2136,7 @@ struct
                          Exhaust.checkClauses (List.map #pats (#clauses f),
                                                List.map (fn (c : clause) => spanOfPat (List.hd (#pats c))) (#clauses f),
                                                #span f)))) prepared;
-          (case prepared of
-             [(_, _, tv, f : fundef)] => generalised (level, tv, sp, #id f, #span f)
-           | _ =>
-               let val vss = List.map (fn (_, _, tv, _) => candidates (level, tv)) prepared
-               in
-                 List.app (fn (_, _, tv, _) => generalizeBinding (level, tv, sp)) prepared;
-                 ListPair.app (fn ((_, _, _, f : fundef), vs) => noteGeneralised (#id f, #span f, vs)) (prepared, vss)
-               end);
+          generaliseAll (level, List.map (fn (_, _, tv, f : fundef) => (tv, sp, #id f, #span f)) prepared);
           checkGeneralised (scope, scoped, level, sp);
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv (List.map (fn (n, v, _, _) => (n, v)) prepared)
@@ -2138,7 +2212,9 @@ struct
                 List.foldl (fn ((cname, argOpt, csp), (acc, seen, args)) =>
                                let
                                  val () = checkBindable (cname, csp, false)
-                                 val () = if StringMap.member (seen, cname) then
+                                 (* one name for one constructor of the whole
+                                    declaration: Section 2.9 *)
+                                 val () = if StringMap.member (seen, cname) orelse StringMap.member (vals delta, cname) then
                                             err (csp, "duplicate constructor '" ^ cname ^ "'") else ()
                                  val tag = tagOf cname
                                  val (scheme, args) =
@@ -2163,10 +2239,13 @@ struct
                                delta (cons, #cons db), (tc, args) :: groups) end
           val (delta, groups) = List.foldl elabDatbind (Env.empty, []) tycons
           (* Maximise equality: a datatype of the group admits equality iff
-             every constructor argument does under the current assumption. *)
+             every constructor argument does under the current assumption.
+             Its parameters are taken to (Section 4.9); a type variable in
+             scope of an enclosing declaration does only as ''a. *)
           fun admitsUnder (assume : bool IntMap.map) (t : ty) : bool =
             case prune t of
-              TVar _ => true
+              TVar (ref (Unbound {kind = KRigid _, eq, ...})) => eq
+            | TVar _ => true
             | TCon (c, args) =>
                 (case IntMap.find (assume, #stamp c) of
                    SOME b => b andalso List.all (admitsUnder assume) args
@@ -2196,7 +2275,7 @@ struct
           realizeEnv (phi, plus (abbrevs, delta))
         end
     | DDatatypeRepl (name, longid, sp, _) =>
-        (case findTy (env, longid) of
+        (keptStr (env, #1 longid, sp);case findTy (env, longid) of
            SOME (ts as TyStr {cons, ...}) =>
              List.foldl (fn ((n, v), d) => Env.putOrigin (bindVal (d,n,v),"v",n,
                Env.originOf (env,"v",(#1 longid,n)))) (bindTyAt (Env.empty,name,ts,sp)) cons
@@ -2239,6 +2318,7 @@ struct
                            (checkBindable (name, sp, false);
                             if StringMap.member (vals delta, name) then
                               err (sp, "duplicate exception constructor '" ^ name ^ "' in one declaration") else ();
+                            keptStr (env, #1 longid, sp);
                             case findVal (env, longid) of
                               SOME (Exn {ty, info}) => (slot := SOME (PIExn info); bindValAt (delta, name, Exn {ty = ty, info = info},sp))
                             | SOME _ => err (sp, longidToString longid ^ " is not an exception constructor")
@@ -2249,9 +2329,10 @@ struct
         in elabDecs (plus (env, delta1), level, top, outerScope, d2) end
     | DOpen (ids, sp, _) =>
         List.foldl (fn ((path, name), delta) =>
-                       case findStr (env, path @ [name]) of
-                         SOME e => plus (delta, e)
-                       | NONE => err (sp, "unbound structure: " ^ longidToString (path, name))) Env.empty ids
+                       (keptStr (env, path @ [name], sp);
+                        case findStr (env, path @ [name]) of
+                          SOME e => plus (delta, e)
+                        | NONE => err (sp, "unbound structure: " ^ longidToString (path, name)))) Env.empty ids
     | DInfix _ => Env.empty
     | DInfixr _ => Env.empty
     | DNonfix _ => Env.empty
@@ -2366,7 +2447,7 @@ struct
                             | NONE => plus (env, pEnv)
               val param = freshStamp ()
               val opens =
-                List.map (fn (c, tag, scheme) =>
+                List.map (fn (c, tag, scheme, fields) =>
                             let
                               val (argTy, dataTy) = case prune scheme of
                                                       TArrow (a, r) => (a, r)
@@ -2375,7 +2456,7 @@ struct
                                                                                  ^ Int.toString tag ^ " of " ^ #name c
                                                                                  ^ " is past what a descriptor can build")
                                        else ()
-                              val o' = {tycon = #stamp c, tag = tag, desc = freshStamp (), con = freshStamp (),
+                              val o' = {tycon = #stamp c, tag = tag, fields = fields, desc = freshStamp (), con = freshStamp (),
                                         decon = freshStamp (), dataTy = dataTy, argTy = argTy, used = ref false}
                             in
                               if code then
@@ -2450,7 +2531,6 @@ struct
                                    (List.app (fn (_, ConAsVal {scheme, info}) => noteOpen (scheme, info) | _ => ()) vals;
                                     List.app (fn (_, r) => note r) strs)
                              in note resultRecord end
-                    val () = Ty.bindVar (func, TArrow (recordTy paramRecord, recordTy resultRecord))
                   in
                     bodies := StringMap.insert (!bodies, spanKey (#span b),
                                                 {func = func, param = param, paramRecord = paramRecord, result = resultRecord,
@@ -2463,7 +2543,7 @@ struct
                 case (#body b, !exported) of
                   (StrExport (_, _, _, slot, sp, _), SOME sigmaB) =>
                     slot := SOME {fingerprint = !functorFingerprint (sigma, sigmaB, functorShape (sigma, sigmaB)),
-                                  slots = DynRecord ([(func, functorTy (sigma, result), false)], []),
+                                  slots = DynRecord ([(func, DynFunctor)], []),
                                   via = dynamicVia (env, "export", sp), temp = 0, reloadable = false}
                 | _ => ()
             in
@@ -2513,17 +2593,22 @@ struct
               val (gen, hid) = generatedSplit (lo, result)
               val summary = {generated = gen, hidden = hid, result = placeholders result}
               val _ = noteModule (functorRecords, #id b, {sigma = sigma, summary = summary, lo = lo})
-              val func = freshStamp ()
-              val fty = functorTy (sigma, result)
+              val func = slotStamp from
               val temp = freshStamp ()
-              val () = if code then (Ty.bindVar (func, fty); Ty.bindVar (temp, recordTyOf 1)) else ()
+              (* its records, as the two signatures say them, for its type *)
+              val () =
+                if code then
+                  bodies := StringMap.insert (!bodies, spanKey (#span b),
+                                              {func = func, param = 0, opens = [], result = specRecord (result, []),
+                                               paramRecord = specRecord (pEnv, List.map (fn _ => DescVar 0) (openConstructors sigma))})
+                else ()
               val via = dynamicVia (env, case from of DynamicFile _ => "load" | _ => "take", sp)
             in
               (* loaded again (Dynamic.reload), the function is the new
                  module's: an application after it is of the new code, and
                  one before keeps its own types and slots *)
               slot := SOME {fingerprint = !functorFingerprint (sigma, sigmaB, functorShape (sigma, sigmaB)),
-                            slots = DynRecord ([(func, fty, false)], []), via = via, temp = temp, reloadable = true};
+                            slots = DynRecord ([(func, DynFunctor)], []), via = via, temp = temp, reloadable = true};
               (#name b, FunInfo {param = #param b, paramSig = sigma, binding = Env.originAt ("functor", #name b, #span b),
                                  summary = summary, code = func})
             end
@@ -2540,6 +2625,12 @@ struct
           Env.empty
         end
 
+  (* a fresh global for a slot of what a _virtual or a _dynamic gives, which
+     a module of a file sets again at each Dynamic.reload *)
+  and slotStamp (from : dynamicFrom) : int =
+    let val s = freshStamp ()
+    in case from of DynamicFile _ => StampTable.insert (Ty.setAgain, s, ()) | _ => (); s end
+
   (* RuneDynamic.load, .take or .export, which a dynamic module's boundary calls *)
   and dynamicVia (env, name, sp) : int =
     case findVal (env, (["RuneDynamic"], name)) of
@@ -2552,7 +2643,7 @@ struct
     case se of
       StrStruct (decs, _, _) => elabDecs (env, level, top, scope, decs)
     | StrId ((path, sname), sp, _) =>
-        ((Env.noteUse (env,"s",(path,sname),sp);case findStr (env, path @ [sname]) of
+        ((Env.noteUse (env,"s",(path,sname),sp);keptStr (env, path @ [sname], sp);case findStr (env, path @ [sname]) of
            SOME e => e
          | NONE => err (sp, "unbound structure: " ^ longidToString (path, sname))))
     | StrAscribe (se, sigexp, opaque, sp, n) =>
@@ -2566,7 +2657,8 @@ struct
          case StringMap.find (!funs, funid) of
            NONE => err (sp, "unbound functor: " ^ funid)
          | SOME (FunInfo {paramSig, summary, binding, code, ...}) =>
-             let val ()=if !Env.tracking then Env.emit ("f",([],funid),sp,binding) else ()
+             let val () = keptFun (funid, code, sp)
+                 val ()=if !Env.tracking then Env.emit ("f",([],funid),sp,binding) else ()
                (* rule 54: match the argument, then type the application by
                   the functor's signature *)
                val argEnv = elabStrexp (env, level, top, scope, arg)
@@ -2595,7 +2687,6 @@ struct
                    val res = freshSlots (g, realizeEnv (phi, result))
                    val r = freshStamp ()
                    val record = recordOf res
-                   val () = Ty.bindVar (r, recordTy record)
                    val arg = argRecordOf (specE, argEnv, descs)
                    (* a record made in a body, in reach for what comes after *)
                    val argVar = case arg of
@@ -2607,7 +2698,7 @@ struct
                  in
                    calls := StringMap.insert (!calls, spanKey sp, {func = func, arg = arg, argVar = argVar, result = r, global = g,
                                                                    record = record, bound = bound,
-                                                                   made = List.filter (fn (c, _) => IntMap.member (!Ty.datatypes, #stamp c))
+                                                                   made = List.filter (fn (c, _) => not (isSome (StampTable.find (Ty.realizations, #stamp c))))
                                                                                       fresh});
                    res
                  end
@@ -2667,20 +2758,20 @@ struct
              by name, then its substructures' records by name *)
           fun restamp (Env {vals, tys, strs,origins}) : env * dynamicRecord =
             let
-              val slots : (int * ty * bool) list ref = ref []
+              val slots : (int * dynamicSlot) list ref = ref []
               fun slotOf v =
                 case v of
                   Val {scheme, ...} =>
-                    let val s = freshStamp ()
-                    in Ty.bindVar (s, scheme); slots := (s, scheme, false) :: !slots;
+                    let val s = slotStamp from
+                    in Ty.bindVar (s, scheme); slots := (s, DynValue scheme) :: !slots;
                        Val {scheme = scheme, stamp = s, global = true}
                     end
                 | Exn {ty = t, info} =>
                     let
-                      val s = freshStamp ()
+                      val s = slotStamp from
                       val arg = case prune t of TArrow (a, _) => SOME a | _ => NONE
                     in
-                      Ty.bindExn (s, arg); slots := (s, t, true) :: !slots;
+                      Ty.bindExn (s, arg); slots := (s, DynExn) :: !slots;
                       Exn {ty = t, info = {name = #name info, stamp = s, isGlobal = true, hasArg = #hasArg info, builtin = NONE}}
                     end
                 | other => other
@@ -2691,7 +2782,6 @@ struct
             in (Env {vals = vals', tys = tys, strs = strs',origins=origins}, DynRecord (List.rev (!slots), List.map (#2 o #2) subs)) end
           val (e, slots) = restamp inst
           val temp = freshStamp ()
-          val () = Ty.bindVar (temp, case slots of DynRecord (vs, ss) => recordTyOf (length vs + length ss))
           (* a module may be loaded again (Dynamic.reload) where the
              signature has no abstract type: a value the program holds of
              one could be of another representation in the new module *)
@@ -2716,8 +2806,8 @@ struct
           fun collect (Env {vals, strs, ...}) : dynamicRecord =
             DynRecord (List.mapPartial (fn (n, v) =>
                                           case v of
-                                            Val {stamp, scheme, ...} => SOME (stamp, scheme, false)
-                                          | Exn {ty = t, info} => SOME (#stamp info, t, true)
+                                            Val {stamp, scheme, ...} => SOME (stamp, DynValue scheme)
+                                          | Exn {info, ...} => SOME (#stamp info, DynExn)
                                           | ConAsVal _ => err (sp, "_export: a constructor given as the value " ^ n ^ " is not supported")
                                           | ExnAsVal _ => err (sp, "_export: an exception given as the value " ^ n ^ " is not supported")
                                           | _ => NONE)
@@ -2745,7 +2835,7 @@ struct
              ElabStats.during ElabStats.Inst (fn () => SigMatch.instantiate sg))
          | NONE => err (sp, "unbound signature: " ^ n))
     | SigSig (specs, sp, _) => elabSpecs (env, specs)
-    | SigWhere _ =>
+    | SigWhere (_, _, sp, _) =>
         (* the clauses of a chain of where's, the innermost first, realised
            at once (SigMatch.whereStep) *)
         let
@@ -2760,7 +2850,7 @@ struct
               val body = elabTy (env, scope, 0, ty)
             in SigMatch.whereStep (sigma, phi, longid, TAbbrev (List.map #1 params, body), csp) end
         in
-          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses))
+          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses, sp))
         end
 
   and elabSpecs (env, specs : spec list) : SigMatch.sigma =
@@ -2888,6 +2978,34 @@ struct
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
 
+  (* The cells of a type that lead to a variable a later declaration of its
+     topdec may still determine -- one not generalised, or a flexible
+     record's -- each with what it holds: what a declaration that fails
+     bound of them is put back with the rest of the state *)
+  fun openCells (t : ty, acc : (tvar ref * tvar) list) : (tvar ref * tvar) list =
+    (step ();
+     case t of
+       TVar r =>
+         if List.exists (fn (r', _) => r' = r) acc then acc
+         else
+           (case !r of
+              v as Bound t' =>
+                (* one that leads to an open variable, met here or before *)
+                (case prune t' of
+                   TVar (ref (Unbound {level, kind, ...})) =>
+                     if level = genericLevel andalso (case kind of KFlex _ => false | _ => true) then acc
+                     else openCells (t', (r, v) :: acc)
+                 | _ => openCells (t', acc))
+            | v as Unbound {kind = KFlex (fields, _), ...} => List.foldl (fn ((_, a), acc) => openCells (a, acc)) ((r, v) :: acc) fields
+            | v as Unbound {level, ...} => if level = genericLevel then acc else (r, v) :: acc)
+     | TCon (_, args) => List.foldl openCells acc args
+     | TRecord fields => List.foldl (fn ((_, a), acc) => openCells (a, acc)) acc fields
+     | TArrow (a, b) => openCells (b, openCells (a, acc)))
+  fun openCellsOf (delta : env, acc) : (tvar ref * tvar) list =
+    StringMap.foldl (fn (e, acc) => openCellsOf (e, acc))
+                    (StringMap.foldl (fn (Val {scheme, ...}, acc) => openCells (scheme, acc) | (_, acc) => acc) acc (vals delta))
+                    (strs delta)
+
   (* What the last elabTop added to the environment, its declarations' in
      one: what the REPL echoes of a declaration (src/repl/session.sml). *)
   val lastDelta : env ref = ref Env.empty
@@ -2905,7 +3023,10 @@ struct
     in ElabStats.emit (Source.describe (spanOfDec d), kind, name, !Types.workLimit - !Types.workLeft) end
 
   fun elabTop (env : env ref, decs : dec list) : unit =
-    let val scopeEnd=ref 0
+    let
+      val scopeEnd=ref 0
+      (* of the declarations of the topdec so far, where failures are recovered from *)
+      val cells : (tvar ref * tvar) list ref = ref []
     in (lastDelta := Env.empty;
      (* types change again until finish *)
      SourceTy.settled := false;
@@ -2944,6 +3065,9 @@ struct
                          ((if flexByTopdec then settleFlex () else ());
                           if freeLater () then () else (closeAt (List.rev (!pendingClosed)); pendingClosed := []))
                        else ();
+                       if isSome saved then
+                         cells := openCellsOf (delta, List.foldl (fn ((r, _), acc) => openCells (TVar r, acc)) [] (!cells))
+                       else ();
                        if !ElabStats.on then stats d else ();
                        Witness.elaborated (idOfDec d, spanOfDec d, true);
                        if !lintRecords then tops := {dec = d, env = prior, delta = delta} :: !tops else ();
@@ -2953,7 +3077,7 @@ struct
                     NONE => go ()
                   | SOME s =>
                       go () handle Error.CompileError e =>
-                        (Types.stopWork (); restore s; Witness.elaborated (idOfDec d, spanOfDec d, false);
+                        (Types.stopWork (); restore s; List.app (fn (r, v) => r := v) (!cells); Witness.elaborated (idOfDec d, spanOfDec d, false);
                          Error.report e;
                          if Parser.endsTopdec (spanOfDec d) then
                            ((* a failure where the topdec ends came from its

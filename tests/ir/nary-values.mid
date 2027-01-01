@@ -1,0 +1,32 @@
+(* run: alone *)
+(* A function of two parameters given as a value to one that calls it with
+   one argument at a time, and bound to a variable: its closure is of the
+   curried type, and a call that gives it one argument is no call of the
+   function itself, whether the caller is copied for it (g2, which loops),
+   put in place of its call (g3) or the variable's use is. *)
+(funs
+  (fn g9 ((v90 : int)) : unit "show"
+    (let (v91 : string) (prim int_to_string v90 : int -> string)
+    (let (v92 : unit) (prim print v91 : string -> unit)
+    (return (prim print "\n" : string -> unit)))))
+  (fn g1 ((v0 : int) (v1 : int)) : int "add"
+    (return (prim int_add v0 v1 : (int * int) -> int)))
+  (fn g2 ((v2 : int -> int -> int) (v3 : int) (v4 : int)) : int "apply"
+    (let (v5 : bool) (prim int_le v3 0 : (int * int) -> bool)
+    (if v5
+      (let (v7 : int -> int) (app v2 v4)
+      (return (app v7 10)))
+      (let (v6 : int) (prim int_sub v3 1 : (int * int) -> int)
+      (return (app g2 v2 v6 v4))))))
+  (fn g3 ((v12 : int -> int -> int) (v13 : int)) : int "once"
+    (let (v17 : int -> int) (app v12 v13)
+    (return (app v17 20)))))
+(do ()
+  (let (v8 : int) (app g2 g1 5 7)
+  (let (v9 : unit) (app g9 v8)
+  (let (v18 : int) (app g3 g1 7)
+  (let (v19 : unit) (app g9 v18)
+  (let (v20 : int -> int -> int) g1
+  (let (v21 : int -> int) (app v20 5)
+  (let (v22 : int) (app v21 v8)
+  (return (app g9 v22))))))))))

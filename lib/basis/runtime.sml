@@ -152,13 +152,13 @@ struct
       | NONE => raise Fail ("Runtime.link: " ^ linkError' ())
 
     fun load file =
-      let val ins = BinIO.openIn file
-      in link (BinIO.inputAll ins before BinIO.closeIn ins) end
+      let
+        val ins = BinIO.openIn file
+        val bytes = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
+      in BinIO.closeIn ins; link bytes end
 
     val sourceMarker = "\001RuneSource:"
     fun linkedUnits () = List.filter (fn name => not (String.isPrefix sourceMarker name)) (linkedUnits' ())
-    (* Internal provenance for the compiler adapter, separate from public
-       unit names. An older/raw-linked program may carry no such record. *)
     fun linkedUnitSources () =
       List.mapPartial (fn name =>
         if not (String.isPrefix sourceMarker name) then NONE else

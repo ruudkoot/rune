@@ -154,7 +154,11 @@ precision bound. An operation that would make a number past it -- `+`, `*`,
 `pow`, `<<`, `fromString` and the rest -- raises `Size` before it makes
 anything, as does one that computes with a number past it (one an image saved
 under a larger budget brings back); a comparison reads a number's form alone,
-so the budget does not stop it. The check comes before GMP is asked for a
+so the budget does not stop it. The optimiser takes the budget to be the same
+for as long as the program runs: from `-O1` on, an operation done before an
+image was saved may stand for the same one on the same numbers after it, so
+that a program restored under a smaller budget goes on with that result where
+`-O0` works it out again and raises `Size`. The check comes before GMP is asked for a
 product, a shift or a power, and otherwise on the digits worked out in C
 memory before the heap is touched (`runtime/intinf.c`;
 `docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
@@ -909,7 +913,14 @@ to all of that.
   about 2% of its collections' instructions and 0.01% of a run's (the
   compiler compiling itself 0.16%). Where the program reruns (lazy ML's),
   the walk keeps the indirection's guard and gives no field a component
-  that is a suspension or an indirection. The low-pause collector's cycle
+  that is a suspension or an indirection, nor one of a tuple that the
+  selector still reaches through an indirection: a suspension that runs may
+  have written that, forced from inside, and write it again. The selector's
+  own field is given the tuple where the indirection may be shortcut, and
+  its component is taken from then on; `FORCE` enters it till then. A unit
+  may bring the first such suspension while the program runs: what was
+  reduced before that is right, since nothing wrote an indirection twice
+  until then. The low-pause collector's cycle
   reduces none. `FORCE` applies the same rule where the program meets a
   selector (`vm_selected`, `runtime/heap.c`; every engine: the two loops,
   the JIT's tiers): one whose tuple is evaluated is
@@ -918,7 +929,7 @@ to all of that.
   reduced either. A program's `--count` is then the same wherever its
   collections fall, which differs between the engines (tier 2 boxes reals
   otherwise, and fills its nursery otherwise) and with `--nursery`
-  (`hs/selectors`; D17's count).
+  (`hs/selectors`; D17's count); of a program that reruns it may differ.
 * **The collector's state is the program's** (`GcState`, and `GcRun`, what
   one collection remembers from its beginning to its end, in `VMShared`),
   where the next object goes is a worker's (`AllocState`), and what the
@@ -997,8 +1008,8 @@ Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
 stay ([language.md](language.md), `rt.tailcall`).
 
-`print` writes to the VM's file 1, as a stream of `TextIO` on the standard
-output does, and `print_err` to file 2 (*The files*), so that what a program
+`print` writes to the VM's file 1 and flushes it, as a stream of `TextIO` on the
+standard output does, and `print_err` writes to file 2 (*The files*), so that what a program
 writes through either stays in order, and what owns the file owns everything
 the program writes there (docs/plans/repl.md, D18 and M10).
 
@@ -1279,7 +1290,7 @@ by the structure `Fiber` of the Basis Library
   force of a suspension that another fiber is evaluating, which waits for its
   value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
   something outside the program ([below](#what-fibers-wait-for-outside)); the
-  poll after a `print` that left its file far behind ([The files](#the-files));
+  poll after a primitive `print` that left its file far behind ([The files](#the-files));
   or its end. What is ready runs first in, first out, on one worker; several have
   queues ([Which fiber runs](#which-fiber-runs-and-how-the-program-ends)). And the runtime takes the
   worker from a fiber that computes for long, at a call or a jump back
@@ -1463,7 +1474,8 @@ comes from outside, so a fiber that computes keeps one that waits for a time
 or a pipe from running for a quantum at most.
 
 **A wait at a poll.** One primitive leaves its wait to the fiber's next poll:
-`print`, which answers nothing and to which nothing is to be added
+`print`, which the programs of the other languages use (the `print` of
+Standard ML is `file_write` and `file_flush`), which answers nothing and to which nothing is to be added
 ([The files](#the-files)). It sets a bit of `Fiber.pending`
 (`fiber_waits_soon`), and the poll that finds it, whichever is the next, takes
 its instruction back as a turn does and has the fiber wait (`waits_behind`),
@@ -1728,7 +1740,7 @@ when the last of them begins to, goes to the fiber that asked for it: its wait
 is over, its operation cancelled, and `Interrupt` raised where it waited, also where a
 deadlock would be told otherwise. What the operation did before that is not
 lost: a read that has its bytes gives them, a write of which some has gone
-says how much, and the interrupt is raised at the next poll. What a `print`
+says how much, and the interrupt is raised at the next poll. What `print`
 or an output of a stream gave its file before it waited is the file's, and is
 written though the fiber is interrupted ([The files](#the-files)). An alarm goes to
 its fiber the same way, whether that runs, is ready or waits.
@@ -2572,7 +2584,7 @@ handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
 at its next poll; 4, that something waits in the running fiber for a poll of
 its -- a limit the program catches (*Limits a program catches*), an
-interrupt that was given to it, or a wait that a `print` left to it --, which
+interrupt that was given to it, or a wait that a primitive `print` left to it --, which
 makes the polls go to their slow paths; 8, the monitor's, that the fiber's turn
 is over ([Turns](#turns)), and 16, another worker's, that it stops the world or
 has put an interrupt into the fiber that runs here ([The stop](#the-stop)),
@@ -2656,7 +2668,7 @@ a `pause` in a function that C has called, is ended on another worker's by the s
 | in a park, with a time or without | its wait is over: an `unpark` that comes later is `false` |
 | behind the others from its own yield | |
 | in an operation of the system's, a sleep, or a child's wait | the operation is called off; it is heard of when that is over, and what it had brought by then is the program's: the primitive returns that, and the interrupt waits |
-| in line for a file, a lock of the library's, or at a poll for a `print` | it leaves the line; the read that a file has under way is called off where nobody else waits for it |
+| in line for a file, a lock of the library's, or at a poll for a primitive `print` | it leaves the line; the read that a file has under way is called off where nobody else waits for it |
 | waiting for a suspension that another fiber evaluates | it leaves the chain of those that wait, which stays as it is |
 | ready, for its wait is over or its turn was ended | nothing: the interrupt waits |
 | in `Posix.Process.pause` | the pause returns, and the interrupt is raised after it |
@@ -2755,8 +2767,8 @@ of C's is behind it. What waits to be written to it is in one of two places:
 
 * **in the runtime**, 4,096 bytes a file, what goes through a handle: `print`,
   the streams on the standard output and error, and `file_write`. So `print`
-  and a stream on the standard output keep their order and share a cost: a copy
-  into the buffer;
+  and a stream on the standard output keep their order and share a cost, a copy
+  into the buffer, to which `print` adds a write of the system's each time;
 * **in the heap**, what a stream of `TextIO` or `BinIO` on a file it opened has
   not written: a byte array of the stream's, of the same size, with a `ref` of
   how much of it waits, so that `output` calls no C until the array is full.
@@ -2771,7 +2783,7 @@ that finds bytes, or the end, does not write it: the runtime tries the read
 without waiting first (`sys_try_fd`), and only where something waits to be
 written. A regular file has no such wait, and `Posix.IO`'s reads of
 descriptor 0 are the system's call and nothing more, as its writes of
-descriptor 1 pass what `print` has kept. The
+descriptor 1 pass what waits there. The
 standard error is written at once, and what waits for the standard output
 before it. A write that fails, on a full device, leaves in the buffer what was
 not taken, for the next flush to try again and to tell of.
@@ -2849,7 +2861,7 @@ The write's primitive does not wait itself. `file_write`, `file_flush` and
 `file_close` say false with an error number of 0 where the bytes are under
 way, and the library then calls `file_wait`, which stands in the file's line
 until all that was given up to then has gone. So a write that has room, which
-is nearly every one, costs what it does without fibers. `print` answers
+is nearly every one, costs what it does without fibers. The primitive `print` answers
 nothing, so nobody could wait for it there: where the file is more than a
 buffer behind after it, its fiber waits at its next poll until that is so no
 more ([Turns](#turns)). A program that prints faster than its reader reads has
@@ -2934,7 +2946,11 @@ fibers use it (`lib/basis/runelock.sml`).
   error have none: each of their outputs is one primitive, which puts it into
   the VM's buffer whole. An imperative input stream has none either: it is a
   cell that holds what is left, which is changed by a compare and swap, and
-  who finds it changed begins again from what is left then.
+  who finds it changed begins again from what is left then. While there is one
+  fiber, what `input1` leaves is a place in the chunk that it read, which the
+  next `input1` moves on without a word to anyone; every other operation, and
+  every one once there are fibers, takes that place for the stream that begins
+  there and puts a stream of its own in the cell.
 * **What is closed is closed once.** A stream, a directory, a region of shared
   memory and a terminal are marked closed by a compare and swap, and who
   makes the mark closes the descriptor: a second close would be of what
@@ -2983,8 +2999,8 @@ and D5). Five calls of the system layer (`runtime/sys/sys.h`), behind the
 primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
 `term_read`:
 
-* **Raw mode.** `term_enter` saves what the terminal was, once, and makes
-  it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
+* **Raw mode.** `term_enter` saves what the terminal was, where it is not
+  one that it holds already, and makes it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
   a newline written is still a carriage return and a newline; on Windows
   the console's input with VT input on, the window's size records, and no
   line, echo or processed input, so that Ctrl-C is the byte 3 there as it
@@ -3009,7 +3025,8 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   on POSIX in the handlers of `SIGTERM`, `SIGHUP` and `SIGQUIT`, which then
   end the process by the signal's own action. They are installed only
   where the signal's action was the default, and use `tcsetattr` and
-  `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
+  `write` alone, which a signal handler may, and without waiting for a
+  terminal that is stopped. `SIGTSTP` puts the terminal
   back and stops; `SIGCONT` makes it raw again and counts a resize, since
   the screen may have changed meanwhile.
 * **Its output comes first.** To enter and to leave, and `tcsetattr` with
@@ -3291,9 +3308,13 @@ running in compiled code.
 
 `runevm` treats a `.rbc` file as untrusted input (a native executable the
 bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
-index is checked before anything runs, and a file that does not pass is
-refused with a message and status 2; `tests/runtime`, part of `make test`, is a
-suite of crafted files and command lines that must all be refused so. A file
+index is checked before anything runs, and so are the balance of the stack
+and of the handlers and the number of arguments that a closure takes; a file that does not pass is
+refused with a message and status 2 ([bytecode.md](bytecode.md), *What is
+checked*). What the types of its values are is trusted, and it does what a
+program may: the VM is no sandbox (*What is trusted*, there). `vm-files/bytecode`
+and `low-level/basic/vm-refusals` are suites of crafted files and command
+lines that must all be refused so. A file
 of another bytecode version is refused as well.
 
 A running program may grow: `Runtime.link` (the primitive `rt_link`)

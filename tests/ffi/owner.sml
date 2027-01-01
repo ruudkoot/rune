@@ -81,6 +81,23 @@ struct
   val ()=releaseSecond()
   val ()=check("release remains harmless after native destruction",ForeignOwner.isClosed owner)
   val ()=check("closed retained lease rejected",closed(fn()=>ignore(ForeignOwner.retain owner)))
+  (* the next allocation has its address, as a rule *)
+  val lost=adopt()
+  val ()=ForeignOwner.withBorrow lost(fn pointer=>ignore(RuneForeign.dispose{resource=pointer,call=freeCall,failure=RuneForeign.Zero,
+    arguments=[RuneForeign.Address(SOME pointer),RuneForeign.Signed 0]}))
+  val next=adopt()
+  val ()=check("an object that another call destroyed has no owner",ForeignOwner.isClosed lost andalso not(ForeignOwner.isClosed next))
+  val ()=ForeignOwner.close next
+  val session=ForeignGenerated.create{libraries=[hd(CommandLine.arguments())],target=RuneForeign.target(),descriptors=
+    [{name="copy",symbol="rf_copy",abi=0,result=RuneForeign.Pointer,arguments=[RuneForeign.Pointer]},
+     {name="free",symbol="rf_checked_free",abi=0,result=RuneForeign.SInt32,arguments=[RuneForeign.Pointer,RuneForeign.SInt32]}]}
+  val made=valOf(#pointer(ForeignGenerated.invoke session "copy" [RuneForeign.Address(SOME(ForeignMemory.raw input))]))
+  val owner=ForeignOwner.adopt{pointer=made,destructor={call=ForeignGenerated.prepare session "free",failure=RuneForeign.Zero,
+    arguments=fn pointer=>[RuneForeign.Address(SOME pointer),RuneForeign.Signed 0]}}
+  val ()=check("a session does not close under an owner that its call destroys",busy(fn()=>ForeignGenerated.close session))
+  val ()=ForeignOwner.close owner
+  val ()=check("the owner still has its destructor",count()=0 andalso ForeignOwner.isClosed owner)
+  val ()=ForeignGenerated.close session
   val ()=ForeignMemory.release input
   val ()=List.app(fn(call,symbol)=>(RuneForeign.release call;RuneForeign.release symbol))(!calls)
   val ()=RuneForeign.release library

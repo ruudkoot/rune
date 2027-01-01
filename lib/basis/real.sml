@@ -92,7 +92,7 @@ struct
   (* "If r = t then it returns r": ~0.0 for nextAfter (~0.0, 0.0), where C's
      nextafter returns t *)
   local val next = _prim "real_next_after" : real * real -> real
-  in fun nextAfter (r, t) = if r == t orelse not (isFinite r orelse isNan r) then r else next (r, t) end
+  in fun nextAfter (r, t) = if isNan t then t else if r == t orelse not (isFinite r orelse isNan r) then r else next (r, t) end
 
   fun checkFloat r = if isNan r then raise Div else if isFinite r then r else raise Overflow
 
@@ -135,7 +135,7 @@ struct
 
     (* Correctly rounded: the 55 leading bits (53, a guard bit and one more),
        the lowest of them set when a lower bit is (a sticky bit), are converted
-       and scaled. *)
+       and scaled, with the sign, which says which way is up. *)
     fun fromLargeInt (i : IntInf.int) =
       let
         val a = IntInf.abs i
@@ -149,8 +149,8 @@ struct
             val top = IntInf.~>> (a, shift)
             val top = if IntInf.compare (IntInf.<< (top, shift), a) = EQUAL then top
                       else IntInf.orb (top, IntInf.fromInt 1)
-            val r = ldexp (fromInt (IntInf.toInt top), Int.- (k, 54))
-          in if Int.< (IntInf.sign i, 0) then ~ r else r end
+            val top = if Int.< (IntInf.sign i, 0) then IntInf.~ top else top
+          in ldexp (fromInt (IntInf.toInt top), Int.- (k, 54)) end
       end
   end
 
@@ -177,6 +177,7 @@ struct
            handle e => (IEEEReal.setRoundingMode saved; raise e))
     val intToString = _prim "int_to_string" : int -> string
     val charAt = _prim "string_sub" : string * int -> char
+    val extract = _prim "string_extract" : string * int * int -> string
 
     (* < and its kin are those of real in this structure *)
     fun isDigit c = Int.<= (48, ord c) andalso Int.<= (ord c, 57)
@@ -210,8 +211,11 @@ struct
     fun special r = if isNan r then SOME "nan" else if r == posInf then SOME "inf" else if r == negInf then SOME "~inf" else NONE
     fun signed (r, body) = if signBit r then "~" ^ body else body
 
+    (* The digits are made of r with its sign, which the rounding mode in force
+       looks at: 1.25 and ~1.25 are not rounded to one magnitude in
+       TO_POSINF. *)
     fun sci n r =
-      let val (ds, e) = parseE (fmtE (abs r, n))
+      let val (ds, e) = parseE (fmtE (r, n))
       in
         signed (r, (case ds of
                       d :: [] => str d
@@ -219,13 +223,14 @@ struct
                     | [] => "0") ^ "E" ^ exponentText e)
       end
 
-    fun fix n r = signed (r, fmtF (abs r, n))
+    fun fix n r =
+      let val s = fmtF (r, n) in signed (r, if isDigit (charAt (s, 0)) then s else extract (s, 1, Int.- (size s, 1))) end
 
     (* the shorter of the two notations for at most n significant digits; a
        tie goes to the fixed-point one *)
     fun gen n r =
       let
-        val (ds, e) = parseE (fmtE (abs r, Int.- (n, 1)))
+        val (ds, e) = parseE (fmtE (r, Int.- (n, 1)))
         val ds = stripZeros ds
         val scientific =
           (case ds of
@@ -267,7 +272,8 @@ struct
                    SOME v => v
                  | NONE => 0.0)
         in SOME (copySign (value, if sign then ~1.0 else 1.0)) end
-    and intToString' e = if Int.< (e, 0) then "-" ^ intToString (Int.~ e) else intToString e
+    (* (the smallest int has no negation) *)
+    and intToString' e = if Int.< (e, 0) then let val s = intToString e in "-" ^ extract (s, 1, Int.- (size s, 1)) end else intToString e
 
     (* "The exception should be raised when fmt spec is evaluated." *)
     fun fmt spec =

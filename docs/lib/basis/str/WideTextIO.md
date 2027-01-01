@@ -7,14 +7,14 @@
 | Signatures | [`TEXT_IO`](../sig/TEXT_IO.md), [`IMPERATIVE_IO`](../sig/IMPERATIVE_IO.md) |
 | Status | optional |
 | Members | 37 |
-| Tests | 63 checks |
+| Tests | 79 checks |
 | Source | [lib/basis/widetextio.sml](../../../../lib/basis/widetextio.sml) |
 
 ## Synopsis
 
 ```sml
-structure WideTextIO : TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos
-structure WideTextIO : IMPERATIVE_IO
+structure WideTextIO :> TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos
+structure WideTextIO :> IMPERATIVE_IO
 ```
 
 WideTextIO (optional in the specification): the imperative streams of the
@@ -86,10 +86,14 @@ What each means is on [`TEXT_IO`](../sig/TEXT_IO.md) and [`IMPERATIVE_IO`](../si
 | val | [`stdOut`](../sig/TEXT_IO.md#val-stdout) | `outstream` |
 | structure | [`StreamIO`](../str/WideTextIO.StreamIO.md) | [`TEXT_STREAM_IO`](../sig/TEXT_STREAM_IO.md), [`STREAM_IO`](../sig/STREAM_IO.md) |
 
-<details><summary>Other implementations (5)</summary>
+<details><summary>Other implementations (9)</summary>
 
 - **MLton, SML/NJ, Poly/ML, MLKit** &mdash; getOutstream and setOutstream do not flush the stream ("flushes strm and returns the underlying StreamIO output stream", "flushes the stream underlying strm, and then assigns")
+- **MLton** &mdash; inputAll and endOfStream raise Io with the function "input"
+- **Poly/ML** &mdash; the functions that read let the exception of the reader through instead of raising Io with it as the cause
 - **SML/NJ** &mdash; input1 never moves past an end-of-stream
+- **MLton, Poly/ML** &mdash; another reading of the specification: after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+- **Poly/ML** &mdash; the exception of the reader comes through, not as the cause of an Io
 - **MLton** &mdash; after input1, inputLine, lookahead, endOfStream or canInput, inputAll returns the rest of the stream without consuming it: the same elements are read again
 - **Poly/ML** &mdash; inputAll leaves the stream at the end-of-stream where it stops, not "immediately past" it: the example of stream-io.html ("abc", end-of-stream, "defg") gives "abc" and then "" for good
 - **SML/NJ** &mdash; setPosOut neither flushes nor moves the writer: output goes on at the end

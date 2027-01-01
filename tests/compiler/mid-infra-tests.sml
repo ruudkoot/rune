@@ -86,6 +86,7 @@ struct
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = SOME {file = "places.txt", start = 6, stop = 6}, "placeAt a line and a column");
       assert (Option.mapPartial Source.lineColOf (MB.placeAt {file = "places.txt", line = 3, col = 1}) = SOME ("places.txt", 3, 1),
               "placeAt read back");
+      assert (MB.placeAt {file = "places.txt", line = 3, col = 99} = SOME {file = "places.txt", start = 15, stop = 15}, "placeAt past the text's end");
       assert (MB.placeAt {file = "places.txt", line = 0, col = 0} = NONE, "placeAt of no line");
       Source.unregister "places.txt";
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = NONE, "placeAt of no source");
@@ -113,8 +114,33 @@ struct
         val code = MB.compileWholeMid prog
       in
         assert (not (null (#funcs code)), "compileWholeMid produced functions")
+      end;
+
+      (* what the passes keep of a unit for those after it says nothing of a
+         unit of Mid, and stays *)
+      let
+        val g = MB.fresh () and x = MB.fresh ()
+        fun made () =
+          String.concat (UnitFile.chunks (0, MB.compileMidUnit
+            {identity = "tables",
+             mid = [M.Val (x, ([], Ty.int), M.Return (MB.prim2 ("int_add", Ty.int, Ty.int, Ty.int, MB.aGlob g, MB.cInt 1)))],
+             imports = [(g, {unit = "other", number = 1}, ([], Ty.int), false)], exports = [(x, "x")],
+             onError = fn msg => TestFail msg}))
+        val alone = made ()
+        val constants = !Simplify.constantsBefore
+      in
+        StampTable.insert (constants, g, MB.cInt 99);
+        assert (made () = alone, "a constant of a unit before is none of an import's");
+        assert (isSome (StampTable.find (!Simplify.constantsBefore, g)), "a compile of Mid leaves the passes' tables as they were");
+        StampTable.remove (constants, g)
       end
     end
+
+  (* a unit's name and a unit's Mid, as the driver reads them again *)
+  fun testNames () : unit =
+    (assertEqStr (Workspace.sourceOf (SOME "lib", "list:list.sml#2"), "lib/list/list.sml", "where a library's unit was");
+     assertEqStr (Workspace.sourceOf (SOME "lib", "/a:b/c.sml#2"), "/a:b/c.sml", "where a unit named by a path from the root was");
+     assert ((ignore (UnitMid.relocate ("", fn f => f)); false) handle UnitMid.Bad _ => true, "a unit's Mid cut short is refused"))
 
   (* ---- 2. MidSupport, MidBuilder.compileMidUnit, and Emit/Link RLB1 ---- *)
 
@@ -217,6 +243,71 @@ struct
       u
     end
 
+  (* A unit's file: one who reads it while another is written in its place
+     has the old one whole; and one with any four of its bytes made a number
+     that no count, place or stamp is, is read or refused by Bad, and by
+     nothing else. *)
+  fun unitFiles (tmpDir : string, tgt : string, fp : int, u : Link.unitCode, other : Link.unitCode) : unit =
+    let
+      val path = OS.Path.joinDirFile {dir = tmpDir, file = "unit_" ^ tgt ^ ".rbu"}
+      val () = UnitFile.write (path, fp, u)
+      val old = StoreCli.readBytes path
+      val reader = BinIO.openIn path
+      val () = UnitFile.write (path, fp, other)
+      val seen = Byte.bytesToString (BinIO.inputAll reader) before BinIO.closeIn reader
+      val () = assert (seen = old, "a unit's file is replaced, not written over, on " ^ tgt)
+      val () = assert (StoreCli.readBytes path = String.concat (UnitFile.chunks (fp, other)), "the unit's file is the new one on " ^ tgt)
+      val numbers = ["\127\255\255\255", "\255\255\255\255", "\000\000\000\128", "\255\255\255\063", "\255\255\255\127", "\000\000\001\192"]
+      fun damaged at =
+        List.app (fn n =>
+          let val s = String.substring (old, 0, at) ^ n ^ String.extract (old, at + 4, NONE)
+          in
+            (ignore (UnitFile.read s) handle UnitFile.Bad _ => ());
+            (ignore (UnitFile.namedOf s) handle UnitFile.Bad _ => ())
+          end
+          handle e => raise TestFail ("a unit damaged at byte " ^ Int.toString at ^ " raises " ^ exnName e ^ " on " ^ tgt)) numbers
+      fun from at = if at + 4 > String.size old then () else (damaged at; from (at + 1))
+    in from 0 end
+
+  (* A function of two parameters that its own unit does not use as a value
+     has no closure in its global (Lower.naryValues): a unit after it calls
+     it, and one that names it as a value is refused where the two are
+     linked. *)
+  fun manyParameters (tmpDir : string, tgt : string) : unit =
+    let
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := tgt
+      val (sub, x, y) = (MB.fresh (), MB.fresh (), MB.fresh ())
+      val unitOf = fn (identity, mid, imports, exports) =>
+        MB.compileMidUnit {identity = identity, mid = mid, imports = imports, exports = exports, onError = fn msg => TestFail msg}
+      val lib =
+        unitOf ("many_lib",
+                [M.Funs [{name = sub, label = SOME "sub", place = NONE, tyvars = [], params = [(x, Ty.int), (y, Ty.int)], result = Ty.int,
+                          body = MB.let1 (Ty.int, MB.prim2 ("int_sub", Ty.int, Ty.int, Ty.int, MB.aVar x, MB.aVar y),
+                                          fn r => M.Return (M.Atom r))}]],
+                [], [(sub, "sub")])
+      val reg = MB.newImportRegistry ()
+      val sub' = MB.registerImport (reg, {unit = "many_lib", number = MB.exportNumber "sub"}, [Ty.int, Ty.int], Ty.int, true)
+      fun user (identity, call) =
+        unitOf (identity,
+                [M.Do ([], MB.let1 (Ty.int, call, fn n =>
+                             MB.let1 (Ty.string, MB.prim1 ("int_to_string", Ty.int, Ty.string, n), fn s =>
+                               MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, s), M.Return (M.Atom M.Unit)))))],
+                MB.importEntries reg, [])
+      fun link u =
+        MS.linkWithSupport {units = [lib, u, mkEndUnit tgt], target = tgt, out = OS.Path.joinDirFile {dir = tmpDir, file = "many_" ^ tgt ^ ".rbc"}}
+      val () = link (user ("many_call", MB.appG (sub', [MB.cInt 5, MB.cInt 3])))
+      val given = MB.fresh ()
+      val value =
+        unitOf ("many_value",
+                [M.Val (given, ([], Ty.arrow (Ty.int, Ty.arrow (Ty.int, Ty.int))), M.Return (M.Atom (MB.aGlob sub')))],
+                MB.importEntries reg, [(given, "given")])
+      val refused = (link value; false) handle Error.Bug msg => containsSub ("a global is set by no unit before", msg)
+      val () = CompilerSettings.target := savedTgt
+    in
+      assert (refused, "a function of two parameters named as a value by a later unit is refused on " ^ tgt)
+    end
+
   fun testSupportAndRlb1 (tmpDir : string) : unit =
     let
       (* Verify missing loadDir / empty loadFiles raise SupportError without leaking FDs *)
@@ -260,6 +351,8 @@ struct
           val () = UnitFile.write (u1Path, fp, baseU1)
           val endPath = OS.Path.joinDirFile {dir = supDir, file = "end.rbu"}
           val () = UnitFile.write (endPath, fp, mkEndUnit tgt)
+          val () = unitFiles (tmpDir, tgt, fp, baseU1, mkEndUnit tgt)
+          val () = manyParameters (tmpDir, tgt)
           val manifestPath = OS.Path.joinDirFile {dir = supDir, file = "units"}
           val () =
             let val out = TextIO.openOut manifestPath in
@@ -267,6 +360,21 @@ struct
               handle e => (TextIO.closeOut out handle _ => (); raise e)
             end
           val layer = MS.loadDir supDir
+          (* a name a manifest gives is the layer's own file, and not one of
+             the directory the program runs in *)
+          val () =
+            let
+              val here = OS.FileSys.getDir ()
+              val otherDir = OS.Path.joinDirFile {dir = tmpDir, file = "other_" ^ tgt}
+              val () = OS.FileSys.mkDir otherDir
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = otherDir, file = "sup.rbu"}, "no unit")
+              val namesDir = OS.Path.joinDirFile {dir = tmpDir, file = "names_" ^ tgt}
+              val () = OS.FileSys.mkDir namesDir
+              val () = UnitFile.write (OS.Path.joinDirFile {dir = namesDir, file = "sup.rbu"}, fp, baseU1)
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = namesDir, file = "units"}, "sup.rbu\n")
+              val () = OS.FileSys.chDir otherDir
+              val n = (List.length (MS.units (MS.loadDir namesDir)) handle e => (OS.FileSys.chDir here; raise e)) before OS.FileSys.chDir here
+            in assertEqInt (n, 1, "a layer's units by the names in its directory") end
           val () = assertEqStr (MS.target layer, tgt, "MidSupport.target")
           val () = assertEqInt (MS.fingerprint layer, fp, "MidSupport.fingerprint")
           val () = assert (isSome (MS.find (layer, "TestSup.add_ten")), "MidSupport.find")
@@ -323,8 +431,13 @@ struct
           }
           val incBytes = StoreCli.readBytes incRbcPath
           val fullBytes = StoreCli.readBytes fullRbcPath
+          (* a base without a function, whose file does not say whether the
+             target's functions have a representation each *)
+          val () = LinkBase.writePrelinkedBase {baseDigest = "none", target = tgt, units = [], outPath = rblPath}
+          val () = LinkBase.linkWithBase {basePath = rblPath, tailUnits = others @ [tailU, MS.ending supDir], target = tgt, out = incRbcPath}
         in
-          assert (incBytes = fullBytes, "RLB1 incremental .rbc equals full link byte-for-byte on " ^ tgt)
+          assert (incBytes = fullBytes, "RLB1 incremental .rbc equals full link byte-for-byte on " ^ tgt);
+          assert (StoreCli.readBytes incRbcPath = fullBytes, "a program linked after an empty base equals full link on " ^ tgt)
         end
     in
       testTarget "registers";
@@ -415,6 +528,25 @@ struct
          val () = assertEqInt (dropped, 1, "UnitStore.dropOthers dropped 1 foreign config")
          val stillThere = TestStore.findVerify {overlay = SOME storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
          val () = case stillThere of UnitStore.Found _ => () | _ => raise TestFail "own config preserved after dropOthers"
+         (* an entry's parts, of one made here, whose parts end by its count,
+            and of one read, which is stored again as it is *)
+         val made = {iface = "IF", parts = fn i => "P" ^ Int.toString i, count = 2}
+         val () = assert (TestStore.partsOf made = ["P0", "P1"], "the parts of an entry made here")
+         val () =
+           case found1 of
+             UnitStore.Found (e, sum) =>
+               let val again = TestStore.store {dir = storeRoot, settings = TestStore.baseSettings (), config = cfg,
+                                                key = TestStore.key ("u2", []), entry = e}
+               in assertEqStr (again, sum, "an entry read and stored again") end
+           | _ => ()
+         (* an entry of the overlay that is refused hides none of a layer *)
+         val overlay = OS.Path.joinDirFile {dir = tmpDir, file = "overlay"}
+         val _ = TestStore.store {dir = overlay, settings = TestStore.baseSettings (), config = cfg, key = k,
+                                  entry = {head = {usages = [], exports = "ex", level = 0, prior = ""}, sections = made}}
+         val () =
+           case TestStore.findVerify {overlay = SOME overlay, layers = [storeRoot], config = cfg, key = k, holds = holdsOk} of
+             UnitStore.Found (e, _) => assert (TestStore.partsOf (#sections e) = ["P0"], "the layer's entry")
+           | _ => raise TestFail "findVerify looks in no layer past an entry it refuses"
        in
          ()
        end;
@@ -454,7 +586,12 @@ struct
          MidOptions.current := savedMid;
          Target.intBits := savedBits)
     in
-      (assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
+      (Lower.checkCasts := false;
+       assert (StoreCli.isDefaultCodeSettings (), "the default settings");
+       Lower.checkCasts := true;
+       assert (not (StoreCli.isDefaultCodeSettings ()), "code whose casts are checked is no code of theirs");
+       Lower.checkCasts := false;
+       assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
        assert (BackendCli.count (1, "0") = NONE, "BackendCli.count below least");
        assert (BackendCli.count (0, "42") = SOME 42, "BackendCli.count 42");
        assert (BackendCli.splitOnDoubleDash ["-O2", "a.sml", "--", "arg1"] = (["-O2", "a.sml"], ["arg1"]),
@@ -627,12 +764,42 @@ struct
       handle e => (restore (); raise e)
     end
 
+  (* ---- 5. A match whose tags are past a table's room ---- *)
+
+  (* A match of 125,001 constructors, one in eight of 1,000,001, which are
+     near enough for a table: the table would have an entry more than a
+     SWITCH takes, so that the tags are halved first (Lower.caseFrom). At -O0,
+     where no pass folds it; and Mid's own lint would ask for the names of a
+     million constructors. *)
+  fun testWideCase () : unit =
+    let
+      val (savedLint, savedLevel) = (!Pass.lintGiven, !Pass.level)
+      val () = (Pass.lintGiven := SOME 0; Pass.level := 0)
+      val many = Ty.con (Stamp.fresh (), "many", [])
+      val (g, x) = (MB.fresh (), MB.fresh ())
+      fun returns n = M.Return (M.Atom (MB.cInt n))
+      val mid =
+        [M.Funs [{name = g, label = SOME "wide", place = NONE, tyvars = [], params = [(x, many)], result = Ty.int,
+                  body = M.Case (MB.aVar x, List.tabulate (125001, fn k => (8 * k, returns k)), SOME (returns ~1))}],
+         M.Do ([], MB.let1 (Ty.int, MB.appG (g, [M.Con0 (1000000, many)]), fn n =>
+                     MB.let1 (Ty.string, MB.prim1 ("int_to_string", Ty.int, Ty.string, n), fn s =>
+                       MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, s), M.Return (M.Atom M.Unit)))))]
+      val made = (ignore (MB.compileWholeMid mid); "code")
+                 handle Error.CompileError (_, why) => why
+    in
+      Pass.lintGiven := savedLint;
+      Pass.level := savedLevel;
+      assertEqStr (made, "code", "a match of tags up to 1,000,000")
+    end
+
   fun main () : unit =
     (testMidBuilderBoundsAndHelpers ();
+     testNames ();
      withTempDir (fn d =>
        (testSupportAndRlb1 d;
         testStoreAndBugs d;
         testCliAndLinkMemo d));
+     testWideCase ();
      print "mid-infra-tests: ALL PASSED\n")
 end
 

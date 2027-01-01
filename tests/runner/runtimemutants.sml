@@ -280,7 +280,7 @@ struct
       val units = dir ^ "/bin/rune-repl.units"
       val image = dir ^ "/bin/rune-repl.img"
     in
-      must (["bin/rune", "--units", "--basis", "all", "--emit-units", units, "-o", dir ^ "/bin/rune-repl.rbc"] @ srcs, log);
+      must (["bin/rune", "--allow-prim", "--units", "--basis", "all", "--emit-units", units, "-o", dir ^ "/bin/rune-repl.rbc"] @ srcs, log);
       must (["bin/runevm", "--heap-size", "67108864", "bin/rune-repl.load.rbc", units ^ "/units", "--make-image", image], log);
       image
     end

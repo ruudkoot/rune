@@ -1,0 +1,10 @@
+# The build of tests/lsp/oracle/alias, one structure and an alias of it in a unit of its own
+# that no edit touches: what the alias reaches moved, in a check that loads the alias again (a
+# name is added ahead of it) and has a new use of it; and moved to where another definition of
+# its name was.
+moved	1	alias/defines.sml	prepend
++	alias/front.sml	appendtext	val q = 2
++	alias/user.sml	appendtext	val z = S.P.x
+onto	1	alias/defines.sml	replace	(* what is above a structure moves it *)	(* *)
++	alias/front.sml	appendtext	val q = 2
++	alias/user.sml	appendtext	val z = S.P.x + A.Q.x
