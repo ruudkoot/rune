@@ -202,7 +202,9 @@ struct
       (* and it begins where it is declared: on a line with its name, or at
          the fn of a function given one. Of the others, `=` is a datatype's
          equality, which a pass makes and no line declares, and fn may be a
-         closure that a pass makes of a function with a name. *)
+         closure that a pass makes of a function with a name. F.con and
+         F.decon, which make and take apart a value of a datatype that the
+         parameter of the functor F leaves open, begin where F does. *)
       val sources : (string * string vector) list ref = ref []
       fun textAt (file, line, col) =
         let
@@ -212,7 +214,11 @@ struct
           val l = Vector.sub (ls, numberAt line - 1)
         in (l, String.extract (l, numberAt col - 1, NONE)) end
       val () = List.app (fn (id, name, _, _) =>
-                 let val name' = List.last ("?" :: String.tokens (fn c => c = #"." orelse Char.isSpace c) name)
+                 let val name' = case List.rev (String.tokens (fn c => c = #"." orelse Char.isSpace c) name) of
+                                     "con" :: owner :: _ => owner
+                                   | "decon" :: owner :: _ => owner
+                                   | last :: _ => last
+                                   | [] => "?"
                  in
                    case placeAt (addressOf (id, entryOf id)) of
                      NONE => ()
