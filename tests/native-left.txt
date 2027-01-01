@@ -9,7 +9,11 @@
 # is of, and CAUSES why:
 #
 #   moves       an item whose moves want more registers than are left
-#   suspension  the code of a lazy or memo binding in a program with fibers
+#   suspension  the code that makes, evaluates or ends a suspension, which the
+#               back end has none for. No program of SML has one but tests that
+#               name its primitives (thunk_make, thunk_force, thunk_blackhole,
+#               thunk_self_update) by _prim: they are for Haskell's front end.
+#               So these lines may stay, as no other may
 #   apply       a closure applied to more or to fewer arguments than it takes,
 #               by the runtime
 #   fiber       the first instructions of a fiber and those that end it
