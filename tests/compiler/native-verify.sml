@@ -1,8 +1,10 @@
 (* What the native back end's verifier refuses of a switch's table
    (lib/native/backend/verify.sml): code made by hand, of a function that
    jumps by a table to one of three blocks, taken as it is and then with one
-   thing wrong; and before them the tests of native-divide.sml. Each check
-   prints a line PASS or FAIL, and the program fails if one did. *)
+   thing wrong; and before them the tests of native-divide.sml, and that the
+   back end's sort keeps the order of what it finds equal, which the
+   allocation's order is by. Each check prints a line PASS or FAIL, and the
+   program fails if one did. *)
 structure NativeVerifyTests =
 struct
   open NativeItems
@@ -10,6 +12,20 @@ struct
   fun say (ok, what) = (if ok then () else failed := true; print ((if ok then "PASS " else "FAIL ") ^ what ^ "\n"))
 
   val () = NativeDivideTests.all say
+
+  (* msort, of every length to 40 and keys of few values: those of one key as they came, by their places *)
+  val () =
+    let
+      fun keyed n = List.tabulate (n, fn i => ((i * 7 + i div 3) mod 4, i))
+      fun sorted ((j, a) :: (r as (k, b) :: _)) = (j < k orelse j = k andalso a < b) andalso sorted r
+        | sorted _ = true
+      fun right n =
+        let val l = msort (fn ((j, _ : int), (k, _)) => j < k) (keyed n)
+        in List.length l = n andalso sorted l end
+    in
+      say (List.all right (List.tabulate (41, fn n => n)), "msort keeps the order of equals");
+      say (msort (fn (a : int * int, b) => #1 a < #1 b) [(1, 1), (1, 2), (1, 3)] = [(1, 1), (1, 2), (1, 3)], "msort of three equals")
+    end
 
   (* blocks 1, 2 and 3 at 16, 24 and 32, the last the default, and 4, which
      the switch does not name, at 40; 48 bytes of code, then a table of four *)
