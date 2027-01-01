@@ -155,7 +155,7 @@ after which of its tests. What came after the merge is a second pull request. CI
 here once more over that: one of 4,059 did not end, by a fault that is as old as several workers on Windows
 (`port-for-one`). The owner merged that one the same evening. Master's check and the nightly after it, the first on
 MLton and Poly/ML with this work, showed three faults more, none of them a wrong result of a program
-(`host-constants`, `woken-by-chance`, `guard-gap`), and the check that was written for the first an older one
+(`host-constants`, `woken-by-chance`, `guard-gap`, `lang-limit`), and the check that was written for the first an older one
 (`pack-real32`): a third pull request.
 
 | Stage | Milestones | Gate at its end | State |
@@ -20917,6 +20917,11 @@ runs of 40 `[counted]`. The fiber has to be ready still when the cycle ends, and
 after the merge; ours). 124 lines and 124 arcs of the runtime were reached by the campaign's runs of `tests/lang`
 alone, where the baseline allows 5 and 5: `make guard` had not been run on this branch. **Mended**: 22 pairs of a program and a way
 more in the level milestone, 4 s of CPU in all, found as `docs/testing.md` says (*The coverage guard*).
+
+**`lang-limit`: a job of the nightly had no time left** (found 2027-01-01 by the nightly started on this branch by hand;
+ours). `lang-1` was cut off at its 120 minutes with 22,185 of 22,199 tests done and none failed, and `lang-2` ended in its
+119th: GitHub's runners differ, and the same tests took 12 % more CPU in one of the five jobs than the night before and
+21 % less in another. **Mended**: 180 minutes for the jobs `rune`, as those of the hosts have.
 
 **`nag-hygiene`: three checks of master fail since its numerical libraries** (found 2026-12-31 in the pull request's
 checks; master's, since `a10f8d4d33`). `low-level/hygiene-dead-requires`: 47 names of libraries in the headers of 17

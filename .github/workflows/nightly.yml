@@ -194,11 +194,13 @@ jobs:
   # Rune's own tests, a group of components to a job, each group the tests
   # of its components that no group above holds, and rest what none does:
   # together the level campaign, each test once but those that tests of
-  # two groups wait for. rhc, the largest, is in two shards.
+  # two groups wait for. rhc, the largest, is in two shards. They take 1 h
+  # to 2 h, as fast as the runner is that one gets: the limit is for what
+  # does not end, as the hosts' is.
   rune:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
