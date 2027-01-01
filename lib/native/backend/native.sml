@@ -273,7 +273,7 @@ struct
        val () = if frameSlots (#nslots a, #nraw a) > maxFrame
                 then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
-                  (fn a => NativeAlloc.check (a, handlers)
+                  (fn a => (NativeAlloc.bounded items; NativeAlloc.check (a, handlers))
                            handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a)
      in SOME {fid = #id f, alloc = a, nblocks = nblocks, most = mostArgs f, lowOps = lowOpsOf f, positions = positions,
               vstate = (!clsA, !originA, !tempA, !nv), handlers = handlers, nparams = List.length (#params f)} end)

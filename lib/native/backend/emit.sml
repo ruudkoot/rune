@@ -215,7 +215,8 @@ struct
           fun r v = regOf (mapSub (usub, v))
           and mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, w) => w | NONE => v
           fun opnd v = let val w = mapSub (usub, v) in if w <= ~2 then InSlot (~2 - w) else InReg (regOf w) end
-          fun d v = let val w = mapSub (dsub, v) in if w < 0 then ~1 else regOf w end
+          fun d v = regOf (mapSub (dsub, v))
+          fun into v = let val w = mapSub (dsub, v) in if w <= ~2 then InSlot (~2 - w) else InReg (regOf w) end
           fun across also =
             let
               val out = liveAcross (orig, List.filter (fn v => Array.sub (stop, v) >= 2 * i + 1 andalso
@@ -322,7 +323,7 @@ struct
             in told := (i, Entry, live) :: !told; syncCode (nargs, mask, syncPc (orig, set)) end
           fun entered {nargs, helper, arg, post} = leaving (Entry, nargs, arguments nargs, helper, arg, post)
         in
-          Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
+          Env {seq = seq, r = r, d = d, opnd = opnd, into = into, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
                raw = nraw > 0, leaves = if fibers then SOME leaves else NONE, entered = entered,
                helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
@@ -335,7 +336,7 @@ struct
          | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, kind, ...} =>
              (at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
               (* (the spills' own code but for this writes no s1) *)
-              case kind of Load _ => () | Store _ => () | Copy _ => () | _ => rawsMade := false;
+              case kind of Load _ => () | Store _ => () | _ => rawsMade := false;
               (* a jump to the next item's label, the item's last, left out *)
               case (!pending, if i + 1 < n then SOME (Vector.sub (its, i + 1)) else NONE) of
                 (SOME l, SOME (Lab l')) => if l = l' then pending := NONE else flush ()
