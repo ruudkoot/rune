@@ -1,0 +1,68 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = closure f1 
+    v3 = setglobal g1 v2
+    v4 = ()
+    return v4
+  reps v2:ptr
+function f1 f (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = select 2 v1
+    v5 = select 3 v1
+    v6 = select 4 v1
+    v7 = const int64 5
+    v8 = prim poly_eq v2 v7
+    if v8 b2 b3
+  b2:
+    v9 = const 1
+    goto b1 v9
+  b3:
+    v10 = const 2
+    goto b1 v10
+  b1(v11):
+    v12 = const word64 0w5
+    v13 = prim poly_eq v3 v12
+    if v13 b5 b6
+  b5:
+    v14 = const 3
+    goto b4 v14
+  b6:
+    v15 = const 4
+    goto b4 v15
+  b4(v16):
+    v17 = const 5
+    v18 = prim poly_eq v4 v17
+    if v18 b8 b9
+  b8:
+    v19 = const 5
+    goto b7 v19
+  b9:
+    v20 = const 6
+    goto b7 v20
+  b7(v21):
+    v22 = const 0w5
+    v23 = prim poly_eq v5 v22
+    if v23 b11 b12
+  b11:
+    v24 = const 7
+    goto b10 v24
+  b12:
+    v25 = const 8
+    goto b10 v25
+  b10(v26):
+    v27 = const #"5"
+    v28 = prim poly_eq v6 v27
+    if v28 b14 b15
+  b14:
+    v29 = const 9
+    goto b13 v29
+  b15:
+    v30 = const 10
+    goto b13 v30
+  b13(v31):
+    v32 = tuple v11 v16 v21 v26 v31
+    return v32
+  reps v1:ptr v2:int64 v3:word64 v4:int v5:word v6:char v7:int64 v8:con0 v9:int v10:int v11:int v12:word64 v13:con0 v14:int v15:int v16:int v17:int v18:con0 v19:int v20:int v21:int v22:word v23:con0 v24:int v25:int v26:int v27:char v28:con0 v29:int v30:int v31:int v32:ptr

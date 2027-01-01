@@ -2933,7 +2933,9 @@ names has what its making says: a tuple made again, a closure, the function
 itself and a handler's exception are values in the heap. Where a number's
 representation says so, tier 2 tests no tag of it and keeps it in a machine
 register without one. The dump lists them after a function's header (`reps v3:int ...`),
-the variables of representation anything left out.
+the variables of representation anything left out; and it writes a constant of
+64 bits with its kind (`const int64 5`, `const word64 0w5`), since neither is
+what an int's or a word's constant is.
 
 ### The stack target
 

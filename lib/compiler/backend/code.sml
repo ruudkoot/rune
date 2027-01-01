@@ -255,7 +255,7 @@ struct
 
   fun dump (p : program) : string =
     let
-      fun const (c, (acc, i)) = ("const " ^ Int.toString i ^ " = " ^ Literal.toString c ^ "\n" :: acc, i + 1)
+      fun const (c, (acc, i)) = ("const " ^ Int.toString i ^ " = " ^ Literal.toKindString c ^ "\n" :: acc, i + 1)
       val cs = String.concat (List.rev (#1 (List.foldl const ([], 0) (#consts p))))
       val fs = String.concat (List.map (fn f => "function " ^ Int.toString (#id f) ^ " " ^ #name f ^ " (locals " ^ Int.toString (#nlocals f) ^ ")\n" ^
                                            String.concat (List.map (fn it => itemToString it ^ "\n") (#code f))) (#funcs p))

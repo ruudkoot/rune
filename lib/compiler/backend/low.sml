@@ -333,7 +333,7 @@ struct
       fun vs xs = String.concatWith " " (List.map v xs)
       fun opText oper =
         case oper of
-          Const c => "const " ^ Literal.toString c
+          Const c => "const " ^ Literal.toKindString c
         | Unit => "()"
         | Con0 t => "con0 " ^ Int.toString t
         | Global x => "global " ^ g x
