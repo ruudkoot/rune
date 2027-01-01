@@ -93,8 +93,9 @@ The order: wrong code, unsoundness and memory corruption from ordinary programs 
 
 * **The type of a record** is a tuple of its slots' own types: a polymorphic value is a `Ty.forall`, an exception `Ty.exnCon`, a
   descriptor of a layout `int`, a substructure the type of its own record.
-* **A call.** The functor's function stays typed over the names its parameter leaves abstract. `functor_marker` already says what each
-  becomes; that goes to the call itself, and `MidLint` checks argument and result under it. Mid needs no functions on types for it.
+* **A call.** The functor's function stays typed over the names its parameter leaves abstract. What each becomes, which `functor_marker`
+  said beside the call, is the one type the function is used at, and `MidLint` checks argument and result under it. Mid needs no
+  functions on types for it.
 * **A record that is shared** and whose slots are more general than the signature asks for passes through a step that `MidLint` checks slot
   by slot with `Ty.match` and that `Lower` makes no instruction for. It never goes through `any`.
 * **Dynamic modules** lose the cast of every slot. One is left, in `RuneDynamic`, behind the fingerprint.
@@ -114,3 +115,64 @@ with the system layer, the FFI with the libraries) each read its findings agains
 * **What an ordinary program meets** and no test had: a wrong number from twelve lines of Standard ML at the default level
   (CARBON-CORE-002), a compiled loop that no interrupt ends (RT-JIT-013), four ways to a stale answer of the cache, a read error that
   counts as the end of a file.
+
+**M1 to M7 (2026-12-31).** The front end, the middle end, the back end, the cache and the layouts of functors. Two things were found that no
+audit had: what a pass takes for a constant though the program sets it again (a module loaded again, and then a global of Scheme and a
+load-time value of Lisp, which the lint of that rule showed), and a small function that lost its copies where one called once went into it.
+
+**M8 (2027-01-01).** Built as planned. Two of its own faults were found before it was merged. A virtual functor applied in the body of
+another gave a program, compiled whole, that stopped: the expansion asked a table by numbers that the program no longer had. No test of the
+tree had such a functor, and the lead had read the line and passed it; `mod.dynamic.functor_virtual-in-a-body` holds it now. And the table of
+types, which a session never emptied, became three times as large: a unit's types leave it once the unit is compiled, which the lint's level
+2 checks at every type made or compared.
+
+| Compile | Instructions | Memory |
+|---|---|---|
+| `tests/perf`, its 17 programs | the same bytes | |
+| nested functors, whole | -1.3% to -14.4% | |
+| nested functors, in units | -6.0% to -16.8% | |
+| MLton, 606 files in units | +2.7% | what lives at the end +0.2% |
+| MLton whole, `-O1` and `-O2` | +6.1%, +5.7% | peak +1.0% |
+
+**M9 to M11.** The collectors, the loaders and the JIT with native code. One mend was wrong and is replaced: a program that has both selectors
+and suspensions that run again was refused, which valid ones are that are loaded in units; now a selector follows no indirection there.
+
+**M12 to M14.** The Basis, the FFI, and what was only slow. `print` is `TextIO.print` (D6), which costs the compile of a small program 18%
+more instructions and a program that reads a file 14 KB of bytecode; reading and writing by characters and lines takes about half of what it
+took.
+
+**M15.** The level campaign found what `make check` had passed. One mend had made programs slower: a match of more than some 16,400 rules,
+or of a thousand of which one has an or-pattern, was tried rule by rule where it had been one jump, since the count that bounds the
+or-patterns' rows also set the budget of the match's tests (`scale/jumps` holds both). `print`, which now waits by itself, had blinded four
+mutants of the fibers, whose programs no longer go through it. The rest were lists and checks that had not followed a change: the manifest of
+Haskell's Core, the library's layers, the debugger's names of `F.con`, and the mutants of the REPL, whose runs need `--allow-prim`.
+
+## At the close
+
+**What programs meet that they did not before.** `docs/language.md` has each:
+
+* Refused now: a comma before `}`, a bar before the first constructor of a datatype, `*` as the name of a type, a symbol as the name of a
+  module; and the library's own `Rune*` structures, but in a file compiled with `--allow-prim`.
+* The types that the specification has as a plain `type` have no `=` (CARBON-BASIS-011): an exit status (`OS.Process.isSuccess` asks; MLton
+  takes `=`, and its benchmark `fxp` uses it), the slices and substrings, `Unix.proc`, the sockets and their addresses, the directory streams.
+* The imperative streams have no `=` either (D5), and a `print` is written at once (D6). In a program with fibers on Windows a fiber waits for
+  the write of each.
+* A file that is not whole -- bytecode, a unit, native code, an image -- is refused with status 2. What is trusted still is the types
+  written in it (D1).
+* A frame of the VM's own between a closure and its arguments (`<apply K R>`) is in no trace.
+* A position in a file beyond what an `int` holds raises `OS.SysErr` where the program ended.
+
+**For the owner:**
+
+* *A profile of MinGW for the FFI's SDL set* (FFI-002). There is none, and the documentation says so.
+* *The reuse of dead code in the JIT* (CARBON-WATCH-JIT-003) stays as it is.
+* *Mended without a test that fails before:* four faults of the JIT, two of the driver (COMP-DRV-005, COMP-DRV-008), and in the Basis a file
+  that `Runtime.load` left open where it raised, `tmpName`, descriptors without `O_CLOEXEC` and `RuneShow.flat`. Each row says why.
+* *Commits that do not compile alone:* cd5f937929 wants 5db0875c82, and 3e960389a8 wants 2a9ff4000f. Take each pair together.
+* *CARBON-FE-034* is only partly better.
+* *Conflicts to come:* the branches for Win32 have their own `lib/unicode/bidi*.sml`.
+* *`writtenAs` and `writeAs` of `tools/codecs`* have no user left.
+
+**What is known and older.** On Poly/ML the checks of the benchmark programs `comp-lab`, `graph500` and `scs`, which are in no level, fail as
+they did before. `ffi/sdl/host-projects` needs the compiler that each of six hosts builds, so that a run of one host's suite alone fails it
+where all six are installed. Poly/ML's own `Date` takes over ten minutes for each law of `DATE.year`.
