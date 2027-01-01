@@ -3043,6 +3043,18 @@ function:
 * **Unset:** nothing reads a register not set on every way to the read; at a
   function's entry its parameters are set, and the scratch holds nothing at
   a label.
+* **What was set:** a register is shared by variables of one representation,
+  each from where it is made to its last use, so that a register may be set,
+  and by the wrong one. Where the check runs, `Regs` leaves notes among the
+  instructions (`Code.note`), which are no code and are taken out once it
+  has: which variable of `Low` an instruction reads each register for, which
+  it is to leave in one, and what a jump's moves give a block's parameters.
+  A register holds the variable it was given, or that of the register a
+  `MOVE` copied, until it is written again; where two ways into a label
+  differ, none; and at a handler's block none where the region writes it. A
+  read of a register that does not hold the variable it is read for is a
+  breach, and so is an instruction that leaves it nowhere, and a jump back
+  to a loop's head without what is read after the head.
 * **Labels:** a label's state is the meet of the ways in; a jump back goes to a
   loop head of the meta and sets what the head has set; at a loop head and
   a handler's block the registers are what they are declared; the handlers
@@ -3086,7 +3098,7 @@ It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
 `RUNE_REGVERIFY=1` runs it at every level, `off` too, `0` not at all, and `census`
 prints what it counted; `RUNE_REGVERIFY_INJECT=KIND` corrupts the code
-`Regs` made, before the check, in one of nineteen ways, which its tests
+`Regs` made, before the check, in one of twenty ways, which its tests
 (`register/@regverify-*`) hold it to refusing, or in three more what the
 unit expects of its imports, which S80 of `tests/incremental/SCENARIOS.md`
 holds the link to refusing; a unit so made is not stored in the cache.

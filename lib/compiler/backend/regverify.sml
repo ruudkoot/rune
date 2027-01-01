@@ -49,6 +49,13 @@
      captures, ENV and SELF are only in a function closures are made of and
      no known call calls, a primitive's arguments and result are what its
      type says (Prims.repsOf);
+   * which variable of Low each register holds, where Regs left notes
+     (Code.noting): an instruction reads the register of a variable that
+     the register was given for it and not written since, on every way here,
+     the ways back to a loop's head among them. So what an instruction that
+     was not made, or the sharing of a register too soon, leaves in a
+     register is not read for another's value, though it was set and is of
+     the same representation (holds);
    * a suspension's code says BLACKHOLE before anything that may give the
      worker to another fiber: a call, a jump back, a primitive on the
      stack (gives). So a suspension is claimed in one step, as every other
@@ -244,6 +251,7 @@ struct
     | C.OpLabImm (opc, _, _) => opc
     | C.Lab _ => ~1
     | C.Pos _ => ~1
+    | C.Note _ => ~1
 
   (* ---- the check of a program ---- *)
 
@@ -305,6 +313,9 @@ struct
       val pending : state option array = Array.array (nlabels, NONE)
       val heads : (int array * int) option array = Array.array (nlabels, NONE)
       val loopOf = Array.array (nlabels, ~1)
+      (* ... and the variables its registers hold on the ways into it, with
+         the handlers pushed there (holds) *)
+      val pendingHolds : (int array * int list) option array = Array.array (nlabels, NONE)
 
       (* what the functions do that a check of another needs: closures made
          of them, known calls of them, their closure read (by what) *)
@@ -401,6 +412,106 @@ struct
               | NONE => let val v = fresh () in known := IntMap.insert (!known, i, v); v end
           val same : (int * int) list ref = ref []
           val depth = ref 0
+
+          (* ---- which variable of Low each register holds, by the notes of
+             Regs: ~1, none that is known ---- *)
+          val noted = case #code f of C.Note _ :: _ => true | _ => false
+          val holds : int array ref = ref (Array.array (if noted then nl1 else 0, ~1))
+          val sharedHolds = ref false
+          fun ownHolds () = if !sharedHolds then copyCells (!holds) else (sharedHolds := true; !holds)
+          (* where each variable is last read, by the items' places *)
+          val lastRead : int array ref = ref (Array.array (0, ~1))
+          (* the handlers pushed here, the last first: at a raise a register
+             written since its push holds what it held or what it was given *)
+          val region : int list ref = ref []
+          (* what the instructions after the last note are to make, where *)
+          val making = ref (~1, ~1)
+          val isMade = ref true
+          (* the variables held at each loop's head, and where the head is;
+             and those held at each jump back to it, which are looked at once
+             every read of the function is known *)
+          val headHolds : (int * (int array * int)) list ref = ref []
+          val backHolds : (int * int array * int) list ref = ref []
+          fun held x = if x < 0 then "nothing known" else "v" ^ i2s x
+          fun holdIn r = if noted andalso r >= 0 andalso r < nl1 then Array.sub (!holds, r) else ~1
+          fun setHold (r, x) =
+            if not noted orelse r < 0 orelse r >= nl1 then ()
+            else
+              (if !sharedHolds then (holds := copyCells (!holds); sharedHolds := false) else ();
+               Array.update (!holds, r, x);
+               List.app (fn l => case Array.sub (pendingHolds, l) of SOME (a, _) => Array.update (a, r, ~1) | NONE => ()) (!region))
+          (* register d was written, with the variable from where the
+             instruction only copies one *)
+          fun gains (d, from) =
+            if not noted then ()
+            else if d = #1 (!making) then (isMade := true; setHold (d, #2 (!making)))
+            else setHold (d, from)
+          fun readFor x = if x >= 0 andalso x < Array.length (!lastRead) then Array.update (!lastRead, x, !pos) else ()
+          fun endMaking () =
+            (if !isMade then ()
+             else breach ("nothing leaves v" ^ i2s (#2 (!making)) ^ " in register " ^ i2s (#1 (!making)));
+             making := (~1, ~1); isMade := true)
+          fun mergeHolds (a, b) =
+            let fun go r = if r < nl1 then (if Array.sub (a, r) = Array.sub (b, r) then () else Array.update (a, r, ~1); go (r + 1)) else ()
+            in go 0 end
+          fun arriveHolds l =
+            if not noted then ()
+            else
+              case Array.sub (pendingHolds, l) of
+                NONE => Array.update (pendingHolds, l, SOME (ownHolds (), !region))
+              | SOME (a, _) => if a = !holds then () else mergeHolds (a, !holds)
+          fun labelHolds (l, fall, loop) =
+            if not noted then ()
+            else
+              (case (fall, Array.sub (pendingHolds, l)) of
+                 (_, NONE) => ()
+               | (false, SOME (a, hs)) => (holds := a; sharedHolds := false; region := hs)
+               | (true, SOME (a, _)) =>
+                   (if a = !holds then () else mergeHolds (a, !holds);
+                    holds := a; sharedHolds := false);
+               Array.update (pendingHolds, l, NONE);
+               if loop then headHolds := (l, (ownHolds (), !pos)) :: !headHolds else ())
+          fun noteOf n =
+            case n of
+              C.Takes (nvars, l) =>
+                (lastRead := Array.array (Int.max (nvars, 1), ~1); List.app setHold l)
+            | C.Reads l =>
+                (endMaking ();
+                 List.app (fn (r, x) =>
+                             (if holdIn r = x then ()
+                              else breach ("register " ^ i2s r ^ " is read for v" ^ i2s x ^ " where it holds " ^ held (holdIn r));
+                              readFor x)) l)
+            | C.Makes (r, x) => (making := (r, x); isMade := false)
+            | C.Gives l =>
+                (List.app (fn (r, _, x) =>
+                             (if holdIn r = x then ()
+                              else breach ("a jump gives v" ^ i2s x ^ " in register " ^ i2s r ^ ", which holds " ^ held (holdIn r));
+                              readFor x)) l;
+                 List.app (fn (r, p, _) => setHold (r, p)) l)
+          (* a loop's head holds, whenever the code comes back to it, each
+             variable that is read at it or after it in the order of the
+             items, for as long as which Regs keeps its register *)
+          fun loopsHold () =
+            List.app (fn (l, a, at) =>
+                        case List.find (fn (l', _) => l' = l) (!headHolds) of
+                          NONE => ()
+                        | SOME (_, (h, from)) =>
+                            let
+                              fun go r =
+                                if r >= nl1 then ()
+                                else
+                                  let val x = Array.sub (h, r)
+                                  in
+                                    if x < 0 orelse x >= Array.length (!lastRead) orelse Array.sub (!lastRead, x) < from
+                                       orelse Array.sub (a, r) = x then ()
+                                    else (pos := at;
+                                          breach ("a jump back to L" ^ i2s l ^ " with " ^ held (Array.sub (a, r)) ^ " in register " ^ i2s r
+                                                  ^ ", read after it for v" ^ i2s x));
+                                    go (r + 1)
+                                  end
+                            in go 0 end)
+                     (!backHolds)
+
           (* the last instruction on a way here where another fiber may have
              run, for the BLACKHOLE that must come before it (~1: none) *)
           val gives = ref ~1
@@ -509,6 +620,7 @@ struct
             else if Array.sub (labelFn, l) = fi then
               (* back: to a loop head, setting what it set *)
               (gives := !curOpc;
+               if noted then backHolds := (l, ownHolds (), !pos) :: !backHolds else ();
                if Array.sub (loopOf, l) = fi then () else breach ("a " ^ what k ^ " back to L" ^ i2s l ^ ", which is no loop head of the meta");
                case Array.sub (heads, l) of
                  NONE => breach ("a " ^ what k ^ " back to L" ^ i2s l ^ ", which nothing reached before")
@@ -529,6 +641,7 @@ struct
             else if Array.sub (labelFn, l) >= 0 then breach ("a " ^ what k ^ " to L" ^ i2s l ^ ", a label of another function")
             else
               let
+                val () = arriveHolds l
                 val () = if !gives >= 0 then Array.update (gaveAt, l, !gives) else ()
                 val out =
                   case List.filter (fn r => r >= 0 andalso r < nl1 andalso cFact (Array.sub (!c, r)) <> fact) rs of
@@ -588,6 +701,7 @@ struct
                       if v = !vals then () else mergeVals (v, !vals);
                       c := a; shared := false; vals := v; sharedVals := false; same := mergeSame (e, !same)));
                 Array.update (pending, l, NONE);
+                labelHolds (l, fall, loop);
                 if !reach then
                   ((* the scratch holds nothing at a label *)
                    if scratch >= 0 andalso Array.sub (!c, scratch) <> cUnset then setCell (scratch, cUnset) else ();
@@ -731,7 +845,12 @@ struct
                   val y = if #tag info >= 0 then cell (cRep y, factOfTag (nth (ops, #tag info)))
                           else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, factOfClosure i))
                           else y
-                in write (opc, nth (ops, k), y, numbered (opc, ops, v)); writes (opc, ops, info, wr) end
+                  val from = case v of R.Like k => holdIn (nth (ops, k)) | _ => ~1
+                in
+                  write (opc, nth (ops, k), y, numbered (opc, ops, v));
+                  gains (nth (ops, k), from);
+                  writes (opc, ops, info, wr)
+                end
           (* the reads of the list, each holding the same, or what the
              callee's parameter of its place does *)
           fun readsSame (opc, q, rs, j) =
@@ -853,7 +972,7 @@ struct
               if !dueOp = opc andalso opc = R.RESULT andalso !begins < 0 then
                 (ninstr := !ninstr + 1; dueOp := ~1;
                  if !dueFrom = R.CALLK then taken 0 else ();
-                 case ops of [d] => write (opc, d, cell (!dueRep, 0), fresh ()) | _ => breach ("the operands of " ^ opName opc))
+                 case ops of [d] => (write (opc, d, cell (!dueRep, 0), fresh ()); gains (d, ~1)) | _ => breach ("the operands of " ^ opName opc))
               else if !dueOp >= 0 orelse !begins >= 0 then instr' (opc, ops)
               else if #simple info then
                 (ninstr := !ninstr + 1;
@@ -890,7 +1009,8 @@ struct
                            write (opc, d, cell (Vector.sub (primRes, pn), 0),
                                   case rs of
                                     [a, b] => if pn = immEq then define (Equal (valueIn a, valueIn b)) else fresh ()
-                                  | _ => fresh ()))
+                                  | _ => fresh ());
+                           gains (d, ~1))
                  | _ => instr' (opc, ops))
               else instr' (opc, ops)
             end
@@ -1015,9 +1135,11 @@ struct
                     else ();
                     arrive (l, 2, [], 0);
                     (* a raise comes there from a call as well *)
-                    if okLabel l then Array.update (gaveAt, l, opc) else ();
+                    if okLabel l then (Array.update (gaveAt, l, opc); region := l :: !region) else ();
                     depth := !depth + 1)
-               | R.Removes => if !depth = 0 then breach (opName opc ^ " with no handler") else depth := !depth - 1
+               | R.Removes =>
+                   (case !region of _ :: hs => region := hs | [] => ();
+                    if !depth = 0 then breach (opName opc ^ " with no handler") else depth := !depth - 1)
                | R.Keeps => ());
               case #flow info of
                 R.Next => ()
@@ -1118,6 +1240,7 @@ struct
                  (case it of
                     C.Lab l => (curOpc := ~1; label l)
                   | C.Pos _ => ()
+                  | C.Note n => (curOpc := ~1; if !reach then noteOf n else (making := (~1, ~1); isMade := true))
                   | C.Op (opc, args) => ins (opc, args)
                   | C.Ops (opc, args) => ins (opc, List.map (fn C.I v => v | C.L l => l) args)
                   | C.OpLab (opc, l) => ins (opc, [l])
@@ -1127,6 +1250,7 @@ struct
         in
           curOpc := ~1;
           if !reach then breach "the code falls off its end" else ();
+          loopsHold ();
           if !dueOp >= 0 then breach (opName (!dueOp) ^ " is due after " ^ opName (!dueFrom) ^ " at the end") else ();
           if !table > 0 then breach "a SWITCH's table cut short" else ();
           List.app (fn l => if Array.sub (labelFn, l) = fi then () else breach ("a jump to L" ^ i2s l ^ ", which is no label of the function"))
@@ -1178,6 +1302,8 @@ struct
     case level () of
       SOME l => Pass.checkAt (key, l) (fn p => run (site, mode (), p)) p
     | NONE => ()
+  (* whether the stage's check runs, and has a use for Regs' notes *)
+  fun reads () = case level () of SOME l => Pass.linting' l | NONE => false
   fun stage (p : C.program) = checked ("regverify", "registers", fn () => if !Pass.whole then "whole" else "unit") p
   (* the program a link makes, checked whole at level 2, and at this
      check's own level where RUNE_REGVERIFY_LINK is set and not empty: each
@@ -1203,6 +1329,8 @@ struct
        rep-write  an INT into an int register made CON0
        rep-read   int_add's first argument made a ptr register of the frame
        unset      the first INT dropped, whose register is read later
+       stale      an INT dropped into whose register an INT before it in its
+                  block was, so that the register was set, for another
        noresult   the RESULT after a CALLK dropped
        arity      a CALLK given one argument more (where it calls an import,
                   what the unit expects of the import says so too)
@@ -1249,6 +1377,9 @@ struct
           val late = ref false
           val intAdd = case Prims.find "int_add" of SOME (i, _) => i | NONE => ~1
           val arity2 = List.find (fn (f : C.func) => case #meta f of SOME {arity, ...} => arity = 2 | NONE => false) (#funcs p)
+          (* the two that leave a register without what it is read for are
+             seen by the notes too; the others by what the code alone says *)
+          val p = if kind = "unset" orelse kind = "stale" then p else C.unnoted p
           fun func (f : C.func) : C.func =
             case #meta f of
               NONE => f
@@ -1260,6 +1391,8 @@ struct
                     let fun go i = if i >= Vector.length rv - 1 then NONE else if Vector.sub (rv, i) = RPTR then SOME i else go (i + 1)
                     in go 0 end
                   val scratch = #nlocals f - 1
+                  (* the registers an INT was into since the last label *)
+                  val ints : int list ref = ref []
                   fun takesApart (C.Op (opc, _) :: _) = opc = R.DECON orelse opc = R.FIELD
                     | takesApart (C.Pos _ :: rest) = takesApart rest
                     | takesApart _ = false
@@ -1273,6 +1406,7 @@ struct
                                       C.Op (opc, a) => SOME (opc, a)
                                     | C.Ops (opc, a) => SOME (opc, List.map (fn C.I v => v | C.L l => l) a)
                                     | _ => NONE
+                          val () = case it of C.Lab _ => ints := [] | _ => ()
                           fun keep () = it :: go (SOME it, rest)
                           val free = !did = ""
                         in
@@ -1288,6 +1422,11 @@ struct
                           | ("unset", SOME (opc, [d, _])) =>
                               if opc = R.INT andalso d <> scratch andalso free andalso hit ()
                               then (note ("INT " ^ i2s d ^ " dropped"); go (prev, rest)) else keep ()
+                          | ("stale", SOME (opc, [d, _])) =>
+                              if opc <> R.INT orelse d = scratch then keep ()
+                              else if List.exists (fn r => r = d) (!ints) andalso free andalso hit ()
+                              then (note ("INT " ^ i2s d ^ " dropped, into a register set before"); go (prev, rest))
+                              else (ints := d :: !ints; keep ())
                           | ("noresult", SOME (opc, _)) =>
                               if opc = R.RESULT andalso (case prev of SOME (C.Op (p', _)) => p' = R.CALLK | _ => false)
                                  andalso free andalso hit ()

@@ -165,6 +165,7 @@ struct
         | OpLabImm (opc, l, i) => Vector.sub (byteString, opc) :: operand (labelOffset l) :: operand i :: acc
         | Lab _ => acc
         | Pos _ => acc
+        | Note _ => acc
       fun codeString (f : func) =
         let
           fun go ([], acc) = acc
@@ -271,6 +272,7 @@ struct
         | OpLabImm (opc, l, i) => Vector.sub (byteString, opc) :: operand (labelOffset l) :: operand i :: acc
         | Lab _ => acc
         | Pos _ => acc
+        | Note _ => acc
       fun codeString (f : func) =
         String.concat (List.foldr (fn (it, acc) => pieces (it, acc)) [] (#code f))
       val hasMeta = not (List.all (fn f => not (isSome (#meta f))) funcs)

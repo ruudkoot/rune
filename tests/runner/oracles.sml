@@ -401,7 +401,7 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     nineteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     twenty corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
      the first of (docs/plans/correctness/vm-verifier.md). Two are of
      suspensions, and made in a program that has them. And a program with a
@@ -410,6 +410,7 @@ struct
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
      ("unset", "which is not set on every way here"),
+     ("stale", "is read for v"),
      ("noresult", "RESULT is due after CALLK"),
      ("arity", "arguments, whose arity is"),
      ("catch", "a handler's block that does not begin with CATCH"),

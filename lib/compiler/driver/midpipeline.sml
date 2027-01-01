@@ -368,9 +368,12 @@ struct
          RUNE_REGVERIFY_INJECT says, for the check's tests *)
       let
         fun registers low =
-          Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
-                      size = Code.size}
-                     (RegVerify.inject o Regs.program) low
+          let
+            val () = Code.noting := RegVerify.reads ()
+            val code = Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
+                                   size = Code.size}
+                                  (RegVerify.inject o Regs.program) low
+          in if !Code.noting then (Code.noting := false; Code.unnoted code) else code end
       in
         (* a unit's code is never native: only a whole program's, which
            --units --whole makes of the units' Mid at the end. Low is kept
