@@ -195,7 +195,7 @@ val () =
             val _ = write (#outfd p, "Ada\n")
             val r = read (from, 100)
           in say ("asked: " ^ q ^ "/ " ^ String.toString r); ignore (write (#outfd p, "x\nrest")); IO.close (#outfd p) end)
-        val () = print "name? "
+        val () = TextIO.output (TextIO.stdOut, "name? ")   (* (which the stream keeps, as print would not) *)
         val name = TextIO.inputLine TextIO.stdIn
         val () = print ("hello " ^ getOpt (name, "nobody\n"))
         val c = TextIO.input1 TextIO.stdIn

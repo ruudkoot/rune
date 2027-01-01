@@ -98,13 +98,20 @@ val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, text (5, n)))
 val () = drain ()
 val catches = Runtime.catchInterrupt ()
 (* (its string is there before the alarm is set: were that to come first, nobody
-   would write what is read below) *)
-val last = text (6, n)
-val a = later (fn () => (ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, last); OS.Process.sleep (Time.fromSeconds 100); "WRONG"))
+   would write what is read below. It is the fiber's alone: a print waits for
+   its write, so that this is the one string here that only the system has) *)
+val a = later (fn () =>
+  let val last = text (6, n)
+  in
+    ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, last);
+    OS.Process.sleep (Time.fromSeconds 100); "WRONG"
+  end)
 val () = drain ()
 val during = stat held
 val cut = a ()
 val () = work 5
+(* (others of its size, which would lie where it lay had it been let go) *)
+val () = List.app (fn k => ignore (size (text (k, n)))) [1, 2, 3, 7, 8]
 val got = take (infd, 3 * n)
 val () = say ("the standard output: " ^ Bool.toString (is (4, n) (String.substring (got, 0, n)) andalso is (5, n) (String.substring (got, n, n)))
               ^ ", " ^ cut ^ " " ^ Bool.toString (is (6, n) (String.extract (got, 2 * n, NONE))) ^ right (during, 3))
