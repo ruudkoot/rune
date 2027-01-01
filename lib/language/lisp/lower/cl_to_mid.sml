@@ -5070,7 +5070,8 @@ struct
 
       | C.LoadTimeValue {id, ...} =>
           (case IntMap.find (#ltvGlobals cx, id) of
-             SOME gLtv => finishSingle (aGlob gLtv)
+             (* (a step: a function sets it, where there are many of them) *)
+             SOME gLtv => let1 (clTy, prim1 ("global_read", clTy, clTy, aGlob gLtv), finishSingle)
            | NONE => raise LowerError ("missing LoadTimeValue global ltv" ^ Int.toString id))
 
       | C.PrimOp ("$defun", [nmExp, C.Lam lam], _) =>
