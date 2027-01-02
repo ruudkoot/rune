@@ -30,6 +30,9 @@ struct
     {code = ref (Word8Array.array (4096, 0w0)), len = ref 0, references = ref [], fixups = ref [],
      labels = ref (Array.array (64, ~1)), nlabels = ref 0, plain = ref ~1, word = ref 0w0}
 
+  fun clear ({len, references, fixups, nlabels, plain, ...} : t) =
+    (len := 0; references := []; fixups := []; nlabels := 0; plain := ~1)
+
   fun newLabel ({labels, nlabels, ...} : t) =
     let val n = !nlabels val a = !labels
     in
@@ -42,6 +45,7 @@ struct
                      else 2 * cap
           val a' = Array.array (cap', ~1)
         in Array.copy {src = a, dst = a', di = 0}; labels := a' end;
+      Array.update (!labels, n, ~1);
       nlabels := n + 1;
       n
     end

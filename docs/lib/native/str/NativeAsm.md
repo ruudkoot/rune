@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_ASM`](../sig/NATIVE_ASM.md) |
 | Status | required |
-| Members | 82 |
+| Members | 83 |
 | Tests | not listed |
 | Source | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
 
@@ -18,7 +18,10 @@ structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t where type instr = 
 
 The neutral level on x86-64 (NATIVE\_ASM): each operation one or two
 instructions of lib/x64, as runtime/register/jit/asm\_x64.c makes them,
-into an X64Buffer, whose jumps to labels it relaxes.
+into an X64Buffer, whose jumps to labels it relaxes. Those that code is
+mostly made of go to it as numbers, an opcode and its fields, and no
+X64.instr is made of them (tests/lib/native/asm\_x64.sml holds them to
+lib/x64's own).
 
 ## Members
 
@@ -42,6 +45,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`base`](../sig/NATIVE_ASM.md#val-base) | `int` |
 | val | [`bind`](../sig/NATIVE_ASM.md#val-bind) | `X64Buffer.t * int -> unit` |
 | val | [`casMR`](../sig/NATIVE_ASM.md#val-casmr) | `X64Buffer.t * int * int * int * int -> unit` |
+| val | [`clear`](../sig/NATIVE_ASM.md#val-clear) | `X64Buffer.t -> unit` |
 | val | [`cmp32MI`](../sig/NATIVE_ASM.md#val-cmp32mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmp8MI`](../sig/NATIVE_ASM.md#val-cmp8mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmpMI`](../sig/NATIVE_ASM.md#val-cmpmi) | `X64Buffer.t * int * int * int -> unit` |

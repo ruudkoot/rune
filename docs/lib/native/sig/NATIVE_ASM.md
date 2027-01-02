@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 82 of 82 entries documented |
+| Documentation | 83 of 83 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_sig.sml](../../../../lib/native/native_asm_sig.sml) |
 
@@ -20,7 +20,7 @@ structure NativeAsmA64 :> NATIVE_ASM where type t = A64Buffer.t where type instr
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NativeAsm`](../str/NativeAsm.md) | The neutral level on x86-64 (NATIVE\_ASM): each operation one or two instructions of lib/x64, as runtime/register/jit/asm\_x64.c makes them, into an X64Buffer, whose jumps to labels it relaxes. | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
+| [`NativeAsm`](../str/NativeAsm.md) | The neutral level on x86-64 (NATIVE\_ASM): each operation one or two instructions of lib/x64, as runtime/register/jit/asm\_x64.c makes them, into an X64Buffer, whose jumps to labels it relaxes. Those that code is mostly made of go to it as numbers, an opcode and its fields, and no X64.instr is made of them (tests/lib/native/asm\_x64.sml holds them to lib/x64's own). | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
 | [`NativeAsmA64`](../str/NativeAsmA64.md) | The neutral level on AArch64 (NATIVE\_ASM): each operation the instructions runtime/register/jit/asm\_a64.c makes for it, or fewer where the machine has an immediate the JIT does not look for, into an A64Buffer; and two instructions made one where x86-64's need two (source, jcc). x17 is this level's own, and x16 holds what an instruction has no field for -- a large immediate, a far offset: what is written over this level keeps nothing in either across an operation. | [lib/native/native\_asm\_a64.sml](../../../../lib/native/native_asm_a64.sml) |
 
 The neutral level of the native back end: the operations of the JIT's
@@ -52,6 +52,7 @@ sig
   val <a href="#val-heap">heap</a> : reg
   val <a href="#val-base">base</a> : reg
   val <a href="#val-new">new</a> : unit -&gt; t
+  val <a href="#val-clear">clear</a> : t -&gt; unit
   val <a href="#val-emit">emit</a> : t * instr -&gt; unit
   val <a href="#val-label">label</a> : t -&gt; label
   val <a href="#val-bind">bind</a> : t * label -&gt; unit
@@ -226,6 +227,14 @@ val new : unit -> t
 ```
 
 `new ()` returns an empty buffer.
+
+### <a name="val-clear"></a>`clear`
+
+```sml
+val clear : t -> unit
+```
+
+`clear a` empties `a` for the code of another function, made in the room it has.
 
 ### <a name="val-emit"></a>`emit`
 

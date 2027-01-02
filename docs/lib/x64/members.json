@@ -404,6 +404,13 @@
     },
     {
      "kind": "val",
+     "name": "clear",
+     "spec": "val clear : t -> unit",
+     "doc": "`clear b` empties `b` for other code, which is made in the arrays it\nhas. What `finish` gave before keeps its value.\n\n",
+     "page": "sig/X64_BUFFER.md#val-clear"
+    },
+    {
+     "kind": "val",
      "name": "newLabel",
      "spec": "val newLabel : t -> X64.label",
      "doc": "`newLabel b` is a label of `b`, not yet bound to a place.\n\n",
@@ -443,6 +450,76 @@
      "spec": "val jump : t * X64.cond option * X64.value -> unit",
      "doc": "`jump (b, c, v)` appends a `jmp` (`c = NONE`) or `jcc` to `v`, as short as reaches when `v` is a label.\n\nTo a label (`Lab`) it is the shortest form that reaches, as GNU as\ndecides: each starts short and only grows. To anything else it is the\nnear form.\n\n**Example** `let val b = X64Buffer.new () val l = X64Buffer.newLabel b in X64Buffer.bind (b, l); X64Buffer.jump (b, NONE, X64.Lab {label = l, add = IntInf.fromInt 0}); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxEB, 0wxFE] end`\n\n",
      "page": "sig/X64_BUFFER.md#val-jump"
+    },
+    {
+     "kind": "val",
+     "name": "rr",
+     "spec": "val rr : t * int * int * int -> unit",
+     "doc": "`rr (b, opc, r, m)` appends the 64-bit instruction `opc` between the registers `r` and `m`, the ModRM's.\n\n**Example** `let val b = X64Buffer.new () in X64Buffer.rr (b, 0x89, X64.rax, X64.r9); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wx49, 0wx89, 0wxC1] end`\n\n",
+     "page": "sig/X64_BUFFER.md#val-rr"
+    },
+    {
+     "kind": "val",
+     "name": "rm",
+     "spec": "val rm : t * int * int * int * int * int -> unit",
+     "doc": "`rm (b, w, opc, r, base, k)` appends `opc` between `r`, a register or the opcode's extension, and the memory at `base + k`.\n\n",
+     "page": "sig/X64_BUFFER.md#val-rm"
+    },
+    {
+     "kind": "val",
+     "name": "mi8",
+     "spec": "val mi8 : t * int * int * int * int * int * int -> unit",
+     "doc": "`mi8 (b, w, opc, ext, base, k, n)` appends `opc` of the memory at `base + k` and the number `n` in a byte.\n\n",
+     "page": "sig/X64_BUFFER.md#val-mi8"
+    },
+    {
+     "kind": "val",
+     "name": "mi32",
+     "spec": "val mi32 : t * int * int * int * int * int * int -> unit",
+     "doc": "`mi32 (b, w, opc, ext, base, k, n)` appends `opc` of the memory at `base + k` and the number `n` in 32 bits.\n\n",
+     "page": "sig/X64_BUFFER.md#val-mi32"
+    },
+    {
+     "kind": "val",
+     "name": "ri",
+     "spec": "val ri : t * int * int * int -> unit",
+     "doc": "`ri (b, n, r, k)` appends the `n`th of the arithmetic operations (`add` 0, `or` 1, `and` 4, `sub` 5, `xor` 6, `cmp` 7\\) of 64 bits, of the register `r` and the number `k`.\n\n",
+     "page": "sig/X64_BUFFER.md#val-ri"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : t * int * int * int -> unit",
+     "doc": "`shift (b, n, r, k)` appends the `n`th of the shifts (`ror` 1, `shl` 4, `shr` 5, `sar` 7\\) of 64 bits, of the register `r` by `k`.\n\n",
+     "page": "sig/X64_BUFFER.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "movi",
+     "spec": "val movi : t * int * int -> unit",
+     "doc": "`movi (b, r, n)` appends the move of the 32 bits `n` into `r`, whose upper half becomes 0.\n\n",
+     "page": "sig/X64_BUFFER.md#val-movi"
+    },
+    {
+     "kind": "val",
+     "name": "rip",
+     "spec": "val rip : t * int * int * int * X64.referent -> unit",
+     "doc": "`rip (b, w, opc, r, to)` appends `opc` between `r`, a register or the opcode's extension, and the memory at `to`, by its distance.\n\n",
+     "page": "sig/X64_BUFFER.md#val-rip"
+    },
+    {
+     "kind": "val",
+     "name": "near",
+     "spec": "val near : t * int * string -> unit",
+     "doc": "`near (b, opc, s)` appends the call (`0xE8`) or the jump (`0xE9`) to the symbol `s`.\n\n",
+     "page": "sig/X64_BUFFER.md#val-near"
+    },
+    {
+     "kind": "val",
+     "name": "branch",
+     "spec": "val branch : t * int * X64.label -> unit",
+     "doc": "`branch (b, c, l)` is `jump` to the label `l`, on the condition of the code `c` (`X64.condCode`) or, where that is \\~1, always.\n\n",
+     "page": "sig/X64_BUFFER.md#val-branch"
     },
     {
      "kind": "val",

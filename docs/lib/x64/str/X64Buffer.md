@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`X64_BUFFER`](../sig/X64_BUFFER.md) |
 | Status | required |
-| Members | 16 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/x64/x64\_buffer.sml](../../../../lib/x64/x64_buffer.sml) |
 
@@ -22,7 +22,9 @@ the places whose size waits for the layout, the jumps to labels and the
 alignments. [`finish`](../sig/X64_BUFFER.md#val-finish) sizes them in GNU as's relax\_segment order (each
 jump short at first, unless its label is elsewhere, and only growing), then
 copies the bytes out with the jumps and fills put in, and patches the
-fixups it can. Offsets within one buffer are ints.
+fixups it can. Offsets within one buffer are ints. What a buffer holds is
+in arrays of numbers that it keeps when it is cleared, so that the code of
+many functions is made in the arrays of the largest.
 
 ## Members
 
@@ -36,15 +38,26 @@ What each means is on [`X64_BUFFER`](../sig/X64_BUFFER.md); the types are this s
 | type | [`t`](../sig/X64_BUFFER.md#type-t) | *a type of its own* |
 | val | [`align`](../sig/X64_BUFFER.md#val-align) | `t * int * fill -> unit` |
 | val | [`bind`](../sig/X64_BUFFER.md#val-bind) | `t * int -> unit` |
+| val | [`branch`](../sig/X64_BUFFER.md#val-branch) | `t * int * int -> unit` |
 | val | [`bytes`](../sig/X64_BUFFER.md#val-bytes) | `t * Word8Vector.vector -> unit` |
+| val | [`clear`](../sig/X64_BUFFER.md#val-clear) | `t -> unit` |
 | val | [`data`](../sig/X64_BUFFER.md#val-data) | `t * int * X64.value -> unit` |
 | val | [`emit`](../sig/X64_BUFFER.md#val-emit) | `t * X64.instr -> unit` |
 | val | [`external`](../sig/X64_BUFFER.md#val-external) | `t * int -> unit` |
 | val | [`finish`](../sig/X64_BUFFER.md#val-finish) | `t * (fixup -> bool) -> result` |
 | val | [`here`](../sig/X64_BUFFER.md#val-here) | `t -> int` |
 | val | [`jump`](../sig/X64_BUFFER.md#val-jump) | `t * X64.cond option * X64.value -> unit` |
+| val | [`mi32`](../sig/X64_BUFFER.md#val-mi32) | `t * int * int * int * int * int * int -> unit` |
+| val | [`mi8`](../sig/X64_BUFFER.md#val-mi8) | `t * int * int * int * int * int * int -> unit` |
+| val | [`movi`](../sig/X64_BUFFER.md#val-movi) | `t * int * int -> unit` |
+| val | [`near`](../sig/X64_BUFFER.md#val-near) | `t * int * string -> unit` |
 | val | [`new`](../sig/X64_BUFFER.md#val-new) | `unit -> t` |
 | val | [`newLabel`](../sig/X64_BUFFER.md#val-newlabel) | `t -> int` |
+| val | [`ri`](../sig/X64_BUFFER.md#val-ri) | `t * int * int * int -> unit` |
+| val | [`rip`](../sig/X64_BUFFER.md#val-rip) | `t * int * int * int * X64.referent -> unit` |
+| val | [`rm`](../sig/X64_BUFFER.md#val-rm) | `t * int * int * int * int * int -> unit` |
+| val | [`rr`](../sig/X64_BUFFER.md#val-rr) | `t * int * int * int -> unit` |
+| val | [`shift`](../sig/X64_BUFFER.md#val-shift) | `t * int * int * int -> unit` |
 | val | [`zeros`](../sig/X64_BUFFER.md#val-zeros) | `t * int -> unit` |
 
 ---

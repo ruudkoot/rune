@@ -6,12 +6,12 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`NATIVE_ASM`](sig/NATIVE_ASM.md) | 82 | 82 | 100% | 73 | 73 |
+| [`NATIVE_ASM`](sig/NATIVE_ASM.md) | 83 | 83 | 100% | 74 | 74 |
 | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) | 10 | 10 | 100% | 4 | 4 |
 | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) | 114 | 114 | 100% | 0 | 0 |
 | [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) | 12 | 12 | 100% | 1 | 1 |
 | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | 41 | 41 | 100% | 40 | 40 |
-| **all** | 259 | 259 | 100% | 118 | 118 |
+| **all** | 260 | 260 | 100% | 119 | 119 |
 
 ## Members a signature describes
 
@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 382 members, of which 382 (100%) are described by a signature.
+7 structures have a page, with 384 members, of which 384 (100%) are described by a signature.
 
 ## Examples that are run
 

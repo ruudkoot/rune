@@ -32,6 +32,10 @@ sig
   (* `new ()` is an empty buffer. *)
   val new : unit -> t
 
+  (* `clear b` empties `b` for other code, which is made in the arrays it
+     has. What `finish` gave before keeps its value. *)
+  val clear : t -> unit
+
   (* `newLabel b` is a label of `b`, not yet bound to a place. *)
   val newLabel : t -> X64.label
 
@@ -65,6 +69,48 @@ sig
 
      Example: `let val b = X64Buffer.new () val l = X64Buffer.newLabel b in X64Buffer.bind (b, l); X64Buffer.jump (b, NONE, X64.Lab {label = l, add = IntInf.fromInt 0}); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxEB, 0wxFE] end` *)
   val jump : t * X64.cond option * X64.value -> unit
+
+  (* ---- The commonest instructions, from numbers ---- *)
+
+  (* What `emit` appends of these, made of no `X64.instr`: an opcode is its
+     byte, or its two (`0x0FB6`); a width `w` is 8 for 64 bits and 0 for 32,
+     or for fewer where the opcode says so, its register then none of those
+     whose low byte needs a prefix (4 to 7). Each raises `X64.Encode` for a
+     register that is not 0 to 15, a number that its field does not hold or
+     a label not of `b`. *)
+
+  (* `rr (b, opc, r, m)` appends the 64-bit instruction `opc` between the registers `r` and `m`, the ModRM's.
+
+     Example: `let val b = X64Buffer.new () in X64Buffer.rr (b, 0x89, X64.rax, X64.r9); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wx49, 0wx89, 0wxC1] end` *)
+  val rr : t * int * int * int -> unit
+
+  (* `rm (b, w, opc, r, base, k)` appends `opc` between `r`, a register or the opcode's extension, and the memory at `base + k`. *)
+  val rm : t * int * int * int * int * int -> unit
+
+  (* `mi8 (b, w, opc, ext, base, k, n)` appends `opc` of the memory at `base + k` and the number `n` in a byte. *)
+  val mi8 : t * int * int * int * int * int * int -> unit
+  (* `mi32 (b, w, opc, ext, base, k, n)` appends `opc` of the memory at `base + k` and the number `n` in 32 bits. *)
+  val mi32 : t * int * int * int * int * int * int -> unit
+
+  (* `ri (b, n, r, k)` appends the `n`th of the arithmetic operations (`add` 0, `or` 1, `and` 4, `sub` 5, `xor` 6, `cmp` 7) of 64 bits, of the register `r` and the number `k`. *)
+  val ri : t * int * int * int -> unit
+
+  (* `shift (b, n, r, k)` appends the `n`th of the shifts (`ror` 1, `shl` 4, `shr` 5, `sar` 7) of 64 bits, of the register `r` by `k`. *)
+  val shift : t * int * int * int -> unit
+
+  (* `movi (b, r, n)` appends the move of the 32 bits `n` into `r`, whose upper half becomes 0. *)
+  val movi : t * int * int -> unit
+
+  (* `rip (b, w, opc, r, to)` appends `opc` between `r`, a register or the opcode's extension, and the memory at `to`, by its distance. *)
+  val rip : t * int * int * int * X64.referent -> unit
+
+  (* `near (b, opc, s)` appends the call (`0xE8`) or the jump (`0xE9`) to the symbol `s`. *)
+  val near : t * int * string -> unit
+
+  (* `branch (b, c, l)` is `jump` to the label `l`, on the condition of the code `c` (`X64.condCode`) or, where that is ~1, always. *)
+  val branch : t * int * X64.label -> unit
+
+  (* ---- Data and alignment ---- *)
 
   (* `bytes (b, v)` appends the bytes of `v` as data. *)
   val bytes : t * Word8Vector.vector -> unit

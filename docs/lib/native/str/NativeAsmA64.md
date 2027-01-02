@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_ASM`](../sig/NATIVE_ASM.md) |
 | Status | required |
-| Members | 82 |
+| Members | 83 |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_a64.sml](../../../../lib/native/native_asm_a64.sml) |
 
@@ -46,6 +46,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`base`](../sig/NATIVE_ASM.md#val-base) | `int` |
 | val | [`bind`](../sig/NATIVE_ASM.md#val-bind) | `A64Buffer.t * int -> unit` |
 | val | [`casMR`](../sig/NATIVE_ASM.md#val-casmr) | `A64Buffer.t * int * int * int * int -> unit` |
+| val | [`clear`](../sig/NATIVE_ASM.md#val-clear) | `A64Buffer.t -> unit` |
 | val | [`cmp32MI`](../sig/NATIVE_ASM.md#val-cmp32mi) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`cmp8MI`](../sig/NATIVE_ASM.md#val-cmp8mi) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`cmpMI`](../sig/NATIVE_ASM.md#val-cmpmi) | `A64Buffer.t * int * int * int -> unit` |

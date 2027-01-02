@@ -34,11 +34,11 @@ struct
   val slotSize = NativeLayout.VALUE_SIZE
   (* past every item *)
   val far = getOpt (Int.maxInt, 1073741823)
-  (* most: the most arguments a call of the function passes *)
-  fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, {number, position = places} : places,
+  (* b: the buffer its code is made in; most: the most arguments a call of the function passes *)
+  fun emitFunc b (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, {number, position = places} : places,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
-      val b = N.new ()
+      val () = N.clear b
       fun here () = let val l = N.label b in N.bind (b, l); l end
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
@@ -216,7 +216,7 @@ struct
       fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
       fun helperOp name = (noteHelper name; M.place ("H" ^ name))
       fun real (ix, d) = (noteReal ix; M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
-      fun syncCode (sp, mask : IntInf.int, pc) = M.sync (ins, {pc = pc, func = fid, top = sp, live = mask})
+      fun syncCode (sp, mask : IntInf.int, pc) = M.sync (seq (), {pc = pc, func = fid, top = sp, live = mask})
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
@@ -446,6 +446,11 @@ struct
     end
 
     handle M.Encode s => raise Unsupported ("encode: " ^ s)
+
+  (* what emits the functions of a program, one after another, each in the
+     room that the largest before it took; the helpers and the constants
+     noted are then this program's *)
+  fun emitter () = (fresh (); emitFunc (N.new ()))
 
   (* the image's code: each function at a multiple of 16, the stubs, the
      helpers' slots and the reals', the references patched; and where the

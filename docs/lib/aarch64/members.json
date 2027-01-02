@@ -383,6 +383,13 @@
     },
     {
      "kind": "val",
+     "name": "clear",
+     "spec": "val clear : t -> unit",
+     "doc": "`clear b` empties `b` for other code, which is made in the arrays it\nhas. What `finish` gave before keeps its value.\n\n",
+     "page": "sig/A64_BUFFER.md#val-clear"
+    },
+    {
+     "kind": "val",
      "name": "newLabel",
      "spec": "val newLabel : t -> A64.label",
      "doc": "`newLabel b` is a label of `b`, not yet bound to a place.\n\n",

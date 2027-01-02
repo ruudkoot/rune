@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`A64_BUFFER`](../sig/A64_BUFFER.md) |
 | Status | required |
-| Members | 12 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/aarch64/a64\_buffer.sml](../../../../lib/aarch64/a64_buffer.sml) |
 
@@ -34,6 +34,7 @@ What each means is on [`A64_BUFFER`](../sig/A64_BUFFER.md); the types are this s
 | type | [`t`](../sig/A64_BUFFER.md#type-t) | *a type of its own* |
 | val | [`bind`](../sig/A64_BUFFER.md#val-bind) | `t * int -> unit` |
 | val | [`bytes`](../sig/A64_BUFFER.md#val-bytes) | `t * Word8Vector.vector -> unit` |
+| val | [`clear`](../sig/A64_BUFFER.md#val-clear) | `t -> unit` |
 | val | [`data`](../sig/A64_BUFFER.md#val-data) | `t * A64.fixkind * A64.referent * int -> unit` |
 | val | [`drop`](../sig/A64_BUFFER.md#val-drop) | `t -> unit` |
 | val | [`emit`](../sig/A64_BUFFER.md#val-emit) | `t * A64.instr -> unit` |

@@ -76,6 +76,13 @@
     },
     {
      "kind": "val",
+     "name": "clear",
+     "spec": "val clear : t -> unit",
+     "doc": "`clear a` empties `a` for the code of another function, made in the room it has.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-clear"
+    },
+    {
+     "kind": "val",
      "name": "emit",
      "spec": "val emit : t * instr -> unit",
      "doc": "`emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by `jmp` and `jcc`.\n\n",

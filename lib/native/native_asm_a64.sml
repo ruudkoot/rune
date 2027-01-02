@@ -32,6 +32,7 @@ struct
   val far = 16
 
   fun new () = B.new ()
+  fun clear a = B.clear a
   fun emit (a, i) = B.emit (a, i)
   fun label a = B.newLabel a
   fun bind (a, l) = B.bind (a, l)

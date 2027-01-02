@@ -7,8 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`X64`](sig/X64.md) | 51 | 51 | 100% | 14 | 14 |
-| [`X64_BUFFER`](sig/X64_BUFFER.md) | 16 | 16 | 100% | 12 | 12 |
-| **all** | 67 | 67 | 100% | 26 | 26 |
+| [`X64_BUFFER`](sig/X64_BUFFER.md) | 27 | 27 | 100% | 23 | 23 |
+| **all** | 78 | 78 | 100% | 37 | 37 |
 
 ## Members a signature describes
 
@@ -17,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 67 members, of which 67 (100%) are described by a signature.
+2 structures have a page, with 78 members, of which 78 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 3 of them, in [`X64`](sig/X64.md) (1), [`X64_BUFFER`](sig/X64_BUFFER.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 4 of them, in [`X64`](sig/X64.md) (1), [`X64_BUFFER`](sig/X64_BUFFER.md) (3).
 
 ---
 

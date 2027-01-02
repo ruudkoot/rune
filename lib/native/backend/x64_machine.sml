@@ -79,17 +79,20 @@ struct
      past the first 2^20 is no part of that word: the stub is given 0 for
      it, and the code puts it right behind the call. *)
   val syncTopBits = 12
-  fun sync (ins, {pc, func, top, live}) =
+  fun sync (a, {pc, func, top, live}) =
     let
       val far = top >= 4096 val late = func >= 1048576
-      val word = IntInf.+ (IntInf.* (IntInf.fromInt (if late then 0 else func), 4096), IntInf.fromInt (if far then 0 else top))
+      val func' = if late then 0 else func val top' = if far then 0 else top
     in
-      ins (X.Mov (X.L, imm pc, vmf NL.VM_PC));
-      ins (X.Mov (X.L, X.I (X.Int word), X.R rax));
-      ins (if IntInf.< (live, 4294967296) then X.Mov (X.L, X.I (X.Int live), X.R r11) else X.MovAbs (live, r11));
-      ins (X.Call (X.Near (sym "Ssync")));
-      if far then ins (X.Alu (X.ADD, X.Q, imm top, vmf NL.VM_SP)) else ();
-      if late then ins (X.Mov (X.L, imm func, vmf NL.VM_FUNC)) else ()
+      B.mi32 (a, 0, 0xC7, 0, VM, NL.VM_PC, pc);
+      (* (the word and the mask in an int where one of 31 bits holds them) *)
+      if func' < 262144 then B.movi (a, rax, 4096 * func' + top')
+      else e (a, X.Mov (X.L, X.I (X.Int (IntInf.+ (IntInf.* (IntInf.fromInt func', 4096), IntInf.fromInt top'))), X.R rax));
+      if IntInf.< (live, 1073741824) then B.movi (a, r11, IntInf.toInt live)
+      else e (a, if IntInf.< (live, 4294967296) then X.Mov (X.L, X.I (X.Int live), X.R r11) else X.MovAbs (live, r11));
+      B.near (a, 0xE8, "Ssync");
+      if far then e (a, X.Alu (X.ADD, X.Q, imm top, vmf NL.VM_SP)) else ();
+      if late then e (a, X.Mov (X.L, imm func, vmf NL.VM_FUNC)) else ()
     end
   fun reload ins = ins (X.Call (X.Near (sym "Sreload")))
   val stubs : (string * ((X.instr -> unit) -> unit)) list =

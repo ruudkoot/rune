@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/aarch64/a64\_buffer\_sig.sml](../../../../lib/aarch64/a64_buffer_sig.sml) |
 
@@ -35,6 +35,7 @@ sig
   type <a href="#type-result">result</a> = {<a href="#fld-result.code">code</a> : Word8Vector.vector, <a href="#fld-result.fixups">fixups</a> : A64.fixup list, <a href="#fld-result.labeloffset">labelOffset</a> : A64.label -&gt; int option,
                  <a href="#fld-result.grown">grown</a> : int, <a href="#fld-result.passes">passes</a> : int}
   val <a href="#val-new">new</a> : unit -&gt; t
+  val <a href="#val-clear">clear</a> : t -&gt; unit
   val <a href="#val-newlabel">newLabel</a> : t -&gt; A64.label
   val <a href="#val-bind">bind</a> : t * A64.label -&gt; unit
   val <a href="#val-here">here</a> : t -&gt; A64.label
@@ -83,6 +84,15 @@ val new : unit -> t
 ```
 
 `new ()` is an empty buffer.
+
+### <a name="val-clear"></a>`clear`
+
+```sml
+val clear : t -> unit
+```
+
+`clear b` empties `b` for other code, which is made in the arrays it
+has. What [`finish`](#val-finish) gave before keeps its value.
 
 ### <a name="val-newlabel"></a>`newLabel`
 

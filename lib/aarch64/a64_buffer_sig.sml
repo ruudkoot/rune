@@ -22,6 +22,10 @@ sig
   (* `new ()` is an empty buffer. *)
   val new : unit -> t
 
+  (* `clear b` empties `b` for other code, which is made in the arrays it
+     has. What `finish` gave before keeps its value. *)
+  val clear : t -> unit
+
   (* `newLabel b` is a label of `b`, not yet bound to a place. *)
   val newLabel : t -> A64.label
 

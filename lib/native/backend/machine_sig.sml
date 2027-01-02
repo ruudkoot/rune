@@ -65,7 +65,7 @@ sig
      mask given to the stub, one word for the first two where they fit in
      it, else an instruction or two more; and what C may have moved read
      again (s0 kept). They clobber s0, but for the reload, and s1. *)
-  val sync : (N.instr -> unit) * {pc : int, func : int, top : int, live : IntInf.int} -> unit
+  val sync : N.t * {pc : int, func : int, top : int, live : IntInf.int} -> unit
   val reload : (N.instr -> unit) -> unit
   (* the code they call, by the names those calls use *)
   val stubs : (string * ((N.instr -> unit) -> unit)) list

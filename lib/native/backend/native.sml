@@ -25,8 +25,7 @@ struct
   type ('env, 'fixup) machine =
     {select : progInfo * L.func -> {items : 'env item vector, positions : places, handlers : int list, nblocks : int},
      spills : 'env NativeAlloc.target,
-     fresh : unit -> unit,
-     emit : progInfo * int * int * int * (int -> bool) * places * 'env NativeAlloc.alloc -> 'fixup fnOut,
+     emitter : unit -> progInfo * int * int * int * (int -> bool) * places * 'env NativeAlloc.alloc -> 'fixup fnOut,
      layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
                                     helpers : (int * string) list, reals : (int * int) list, slotBase : int,
                                     slotRefs : NativeObject.slot_reference list},
@@ -35,15 +34,13 @@ struct
   structure EmitX64 = NativeEmitFn (NativeX64)
   val x86_64 : (SelectX64.env, NativeX64.fixup) machine =
     {select = SelectX64.selectFunc, spills = SelectX64.spills,
-     fresh = EmitX64.fresh,
-     emit = EmitX64.emitFunc, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
+     emitter = EmitX64.emitter, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
      oddLandings = NativeX64.oddLandings, flag = 0}
   structure SelectA64 = NativeSelectFn (NativeA64)
   structure EmitA64 = NativeEmitFn (NativeA64)
   val aarch64 : (SelectA64.env, NativeA64.fixup) machine =
     {select = SelectA64.selectFunc, spills = SelectA64.spills,
-     fresh = EmitA64.fresh,
-     emit = EmitA64.emitFunc, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
+     emitter = EmitA64.emitter, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
      oddLandings = NativeA64.oddLandings, flag = 4}
 
   (* a position as Regs puts it into the code (Code.Pos: the file's index,
@@ -292,22 +289,22 @@ struct
     handle Unsupported s => (note (level, f, s); NONE)
 
   (* a function made, emitted *)
-  fun emitMade ({emit, ...} : ('env, 'fixup) machine, info, isNative,
+  fun emitMade (emit, info, isNative,
                 {fid, alloc, nblocks, most, positions, vstate = (c, og, t, n), ...} : 'env made) : 'fixup fnOut =
     (clsA := c; originA := og; tempA := t; nv := n; emit (info, fid, nblocks, most, isNative, positions, alloc))
 
   (* the functions made, emitted, in their order; where one's emission
      fails, those whose code took it for native (a known call jumps into
      its code) are emitted again without it, until none fails *)
-  fun emitAll (machine as {fresh, ...} : ('env, 'fixup) machine, level, info, mades : 'env made list, byId : L.func IntMap.map) =
+  fun emitAll ({emitter, ...} : ('env, 'fixup) machine, level, info, mades : 'env made list, byId : L.func IntMap.map) =
     let
-      val () = fresh ()
+      val emit = emitter ()
       fun one isNative (m : 'env made) =
         let
           val took = ref []
           fun isNative' g = isNative g andalso (took := g :: !took; true)
         in
-          SOME (m, emitMade (machine, info, isNative', m), !took)
+          SOME (m, emitMade (emit, info, isNative', m), !took)
           handle Unsupported s => (note (level, valOf (IntMap.find (byId, #fid m)), s); NONE)
         end
       (* outs: the functions emitted, with those they took for native;
@@ -436,7 +433,7 @@ struct
     end
 
   (* the image of a program, all but the hash and size of its file *)
-  fun imageOf (machine as {layout, maxResultRegs, oddLandings, flag, fresh, ...} : ('env, 'fixup) machine)
+  fun imageOf (machine as {layout, maxResultRegs, oddLandings, flag, emitter, ...} : ('env, 'fixup) machine)
               (low : L.program, code : Code.program) : native option =
     let
       val level = statsLevel ()
@@ -474,6 +471,7 @@ struct
              its compile has in memory at its peak. *)
           fun inTurn () =
             let
+              val emit = emitter ()
               fun go ([], acc) = SOME (List.rev acc)
                 | go ((f : L.func) :: fs, acc) =
                     if not (only (#id f)) then go (fs, acc)
@@ -481,10 +479,10 @@ struct
                       case compileFunc (machine, 0, info, f) of
                         NONE => NONE
                       | SOME m =>
-                          case SOME (phase (3, fn () => emitMade (machine, info, native, m))) handle Unsupported _ => NONE of
+                          case SOME (phase (3, fn () => emitMade (emit, info, native, m))) handle Unsupported _ => NONE of
                             NONE => NONE
                           | SOME out => go (fs, verified (m, out) :: acc)
-            in fresh (); go (low, []) end
+            in go (low, []) end
           (* the results in registers as the functions made say: where a
              function of a group was not made, the group's functions and
              their callers made again with the area, until none changes --

@@ -36,6 +36,8 @@ sig
 
   (* `new ()` returns an empty buffer. *)
   val new : unit -> t
+  (* `clear a` empties `a` for the code of another function, made in the room it has. *)
+  val clear : t -> unit
   (* `emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by `jmp` and `jcc`. *)
   val emit : t * instr -> unit
   (* `label a` returns a new label of `a`, not yet bound. *)

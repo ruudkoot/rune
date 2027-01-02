@@ -67,8 +67,9 @@ struct
      What does not fit in that word is put right behind the call, as
      x86-64's code does it (NativeX64) *)
   val syncTopBits = 12
-  fun sync (ins, {pc, func, top, live}) =
+  fun sync (a, {pc, func, top, live}) =
     let
+      fun ins i = N.emit (a, i)
       val far' = top >= 4096 val late = func >= 1048576
       val word = IntInf.+ (IntInf.* (IntInf.fromInt (if late then 0 else func), 4096), IntInf.fromInt (if far' then 0 else top))
     in
