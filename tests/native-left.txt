@@ -18,171 +18,83 @@
 #               name the primitives by _prim have it (thunk_make, thunk_force,
 #               thunk_blackhole, thunk_self_update): it is Haskell's front end
 #               that makes suspensions
-#   apply       a closure applied to more or to fewer arguments than it takes,
-#               by the runtime
-#   fiber       the first instructions of a fiber and those that end it
 #   callback    a function that C calls
 #   uncaught    the handlers that run after an exception that none catches
 #
 # The list gets shorter only: a program that has more than its line says fails,
 # and so does one that has none of what its line says. A program that is not
-# here has nothing left.
+# here has nothing left. `bin/rune-test native-left` prints the list as it
+# would have to be (docs/testing.md, Expectations).
 
 # ---- tests/lang
-lang/rt.int64_homes	O1,O2,O3,U2	1	72869	1	moves
-lang/rt.closure_apply-paths	O1,O2,O3,U2	0	41000	2	apply
-lang/rt.closure_apply-stack-end	O1,O2,O3,U2	0	124440	1	apply
-lang/rt.trace_applied	O1,O2,O3,U2	0	9	0	apply
-lang/dec.fun_alias-more-arguments	O1	0	12	0	apply
+lang/rt.int64_homes	O1	1	71425	1	moves
+lang/rt.int64_homes	O2,O3,U2	1	72869	1	moves
 lang/basis.runeforeign_blocking	O0,U0	0	560	0	callback
-lang/basis.runeforeign_blocking	O1,O2,O3,U2	0	348	0	callback
+lang/basis.runeforeign_blocking	O1	0	348	0	callback
+lang/basis.runeforeign_blocking	O2,O3,U2	0	342	0	callback
 lang/basis.runeforeign_callback-mask	O0,U0	0	2311	0	callback
-lang/basis.runeforeign_callback-mask	O1,O2,O3,U2	0	1418	0	callback
+lang/basis.runeforeign_callback-mask	O1	0	1418	0	callback
+lang/basis.runeforeign_callback-mask	O2,O3,U2	0	1394	0	callback
 lang/basis.runeforeign_callbacks	O0,U0	0	5730	0	callback
-lang/basis.runeforeign_callbacks	O1,O2,O3,U2	0	3693	0	callback
+lang/basis.runeforeign_callbacks	O1	0	3693	0	callback
+lang/basis.runeforeign_callbacks	O2,O3,U2	0	3653	0	callback
 lang/basis.runeforeign_namespace	O0,U0	0	505	0	callback
-lang/basis.runeforeign_namespace	O1,O2,O3,U2	0	326	0	callback
+lang/basis.runeforeign_namespace	O1	0	326	0	callback
+lang/basis.runeforeign_namespace	O2,O3,U2	0	320	0	callback
 lang/rt.exn.uncaught_flushes	O0,U0	0	575	0	uncaught
 lang/rt.exn.uncaught_flushes	O1,O2,O3,U2	0	307	0	uncaught
 
 # ---- tests/aot
 aot/callback	O0	0	242664	0	callback
-aot/callback	O1,O2,O3,U1	0	196662	0	callback
+aot/callback	O1,U1	0	196662	0	callback
+aot/callback	O2,O3	0	196596	0	callback
 aot/callbacklarge	O0	0	150087	0	callback
-aot/callbacklarge	O1,O2,O3,U1	0	97965	0	callback
-aot/deepapply	O0,O1,O2,O3,U1	3	1200187	1	suspension
-aot/fillregs	O1,O2,O3,U1	0	240	1	apply
-aot/frameglobals	O0,O1,O2,O3,U1	2	225	0	suspension
+aot/callbacklarge	O1,U1	0	97965	0	callback
+aot/callbacklarge	O2,O3	0	97755	0	callback
+aot/deepapply	O0	3	1200187	1	suspension
+aot/deepapply	O1,O2,O3,U1	3	1200115	1	suspension
+aot/frameglobals	O0	2	225	0	suspension
+aot/frameglobals	O1,U1	2	200	0	suspension
+aot/frameglobals	O2,O3	2	199	0	suspension
 aot/rawslots	O0	0	708486	0	callback
-aot/rawslots	O1,O2,O3,U1	0	568458	0	callback
+aot/rawslots	O1,U1	0	568458	0	callback
+aot/rawslots	O2,O3	0	568227	0	callback
 
 # ---- tests/fibers, those that say what the VM is to be given (.vmargs), which
 # the oracle aot has
-fibers/caught	O0,O1,O2,O3,U1	0	40	0	fiber
-fibers/full	O0,O1,O2,O3,U1	0	2	0	fiber
-fibers/numbers	O0,O1,O2,O3,U1	2	37143	2	moves,suspension,fiber
+fibers/numbers	O0	1	9032	1	suspension
+fibers/numbers	O1,U1	2	36977	2	moves,suspension
+fibers/numbers	O2,O3	2	36949	2	moves,suspension
 
 # ---- the others of tests/fibers (native-left/fibers.*)
-fibers/abandoned	O1	4	726	0	suspension,fiber
-fibers/alone_waits	O1	0	4	0	fiber
-fibers/arities	O1	0	14412	1	apply,fiber
-fibers/aside	O1	0	80	0	fiber
-fibers/asks	O1	0	32	0	fiber
-fibers/backend	O1	0	2	0	fiber
-fibers/basic	O1	0	12	0	fiber
-fibers/behind	O1	0	18	0	fiber
-fibers/behind_end	O1	0	17	0	fiber
-fibers/born	O1	0	480008	1	fiber
-fibers/both	O1	8	5597	0	suspension,fiber
-fibers/bound	O1	0	201	0	fiber
-fibers/cafs	O1	15	30861	3	suspension,fiber
-fibers/callbacks	O1	0	7508436	0	fiber,callback
-fibers/called	O1	0	1107432	0	fiber,callback
-fibers/cells	O1	0	178	0	fiber
-fibers/channel	O1	0	50	0	fiber
-fibers/child	O1	0	14	0	fiber
-fibers/childalarm	O1	0	2	0	fiber
-fibers/children	O1	0	83	0	fiber
-fibers/claimed	O1	36	893026	25	suspension,fiber
-fibers/closes	O1	0	510	1	fiber
-fibers/comers	O1	0	1806	0	fiber
-fibers/compiles	O1	0	16	0	fiber
-fibers/cutcalls	O1	0	50	0	apply,fiber
-fibers/cutfiles	O1	0	10	0	fiber
-fibers/cuts	O1	0	16	0	fiber
-fibers/cutwaits	O1	4	1154	0	suspension,fiber
-fibers/cycle	O1	0	24	0	fiber
-fibers/dead	O1	0	366	1	fiber
-fibers/deep	O1	0	44	0	fiber
-fibers/diskreads	O1	0	18	0	apply,fiber
-fibers/dropped	O1	0	96000	1	fiber
-fibers/early	O1	0	3	0	fiber
-fibers/endcut	O1	0	29	0	fiber
-fibers/engines	O1	0	2	0	fiber
-fibers/errnos	O1	0	6	0	fiber
-fibers/exitcut	O1	0	4	0	fiber
-fibers/filelocks	O1	0	12	0	apply,fiber
-fibers/filetable	O1	0	16	0	fiber
-fibers/firstsleep	O1	0	2	0	fiber
-fibers/fixedreads	O1	0	4	0	fiber
-fibers/foreigns	O1	0	69031	0	fiber,callback
-fibers/forkers	O1	0	12	0	fiber
-fibers/forks	O1	10	19464	0	suspension,fiber
-fibers/globals	O1	0	96	0	fiber
-fibers/graph	O1	16	53458	3	suspension,fiber
-fibers/grows	O1	0	4	0	apply,fiber
-fibers/handed	O1	0	2	0	fiber
-fibers/handing	O1	0	1485	1	fiber
-fibers/heirs	O1	0	98	0	fiber
-fibers/held	O1	19	895	0	suspension,fiber
-fibers/helpers	O1	0	160	0	fiber
-fibers/inside	O1	0	3	0	fiber
-fibers/interrupts	O1	0	49	0	fiber
-fibers/last	O1	0	1	0	fiber
-fibers/lazy	O1	9	907	0	suspension,fiber
-fibers/lazyagain	O1	8	960	0	suspension,fiber,callback
-fibers/lazycalls	O1	13	240835	2	suspension,fiber,callback
-fibers/lazychain	O1	8	13800	9	suspension,fiber
-fibers/lazygraph	O1	9	49803	4	suspension,fiber
-fibers/lazyrings	O1	12	2004	0	suspension,fiber
-fibers/lazystops	O1	4	1152	0	suspension,fiber,callback
-fibers/leftlocks	O1	0	22	0	fiber
-fibers/leftover	O1	0	12	0	fiber
-fibers/lent	O1	0	64	0	fiber
-fibers/lines	O1	0	10	0	fiber
-fibers/linked	O1	0	2	0	fiber
-fibers/locked	O1	0	41	0	fiber
-fibers/locks	O1	0	92	0	fiber
-fibers/longer	O1	0	6	0	fiber
-fibers/looks	O1	0	6	0	fiber
-fibers/lookups	O1	0	288	1	fiber
-fibers/masked	O1	0	26	0	fiber
-fibers/moves	O1	0	10	0	fiber
-fibers/namedpipes	O1	0	88	0	fiber
-fibers/naps	O1	0	32	0	fiber
-fibers/newlocks	O1	0	1600	1	fiber
-fibers/onceonly	O1	0	40	0	fiber
-fibers/outside	O1	3	24	0	suspension,fiber
-fibers/parked	O1	0	80	0	fiber
-fibers/parks	O1	0	6	0	fiber
-fibers/passed	O1	0	3200	1	fiber
-fibers/paths	O1	0	6	0	fiber
-fibers/pins	O1	0	24	0	fiber
-fibers/pipes	O1	0	496	1	fiber
-fibers/polled	O1	0	2	0	fiber
-fibers/polls	O1	0	40	0	apply,fiber
-fibers/raised	O1	0	140184	0	fiber,callback
-fibers/readers	O1	0	24	0	fiber
-fibers/ready	O1	0	16	0	fiber
-fibers/receives	O1	0	398	1	fiber
-fibers/replaced	O1	0	16	0	fiber
-fibers/results	O1	0	12	0	fiber
-fibers/rings	O1	22	3662	0	suspension,fiber
-fibers/room	O1	0	1	0	fiber
-fibers/rounding	O1	0	4	0	fiber
-fibers/selectors	O1	9	1697	0	suspension,fiber
-fibers/sendfiles	O1	0	12	0	fiber
-fibers/shared	O1	0	6	0	fiber
-fibers/shows	O1	0	4	0	fiber
-fibers/skew	O1	0	16	0	fiber
-fibers/sleeps	O1	0	339	1	fiber
-fibers/slips	O1	0	320	1	fiber
-fibers/sockets	O1	0	366	1	fiber
-fibers/spins	O1	2	276	0	suspension,apply,fiber
-fibers/stacks	O1	0	36	0	fiber
-fibers/streams	O1	0	126	0	apply,fiber
-fibers/swaps	O1	0	12	0	fiber
-fibers/syncs	O1	0	2	0	fiber
-fibers/terminals	O1	0	+	0	fiber
-fibers/thunkdead	O1	9	8527	7	suspension,fiber
-fibers/thunkfirst	O1	13	225	0	suspension,fiber
-fibers/thunkorder	O1	3	44145	3	suspension,fiber
-fibers/thunks	O1	29	1574	0	suspension,fiber
-fibers/together	O1	0	16	0	fiber
-fibers/unbegun	O1	5	+	2	suspension,fiber
-fibers/waits	O1	0	107	0	fiber
-fibers/wholereads	O1	0	2	0	fiber
-fibers/written	O1	0	24	0	fiber
+fibers/abandoned	O1	4	702	0	suspension
+fibers/both	O1	8	5489	0	suspension
+fibers/cafs	O1	15	30852	3	suspension
+fibers/callbacks	O1	0	7508432	0	callback
+fibers/called	O1	0	1107430	0	callback
+fibers/claimed	O1	36	887995	24	suspension
+fibers/cutwaits	O1	4	1070	0	suspension
+fibers/foreigns	O1	0	69003	0	callback
+fibers/forks	O1	10	19339	0	suspension
+fibers/graph	O1	16	53234	3	suspension
+fibers/held	O1	19	831	0	suspension
+fibers/lazy	O1	9	875	0	suspension
+fibers/lazyagain	O1	8	953	0	suspension,callback
+fibers/lazycalls	O1	13	240810	2	suspension,callback
+fibers/lazychain	O1	8	12979	8	suspension
+fibers/lazygraph	O1	9	49667	4	suspension
+fibers/lazyrings	O1	12	1979	0	suspension
+fibers/lazystops	O1	4	1138	0	suspension,callback
+fibers/outside	O1	3	0	0	suspension
+fibers/raised	O1	0	140176	0	callback
+fibers/rings	O1	22	3548	0	suspension
+fibers/selectors	O1	9	1601	0	suspension
+fibers/spins	O1	2	328	0	suspension
+fibers/thunkdead	O1	9	8105	7	suspension
+fibers/thunkfirst	O1	13	221	0	suspension
+fibers/thunkorder	O1	3	44097	3	suspension
+fibers/thunks	O1	29	1484	0	suspension
+fibers/unbegun	O1	5	+	2	suspension
 
 # ---- the projects of examples, compiled and not run (native-left/examples/*)
 examples/astro/cosmology_and_spectroscopy	O1	3	-	-	moves,frame

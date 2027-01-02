@@ -145,10 +145,10 @@ register VM runs (*Another engine*):
   yet. Suspensions come from Haskell's front end ([rhc.md](rhc.md)), and of the
   programs in SML only from tests that name their primitives by `_prim`.
 * **Code that the runtime makes for itself,** a few instructions of bytecode
-  between functions that are native: what begins a fiber and what ends it,
-  what calls a function from C, and what applies a closure to more or to
-  fewer arguments than it takes; and the handlers that run after an exception
-  that nothing catches.
+  between functions that are native: what calls a function from C; the
+  handlers that run after an exception that nothing catches; and, where the
+  first spawn of a program is in a unit that it loads, what a fiber begins in
+  (*Fibers*).
 
 `RUNE_NATIVE_STATS=2` has the compiler say how many functions it made, and why
 it left each of the others; `--count` has a run with native code say how many

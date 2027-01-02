@@ -11,7 +11,7 @@
 structure NativeLeft =
 struct
   val file = "tests/native-left.txt"
-  val causes = ["moves", "frame", "suspension", "apply", "fiber", "callback", "uncaught"]
+  val causes = ["moves", "frame", "suspension", "callback", "uncaught"]
   val levels = ["O0", "O1", "O2", "O3", "U0", "U1", "U2"]
 
   datatype count = Most of IntInf.int
