@@ -237,17 +237,18 @@ static int p_int_le(VM *vm) { INT2("int_le"); return ret(vm, 2, mk_bool(x <= y))
 static int p_int_gt(VM *vm) { INT2("int_gt"); return ret(vm, 2, mk_bool(x > y)); }
 static int p_int_ge(VM *vm) { INT2("int_ge"); return ret(vm, 2, mk_bool(x >= y)); }
 
+/* x in decimal, its last digit before end: where the text begins */
+static char *decimal(char *end, int64_t x) {
+    uint64_t n = x < 0 ? 0 - (uint64_t)x : (uint64_t)x;   /* (no overflow on INT64_MIN) */
+    do { *--end = (char)('0' + n % 10); n /= 10; } while (n);
+    if (x < 0) *--end = '~';
+    return end;
+}
+
 static int p_int_to_string(VM *vm) {
     INT1("int_to_string");
-    char buf[32];
-    if (x < 0) {
-        /* avoid overflow on INT64_MIN */
-        snprintf(buf, sizeof buf, "~%llu", (unsigned long long)(0 - (uint64_t)x));
-    } else {
-        snprintf(buf, sizeof buf, "%lld", (long long)x);
-    }
-    Obj *s = vm_string_from(vm, buf, (uint32_t)strlen(buf));
-    return ret(vm, 1, mk_ptr(s));
+    char buf[32], *end = buf + sizeof buf, *b = decimal(end, x);
+    return ret(vm, 1, mk_ptr(vm_string_from(vm, b, (uint32_t)(end - b))));
 }
 
 /* Parses an optional sign (~, -, +) and decimal digits; prefix semantics like Int.fromString. */
@@ -396,10 +397,8 @@ static int p_int64_ge(VM *vm) { I64_2("int64_ge"); return ret(vm, 2, mk_bool(x >
 static int p_int64_order(VM *vm) { I64_2("int64_order"); return ret(vm, 2, mk_con0(x < y ? TAG_LESS : x == y ? TAG_EQUAL : TAG_GREATER)); }
 static int p_int64_to_string(VM *vm) {
     I64_1("int64_to_string");
-    char buf[32];
-    if (x < 0) snprintf(buf, sizeof buf, "~%llu", (unsigned long long)(0 - (uint64_t)x));   /* INT64_MIN too */
-    else snprintf(buf, sizeof buf, "%lld", (long long)x);
-    return ret(vm, 1, mk_ptr(vm_string_from(vm, buf, (uint32_t)strlen(buf))));
+    char buf[32], *end = buf + sizeof buf, *b = decimal(end, x);
+    return ret(vm, 1, mk_ptr(vm_string_from(vm, b, (uint32_t)(end - b))));
 }
 static int p_int64_to_int(VM *vm) { I64_1("int64_to_int"); if (!int_fits_lang(x)) return raise_with(vm, 1, EXN_OVERFLOW); return ret(vm, 1, mk_int(x)); }
 static int p_int64_from_int(VM *vm) { INT1("int64_from_int"); return ret(vm, 1, mk_int64(x)); }

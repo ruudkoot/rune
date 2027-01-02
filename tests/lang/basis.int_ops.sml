@@ -4,3 +4,9 @@ val () = print (Int.toString (valOf (Int.fromString "123")) ^ Int.toString (valO
 val () = print (Int.toString (valOf Int.precision) ^ " " ^ Int.toString (valOf Int.maxInt) ^ " " ^ Int.toString (valOf Int.minInt) ^ "\n")
 val () = print (Int.toString (Int.quot (~7, 2)) ^ Int.toString (Int.rem (~7, 2)) ^ Int.toString (Int.toInt 5) ^ Int.toString (Int.fromInt 6) ^ "\n")
 val () = print ((Int.toString (valOf (Int.fromString "99999999999999999999"))) handle Overflow => "Overflow\n")
+(* the text of a number of every length: a power of ten, its negation and what is one less *)
+fun digits (k, c) = String.implode (List.tabulate (k, fn _ => c))
+fun powers (p, k) =
+  Int.toString p = "1" ^ digits (k, #"0") andalso Int.toString (~ p) = "~1" ^ digits (k, #"0")
+  andalso Int.toString (p - 1) = (if k = 0 then "0" else digits (k, #"9")) andalso (k = 18 orelse powers (10 * p, k + 1))
+val () = print (Bool.toString (powers (1, 0)) ^ "\n")

@@ -16,3 +16,9 @@ val xs = List.tabulate (2000, fn i => Int64.* (Int64.fromInt i, 4611686018427387
 val () = print (Int64.toString (List.foldl Int64.max 0 xs) ^ " " ^ Int.toString (List.length (List.filter (fn x => Int64.> (x, 4611686018427387903)) xs)) ^ " " ^ Int64.toString (List.nth (List.rev xs, 0)) ^ "\n")
 val v = Int64Vector.tabulate (10, fn i => Int64.- (9223372036854775807, Int64.fromInt i))
 val () = print (Int64.toString (Int64Vector.sub (v, 9)) ^ " " ^ Int64.toString (Int64Vector.foldl Int64.min 9223372036854775807 v) ^ "\n")
+(* the text of a number of every length: a power of ten, its negation and what is one less *)
+fun digits (k, c) = String.implode (List.tabulate (k, fn _ => c))
+fun powers (p : Int64.int, k) =
+  Int64.toString p = "1" ^ digits (k, #"0") andalso Int64.toString (~ p) = "~1" ^ digits (k, #"0")
+  andalso Int64.toString (p - 1) = (if k = 0 then "0" else digits (k, #"9")) andalso (k = 18 orelse powers (10 * p, k + 1))
+val () = print (Bool.toString (powers (1, 0)) ^ "\n")
