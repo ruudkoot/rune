@@ -41,12 +41,13 @@ struct
     | number (_, SOME n) _ = N.Most n
     | number (_, NONE) _ = N.Unasked
 
-  (* The causes: those of the functions the compiler left by its own word;
-     the others stay while something is interpreted or compiled, since nothing
-     says of an instruction why it was. ? is a cause that somebody has to find. *)
+  (* The causes: those of the functions that the compiler left by its own
+     word (NativeLeft.cause); the others stay while something is interpreted or
+     compiled, since nothing says of an instruction why it was. ? is a cause
+     that somebody has to find. *)
   fun causes (line : N.line, compile, ran) =
     let
-      val own = ["moves", "frame", "suspension"]
+      val own = ["suspension"]
       fun isOwn c = List.exists (fn d => d = c) own
       val said = List.map N.cause (N.why compile)
       val others = if ran then List.filter (fn c => not (isOwn c) andalso List.exists (fn d => d = c) N.causes) (#causes line) else []

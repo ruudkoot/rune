@@ -11,7 +11,7 @@
 structure NativeLeft =
 struct
   val file = "tests/native-left.txt"
-  val causes = ["moves", "frame", "suspension", "callback", "uncaught"]
+  val causes = ["suspension", "callback", "uncaught"]
   val levels = ["O0", "O1", "O2", "O3", "U0", "U1", "U2"]
 
   datatype count = Most of IntInf.int
@@ -109,11 +109,7 @@ struct
   fun refused compile = case numbers ("native: # of # functions", compile) of SOME [made, all] => SOME (all - made) | _ => NONE
   fun why compile = List.mapPartial (fn l => if String.isPrefix "native: not " l then SOME (String.extract (l, 12, NONE)) else NONE) (Sh.lines compile)
   (* the cause that one of those is, ? where it is none of the list's *)
-  fun cause said =
-    if String.isSubstring ": out of registers" said then "moves"
-    else if String.isSubstring ": a frame of more than" said then "frame"
-    else if String.isSubstring ": thunk_" said then "suspension"
-    else "?"
+  fun cause said = if String.isSubstring ": thunk_" said then "suspension" else "?"
   (* the three numbers, NONE where nobody asked or nothing was said: a run
      that ends in a fatal error says nothing of what it counted *)
   fun numbersOf {compile, run} =

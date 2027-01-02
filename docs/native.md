@@ -151,13 +151,10 @@ it does under `runevm`.
 Nearly every program runs in its native code alone. What of one does not, the
 register VM runs (*Another engine*):
 
-* **A function that the back end leaves.** There are three reasons: an
-  instruction whose moves want more registers than are free, as the jump back
-  to the head of a loop may that changes many 64-bit numbers; a frame of more
-  than 4,000 slots, which the top level of a large program may have; and code
-  that makes, evaluates or ends a suspension, which the back end does not make
-  yet. Suspensions come from Haskell's front end ([rhc.md](rhc.md)), and of the
-  programs in SML only from tests that name their primitives by `_prim`.
+* **A function that the back end leaves:** one that makes, evaluates or ends a
+  suspension, which it has no code for yet. Suspensions come from Haskell's
+  front end ([rhc.md](rhc.md)), and of the programs in SML only from tests
+  that name their primitives by `_prim`.
 * **Code that the runtime makes for itself,** a few instructions of bytecode
   between functions that are native: what calls a function from C; the
   handlers that run after an exception that nothing catches; and, where the
@@ -169,11 +166,11 @@ it left each of the others; `--count` has a run with native code say how many
 instructions it interpreted, and `--jit-stats` how many functions the JIT
 compiled. `tests/native-left.txt` has the three numbers, and why, of each
 program of `tests/lang`, `tests/perf`, `tests/aot` and `tests/fibers` that has
-one of them above nought, and the first of each project of `examples`; the
-oracles `aot` and `levels` and the tests `native-left/*` ask each program for
-them, and fail where a program has more than the list says, or nothing where
-the list says something. So the list gets shorter only, and
-`bin/rune-test native-left` prints it as it would have to be
+one of them above nought, and would have the first of a project of `examples`,
+of which none has one; the oracles `aot` and `levels` and the tests
+`native-left/*` ask each program for them, and fail where a program has more
+than the list says, or nothing where the list says something. So the list gets
+shorter only, and `bin/rune-test native-left` prints it as it would have to be
 ([testing.md](testing.md), *Expectations*).
 
 ## Interrupts and limits

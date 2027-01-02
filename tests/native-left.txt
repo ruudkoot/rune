@@ -11,8 +11,6 @@
 # run, but never none, is +, and - is one that nobody asks for, of a program
 # that is not run. CAUSES is why:
 #
-#   moves       an item whose moves want more registers than are left
-#   frame       a frame of more than 4,000 slots
 #   suspension  code that makes, evaluates or ends a suspension, which the back
 #               end does not make yet. Of the programs in SML only tests that
 #               name the primitives by _prim have it (thunk_make, thunk_force,
@@ -27,8 +25,6 @@
 # would have to be (docs/testing.md, Expectations).
 
 # ---- tests/lang
-lang/rt.int64_homes	O1	1	71425	1	moves
-lang/rt.int64_homes	O2,O3,U2	1	72869	1	moves
 lang/basis.runeforeign_blocking	O0,U0	0	560	0	callback
 lang/basis.runeforeign_blocking	O1	0	348	0	callback
 lang/basis.runeforeign_blocking	O2,O3,U2	0	342	0	callback
@@ -63,8 +59,8 @@ aot/rawslots	O2,O3	0	568227	0	callback
 # ---- tests/fibers, those that say what the VM is to be given (.vmargs), which
 # the oracle aot has
 fibers/numbers	O0	1	9032	1	suspension
-fibers/numbers	O1,U1	2	36977	2	moves,suspension
-fibers/numbers	O2,O3	2	36949	2	moves,suspension
+fibers/numbers	O1,U1	1	10132	1	suspension
+fibers/numbers	O2,O3	1	10136	1	suspension
 
 # ---- the others of tests/fibers (native-left/fibers.*)
 fibers/abandoned	O1	4	702	0	suspension
@@ -95,27 +91,3 @@ fibers/thunkfirst	O1	13	221	0	suspension
 fibers/thunkorder	O1	3	44097	3	suspension
 fibers/thunks	O1	29	1484	0	suspension
 fibers/unbegun	O1	5	+	2	suspension
-
-# ---- the projects of examples, compiled and not run (native-left/examples/*)
-examples/astro/cosmology_and_spectroscopy	O1	3	-	-	moves,frame
-examples/astro/ephemeris_and_eclipse_almanac	O1	4	-	-	moves,frame
-examples/astro/fits_wcs_and_surgical_edit	O1	2	-	-	moves,frame
-examples/astro/healpix_cmb_and_moc_survey	O1	1	-	-	frame
-examples/astro/photometry_and_blind_plate_solve	O1	3	-	-	moves,frame
-examples/astro/streaming_catalog_crossmatch	O1	1	-	-	frame
-examples/bio/phylo_msa_ml_and_viz	O1	3	-	-	moves
-examples/chem/conformer_etkdg_uff_mmff94	O1	2	-	-	moves,frame
-examples/chem/crystal_cif_niggli_and_xrd	O1	2	-	-	moves,frame
-examples/chem/protein_pdb_mmcif_and_ramachandran	O1	2	-	-	moves,frame
-examples/chem/quantum_cube_molden_and_huckel	O1	2	-	-	moves,frame
-examples/dot/parse_edit_and_render	O1	1	-	-	frame
-examples/draw/scene_3d_projection	O1	1	-	-	moves
-examples/fft/window_response_and_healpix	O1	1	-	-	frame
-examples/gis/formats_etl_and_geopackage	O1	1	-	-	moves
-examples/gis/geoip_mmdb_build_and_lookup	O1	1	-	-	moves
-examples/graphviz/analytics_dashboard_and_morph	O1	1	-	-	frame
-examples/mesh/csg_bracket_and_3mf_export	O1	2	-	-	moves
-examples/mesh/implicit_dual_contouring_and_raytrace	O1	1	-	-	moves
-examples/nlp/speech_tts_ssml_wav	O1	1	-	-	moves
-examples/units/rocket_kinematics_static_vs_dynamic	O1	1	-	-	frame
-examples/units/spectroscopy_and_cgs_gaussian	O1	1	-	-	frame
