@@ -2638,7 +2638,18 @@ leaves implicit is explicit.
   ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
   decision D5 B). A `Case` with
   no default is where the value has its last arm's tag, where the others
-  are not. A `Case` of an int, a char or a word (its variable's type, as
+  are not. An `IfTag` and a `Switch` say what the value's datatype has
+  (`Low.constructors`: which constructors are constants, and how many are
+  and how many are objects) where the value's type names it
+  (`Lower.tested`), by which native code leaves out what the datatype
+  answers ([native.md](native.md), *Tests of constructors*): a captured
+  value's type is the one its closure's maker knows, and a part of a sum
+  that holds more than one type (`defAny`), and a global, has its binder's.
+  None is said of a value tested to build a sum's parts again, nor of a
+  datatype of constants alone, whose values are immediates whatever is
+  asked. In Low's text `c` stands after a constant's tag, and the line
+  ends with the two numbers: `iftag v1 0c b1 b2 (1c, 1)` tests a list for
+  `nil`. A `Case` of an int, a char or a word (its variable's type, as
   `Lower` meets its binder, or a global's) is a `SwitchInt` (a word's: a
   `SwitchWord`) where three values or more span less than about four times
   their number from the lowest, from -2^30 (a char's and a word's from 0)
@@ -2884,6 +2895,9 @@ makes it says:
   constructor made in the function passes with where it goes;
 * a `Select` is of a tuple of more fields than its index, a `Call` of a
   closure, `ConTag`, `IfTag` and `Switch` of a datatype's value;
+* what an `IfTag` or a `Switch` says of its datatype's constructors is what
+  the datatype's table says, and the datatype is the value's: native code
+  told that a constant is an object would read the constant as an address;
 * a `Field` and a `Decon` are of a datatype's value; every `Con` of one
   constructor in the program has one number of fields, which every
   `Field` of it is below, two or more, and every `Decon` is 1 of: the
@@ -3158,7 +3172,12 @@ A function, in turn:
   of the frame, the bits of a number to a raw slot beside the stack -- the masks of the collector at each
   landing and sync, and the check; what a handler needs is live at the
   items it is the innermost installed at alone; a linear scan without splitting, with
-  hints, run again with what found no register spilled.
+  hints, run again with what found no register spilled. It ends for every
+  function: an item of any number of values -- a call's arguments, a
+  return's, a jump's moves, of which the targets too -- reads and writes
+  them where they are, a register or a slot, and any other wants no more
+  registers than each machine gives out (`NativeItems.mostG`, `mostF`, to
+  which the check holds it, and `native/verify` the machines).
 * **The check** (`NativeAlloc.check`, from level 2 of the lint): forward
   over the items, each use must find its value where the allocation put
   it; a breach is a bug of the compiler.
@@ -3173,11 +3192,16 @@ every other for native; where one then cannot be made, those that took it for
 such are made again without it, for which all are made once more and kept
 (`NativeBackend.imageOf`).
 
-A function it cannot make (a frame of more than 4,000 slots, an item whose
-reloads want more registers than are free) is left to the JIT, which
-`RUNE_NATIVE_STATS=2` says of each; `RUNE_NATIVE_ONLY` leaves functions
-out on purpose, to find one whose code is wrong. `tests/ir/native.sml`
-holds the stage's dump (`--dump-after=native`).
+A frame has as many slots as its function wants. A sync gives its stub the
+function and where the stack ends in one word, which has room for 4,096
+slots and 2^20 functions; past either the code puts it right behind the
+stub's call (`NATIVE_MACHINE.sync`).
+
+A function with an operation that the back end does not know, a
+suspension's, is left to the JIT, which `RUNE_NATIVE_STATS=2` says of each;
+`RUNE_NATIVE_ONLY` leaves functions out on purpose, to find one whose code
+is wrong. `tests/ir/native.sml` holds the stage's dump
+(`--dump-after=native`).
 
 ## Tests
 

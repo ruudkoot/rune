@@ -399,13 +399,13 @@ struct
                else (emit (C.Ops (R.JUMPIFNOT, [C.I (reg v), C.L (labelOf ei)]));
                      if ti = i + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf ti)])))
              end
-         | L.IfTag (v, tag, t, e) =>
+         | L.IfTag (v, tag, _, t, e) =>
              let val ti = target (blockIndex t) val ei = target (blockIndex e)
              in
                emit (C.Ops (R.JUMPIFNOTTAG, [C.I (reg v), C.L (labelOf ei), C.I tag]));
                if ti = i + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf ti)]))
              end
-         | L.Switch (v, cases, d) =>
+         | L.Switch (v, _, cases, d) =>
              let
                val n = 1 + List.foldl (fn ((t, _), m) => Int.max (t, m)) 0 cases
                (* each tag's block: its first case's, or the rest's *)

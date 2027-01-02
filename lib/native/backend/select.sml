@@ -55,14 +55,13 @@ struct
   (* ---- the allocation's target: its registers, and the spills: a value
      in its slot, a real's bits in its raw one (D27 B) ---- *)
   val spills : env NativeAlloc.target =
-    {gPool = M.gPool, fPool = M.fPool, maxFrame = M.maxFrame,
+    {gPool = M.gPool, fPool = M.fPool,
      load = fn {slot, into} => fn env as Env e =>
        if isRaw slot then (#raws e (); M.loadRaw (#seq e (), #d e into, s1, rawIndex slot))
        else loadSlot (env, slot, #d e into),
      store = fn {from, slot} => fn env as Env e =>
        if isRaw slot then (#raws e (); M.storeRaw (#seq e (), s1, rawIndex slot, #r e from))
-       else storeSlot (env, #r e from, slot),
-     copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
+       else storeSlot (env, #r e from, slot)}
 
   (* A switch goes through a table (switchCode), as it does in the
      bytecode and in tier 2's code of it: Lower makes one only where the
@@ -2021,25 +2020,42 @@ struct
                           go ((if polls k then handlerBlocks else Array.sub (succsA, k)) @ rest))
             in go [j] end
         in List.exists (fn j => j <= i andalso not (polls i orelse covered j)) targets end
-      (* moves in parallel into dsts from srcs (a dst the spill dropped: ~1),
-         then to the label; a jump back polls *)
+      (* moves in parallel into dsts from srcs, as many as there are, each a
+         register or a slot; then to the label; a jump back polls *)
       fun moveItem (name, srcs, dsts, target, poll : unit -> bool) =
         emitI (withPairs (memOk (op' {name = name, uses = srcs, defs = dsts, temps = [], early = false, clobAll = false,
                     targets = [target], exit = true, emit = fn env as Env e =>
           let
-            val all = ListPair.map (fn (d, s) => (clsOf d, #d e d, s)) (dsts, srcs)
-            val gp = List.mapPartial (fn (G, d, s) => if d >= 0 then (case #opnd e s of InReg r => SOME (d, r) | _ => NONE) else NONE
-                                       | _ => NONE) all
-            val gm = List.mapPartial (fn (G, d, s) => if d >= 0 then (case #opnd e s of InReg _ => NONE | InSlot k => SOME (d, k)) else NONE
-                                       | _ => NONE) all
-            val fp = List.mapPartial (fn (F, d, s) => if d >= 0 then SOME (d, #r e s) else NONE | _ => NONE) all
+            (* the places numbered: a register by its number, below 64, a slot by what it is past that *)
+            fun place (InReg r) = r
+              | place (InSlot s) = 64 + s
+            fun those c = List.mapPartial (fn x => x)
+                          (ListPair.map (fn (d, s) => if clsOf d = c then SOME (place (#into e d), place (#opnd e s)) else NONE) (dsts, srcs))
+            val reals = those F
+            val polls = poll ()
+            fun moveG (s, d) =
+              case (s < 64, d < 64) of
+                (true, true) => movRR (env, s, d)
+              | (false, true) => loadSlot (env, s - 64, d)
+              | (true, false) => storeSlot (env, s, d - 64)
+              | (false, false) => (loadSlot (env, s - 64, s0); storeSlot (env, s0, d - 64))
+            fun loadF (s, f) = M.loadRaw (#seq e (), f, s1, rawIndex (s - 64))
+            fun storeF (f, d) = M.storeRaw (#seq e (), s1, rawIndex (d - 64), f)
+            fun moveF (s, d) =
+              case (s < 64, d < 64) of
+                (true, true) => movFF (env, s, d)
+              | (false, true) => loadF (s, d)
+              | (true, false) => storeF (s, d)
+              | (false, false) => (loadF (s, M.f0); storeF (M.f0, d))
           in
-            if poll () then pollCode (env, srcs) else ();
-            parMoves (gp, fn (s, d) => movRR (env, s, d), s0);
-            List.app (fn (d, k) => loadSlot (env, k, d)) gm;
-            parMoves (fp, fn (s, d) => movFF (env, s, d), M.f2);
+            if polls then pollCode (env, srcs) else ();
+            (* the reals first, whose slots are taken by what the item before may have left in s1; the poll leaves nothing there *)
+            if List.exists (fn (d, s) => d <> s andalso (d >= 64 orelse s >= 64)) reals
+            then if polls then M.rawBase (#seq e (), s1) else #raws e () else ();
+            parPlaces (reals, moveF, M.f2);
+            parPlaces (those G, moveG, s1);
             #jmp e target
-          end}, List.filter (fn s => clsOf s = G) srcs), ListPair.zip (dsts, srcs)))
+          end}, srcs), ListPair.zip (dsts, srcs)))
       (* a parameter given itself is no move *)
       fun moves (ps, vs) =
         ListPair.unzip (List.mapPartial (fn (p, v) => if p = v then NONE else let val d = var p in SOME (d, if clsOf d = F then bitsFor (repOf p, v) else valueOf v) end)
@@ -2122,16 +2138,22 @@ struct
       and returns (Env e) = M.return (#ins e, BASE, ~vsize)
       (* A switch's code: x, kept, its value's word (tagged) or a
          constructor's tag, to the block of its case, or to dj; none is below
-         least, where given. tableMin cases or more go through a table of the
-         code (Env's table): the number less the least case's, one comparison,
-         unsigned, for both ends, and the entry's distance from the table's
-         start added to it. Fewer are told apart one after the other, two at a
-         time where they are the least the number may be. s0 and s1 are its own
-         (s0 may be x). *)
-      fun switchCode (env as Env e, x, isTagged, least : int option, cases : (int * int) list, dj) =
+         least, where given, and where all, each that may be is a case.
+         tableMin cases or more go through a table of the code (Env's table):
+         the number less the least case's, one comparison, unsigned, for both
+         ends, and the entry's distance from the table's start added to it.
+         Fewer are told apart one after the other, two at a time where they
+         are the least the number may be, and the last of all not asked for.
+         s0 and s1 are its own (s0 may be x). *)
+      fun switchCode (env as Env e, x, isTagged, least : int option, all, cases : (int * int) list, dj) =
         let
           val seq = #seq e
-          val cs = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val sorted = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val last = Vector.length sorted - 1
+          val inTable = last + 1 >= tableMin
+          val (cs, dj) = if all andalso not inTable andalso last >= 0
+                         then (Vector.tabulate (last, fn i => Vector.sub (sorted, i)), #2 (Vector.sub (sorted, last)))
+                         else (sorted, dj)
           val n = Vector.length cs
           fun key i = #1 (Vector.sub (cs, i))
           fun block i = #2 (Vector.sub (cs, i))
@@ -2156,7 +2178,7 @@ struct
                 else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, if lowest then nextKey (key i) else low))
               end
         in
-          if n < tableMin then inTurn (0, least)
+          if not inTable then inTurn (0, least)
           else
             let
               (* from 0 where the least is little more *)
@@ -2174,13 +2196,41 @@ struct
               (* (the word of 0 is 1) *)
               val odd = if first = 0 andalso isTagged then 1 else 0
             in
-              N.cmpRI (seq (), from, step * size + odd);
-              #jcc e (N.AboveEq, dj);
+              if all then () else (N.cmpRI (seq (), from, step * size + odd); #jcc e (N.AboveEq, dj));
               N.leaLabel (seq (), s1, table);
               M.ld32sx (seq (), s0, s1, from, 4 div step, ~2 * odd);
               N.addRR (seq (), s0, s1);
               M.jumpReg (#ins e, s0)
             end
+        end
+      (* A switch on the constructor of a value whose datatype is known
+         (L.constructors): the constants told apart by the value's word, the
+         objects by their headers' tags, and the two by a test for a pointer
+         where the datatype has both. Those of a kind that all go to one
+         block (together) are not told apart. *)
+      fun switchKnown (env as Env e, g, known as {constant, constants, objects, ...} : L.constructors, cases, dj) =
+        let
+          val (ofConstants, ofObjects) = List.partition (fn (t, _) => L.isConstant (known, t)) cases
+          fun together ([], _) = SOME dj
+            | together ([(_, l)], n) = if n = 1 then SOME l else NONE
+            | together _ = NONE
+          fun side (x, c, n, mine) =
+            case together (mine, n) of
+              SOME l => #jmp e l
+            | NONE => (if c then () else NS.loadContag (#seq e (), x, g);
+                       switchCode (env, x, c, Option.map #1 (Vector.findi (fn (_, c') => c' = c) constant), List.length mine = n, mine, dj))
+          fun constantsSide () = side (g, true, constants, ofConstants)
+          fun objectsSide () = side (s0, false, objects, ofObjects)
+        in
+          if constants = 0 then objectsSide ()
+          else if objects = 0 then constantsSide ()
+          else
+            (N.testRI (#seq e (), g, 1);
+             case (together (ofObjects, objects), together (ofConstants, constants)) of
+               (SOME l, _) => (#jcc e (N.Equal, l); constantsSide ())
+             | (NONE, SOME l) => (#jcc e (N.NotEqual, l); objectsSide ())
+             | (NONE, NONE) =>
+                 let val imm = #lab e () in #jcc e (N.NotEqual, imm); objectsSide (); #bind e imm; constantsSide () end)
         end
       fun switch (name, v, cases, d, code) =
         let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
@@ -2196,18 +2246,30 @@ struct
                  in branch ("if", [g], [tj, ej], fn Env e =>
                       (N.cmpRI (#seq e (), #r e g, 1); #jcc e (N.Equal, ej); #jmp e tj))
                  end)
-        | L.IfTag (v, tag, tl, el) =>
+        | L.IfTag (v, tag, known, tl, el) =>
             (case fused of
                (* a compare's boolean: true is tag 1 *)
                SOME (p, a, b) => if tag = 1 then cmpBranch (p, a, b, bix tl, bix el) else cmpBranch (p, a, b, bix el, bix tl)
              | NONE =>
                  let val g = valueOf v val tj = bix tl val ej = bix el
-                 in
-                   (* (a tag past 16 bits is a nullary constructor's alone) *)
-                   if repOf v = L.RCon0 orelse tag > Types.maxBoxedTag then
+                   fun constant () =
                      branch ("iftag0", [g], [tj, ej], fn Env e =>
                        (N.cmpRI (#seq e (), #r e g, 2 * tag + 1); #jcc e (N.NotEqual, ej); #jmp e tj))
+                 in
+                   (* (a tag past 16 bits is a nullary constructor's alone) *)
+                   if repOf v = L.RCon0 orelse tag > Types.maxBoxedTag then constant ()
                    else
+                   case known of
+                     SOME (cs as {constants, objects, ...}) =>
+                       if L.isConstant (cs, tag) then constant ()
+                       else
+                         (* an object: by the test for a pointer where the datatype has constants,
+                            and by its header's tag where it has other objects *)
+                         branch ("iftagb", [g], [tj, ej], fn Env e =>
+                           (if constants = 0 then () else (N.testRI (#seq e (), #r e g, 1); #jcc e (N.NotEqual, ej));
+                            if objects = 1 then () else (M.cmp16MI (#seq e (), #r e g, NL.OBJ_CONTAG, tag); #jcc e (N.NotEqual, ej));
+                            #jmp e tj))
+                   | NONE =>
                      branch ("iftag", [g], [tj, ej], fn Env e =>
                        let val seq = #seq e val r = #r e g val imm' = #lab e () val join = #lab e ()
                        in N.testRI (seq (), r, 1); #jcc e (N.NotEqual, imm');
@@ -2216,12 +2278,15 @@ struct
                           #bind e join; #jcc e (N.NotEqual, ej); #jmp e tj
                        end)
                  end)
-        | L.Switch (v, cases, d) =>
+        | L.Switch (v, known, cases, d) =>
             switch ("switch", v, cases, d, fn (env as Env e, g, cs, dj) =>
-              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, cs, dj)
-              else (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, cs, dj)))
-        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, cs, dj))
-        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, cs, dj))
+              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, false, cs, dj)
+              else
+                case known of
+                  SOME k => switchKnown (env, g, k, cs, dj)
+                | NONE => (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, false, cs, dj)))
+        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, false, cs, dj))
+        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, false, cs, dj))
         | L.Return v =>
             if #resultRegs info (#id f) > 0 then
               (* the places in registers: those the block's last call
@@ -2298,10 +2363,20 @@ struct
               end
             else
             let val g = valueOf v val more = List.map fieldOf rest
-            in branch ("returnn", g :: fvs more, [], fn env as Env e =>
-                 (ignore (List.foldl (fn (FV w, i) => (N.st64 (#seq e (), VMR, NL.VM_RETS + vsize * i, #r e w); i + 1)
-                                       | (FI k, i) => (N.st64i (#seq e (), VMR, NL.VM_RETS + vsize * i, k); i + 1)) 1 more);
-                  movRR (env, #r e g, s0); returns env))
+            in branchMem ("returnn", g :: fvs more, [], fn env as Env e =>
+                 let
+                   fun place (x, i) =
+                     (case x of
+                        FI k => N.st64i (#seq e (), VMR, NL.VM_RETS + vsize * i, k)
+                      | FV w =>
+                          let val r = case #opnd e w of InReg r => r | InSlot k => (loadSlot (env, k, s1); s1)
+                          in N.st64 (#seq e (), VMR, NL.VM_RETS + vsize * i, r) end;
+                      i + 1)
+                 in
+                   ignore (List.foldl place 1 more);
+                   case #opnd e g of InReg r => movRR (env, r, s0) | InSlot k => loadSlot (env, k, s0);
+                   returns env
+                 end)
             end
         | L.ReturnN [] => unsup "a return of no values"
 
@@ -2377,7 +2452,7 @@ struct
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>
                 if x = v andalso Array.sub (uses, x) = 1 andalso (isSome (intCmp p) orelse realCmp p)
                 then SOME (p, a, b) else NONE
-            | (L.IfTag (v, tag, _, _), SOME (x, L.Prim (p, [a, b]))) =>
+            | (L.IfTag (v, tag, _, _, _), SOME (x, L.Prim (p, [a, b]))) =>
                 if x = v andalso (tag = 0 orelse tag = 1) andalso Array.sub (uses, x) = 1
                    andalso (isSome (intCmp p) orelse realCmp p)
                 then SOME (p, a, b) else NONE

@@ -32,8 +32,6 @@ struct
     else (realSet := IntMap.insert (!realSet, x, ()); reals := x :: !reals)
 
   val slotSize = NativeLayout.VALUE_SIZE
-  val syncTop = IntInf.pow (2, M.syncTopBits)
-  val syncTopInt = IntInf.toInt syncTop
   (* most: the most arguments a call of the function passes *)
   fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
@@ -43,7 +41,6 @@ struct
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
       val frame = frameSlots (nslots, nraw)
-      val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       (* the room it asks for: above the frame, the header of a callee's and
          the arguments of a call, written there before the callee asks, or
          those of a primitive; in code made for fibers no less than a call
@@ -61,6 +58,10 @@ struct
       val shares : (string * int) list ref = ref []
       (* the tables, each with its item, its label and those of its entries *)
       val tables : (int * int * int vector) list ref = ref []
+      (* the labels that the item being emitted has jumped to, and those of
+         each item that has tables *)
+      val jumps : int list ref = ref []
+      val jumpsOf : int list IntMap.map ref = ref IntMap.empty
       (* the pcs the frame has where it waits or runs: within the
          bytecode's code of the item's position, so that a trace names its
          line; a landing's its own, which the collector's table of the
@@ -127,6 +128,22 @@ struct
                   SOME p => p
                 | NONE => if long then past () else (case freeOf [(cstart, cend)] of SOME p => p | NONE => past ()))
         end
+      (* an entry's, of whose position, the function's, the bytecode has no
+         instruction as a rule: one of the first instruction's position, by
+         which a trace names the line that the bytecode's does; past the code
+         it would name the next function's *)
+      fun entryPc k =
+        let
+          fun first j = if j >= Vector.length positions then NONE
+                        else case List.find (fn (s, _) => s = cstart) (runsOf j) of SOME run => SOME run | NONE => first (j + 1)
+        in
+          case free k of
+            SOME _ => landPc k
+          | NONE =>
+              (case first 0 of
+                 NONE => landPc k
+               | SOME (s, e) => (case freeOf [(if long then s + 1 else s, e)] of SOME p => take p | NONE => landPc k))
+        end
       (* the line table's rows: a label where the position is another than
          the row's before, the last first *)
       val rows : (int * Low.pos option) list ref = ref []
@@ -170,8 +187,8 @@ struct
          | M.Leaves =>
              if !dead orelse !depth = 0 then dead := true
              else raise Error.Bug ("native: function " ^ Int.toString fid ^ " leaves " ^ Int.toString (!depth) ^ " bytes on the machine stack"))
-      fun jcc (c, l) = (flush (); jumped l; N.jcc (b, c, l))
-      fun jmp l = (flush (); jumped l; dead := true; pending := SOME l)
+      fun jcc (c, l) = (flush (); jumped l; jumps := l :: !jumps; N.jcc (b, c, l))
+      fun jmp l = (flush (); jumped l; jumps := l :: !jumps; dead := true; pending := SOME l)
       fun bind l = (flush (); if l = ~2 then regEntry := SOME (here ()) else (N.bind (b, l); reached l))
       fun lab () = N.label b
       fun seq () = (flush (); b)
@@ -181,12 +198,7 @@ struct
       fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
       fun helperOp name = (noteHelper name; M.place ("H" ^ name))
       fun real (ix, d) = (noteReal ix; M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
-      (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
-      val fidWord = IntInf.* (IntInf.fromInt fid, syncTop)
-      fun syncCode (sp, mask : IntInf.int, pc) =
-        (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
-         if fid >= M.maxFunctions then unsup "a function past the sync's bits" else ();
-         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = mask}))
+      fun syncCode (sp, mask : IntInf.int, pc) = M.sync (ins, {pc = pc, func = fid, top = sp, live = mask})
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
@@ -215,7 +227,8 @@ struct
           fun r v = regOf (mapSub (usub, v))
           and mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, w) => w | NONE => v
           fun opnd v = let val w = mapSub (usub, v) in if w <= ~2 then InSlot (~2 - w) else InReg (regOf w) end
-          fun d v = let val w = mapSub (dsub, v) in if w < 0 then ~1 else regOf w end
+          fun d v = regOf (mapSub (dsub, v))
+          fun into v = let val w = mapSub (dsub, v) in if w <= ~2 then InSlot (~2 - w) else InReg (regOf w) end
           fun across also =
             let
               val out = liveAcross (orig, List.filter (fn v => Array.sub (stop, v) >= 2 * i + 1 andalso
@@ -254,7 +267,7 @@ struct
           fun leaving (kind, top, live as (mask, set), helper, arg, post) =
             let
               val at = N.label b
-              val pc = landPc orig
+              val pc = case kind of Entry => entryPc orig | _ => landPc orig
             in
               N.leaLabel (seq (), M.cArg arg, at);
               N.movRI (seq (), M.cArg (arg + 1), IntInf.fromInt pc);
@@ -316,12 +329,13 @@ struct
           fun arguments nargs : live =
             let fun args add = let fun go s = if s < nargs then (add s; go (s + 1)) else () in go 64 end
             in (IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1), setOf (frame, args)) end
+          (* the frame ends at its arguments there, past which its room is yet to be claimed (nat_claim, aot.c) *)
           fun sync nargs =
             let val live as (mask, set) = arguments nargs
-            in told := (i, Entry, live) :: !told; syncCode (frame, mask, syncPc (orig, set)) end
-          fun entered {nargs, helper, arg, post} = leaving (Entry, frame, arguments nargs, helper, arg, post)
+            in told := (i, Entry, live) :: !told; syncCode (nargs, mask, syncPc (orig, set)) end
+          fun entered {nargs, helper, arg, post} = leaving (Entry, nargs, arguments nargs, helper, arg, post)
         in
-          Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
+          Env {seq = seq, r = r, d = d, opnd = opnd, into = into, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
                raw = nraw > 0, leaves = if fibers then SOME leaves else NONE, entered = entered,
                helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
@@ -332,9 +346,13 @@ struct
          case it of
            Lab l => (rawsMade := false; bind l)
          | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, kind, ...} =>
-             (at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+             (jumps := [];
+              at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+              (case !tables of
+                 (i', _, _) :: _ => if i' = i then jumpsOf := IntMap.insert (!jumpsOf, i, !jumps) else ()
+               | [] => ());
               (* (the spills' own code but for this writes no s1) *)
-              case kind of Load _ => () | Store _ => () | Copy _ => () | _ => rawsMade := false;
+              case kind of Load _ => () | Store _ => () | _ => rawsMade := false;
               (* a jump to the next item's label, the item's last, left out *)
               case (!pending, if i + 1 < n then SOME (Vector.sub (its, i + 1)) else NONE) of
                 (SOME l, SOME (Lab l')) => if l = l' then pending := NONE else flush ()
@@ -383,7 +401,7 @@ struct
        frame = frame, need = need, lands = landings,
        syncs = syncs, sets = List.rev (!sets), told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
        size = case codeEnd of SOME l => offsetOf l | NONE => Word8Vector.length code,
-       tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls}) tables,
+       tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls, jumps = getOpt (IntMap.find (!jumpsOf, i), [])}) tables,
        blocks = Array.foldri (fn (l, k, bs) => if k < 0 then bs else (l, k) :: bs) [] blocks}
     end
 

@@ -141,6 +141,10 @@ struct
      tagged ["check", "test-register-native", "component:native"] (exeJob ("room", ["native-room"], 300)),
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
        (Test.requires ["qemu"] (exeJobA64 ("room-aarch64", "native-room", [], 300))),
+     (* frames of more slots than the word of a sync has room for *)
+     tagged ["check", "test-register-native", "component:native"] (exeJob ("frames", ["native-frames"], 1500)),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
+       (Test.requires ["qemu"] (exeJobA64 ("frames-aarch64", "native-frames", [], 1500))),
      (* a constructor numbered past the 16 bits of an object's header *)
      tagged ["check", "test-register-native", "component:native"] (exeJob ("far-tag", ["native-far-tag"], 300)),
      (* the JIT's switches, by the same rule as native code's *)
@@ -149,6 +153,11 @@ struct
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native", "component:runtime/jit"]
        (Test.requires ["qemu", "aarch64-binutils"]
           (Test.needs ["bin/runevm-aarch64"] (exeJobA64 ("switches-jit-aarch64", "native-switches-jit", [], 300)))),
+     (* no test that a datatype answers, on either machine *)
+     tagged ["check", "test-register-native", "component:native"]
+       (Test.requires ["objdump"] (exeJob ("constructors", ["native-constructors"], 300))),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
+       (Test.requires ["qemu", "aarch64-binutils"] (exeJobA64 ("constructors-aarch64", "native-constructors", [], 300))),
      (* no division left by a constant, on either machine *)
      tagged ["check", "test-register-native", "component:native"]
        (Test.requires ["objdump"] (exeJob ("divisions", ["native-divisions"], 300))),

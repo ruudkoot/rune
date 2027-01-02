@@ -131,6 +131,9 @@ struct
   val oneDt = 900012
   val () = Ty.bindDatatypeDirect (oneDt, {params = [], cons = [(0, "C", SOME (Ty.tuple [Ty.int, Ty.int]))]})
   val oty = Ty.con (oneDt, "u", [])
+  val mixedDt = 900014
+  val () = Ty.bindDatatypeDirect (mixedDt, {params = [], cons = [(0, "N", NONE), (1, "P", SOME Ty.int), (2, "Z", NONE)]})
+  val mty = Ty.con (mixedDt, "m", [])
   val pair = Ty.tuple [Ty.int, Ty.int]
   val bigDt = 900013
   val () = Ty.bindDatatypeDirect (bigDt, {params = [], cons = List.tabulate (40, fn t => (t, "C" ^ Int.toString t, SOME Ty.int))})
@@ -194,15 +197,15 @@ struct
              "is made a tuple of 2 where its type says a value of datatype");
      (* Field and Decon on a datatype's value, after a test of its tag *)
      onSt ("a Field after an IfTag of its tag",
-           [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [Def (2, Decon (1, 0))], Return 2)],
+           [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [Def (2, Decon (1, 0))], Return 2)],
            [], "");
      onSt ("a Field where no test comes first", [block (0, [Def (1, Field (0, 1, 0))], Return 1)], [],
            "a Field of constructor 0 of v0, where no test of its tag comes first");
      onSt ("a Decon where the test says the other tag",
-           [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Decon (1, 0))], Return 1), block (2, [], Return 0)],
+           [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Decon (1, 0))], Return 1), block (2, [], Return 0)],
            [], "a Decon of constructor 1 of v0, whose tag is 0");
      onSt ("a Field after a Switch, in its case",
-           [block (0, [], Switch (0, [(0, 1)], 2)), block (1, [Def (1, Field (0, 0, 0))], Return 1), block (2, [Def (2, Decon (1, 0))], Return 2)],
+           [block (0, [], Switch (0, NONE, [(0, 1)], 2)), block (1, [Def (1, Field (0, 0, 0))], Return 1), block (2, [Def (2, Decon (1, 0))], Return 2)],
            [], "");
      onSt ("a Field after ConTag compared with a constant",
            [block (0, [Def (1, ConTag 0), Def (2, Const (Literal.CInt (IntInf.fromInt 0))), Def (3, Prim ("imm_eq", [1, 2]))], If (3, 1, 2)),
@@ -210,18 +213,18 @@ struct
            [], "");
      onSt ("a Field of a value whose tag a test says is another's, tested",
            [block (0, [Def (2, ConTag 0), Def (3, ConTag 1), Def (4, Prim ("imm_eq", [2, 3]))], If (4, 1, 3)),
-            block (1, [], IfTag (0, 0, 2, 3)), block (2, [Def (5, Field (0, 1, 1))], Return 5), block (3, [], Return 0)],
+            block (1, [], IfTag (0, 0, NONE, 2, 3)), block (2, [Def (5, Field (0, 1, 1))], Return 5), block (3, [], Return 0)],
            [(1, sty)], "");
      onSt ("a Field of a block's parameter every jump to which passes the constructor",
            [block (0, [Def (1, Unit), Def (2, Con (0, [1, 1]))], If (1, 1, 2)), block (1, [], Goto (3, [2])),
             block (2, [], Goto (3, [2])), blockP (3, [3], [Def (4, Field (0, 0, 3))], Return 4)],
            [(2, sty), (3, sty)], "");
      onSt ("a Field reached on another way without a test",
-           [block (0, [Def (1, Unit)], If (1, 1, 2)), block (1, [], IfTag (0, 0, 2, 3)), block (2, [Def (2, Field (0, 0, 0))], Return 2),
+           [block (0, [Def (1, Unit)], If (1, 1, 2)), block (1, [], IfTag (0, 0, NONE, 2, 3)), block (2, [Def (2, Field (0, 0, 0))], Return 2),
             block (3, [], Return 0)],
            [], "where no test of its tag comes first");
      onSt ("a Field after a join of the ways of either tag",
-           [block (0, [], IfTag (0, 0, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
+           [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
             block (3, [Def (1, Field (0, 0, 0))], Return 1)],
            [], "whose tag may be any of 0, 1 here");
      (* a way no value takes, past a test that leaves the value tested no
@@ -229,11 +232,11 @@ struct
         made with another tag taken apart too; where a value takes the way,
         it is *)
      onSt ("a Field of a value made with another tag, on a way no value takes",
-           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 1, 1, 3)),
-            block (1, [], IfTag (0, 0, 2, 3)), block (2, [Def (3, Field (0, 0, 2))], Return 3), block (3, [], Return 0)],
+           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 1, NONE, 1, 3)),
+            block (1, [], IfTag (0, 0, NONE, 2, 3)), block (2, [Def (3, Field (0, 0, 2))], Return 3), block (3, [], Return 0)],
            [(2, sty)], "");
      onSt ("a Field of a value made with another tag, on a way a value takes",
-           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 0, 1, 2)),
+           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 0, NONE, 1, 2)),
             block (1, [Def (3, Field (0, 0, 2))], Return 3), block (2, [], Return 0)],
            [(2, sty)], "a Field of constructor 0 of v2, whose tag is 1");
      shapes ("a Field of a datatype of one constructor, untested",
@@ -245,15 +248,15 @@ struct
         and taken apart flat in another, and the other way round *)
      shapes ("a constructor made flat in one function and taken apart flat in another",
              [(funcP (1, [0], 0, [block (0, [Def (1, Unit), Def (2, Con (0, [1, 1]))], Return 2)]), [(2, sty)]),
-              (funcP (2, [0], 0, [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)]),
+              (funcP (2, [0], 0, [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)]),
                [(0, sty)])], "");
      shapes ("a constructor built boxed in one function and taken apart flat in another",
              [(funcP (1, [0], 0, [block (0, [Def (1, Unit), Def (2, Con (0, [1]))], Return 2)]), [(2, sty)]),
-              (funcP (2, [0], 0, [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)]),
+              (funcP (2, [0], 0, [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)]),
                [(0, sty)])], "which the program makes of 1 field, its argument boxed");
      shapes ("a constructor built flat in one function and taken whole in another",
              [(funcP (1, [0], 0, [block (0, [Def (1, Unit), Def (2, Con (1, [1, 1]))], Return 2)]), [(2, sty)]),
-              (funcP (2, [0], 0, [block (0, [], IfTag (0, 1, 1, 2)), block (1, [Def (1, Decon (1, 0))], Return 1), block (2, [], Return 0)]),
+              (funcP (2, [0], 0, [block (0, [], IfTag (0, 1, NONE, 1, 2)), block (1, [Def (1, Decon (1, 0))], Return 1), block (2, [], Return 0)]),
                [(0, sty)])], "laid out flat");
      shapes ("a constructor made of two numbers of fields",
              [(funcP (1, [0], 0, [block (0, [Def (1, Unit), Def (2, Con (0, [1, 1]))], Return 2)]), [(2, sty)]),
@@ -261,10 +264,10 @@ struct
              "made of 3 fields, where function f1 (f1), b0 makes it of 2");
      (* each field as the datatype declares it *)
      onSt ("a Field read as its declared int",
-           [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)],
+           [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)],
            [(1, Ty.int)], "");
      onSt ("a Field read as a pair where the declaration says an int",
-           [block (0, [], IfTag (0, 0, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)],
+           [block (0, [], IfTag (0, 0, NONE, 1, 2)), block (1, [Def (1, Field (0, 1, 0))], Return 1), block (2, [], Return 0)],
            [(1, pair)], "where field 1 of constructor 0 of datatype 900011 as it is declared is no object");
      shapes ("a constructor made of a pair where the declaration says an int",
              [(funcP (0, [0], 0, [block (0, [Def (1, Unit), Def (2, Tuple [1, 1]), Def (3, Con (0, [1, 2]))], Return 3)]), [(3, sty)])],
@@ -272,8 +275,9 @@ struct
      (* a Call of a closure, a tag of a datatype's value *)
      shapes ("a Call of a pair", [(funcP (0, [0], 0, [block (0, [Def (1, Call (0, 0))], Return 1)]), [(0, pair)])],
              "a Call of v0, which is a tuple of 2");
-     shapes ("an IfTag of a pair", [(funcP (0, [0], 0, [block (0, [], IfTag (0, 0, 1, 1)), block (1, [], Return 0)]), [(0, pair)])],
+     shapes ("an IfTag of a pair", [(funcP (0, [0], 0, [block (0, [], IfTag (0, 0, NONE, 1, 1)), block (1, [], Return 0)]), [(0, pair)])],
              "an IfTag of v0, which is a tuple of 2");
+     toldRules ();
      (* agreement where a value goes: a jump, a known call, a closure's
         captured value, a field read of what the function made *)
      shapes ("a pair passed to a block's parameter of a datatype",
@@ -293,6 +297,38 @@ struct
              "where field 0 of v2 is a tuple of 2");
      bigRules ())
 
+  (* what a test is told of its datatype's constructors, held to the
+     datatype's table: m's N and Z are constants and its P an object *)
+  and toldRules () =
+    let
+      fun cs (stamp, constant) : constructors =
+        let val n = List.length (List.filter (fn c => c) constant)
+        in {stamp = stamp, constant = Vector.fromList constant, constants = n, objects = List.length constant - n} end
+      val right = cs (mixedDt, [true, false, true])
+      fun on (what, ty, t, wanted) =
+        shapes (what, [(funcP (0, [0], 0, [block (0, [], t), block (1, [], Return 0), block (2, [], Return 0)]), ty)], wanted)
+      fun test (what, tag, known, wanted) = on (what, [(0, mty)], IfTag (0, tag, SOME known, 1, 2), wanted)
+      fun switch (what, known, wanted) = on (what, [(0, mty)], Switch (0, SOME known, [(0, 1), (1, 1)], 2), wanted)
+    in
+      test ("a constant's test told of its datatype", 0, right, "");
+      test ("an object's test told of its datatype", 1, right, "");
+      switch ("a Switch told of its datatype", right, "");
+      on ("a test of a value of no known type told of a datatype", [], IfTag (0, 1, SOME right, 1, 2), "");
+      test ("a constant told an object", 0, cs (mixedDt, [false, true, true]), "that constructor 0 is an object, which is a constant");
+      test ("an object told a constant", 1, cs (mixedDt, [true, true, false]), "that constructor 1 is a constant, which is an object");
+      switch ("a Switch's case told wrong", cs (mixedDt, [false, true, true]), "that constructor 0 is an object, which is a constant");
+      test ("a constant too many", 0, cs (mixedDt, [true, true, true]), "3 constants and 0 objects where it has 2 constants and 1 objects");
+      test ("a constructor too many", 0, cs (mixedDt, [true, false, true, true]),
+            "3 constants and 1 objects where it has 2 constants and 1 objects");
+      test ("a test for a constructor that the datatype has not", 3, right, "with no constructor 3");
+      test ("told of another datatype than the value's", 1, cs (st, [false, false]), "is a value of datatype 900014 where what an IfTag is told of");
+      on ("a value of no known type told wrong of a datatype", [], IfTag (0, 0, SOME (cs (mixedDt, [false, true, true])), 1, 2),
+          "that constructor 0 is an object, which is a constant");
+      test ("told of what is no datatype", 0, cs (999999, [true]), "is a value of datatype 900014 where");
+      on ("a value of no known type told of what is no datatype", [], IfTag (0, 0, SOME (cs (999999, [true])), 1, 2),
+          "which has no constructors of its own")
+    end
+
   (* the same rules on a datatype of 40 constructors, each of an int,
      boxed, whose tags LowShapes keeps as all but some (big-adts, M8) *)
   and bigRules () =
@@ -303,7 +339,7 @@ struct
          goes on to the next; then last *)
       fun chain (what, n, last, wanted) =
         let
-          fun row k = [block (3 * k, [Def (k + 1, Select (0, 0))], IfTag (k + 1, k, 3 * k + 1, 3 * k + 2)),
+          fun row k = [block (3 * k, [Def (k + 1, Select (0, 0))], IfTag (k + 1, k, NONE, 3 * k + 1, 3 * k + 2)),
                        block (3 * k + 1, [Def (n + k + 1, Decon (k, k + 1))], Goto (3 * k + 3, [])),
                        block (3 * k + 2, [], Goto (3 * k + 3, []))]
           val blocks = List.concat (List.tabulate (n, row)) @ [block (3 * n, last, Return 0)]
@@ -311,19 +347,19 @@ struct
                    reps = Vector.tabulate (2 * n + 64, fn _ => RAny), result = RAny, captures = []} : func
         in shapes (what, [(f, (0, Ty.tuple [bigTy, bigTy]) :: List.tabulate (n, fn k => (k + 1, bigTy)))], wanted) end
     in
-      on ("a Decon in a Switch's case, of 40", [block (0, [], Switch (0, [(7, 1)], 2)), block (1, [Def (1, Decon (7, 0))], Return 1),
+      on ("a Decon in a Switch's case, of 40", [block (0, [], Switch (0, NONE, [(7, 1)], 2)), block (1, [Def (1, Decon (7, 0))], Return 1),
                                                 block (2, [], Return 0)], "");
       on ("a Decon in a Switch's default of the one tag left, of 40",
-          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+          [block (0, [], Switch (0, NONE, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
            block (2, [Def (1, Decon (39, 0))], Return 1)], "");
       on ("a Decon of another tag in a Switch's default of the one tag left, of 40",
-          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+          [block (0, [], Switch (0, NONE, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
            block (2, [Def (1, Decon (5, 0))], Return 1)], "a Decon of constructor 5 of v0, whose tag is 39");
       on ("a Decon after a join of the ways of either tag, of 40",
-          [block (0, [], IfTag (0, 31, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
+          [block (0, [], IfTag (0, 31, NONE, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
            block (3, [Def (1, Decon (0, 0))], Return 1)], "whose tag may be any of 0, 1, 2, 3");
       on ("a Decon where every tag has been tested away, of 40",
-          [block (0, [], Switch (0, List.tabulate (40, fn t => (t, 1)), 2)), block (1, [], Return 0),
+          [block (0, [], Switch (0, NONE, List.tabulate (40, fn t => (t, 1)), 2)), block (1, [], Return 0),
            block (2, [Def (1, Decon (5, 0))], Return 1)], "");
       chain ("a chain of 40 tests, then nothing read", 40, [], "");
       chain ("a chain of 40 tests, then the first tested read", 40, [Def (99, Decon (0, 1))],

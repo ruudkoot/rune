@@ -1,0 +1,1 @@
+--gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0

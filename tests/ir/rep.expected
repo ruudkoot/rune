@@ -21,7 +21,7 @@ function f1 make (v1, 0 captured)
   reps v1:ptr v2:int v3:int v4:ptr
 function f2 sum (v1, 0 captured)
   b0:
-    iftag v1 1 b2 b3
+    iftag v1 1 b2 b3 (0c, 3)
   b2:
     v2 = field 1 0 v1
     v3 = field 1 1 v1
@@ -30,14 +30,14 @@ function f2 sum (v1, 0 captured)
   b3:
     goto b1
   b1:
-    iftag v1 0 b5 b6
+    iftag v1 0 b5 b6 (0c, 3)
   b5:
     v5 = decon 0 v1
     return v5
   b6:
     goto b4
   b4:
-    iftag v1 2 b8 b9
+    iftag v1 2 b8 b9 (0c, 3)
   b8:
     v6 = const 0
     return v6
@@ -58,7 +58,7 @@ function f3 rewrap (v1, 0 captured)
   reps v1:ptr v4:ptr
 function f4 whole (v1, 0 captured)
   b0:
-    iftag v1 2 b2 b3
+    iftag v1 2 b2 b3 (0c, 3)
   b2:
     v2 = field 2 0 v1
     v3 = field 2 1 v1

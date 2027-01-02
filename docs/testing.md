@@ -4635,7 +4635,7 @@ is 30 seconds and the sample count is 20 per file.
 jobs, 7.6 hours of CPU, so it runs in four jobs of its own in the nightly
 workflow (*CI*) and not in `make check`. It asks which check
 catches which bug seeded in the compiler (plans/correctness/linting.md, E3
-and M4). Each of its 68 mutants (`tests/runner/compilermutantlist.sml`) is
+and M4). Each of its 69 mutants (`tests/runner/compilermutantlist.sml`) is
 one or more exact edits of the compiler's sources -- a type substitution
 dropped, a representation swapped, a fix reverted -- built with
 `bin/rune.rbc` into a compiler of its own. It compiles a fixed corpus as
@@ -4663,7 +4663,7 @@ or `UNEXERCISED` -- and the summary, with how many of the 27 a lint caught in
 E3 one still catches, is in `tests/out/compiler-mutants`.
 A controller that breaks is a FAIL, never a verdict; the good compiler's
 lint refusing an item it compiles is one too, and so are a mutant that no
-longer compiles, which seeds nothing, and a mutant of `lintCaught`, the 54 a
+longer compiles, which seeds nothing, and a mutant of `lintCaught`, the 55 a
 lint catches, that a lint no longer does (add one a lint comes to catch). `COMPILER_MUTANTS=E01,M02`
 runs those mutants alone; `COMPILER_MUTANTS_SHARD=I/N` keeps every N-th
 mutant from the I-th, of the compiler and of the cache, each shard with

@@ -95,6 +95,9 @@
                      (loop for i from 1 to 40
                            collect (list 'load-time-value (list 'list i))))))
     (many)))
+;; (CLISP interprets this file, and may evaluate each form again at every call of a
+;; function that it has not compiled)
+#+clisp (compile 'ch03-many-ltvs)
 (check "many-load-time-values"
        '(40 820 t)
        (let ((a (ch03-many-ltvs)) (b (ch03-many-ltvs)))

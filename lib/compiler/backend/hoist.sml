@@ -119,7 +119,7 @@ struct
                     | L.Def (_, L.ConTag v) => ask v
                     | L.Def (_, L.Prim (_, vs)) => List.app ask vs
                     | _ => ()) (#instrs b);
-         case #transfer b of L.IfTag (v, _, _, _) => ask v | L.Switch (v, _, _) => ask v | _ => ())
+         case #transfer b of L.IfTag (v, _, _, _, _) => ask v | L.Switch (v, _, _, _) => ask v | _ => ())
       fun one v = Array.sub (tags, v) <> asked
       (* what a step reads a field of, where every value of its type has it *)
       fun source (oper : L.operation) : L.var option =

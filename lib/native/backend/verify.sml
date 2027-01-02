@@ -7,8 +7,8 @@
 
    The masks against the slots' liveness: which slots of the frame are live
    is worked out again, on the allocation's items and from the slots they
-   read and write alone (a reload reads its slot, a spill writes it, a copy
-   both, an operand read in memory reads it), not from the vregs whose
+   read and write alone (a reload reads its slot, a spill writes it, an
+   operand read in memory reads it, a jump's move into one writes it), not from the vregs whose
    liveness made the masks; every operation may raise into the innermost
    handler of the function installed there, so what is live into that
    handler is live into each, as the allocation has it. Every slot live
@@ -16,9 +16,11 @@
    where that raises; a sync, before the item) is in the mask it tells, and
    none is read before it is written (live at the entry), nor a raw slot,
    which no mask has: the collector never reads one. Every label an item
-   jumps to and every handler's is bound. A switch's table: after the code,
-   and each entry where a block starts that the item jumps to, none a
-   handler's, every one it names among them. The frame: the spill slots and
+   jumps to and every handler's is bound. A switch's tables (one of a match
+   on a datatype may have two, of its constants and of its objects): after
+   the code, and each entry where a block starts that the item jumps to,
+   none a handler's; and each block the item names but its default in one of
+   its tables, or jumped to by an instruction of it. The frame: the spill slots and
    the raw ones within it, the masks of its slots, within the most the
    sync's word has; the landings at odd offsets within the code, each pc
    once; the functions in the image in order, aligned, within the code,
@@ -43,23 +45,21 @@ struct
 
   (* the slots an item reads and writes *)
   fun effects (Lab _) = ([], [])
-    | effects (Op {kind, usub, ...}) =
+    | effects (Op {kind, usub, dsub, ...}) =
         let
-          val mem = List.mapPartial (fn (_, w) => if w <= ~2 then SOME (~2 - w) else NONE) usub
+          fun slots sub = List.mapPartial (fn (_, w) => if w <= ~2 then SOME (~2 - w) else NONE) sub
           val (r, w) = case kind of
                          Load s => ([s], [])
                        | Store (s, _) => ([], [s])
-                       | Copy (from, s, _) => ([from], [s])
                        | _ => ([], [])
-        in (A.sortU (r @ mem), A.sortU w) end
+        in (A.sortU (r @ slots usub), A.sortU (w @ slots dsub)) end
 
   (* one function: its name for the messages, the allocation's items and
      slots, its handlers' labels, its parameters, the bytecode's range of
-     pcs, the most slots the target's frames have, whether its return words
-     are the landings' addresses (x86-64), which are odd then, and what the
-     emission made of it *)
+     pcs, whether the target's return words are the landings' addresses
+     (x86-64), which are odd then, and what the emission made of it *)
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
-            codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
+            codeRange = (cstart : int, _ : int), oddLandings : bool, out : 'fixup fnOut} : unit =
     let
       val {frame, need, code, regEntry, lands, sets, told, size, tables, blocks, ...} = out
       val total = Word8Vector.length code
@@ -67,7 +67,7 @@ struct
       fun bad m = fail (name, m)
 
       (* ---- the frame ---- *)
-      val () = if frame < 1 orelse frame > maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
+      val () = if frame < 1 orelse frame >= mostSlots then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
       val () = if nslots > frame then bad ("spill slots to " ^ Int.toString nslots ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if nraw > frame then bad ("raw slots to " ^ Int.toString nraw ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if need < frame then bad "less room than the frame" else ()
@@ -105,7 +105,7 @@ struct
 
       (* ---- the tables, each after the one before ---- *)
       val handlerSet = List.foldl (fn (h, m) => IntMap.insert (m, h, ())) IntMap.empty handlers
-      fun table ({item, at, entries}, from) =
+      fun table ({item, at, entries, jumps}, (from, items)) =
         let
           fun wrong m = bad ("the table of item " ^ Int.toString item ^ " " ^ m)
           val targets = case Vector.sub (its, item) of Op {targets, ...} => targets | Lab _ => wrong "of no jump"
@@ -114,7 +114,7 @@ struct
           val () = List.app (fn l => if IntMap.member (handlerSet, l) then wrong "of a handler's block" else ()) targets
           val targetSet = List.foldl (fn (t, m) => IntMap.insert (m, t, ())) IntMap.empty targets
           (* where the blocks start that it may name *)
-          val starts = List.foldl (fn ((l, k), m) => if IntMap.member (targetSet, l) then IntMap.insert (m, k, l) else m)
+          val starts = List.foldl (fn ((l, k), m) => if IntMap.member (targetSet, l) then IntMap.insert (m, k, ()) else m)
                                   IntMap.empty blocks
           fun entry (k, seen) =
             if k = entries then seen
@@ -126,18 +126,28 @@ struct
                   then IntMap.find (starts, IntInf.toInt toInf)
                   else NONE
               in case found of
-                   SOME l => entry (k + 1, IntMap.insert (seen, l, ()))
+                   SOME () => if IntInf.toInt toInf >= size then wrong "of a block after the code"
+                              else entry (k + 1, IntMap.insert (seen, IntInf.toInt toInf, ()))
                  | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ IntInf.toString toInf ^ ", no block of its item's")
               end
-          val seen = entry (0, IntMap.empty)
-        in
-          IntMap.appi (fn (k, l) => if k >= size then wrong "of a block after the code"
-                                   else if IntMap.member (seen, l) then ()
-                                   else if SOME l = (case targets of d :: _ => SOME d | [] => NONE) then ()
-                                   else wrong ("without its case at offset " ^ Int.toString k)) starts;
-          at + 4 * entries
-        end
-      val () = if List.foldl table size tables <> total then bad "bytes after its tables" else ()
+          (* where the entries of the item's tables go, so far *)
+          val earlier = case IntMap.find (items, item) of SOME (seen, _, _) => seen | NONE => IntMap.empty
+        in (at + 4 * entries, IntMap.insert (items, item, (entry (0, earlier), targets, jumps))) end
+      val (tablesEnd, switches) = List.foldl table (size, IntMap.empty) tables
+      val () = if tablesEnd <> total then bad "bytes after its tables" else ()
+      val places = if IntMap.isEmpty switches then IntMap.empty
+                   else List.foldl (fn ((l, k), m) => IntMap.insert (m, l, k)) IntMap.empty blocks
+      val () =
+        IntMap.appi (fn (item, (seen, targets, jumps)) =>
+                       let
+                         val jumped = List.foldl (fn (l, m) => IntMap.insert (m, l, ())) IntMap.empty jumps
+                         fun wrong m = bad ("the table of item " ^ Int.toString item ^ " without its case " ^ m)
+                         fun case' l =
+                           if IntMap.member (jumped, l) then ()
+                           else case IntMap.find (places, l) of
+                                  NONE => wrong ("of block " ^ Int.toString l)
+                                | SOME k => if IntMap.member (seen, k) then () else wrong ("at offset " ^ Int.toString k)
+                       in case targets of _ :: cases => List.app case' cases | [] => () end) switches
 
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its

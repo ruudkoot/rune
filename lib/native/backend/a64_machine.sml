@@ -42,11 +42,6 @@ struct
   val maxResultRegs = 4
   fun cArg k = k
 
-  (* as x86-64's (NativeX64) *)
-  val syncTopBits = 12
-  val maxFrame = 4000
-  val maxFunctions = 1048576
-
   (* a landing is at an instruction's address, and its frame's word that and 1 (JIT_RET_BIAS) *)
   fun landing _ = ()
   val oddLandings = false
@@ -68,13 +63,24 @@ struct
 
   (* the stubs every function's syncs and reloads call (w0 the function
      and the top's slot, fid << 12 | sp; x9 the live mask; the pc written
-     before the call); they clobber x0 (the sync alone), x9, x16 and x17 *)
-  fun sync (ins, {pc, word, live}) =
-    (if pc < 65536 then ins (A.Wide (A.MOVZ, A.X, s0, pc, 0)) else load (ins, s0, IntInf.fromInt pc);
-     ins (A.Mem (A.STRW, s0, A.Off (VM, NL.VM_PC)));
-     load (ins, s0, word);
-     load (ins, s1, live);
-     ins (A.Bl (sym "Ssync")))
+     before the call); they clobber x0 (the sync alone), x9, x16 and x17.
+     What does not fit in that word is put right behind the call, as
+     x86-64's code does it (NativeX64) *)
+  val syncTopBits = 12
+  fun sync (ins, {pc, func, top, live}) =
+    let
+      val far' = top >= 4096 val late = func >= 1048576
+      val word = IntInf.+ (IntInf.* (IntInf.fromInt (if late then 0 else func), 4096), IntInf.fromInt (if far' then 0 else top))
+    in
+      if pc < 65536 then ins (A.Wide (A.MOVZ, A.X, s0, pc, 0)) else load (ins, s0, IntInf.fromInt pc);
+      ins (A.Mem (A.STRW, s0, A.Off (VM, NL.VM_PC)));
+      load (ins, s0, word);
+      load (ins, s1, live);
+      ins (A.Bl (sym "Ssync"));
+      if far' then (ld (ins, s0, VM, NL.VM_SP); load (ins, s1, IntInf.fromInt top);
+                    ins (A.Arith (A.ADD, A.X, s0, s0, A.Reg s1)); st (ins, s0, VM, NL.VM_SP)) else ();
+      if late then (load (ins, s0, IntInf.fromInt func); ins (A.Mem (A.STRW, s0, A.Off (VM, NL.VM_FUNC)))) else ()
+    end
   fun reload ins = ins (A.Bl (sym "Sreload"))
   val stubs : (string * ((A.instr -> unit) -> unit)) list =
     let

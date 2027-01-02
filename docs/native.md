@@ -108,6 +108,20 @@ it does under `runevm`.
   holes. The exception, in both, is a table of two to four cases, which are
   compared one after the other, since the one jump through a table is
   mispredicted more often.
+* **Tests of constructors** ask no more than the datatype leaves open, where
+  `Low` says what it has ([ir.md](ir.md), *Low*): a constant is compared with
+  its word alone; an object is told by a test for a pointer where the
+  datatype has constants too, and by the tag in its header where it has other
+  objects. A `SWITCH` tests for a pointer where the datatype has both kinds,
+  and tells the constants apart by the word and the objects by the header,
+  each by comparisons or a table of its own, and where every constructor of a
+  kind is a case the last needs no comparison and the table no test of its
+  ends. Where `Low` says nothing, every test asks for a pointer, as the
+  JIT's do. What `Low`
+  says is trusted: a constant said to be an object would be read as an
+  address, so lint level 1 holds it to the datatype's own table
+  (`LowShapes`), and the back end's verifier, at level 2, holds each case to
+  an entry of one of the switch's tables or a jump of its code.
 
 ## What differs from runevm
 
@@ -473,10 +487,28 @@ a part):
   apart and one of the fewest that take a table, no comparisons but the
   table's; and `native/verify`, what the verifier refuses of a
   table (`tests/compiler/native-verify.sml`).
+* **Tests of constructors:** `native/constructors` (and
+  `constructors-aarch64`), in whose code `objdump` must find no test for a
+  pointer where a datatype has objects alone and one where it has both kinds,
+  and two tables for a match on six of each; the first two also of a datatype
+  that another file declares and of one of a functor's parameter, in a program
+  compiled whole and in one made of units; and
+  `tests/lang/exp.case_constructor_kinds.sml`, matches on every mix of the
+  two kinds.
 * **Room for a call's arguments:** `native/room` (and `room-aarch64`), a
   function of 1,500 arguments called at 1,000 depths of the stack, made for
   fibers and not: the arguments are above the frame that calls, which asks for
   the room of the most that a call of it passes.
+* **Frames of any size:** `native/frames` (and `frames-aarch64`), of a
+  function that keeps 4,092 values across a call of itself and of one that
+  keeps 4,300, on either side of what a sync's word has room for, with the
+  heap checked; none of either is left to the JIT.
+* **Moves of more values than registers** (`tests/aot/manymoves.sml`):
+  twenty ints, strings, 64-bit words and reals moved round in cycles, or
+  given to several places, by jumps and self tail calls, and a return of
+  fourteen; and in `native/verify` functions made by chance, allocated in
+  as few registers as one item may want
+  (`tests/compiler/native-registers.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the

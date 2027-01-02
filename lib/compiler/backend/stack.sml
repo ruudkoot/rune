@@ -442,14 +442,14 @@ struct
           case transfer of
             L.Goto (l, vs) => jump (i, l, vs)
           | L.If (v, t, e) => (load v; branch (i, t, e, Opcodes.JUMPIFNOT))
-          | L.IfTag (v, tag, t, e) =>
+          | L.IfTag (v, tag, _, t, e) =>
               let val ti = target (blockIndex t) val ei = target (blockIndex e)
               in
                 load v;
                 emit (C.OpLabImm (Opcodes.JUMPIFNOTTAG, labelOf ei, tag));
                 if ti = i + 1 then () else emit (C.OpLab (Opcodes.JUMP, labelOf ti))
               end
-          | L.Switch (v, cases, d) =>
+          | L.Switch (v, _, cases, d) =>
               (* SWITCH and its table, a JUMP for each tag below the highest
                  tested, to its block or to the rest's; then the rest *)
               let

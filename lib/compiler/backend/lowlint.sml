@@ -257,8 +257,8 @@ struct
                   case transfer of
                     Goto (l, args) => goto (l, args)
                   | If (_, a, b) => (goto (a, []); goto (b, []))
-                  | IfTag (_, _, a, b) => (goto (a, []); goto (b, []))
-                  | Switch (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
+                  | IfTag (_, _, _, a, b) => (goto (a, []); goto (b, []))
+                  | Switch (_, _, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | SwitchInt (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | SwitchWord (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | Return _ => if depth = 0 then () else bug (here ^ ": a return with a handler pushed")

@@ -7457,6 +7457,7 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed, in the source at the base too; harmless today | M1: made stable; code changes in ties, so bytes are compared once |
 | A8 | an Int64 constant prints as an int, a dump of Low cannot be read back | lib/compiler/util/literal.sml:18 | E5 | read | M1 (the interpreter of Low and its tests need it) |
 | A9 | a native function with a large frame (some 70 slots and more) leaves the slots between the stack's clean part and the frame's end as an earlier frame had them: a collection follows pointers to what an earlier one moved | lib/native/backend/emit.sml:319-322; runtime/register/jit/aot.c, `nat_h_growp`, `nat_h_growf` | `tests/aot/claimed.sml`, `claimedfiber.sml` (`runevm --gc-verify`) | found 2027-01-01 by M20's step 2; confirmed at the base, at every level | M20, in a commit of its own: the entry says that the stack ends at the arguments, and the claim cleans the rest of the frame |
+| A10 | in code made for fibers, a trace of a fiber that waits at a function's entry names a line of the next function, where the frame has more than 64 slots | lib/native/backend/emit.sml, `landPc` at an entry | `native/exe/debug/aot.claimedfiber`; `tests/fibers/syncs`, `caught` and `numbers` under the same check | found 2027-01-02 by M20's step 2; confirmed with the base's tools | M20, `dd813b5c68`: the pc is one of the function's first instruction |
 
 ### B. Tests that do not declare what they run, gaps in tests
 | # | What | Where | State | Planned fix |
@@ -7466,6 +7467,7 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | B3 | no test of conversions out of a 64-bit number | tests/opt/prims.sml | confirmed (E6) | M1: E6/tests/alias.sml |
 | B4 | RegVerify asks whether a register was set on every way, not by what: a stale value passes (`RUNE_REGVERIFY_INJECT=unset@7`) | lib/compiler/backend/regverify.sml | seen in E13's runs | M1: RegVerify asks what was set; M4's interpreter sees it where the value is used |
 | B5 | `Low` calls parts of an open datatype's values `unit` that hold a number or a tuple, and a functor's marker `ptr` that is a unit. Harmless today: each is cast back before it is stored, and value numbering leaves casts alone; but native code makes no write barrier for `unit` (`lib/native/backend/select.sml:80`), and no lint sees it | lib/compiler/backend/lower.sml:288, 578-581; lib/compiler/core/translate.sml:856-873 | seen by E14's interpreter; and right under `--gc-verify` | M1: such values are called `any`, and the lint asks that a `unit` comes from a unit |
+| B6 | `cl/oracles/differential/ansi/ch03_eval` fails on CLISP's side: it interprets the file and evaluates a `load-time-value` again at each call, which Common Lisp leaves open; `rlisp` and SBCL are right | tests/cl/ansi/ch03_eval.lisp:98 | confirmed 2027-01-02, CLISP alone, 3 runs of 3 | mended 2027-01-02: the function is compiled for CLISP (`bf70855090`) |
 
 ### C. Slow where it need not be (each belongs to a milestone of its own subject)
 | # | What | Where | Planned in |
