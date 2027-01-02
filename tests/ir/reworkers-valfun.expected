@@ -1,0 +1,34 @@
+(* after reworkers *)
+(funs
+  (fn g1 ((v1 : int) (v2 : int) (v3 : int)) : int "step"
+    (let (v4 : int) v1
+    (let (v5 : int) v2
+    (let (v6 : int) v3
+    (let (v7 : int) (prim int_mul v4 5 : (int * int) -> int)
+    (let (v8 : int) (prim int_add v7 v5 : (int * int) -> int)
+    (let (v9 : int) (prim int_mul v6 3 : (int * int) -> int)
+    (let (v10 : int) (prim int_add v8 v9 : (int * int) -> int)
+    (let (v11 : int) (prim int_mul v10 v10 : (int * int) -> int)
+    (let (v12 : int) (prim int_sub v11 v4 : (int * int) -> int)
+    (let (v13 : int) (prim int_mul v10 v5 : (int * int) -> int)
+    (let (v14 : int) (prim int_sub v12 v13 : (int * int) -> int)
+    (return (prim int_mod v14 1000 : (int * int) -> int))))))))))))))
+  (fn g2 ((v15 : int * int * int)) : int "step"
+    (let (v16 : int) (select 0 v15)
+    (let (v17 : int) (select 1 v15)
+    (let (v18 : int) (select 2 v15)
+    (return (app g1 v16 v17 v18)))))))
+(val g3 : (int * int * int) -> int
+  (return g2))
+(val g4 : int
+  (let (v19 : int * int * int) (tuple 1 2 3)
+  (let (v20 : int) (select 0 v19)
+  (let (v21 : int) (select 1 v19)
+  (let (v22 : int) (select 2 v19)
+  (let (v23 : int) (app g1 v20 v21 v22)
+  (let (v24 : int * int * int) (tuple 4 5 6)
+  (let (v25 : int) (select 0 v24)
+  (let (v26 : int) (select 1 v24)
+  (let (v27 : int) (select 2 v24)
+  (let (v28 : int) (app g1 v25 v26 v27)
+  (return (prim int_add v23 v28 : (int * int) -> int)))))))))))))
