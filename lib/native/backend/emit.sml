@@ -36,7 +36,7 @@ struct
   val far = getOpt (Int.maxInt, 1073741823)
   (* b: the buffer its code is made in; most: the most arguments a call of the function passes *)
   fun emitFunc b (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, {number, position = places} : places,
-                {regOf, slotOf = _, nslots, nraw, items = its, origOf, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
+                {regOf, slotOf = _, nslots, nraw, items = its, origOf, start, stop, order, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
       val () = N.clear b
       fun here () = let val l = N.label b in N.bind (b, l); l end
@@ -220,9 +220,7 @@ struct
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
-      val byStart = msort (fn (u, v) => Array.sub (start, u) < Array.sub (start, v))
-                          (List.filter (fn v => Array.sub (start, v) >= 0) (List.tabulate (Array.length start, fn v => v)))
-      val rest = ref byStart
+      val rest = ref order
       val active = ref ([] : int list)
       (* the first place where a range of the active ends: none has before it *)
       val soonest = ref far

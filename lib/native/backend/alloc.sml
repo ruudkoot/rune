@@ -294,7 +294,8 @@ struct
   (* ---- the result ---- *)
   (* origOf: the selection's item that an item serves; start and stop: each
      register vreg's range, in positions of the
-     rewritten items (item i reads at 2i, writes at 2i + 1); maskAt (o,
+     rewritten items (item i reads at 2i, writes at 2i + 1); order: those
+     vregs, rising by where they start; maskAt (o,
      landing): the frame's slots that hold a value live at the
      selection's item o -- across it at a landing, at it at a sync; a raw
      slot is in none;
@@ -304,7 +305,7 @@ struct
      which a range alone does not say where it spans a hole, a temporary
      always *)
   type 'env alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, nraw : int, items : 'env item vector, origOf : int -> int,
-                start : int array, stop : int array, maskAt : int * bool -> NativeItems.live,
+                start : int array, stop : int array, order : int list, maskAt : int * bool -> NativeItems.live,
                 liveAcross : int * int list -> int list}
 
   fun mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, b) => b | NONE => v
@@ -831,7 +832,7 @@ struct
                                             ^ (case spilledOrig v of SOME s => ", spilled to slot " ^ Int.toString s | NONE => "")
                                             ^ (if Array.sub (start, v) < 0 then ", no range" else ""))
                          end,
-               slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, origOf = fn i => Array.sub (orig, i), start = start, stop = stop, maskAt = maskAt,
+               slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, origOf = fn i => Array.sub (orig, i), start = start, stop = stop, order = order, maskAt = maskAt,
                liveAcross = fn (o', vs) =>
                               let
                                 val () = known o'
