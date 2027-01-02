@@ -71,7 +71,15 @@ onto master `15237642c4`, *the base*, 1,149 commits later, in which `concurrent-
 - C reaches the back end through a reader of LLVM's IR, as a tool of tests; `rcc` is a later roadmap (N1);
 - every fault found on master is listed here with a planned fix (D28).
 
-**State of the milestones.** None is done. M1, M20, M2 and M5 are the first.
+**State of the milestones** (2027-01-02):
+- **M1 is done:** each line of *Defects of master* says what came of it. What native programs run without native code is
+  held to `tests/native-left.txt`, which `bin/rune-test native-left` shortens.
+- **M5 is done:** natively, MLton's programs run 0.970 of their instructions at `-O1` and 0.967 at `-O2`, and the
+  compiler 0.957, where at least 1.5 points and 2 were asked for.
+- **M20, steps 1 to 3 are done:** no function of SML's programs is refused for its moves or its frame, and what the VM
+  adds to a program has native code, fibers included. What is left are suspensions, callbacks from C and the handler of
+  an exception that nothing catches.
+- **In work:** M2, M4, and M20's steps 4 and 5.
 
 `docs/plans/codegen.md` is another file: the roadmap of `runeopt`, which this one's predecessor retired.
 
@@ -6686,7 +6694,8 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
   7. **C11 to C13,** three small changes of libraries that need nothing of the compiler: `Int.abs`, `Real.isNan` and
      `Real.isFinite` in SML (0.88 of the cycles of six numeric workloads), the kernel of `lib/tensor` two rows at a time
      (0.70 of its benchmark's), and the hook that `lib/fft/stft.sml` never asks.
-* **And one look:** whether the writer of images has room for a raw word. The four bits are free (D27).
+* **And one look:** whether the writer of images has room for a raw word. The four bits are free (D27). It has: the
+  kind's byte written whole, a third rule in `put_object`, checks in `get_heap`, and a new number of the format.
 * **What does not land:** the rest of what is slow and not wrong (group C goes to the milestone that it names).
 * **Starts from:** `results/E6/tests/alias.sml`; `results/E11/patches/`; the reproducers that *Defects of
   master* names.
@@ -7442,32 +7451,33 @@ Dart, Erlang/OTP, Swift, Julia and PyPy.
 
 Every fault of Rune that was found while this roadmap was prepared, with its planned fix (D28). *Confirmed* means that
 it was seen again on an unmodified tree at the pin; *read* means seen in the source alone. Group A was run again at the
-base on 2027-01-01, and its column *State* says what came of it. The others are opened again by M1. Reproducers are
-under `~/.cache/claude-rune-drafts/native-codegen/results/`.
+base on 2027-01-01, and its column *State* says what came of it. The others were opened again by M1. The last column says
+what is planned, or the commit that did it. Reproducers are under
+`~/.cache/claude-rune-drafts/native-codegen/results/`.
 
 ### A. Wrong results, crashes, silent loss
 | # | What | Where | Reproducer | State | Planned fix |
 |---|---|---|---|---|---|
 | A1 | native loop loses values, segfault, when an interrupt waits behind Runtime.maskInterrupt | lib/native/backend/select.sml:1855 | E7/repro/masked-poll.sml (`runevm --native`) | confirmed, -O1 and -O2; **mended at the base** by `4a8b86fd29`, with `tests/aot/maskedpoll.sml`; the reproducer is right there | none left |
-| A2 | with debug mode on, a callback from C that polls fails silently, C gets the default | runtime/debug.c:60, runtime/register/interp.c:84-90, runtime/callback.c:75-77 | E12/repro/debug-callback.sml | confirmed, with and without JIT; at the base a fatal error, "a callback that ended otherwise than by its return (1)" | M1: design needed: a callback's loop goes on past the debugger's bit (or serves it), and never takes status 2 for a failure; the stack VM looked at too |
-| A3 | loop with 18 Word64 or real variables refused natively, falls back to bytecode without a word; `lib/tensor`'s matrix kernel is one | lib/native/backend/alloc.sml:325, 535; lib/tensor/tensor_storage.sml:1974 | E9/tests/many64.sml, manyreal.sml; E11/tests/micro.sml with 44 | confirmed; the same at the base, where it also takes a program of `tests/lang` (`rt.int64_homes`) and functions of the libraries (D29 a) | M20: the values of a jump may be in their slots; the new allocator keeps the test |
-| A4 | sum of two constants refused at -O0, function falls back to bytecode | lib/native/backend/select.sml:1233 | E4/repro/int-add-constants.sml | confirmed; **gone at the base**: all 44 functions are native | M1: the reproducer kept as a test |
+| A2 | with debug mode on, a callback from C that polls fails silently, C gets the default | runtime/debug.c:60, runtime/register/interp.c:84-90, runtime/callback.c:75-77 | E12/repro/debug-callback.sml | confirmed, with and without JIT; at the base a fatal error, "a callback that ended otherwise than by its return (1)" | **mended** by `df0899f37d`: the callback's loop goes on in debug mode, so that a breakpoint in a callback works |
+| A3 | loop with 18 Word64 or real variables refused natively, falls back to bytecode without a word; `lib/tensor`'s matrix kernel is one | lib/native/backend/alloc.sml:325, 535; lib/tensor/tensor_storage.sml:1974 | E9/tests/many64.sml, manyreal.sml; E11/tests/micro.sml with 44 | confirmed; the same at the base, where it also takes a program of `tests/lang` (`rt.int64_homes`) and functions of the libraries (D29 a) | **mended** by `84fd49fc6a`: M20's step 1 |
+| A4 | sum of two constants refused at -O0, function falls back to bytecode | lib/native/backend/select.sml:1233 | E4/repro/int-add-constants.sml | confirmed; **gone at the base**: all 44 functions are native | **held** by `24495253de`: a test alone |
 | A5 | a function refused at emission in a group with results in registers makes the choice of who returns in registers (`settle`) go round without end | lib/native/backend/native.sml:459-476 | none; nothing on the pin known to reach it | read, twice | M20: no function is refused, so the rounds go; until then a bound on them |
-| A6 | with --units, `--cache-dir ""` writes the store into the current directory (an empty RUNE_CACHE means none) | lib/compiler/driver/storepolicy.sml:31 | one-line program, E5 | confirmed, at the base too | M1; docs and tests/runner/cacheflags.sml looked at |
-| A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed, in the source at the base too; harmless today | M1: made stable; code changes in ties, so bytes are compared once |
-| A8 | an Int64 constant prints as an int, a dump of Low cannot be read back | lib/compiler/util/literal.sml:18 | E5 | read | M1 (the interpreter of Low and its tests need it) |
-| A9 | a native function with a large frame (some 70 slots and more) leaves the slots between the stack's clean part and the frame's end as an earlier frame had them: a collection follows pointers to what an earlier one moved | lib/native/backend/emit.sml:319-322; runtime/register/jit/aot.c, `nat_h_growp`, `nat_h_growf` | `tests/aot/claimed.sml`, `claimedfiber.sml` (`runevm --gc-verify`) | found 2027-01-01 by M20's step 2; confirmed at the base, at every level | M20, in a commit of its own: the entry says that the stack ends at the arguments, and the claim cleans the rest of the frame |
-| A10 | in code made for fibers, a trace of a fiber that waits at a function's entry names a line of the next function, where the frame has more than 64 slots | lib/native/backend/emit.sml, `landPc` at an entry | `native/exe/debug/aot.claimedfiber`; `tests/fibers/syncs`, `caught` and `numbers` under the same check | found 2027-01-02 by M20's step 2; confirmed with the base's tools | M20, `dd813b5c68`: the pc is one of the function's first instruction |
+| A6 | with --units, `--cache-dir ""` writes the store into the current directory (an empty RUNE_CACHE means none) | lib/compiler/driver/storepolicy.sml:31 | one-line program, E5 | confirmed, at the base too | **mended** by `bf30a5db7c` |
+| A7 | `msort`, called stable, is not | lib/native/backend/items.sml:49 | E4/repro/msort-stable.sml | confirmed, in the source at the base too; harmless today | **mended** by `6c5911b25e`: bytes compared once: hamlet's code is 64 bytes shorter |
+| A8 | an Int64 constant prints as an int, a dump of Low cannot be read back | lib/compiler/util/literal.sml:18 | E5 | read | **mended** by `168239ff09` |
+| A9 | a native function with a large frame (some 70 slots and more) leaves the slots between the stack's clean part and the frame's end as an earlier frame had them: a collection follows pointers to what an earlier one moved | lib/native/backend/emit.sml:319-322; runtime/register/jit/aot.c, `nat_h_growp`, `nat_h_growf` | `tests/aot/claimed.sml`, `claimedfiber.sml` (`runevm --gc-verify`) | found 2027-01-01 by M20's step 2; confirmed at the base, at every level | **mended** by `1f2da879a5` |
+| A10 | in code made for fibers, a trace of a fiber that waits at a function's entry names a line of the next function, where the frame has more than 64 slots | lib/native/backend/emit.sml, `landPc` at an entry | `native/exe/debug/aot.claimedfiber`; `tests/fibers/syncs`, `caught` and `numbers` under the same check | found 2027-01-02 by M20's step 2; confirmed with the base's tools | **mended** by `dd813b5c68` |
 
 ### B. Tests that do not declare what they run, gaps in tests
 | # | What | Where | State | Planned fix |
 |---|---|---|---|---|
-| B1 | `levels/*` run bin/rune-stack and bin/runevm-stack and declare neither: a stale stack VM is neither rebuilt nor reported | tests/runner/oracles.sml:2188-2194 | read (`made` has no case for `levels`) | M1; falls away with the stack bytecode (M16) |
-| B2 | `hs/lang/test/*`, `hs/lang/stack-gc-stress/*` run bin/runevm-stack and declare bin/rhc alone | Makefile:955; tests/runner/hslang.sml:193, 241, 271 | read (the rule of bin/rhc names no stack VM) | the same |
-| B3 | no test of conversions out of a 64-bit number | tests/opt/prims.sml | confirmed (E6) | M1: E6/tests/alias.sml |
-| B4 | RegVerify asks whether a register was set on every way, not by what: a stale value passes (`RUNE_REGVERIFY_INJECT=unset@7`) | lib/compiler/backend/regverify.sml | seen in E13's runs | M1: RegVerify asks what was set; M4's interpreter sees it where the value is used |
-| B5 | `Low` calls parts of an open datatype's values `unit` that hold a number or a tuple, and a functor's marker `ptr` that is a unit. Harmless today: each is cast back before it is stored, and value numbering leaves casts alone; but native code makes no write barrier for `unit` (`lib/native/backend/select.sml:80`), and no lint sees it. `RuneDynamic` did the same by a cast of its own: the slots of a dynamic module, a tuple, were a `unit` (`lib/basis/dynamic.sml` at the base; found 2027-01-02 by the lint that M1 adds) | lib/compiler/backend/lower.sml:288, 578-581; lib/compiler/core/translate.sml:856-873 | seen by E14's interpreter; and right under `--gc-verify` | M1: such values are called `any`, and the lint asks that a `unit` comes from a unit |
-| B6 | `cl/oracles/differential/ansi/ch03_eval` fails on CLISP's side: it interprets the file and evaluates a `load-time-value` again at each call, which Common Lisp leaves open; `rlisp` and SBCL are right | tests/cl/ansi/ch03_eval.lisp:98 | confirmed 2027-01-02, CLISP alone, 3 runs of 3 | mended 2027-01-02: the function is compiled for CLISP (`bf70855090`) |
+| B1 | `levels/*` run bin/rune-stack and bin/runevm-stack and declare neither: a stale stack VM is neither rebuilt nor reported | tests/runner/oracles.sml:2188-2194 | read (`made` has no case for `levels`) | **mended** by `f2349898ec` |
+| B2 | `hs/lang/test/*`, `hs/lang/stack-gc-stress/*` run bin/runevm-stack and declare bin/rhc alone | Makefile:955; tests/runner/hslang.sml:193, 241, 271 | read (the rule of bin/rhc names no stack VM) | **mended** by `f2349898ec` |
+| B3 | no test of conversions out of a 64-bit number | tests/opt/prims.sml | confirmed (E6) | **mended** by `e27dcf6700`: no fault found by it |
+| B4 | RegVerify asks whether a register was set on every way, not by what: a stale value passes (`RUNE_REGVERIFY_INJECT=unset@7`) | lib/compiler/backend/regverify.sml | seen in E13's runs | **mended** by `44be8886e1`: at the lint's levels 1 and 2, for 1.8% of hamlet's compile |
+| B5 | `Low` calls parts of an open datatype's values `unit` that hold a number or a tuple, and a functor's marker `ptr` that is a unit. Harmless today: each is cast back before it is stored, and value numbering leaves casts alone; but native code makes no write barrier for `unit` (`lib/native/backend/select.sml:80`), and no lint sees it. `RuneDynamic` did the same by a cast of its own: the slots of a dynamic module, a tuple, were a `unit` (`lib/basis/dynamic.sml` at the base; found 2027-01-02 by the lint that M1 adds) | lib/compiler/backend/lower.sml:288, 578-581; lib/compiler/core/translate.sml:856-873 | seen by E14's interpreter; and right under `--gc-verify` | **mended** by `d76bb69670`: and `e82a14b6c6` for RuneDynamic |
+| B6 | `cl/oracles/differential/ansi/ch03_eval` fails on CLISP's side: it interprets the file and evaluates a `load-time-value` again at each call, which Common Lisp leaves open; `rlisp` and SBCL are right | tests/cl/ansi/ch03_eval.lisp:98 | confirmed 2027-01-02, CLISP alone, 3 runs of 3 | **mended** by `bf70855090` |
 
 ### C. Slow where it need not be (each belongs to a milestone of its own subject)
 | # | What | Where | Planned in |
@@ -7479,12 +7489,12 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | C5 | PackWord's reads, real_is_nan, real_copy_sign, int_sub_wrap have no form in line | runtime/prims.c:3355-3366 | M13 (D24) |
 | C6 | a closure call tests the stack's room twice; leaf functions test it; objects counted one at a time | lib/native/backend/select.sml:1719-1723, 2190-2194; runtime/register/jit/masm.c:1731-1781 | M10 |
 | C7 | second slots for spilled parameters and the closure; an allocation's result not in an operand's register; base of raw slots loaded again; unreachable block after a tail call emitted | lib/native/backend/select.sml:2199-2205, 1795, 650; lib/native/backend/emit.sml:164-167 | M6, M8 |
-| C8 | --inline-size=40 makes MLton's md5 allocate 55.8 GB for 35.8 | cause unknown | M1: find the cause; then where it belongs |
-| C9 | --gc low-pause with --gc-verify takes over 20 s on tsp and barnes-hut | not looked into | M1: find whether it is expected |
-| C10 | fxp and zern now and then allocate 8 to 56 bytes more or fewer (zern reads the clock) | fxp's cause unknown | M1: find fxp's cause |
-| C11 | `Int.abs`, `Real.isNan` and `Real.isFinite` call C, 79 instructions a call; over 12% of 14 of 42 numeric workloads [estimate] | lib/basis/int.sml:35, lib/basis/real.sml:27, 37 | M1: E11/patches/basis-abs-isnan.patch |
-| C12 | `lib/tensor`'s kernel four rows at a time wants more registers than a machine has | lib/tensor/tensor_storage.sml:1974 | M1: E11/patches/tensor-2x4.patch |
-| C13 | the short-time transform never asks the hook of `FftBackend`, as the other transforms do | lib/fft/stft.sml | M1 |
+| C8 | --inline-size=40 makes MLton's md5 allocate 55.8 GB for 35.8 | cause unknown | **mended** by `36959980f5`: at 18 and up `md5`'s round functions are known calls only after `valfun`, which ran after `reworkers`, so nothing took their tuples apart; the two are the other way round, and `md5` allocates 2.3% of its bytes at 16 too |
+| C9 | --gc low-pause with --gc-verify takes over 20 s on tsp and barnes-hut | not looked into | **looked at,** `ecfbb043f5`: no fault: the whole heap is walked at each minor collection, which docs/runtime.md says now |
+| C10 | fxp and zern now and then allocate 8 to 56 bytes more or fewer (zern reads the clock) | fxp's cause unknown | **looked at**: no fault: the bytes are those of the names of the working directory and of the program |
+| C11 | `Int.abs`, `Real.isNan` and `Real.isFinite` call C, 79 instructions a call; over 12% of 14 of 42 numeric workloads [estimate] | lib/basis/int.sml:35, lib/basis/real.sml:27, 37 | **mended** by `3e0d08fb92`: three examples run natively in 0.83 of their instructions; an overloaded `abs` still calls C, for M13 |
+| C12 | `lib/tensor`'s kernel four rows at a time wants more registers than a machine has | lib/tensor/tensor_storage.sml:1974 | **mended** by `969ee2dd85`: the kernel's benchmark in 0.72 of its instructions, products identical |
+| C13 | the short-time transform never asks the hook of `FftBackend`, as the other transforms do | lib/fft/stft.sml | **mended** by `4cb6af7ecc`: `fft_conv`, `harmonic`, `nufft`, `spectral`, `spectral_window` and `wavelet` do not ask it either: theirs are left to a roadmap of that library |
 | C14 | native code makes every partial application in C, where the JIT makes it in line: 209 to 245 instructions more for each | runtime/register/jit/aot.c, `nat_h_apply` | M10; found 2027-01-02 by M20's step 3 |
 
 ### D. Documents and comments that say what is not so (one commit of M1)
