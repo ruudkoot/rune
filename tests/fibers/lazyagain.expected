@@ -1,2 +1,3 @@
 in a callback: 7, the evaluator 8, the one that waited 7 or 8
 its evaluator freed, 1 of the two left: 7, the one that waited 7, the body ran 2
+fields of selectors that a raise left: 19900

@@ -432,6 +432,7 @@ static void collect_into(VM *vm, size_t new_size) {
 
     Chunk *c = vm->gc.first;
     size_t at = 0;
+    gc_pin_running(vm, 1);
     gc_fibers_begin(vm);
     if (caf_begin(vm)) {
         /* a program with suspensions: a global kept only where live code
@@ -487,6 +488,8 @@ static void collect_into(VM *vm, size_t new_size) {
    (D57, M26; E14's k_outlive). An indirection a frame from low up runs is
    pinned: no field is given what it holds, the frame's own closure slot
    among them, so the second update writes it and every holder sees it.
+   So is a selector that a frame runs, which would be given its field once
+   its code has forced its tuple, and has yet to say UPDATE.
    Frames below a stack's watermark have not run since the last minor
    collection, which pinned what they ran, and a fiber that has not run
    since has none above it (Fibers.touched); a full collection starts from
@@ -500,7 +503,7 @@ static void pin_running(VM *vm, int full) {
     size_t nf = vm_frames_from(vm, full ? 0 : low < id ? low : id, &fr);
     for (size_t k = 0; k < nf; k++) {
         Obj *c = fr[k].closure;
-        if (c && obj_kind(c) == K_IND) obj_pad_add(c, PAD_RUNNING);
+        if (c && (obj_kind(c) == K_IND || (obj_kind(c) == K_THUNK && thunk_is_selector(obj_contag(c))))) obj_pad_add(c, PAD_RUNNING);
     }
 }
 void gc_pin_running(VM *vm, int full) {
