@@ -7466,6 +7466,7 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | B3 | no test of conversions out of a 64-bit number | tests/opt/prims.sml | confirmed (E6) | M1: E6/tests/alias.sml |
 | B4 | RegVerify asks whether a register was set on every way, not by what: a stale value passes (`RUNE_REGVERIFY_INJECT=unset@7`) | lib/compiler/backend/regverify.sml | seen in E13's runs | M1: RegVerify asks what was set; M4's interpreter sees it where the value is used |
 | B5 | `Low` calls parts of an open datatype's values `unit` that hold a number or a tuple, and a functor's marker `ptr` that is a unit. Harmless today: each is cast back before it is stored, and value numbering leaves casts alone; but native code makes no write barrier for `unit` (`lib/native/backend/select.sml:80`), and no lint sees it | lib/compiler/backend/lower.sml:288, 578-581; lib/compiler/core/translate.sml:856-873 | seen by E14's interpreter; and right under `--gc-verify` | M1: such values are called `any`, and the lint asks that a `unit` comes from a unit |
+| B6 | `cl/oracles/differential/ansi/ch03_eval` fails on CLISP's side: it interprets the file and evaluates a `load-time-value` again at each call, which Common Lisp leaves open; `rlisp` and SBCL are right | tests/cl/ansi/ch03_eval.lisp:98 | confirmed 2027-01-02, CLISP alone, 3 runs of 3 | mended 2027-01-02: the function is compiled for CLISP (`bf70855090`) |
 
 ### C. Slow where it need not be (each belongs to a milestone of its own subject)
 | # | What | Where | Planned in |
