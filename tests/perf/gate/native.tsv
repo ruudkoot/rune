@@ -1,0 +1,9 @@
+# tree: the one from which the native code generator is being rebuilt (docs/performance.md, The standing gate)
+# commit: 15237642c4209288aa4f76508fee51455eb29cc5
+# date: 2027-01-02T03:43:45Z
+# processor: Intel(R) Xeon(R) CPU E5-1680 v3 @ 3.20GHz
+# cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+# runs: 3; user_instructions is their median, least and least_cycles the least
+# machine: LOADED, 19.8 threads runnable before and 24.1 after, load 22.44 21.55 22.45 and 20.25 22.00 22.49
+program	engine	instructions	bytes	objects	user_instructions	least	least_cycles	result
+bootstrap-native	native	0	10369356560	327640128	58798628339	58798621315	77340263829	097deb7d51abe04b

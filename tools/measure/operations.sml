@@ -27,7 +27,7 @@ struct
       | _ => raise Failed (listFile ^ ": a malformed line: " ^ line)) (MeasureGate.rowsOf (fromRoot listFile))
 
   fun program (o' : operation) (size, args) : MeasureGate.program =
-    {label = #name o' ^ "-" ^ size, quick = true, group = "strict", kind = "source", what = #source o', args = args, expected = ""}
+    {label = #name o' ^ "-" ^ size, set = "quick", group = "strict", kind = "source", what = #source o', args = args, expected = ""}
 
   (* what one operation costs on an engine: the three counts, and the machine instructions *)
   fun cost (rows : MeasureGate.row list) (o' : operation, engine) =

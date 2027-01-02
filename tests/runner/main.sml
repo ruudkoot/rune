@@ -316,6 +316,8 @@ struct
         hint = "set RUNE_ORACLE_HOL4 and RUNE_ORACLE_MLTON to the build files of tests/lsp/README.md, Keeping what is computed"}]
     @ [{name = "mlton-sources", probe = "test -r \"${MLTON_SOURCES:-corpus/mlton/mlton}/mlton/mlton-rune.txt\"",
         hint = "bin/rune-build setup-mlton DIR (with make hosts HOSTS=mlton), then set MLTON_SOURCES=DIR"}]
+    @ [{name = "perf", probe = "${PERF:-perf} stat -x, -e instructions:u true 2>&1 | grep -q '^[0-9]'",
+        hint = "a perf that counts instructions:u here (Ubuntu: linux-tools-$(uname -r); no virtual machine without the processor's counters; PERF names one)"}]
     @ [{name = "strace", probe = "command -v strace", hint = "install strace (apt, dnf, pacman: strace)"}]
     @ [{name = "netns", probe = "unshare -rnm true && command -v tc && command -v ip",
         hint = "Linux with unprivileged user namespaces (sysctl kernel.unprivileged_userns_clone=1; Ubuntu: kernel.apparmor_restrict_unprivileged_userns=0) and iproute2 (apt: iproute2)"}]

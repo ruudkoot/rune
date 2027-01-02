@@ -26,9 +26,12 @@ struct
 
   (* --- The programs --- *)
 
-  type program = {label : string, quick : bool, group : string, kind : string, what : string,
+  type program = {label : string, set : string, group : string, kind : string, what : string,
                   args : string, expected : string}
   val groups = ["start", "strict", "compiler", "lazy", "haskell"]
+  fun isSet set = List.exists (fn s => s = set) ["quick", "full", "native"]
+  (* the compiler compiling itself, which is held to the budget by itself *)
+  fun isBoot label = String.isPrefix "bootstrap" label
   fun rowsOf file = List.filter (fn l => not (String.isPrefix "#" l)) (lines (read file))
   fun programs () : program list =
     List.map
@@ -36,8 +39,8 @@ struct
         case tabs line of
           [label, set, group, kind, what, args, expected] =>
             (need (List.exists (fn g => g = group) groups, listFile ^ ": no group " ^ group);
-             need (set = "quick" orelse set = "full", listFile ^ ": no set " ^ set);
-             {label = label, quick = set = "quick", group = group, kind = kind, what = what,
+             need (isSet set, listFile ^ ": no set " ^ set);
+             {label = label, set = set, group = group, kind = kind, what = what,
               args = if args = "-" then "" else args, expected = if expected = "-" then "" else expected})
         | _ => raise Failed (listFile ^ ": a malformed line: " ^ line))
       (rowsOf (fromRoot listFile))
@@ -154,9 +157,10 @@ struct
           ("strict", SOME (_, m, _, _)) => if m > limit then [e ^ ": the median of the strict programs is " ^ ratioText m] else []
         | _ => []
       fun boot e =
-        case List.find (fn c : compared => #label (#program c) = "bootstrap") (on e) of
-          SOME {ratio = SOME r, ...} => if r > limit then [e ^ ": the compiler compiling itself is " ^ ratioText r] else []
-        | _ => []
+        List.mapPartial (fn {program, ratio = SOME r, ...} : compared =>
+                              if isBoot (#label program) andalso r > limit
+                              then SOME (e ^ ": the compiler compiling itself is " ^ ratioText r ^ " (" ^ #label program ^ ")") else NONE
+                          | _ => NONE) (on e)
       val budget = List.concat (List.map (fn e => over ("strict", e) @ boot e) used)
       val losers = List.concat (List.map (fn e =>
                      List.map (fn (r, name) => "* " ^ e ^ ": " ^ name ^ " " ^ ratioText r)
@@ -168,7 +172,7 @@ struct
           (SOME b, SOME t) => SOME (#engine c ^ " " ^ (if t >= b then "+" else "") ^ fixed 0 (t - b) ^ " of " ^ fixed 0 b)
         | _ => NONE
       val constants = List.mapPartial constant (group ("start", all))
-      val boots = List.filter (fn c : compared => #label (#program c) = "bootstrap") all
+      val boots = List.filter (fn c : compared => isBoot (#label (#program c))) all
       val reasons = (if null all then ["no program was measured on both sides"] else [])
                     @ #failures settings @ missing @ List.map countLine unsaid @ budget
       fun section (_, []) = [] | section (title, ls) = [title, ""] @ ls @ [""]
@@ -199,8 +203,8 @@ struct
   (* what the verdict makes of records written here, a fault planted in each (bin/rune-measure standing-gate --self-test) *)
   fun selfTest () =
     let
-      fun p (label, group) : program = {label = label, quick = true, group = group, kind = "source", what = "", args = "", expected = ""}
-      val programs = [p ("hello", "start"), p ("bootstrap", "compiler"), p ("a", "strict"), p ("b", "strict"), p ("c", "strict"), p ("s", "lazy")]
+      fun p (label, group) : program = {label = label, set = "quick", group = group, kind = "source", what = "", args = "", expected = ""}
+      val programs = [p ("hello", "start"), p ("bootstrap", "compiler"), p ("bootstrap-native", "compiler"), p ("a", "strict"), p ("b", "strict"), p ("c", "strict"), p ("s", "lazy")]
       fun settings moves : settings = {programs = programs, budget = 1.0, moves = moves, state = "", failures = []}
       fun row (label, instructions, user) : row =
         {program = label, engine = "tier2", count = [instructions, "20", "3"], user = SOME user, least = SOME user, cycles = SOME user, result = "r"}
@@ -223,7 +227,8 @@ struct
               result = if program = "a" then "x" else result})), false, "the counts are the same and the output is not"),
          ("two of three strict programs over the budget", verdict [] (user ["a", "b"] 1.011), false, "the median of the strict programs is 1.01100"),
          ("one of three over it", verdict [] (user ["a"] 1.5), true, "* tier2: a 1.50000"),
-         ("the compiler over it", verdict [] (user ["bootstrap"] 1.011), false, "the compiler compiling itself is 1.01100"),
+         ("the compiler over it", verdict [] (user ["bootstrap"] 1.011), false, "the compiler compiling itself is 1.01100 (bootstrap)"),
+         ("the compiler making native code over it", verdict [] (user ["bootstrap-native"] 1.011), false, "the compiler compiling itself is 1.01100 (bootstrap-native)"),
          ("a lazy program over it", verdict [] (user ["s"] 1.5), true, "* tier2: s 1.50000"),
          ("a run that costs more whatever it does", verdict [] (user ["hello"] 1.5), true, "tier2 +500000 of 1000000"),
          ("a program that was not measured", verdict [] (record (tl good)), false, "hello on tier2 has no figures of the change"),
@@ -410,7 +415,9 @@ struct
              run = fn Native => (["./compiler"] @ rest, ["RUNEVM_NAME=rune.rbc", "RUNEVM_OPTIONS=" ^ String.concatWith " " heap])
                     | engine => (["tree/bin/runevm"] @ jit engine @ heap @ ["tree/bin/rune.rbc"] @ rest, []),
              check = fn {dir, ...} => if exists (dir ^ "/out.rbc") then NONE else SOME "it made no bytecode",
-             result = fn dir => hash (dir ^ "/out.rbc")}
+             (* of the bytecode, and of the native code beside it where the words ask for it *)
+             result = fn dir => if exists (dir ^ "/out.nat") then Hex.encode (Sha256.digestString (hash (dir ^ "/out.rbc") ^ hash (dir ^ "/out.nat")))
+                                else hash (dir ^ "/out.rbc")}
           end
       | kind => raise Failed (listFile ^ ": no kind " ^ kind)
     end
@@ -483,7 +490,7 @@ struct
       fun seconds (label, engine) =
         case Option.mapPartial (fn r : record => List.find (fn row : row => #program row = label andalso #engine row = engineName engine) (#rows r)) costs of
           SOME {user = SOME n, ...} => n / 3.0e9
-        | _ => (if label = "bootstrap" then 12.0 else 2.0) * (if engine = Interpreter then 4.0 else 1.0)
+        | _ => (if isBoot label then 12.0 else 2.0) * (if engine = Interpreter then 4.0 else 1.0)
       val lanes = Array.array (jobs, 0.0)
       fun lane cost =
         let val (best, _) = Array.foldli (fn (i, c, (b, least)) => if c < least then (i, c) else (b, least)) (0, Real.posInf) lanes
@@ -614,7 +621,7 @@ struct
       val out = fromRoot (if given = "" then "tests/out/" ^ mode ^ "/" ^ stamp else given)
     in need (not (exists out) orelse null (entries out), out ^ " is not empty"); mkdirs out; out end
 
-  val usage = "standing-gate BASE [CHANGE] [--set quick|full] [--filter TEXT|=LABEL] [--engines LIST] [--runs N] [--jobs N] [--cpus LIST]"
+  val usage = "standing-gate BASE [CHANGE] [--set quick|full|native] [--filter TEXT|=LABEL] [--engines LIST] [--runs N] [--jobs N] [--cpus LIST]"
               ^ " [--budget PERCENT] [--moves LABEL,...|all] [--record FILE] [--out DIR]\n"
               ^ "  BASE and CHANGE are built trees or records; CHANGE is this tree where it is not given (docs/performance.md, The standing gate)"
 
@@ -638,9 +645,9 @@ struct
         | parse (v :: rest) = if String.isPrefix "-" v then raise Usage usage else (given := !given @ [v]; parse rest)
       val () = parse args
       val (baseArg, thisArg) = case !given of [b] => (b, root) | [b, t] => (b, t) | _ => raise Usage usage
-      val () = need (!set = "quick" orelse !set = "full", "a set is quick or full")
+      val () = need (isSet (!set), "a set is quick, full or native")
       val () = need (!runs >= 0 andalso !jobs >= 1, "a number of runs or jobs out of range")
-      val chosen = List.filter (fn p : program => (!set = "full" orelse #quick p) andalso BenchCatalog.matches (!filter) (#label p)) (programs ())
+      val chosen = List.filter (fn p : program => (#set p = !set orelse (!set = "full" andalso #set p = "quick")) andalso BenchCatalog.matches (!filter) (#label p)) (programs ())
       val () = need (not (null chosen), "no program matches")
       val wanted = List.map engineOf (fields #"," (!names))
       val out = fresh ("standing-gate", !out)

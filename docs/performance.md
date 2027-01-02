@@ -919,15 +919,26 @@ more:
 | `link` | 239.0 | 223.7 |
 | Total | 4483.2 | 4812.2 |
 
-The machine code of a program costs this many of the VM's instructions for each
-operation of Low, for now's compiler compiling its own source; the budget is
-8,700:
+The machine code of a program costs this many instructions for each operation of
+Low: the VM's where the compiler runs on it, and the machine's where the
+compiler is native code itself. The compiler is that of `15237642c4` (*before*),
+or the same with the back end as it is here (*now*), and compiles the sources of
+`15237642c4`. The budget is 8,700 of the VM's at `-O1`:
 
-| Level | Operations of Low | x86-64 | AArch64 |
-| --- | ---: | ---: | ---: |
-| -O0 | 350,071 | 11,958 | 12,985 |
-| -O1 | 415,379 | 8,043 | 8,086 |
-| -O2 | 464,345 | 8,430 | 8,016 |
+| Machine | Level | Operations of Low | VM instructions, before | now | Machine instructions, before | now |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| x86-64 | -O0 | 364,837 | 9,720 | 6,532 | 49,954 | 28,773 |
+| x86-64 | -O1 | 437,925 | 8,492 | 5,931 | 42,208 | 26,926 |
+| x86-64 | -O2 | 487,887 | 8,936 | 6,149 | 43,960 | 27,935 |
+| AArch64 | -O0 | 364,837 | 10,158 | 7,821 | 49,711 | 34,211 |
+| AArch64 | -O1 | 437,925 | 8,001 | 6,410 | 38,760 | 28,652 |
+| AArch64 | -O2 | 487,887 | 8,070 | 6,420 | 39,144 | 28,703 |
+
+An operation costs the most at `-O0`, where more of them are of the dear kinds:
+with nothing inlined the same sources have 43,000 calls of closures for 12,000
+at `-O1`, and 63,000 allocations for 44,000, each of which has a slow path
+beside its code. The whole compile, for x86-64, takes 0.76 of the machine
+instructions that it took at `-O0`, and 0.85 at `-O1` and at `-O2`.
 
 ### Single changes, on the compiler
 
@@ -1503,7 +1514,8 @@ says what a change to the runtime, to a primitive or to the Basis Library made
 of a program of one thread. BASE and CHANGE are built trees, or records an
 earlier run wrote; CHANGE is the tree the command is run from where it is not
 given. The programs are those of `tests/perf/gate/programs.tsv`: 25 in the set
-`quick` (the default, some minutes), 105 in the set `full`. Each side's own compiler compiles
+`quick` (the default, some minutes), 105 in the set `full`, and one in the set
+`native` (below). Each side's own compiler compiles
 the base's sources, and each program runs on the interpreter, on tier 1, on
 tier 2 and as native code:
 
@@ -1550,6 +1562,17 @@ against it, and not against the change before, so that small costs add up in
 view:
 
     bin/rune-measure standing-gate tests/perf/gate/base.tsv
+
+`tests/perf/gate/native.tsv` is the record of the tree that the native code
+generator's roadmap set out from ([plans/ir/codegen.md](plans/ir/codegen.md), D25), of one
+program, which is the third set's, `native`: the compiler, as native code,
+making its own. No compile with `--native` is to take more machine
+instructions than it took there, whatever the back end learns to do:
+
+    bin/rune-measure standing-gate tests/perf/gate/native.tsv --set native --engines native --runs 1 --budget 0 --moves all
+
+which is the test `measurement/native-compile`, run where `perf` counts
+instructions. The counts and the code are free to move.
 
 ### The Haskell base
 

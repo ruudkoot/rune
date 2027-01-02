@@ -1,5 +1,6 @@
 # The programs of the standing gate (bin/rune-measure standing-gate; docs/performance.md, The standing gate).
-# One a line: its label, its set (quick, or full, which has the quick ones too), its group (start: what a run
+# One a line: its label, its set (quick, or full, which has the quick ones too, or native, which is in neither: what
+# tests/perf/gate/native.tsv is the record of), its group (start: what a run
 # costs whatever it does; strict and compiler: held to the budget; lazy, whose programs suspend, and haskell:
 # reported, in cycles too), its kind and what it is:
 #   source   a file of the tree, run with the arguments given
@@ -11,6 +12,7 @@
 # label	set	group	kind	what	arguments	expected
 hello	quick	start	source	examples/hello.sml	-	-
 bootstrap	quick	compiler	compile	rune.plan	@boot	-
+bootstrap-native	native	compiler	compile	rune.plan	--native @boot	-
 compile-nucleic	quick	compiler	compile	nucleic	-O2 examples/benchmarks/shared/input.sml examples/benchmarks/nucleic/benchmark.sml examples/benchmarks/shared/main.sml	-
 compile-sigs	quick	compiler	compile	compile-sigs	tests/perf/compile-sigs.sml	-
 zebra-500	quick	strict	bench	zebra	500	1671000

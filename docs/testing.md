@@ -3331,7 +3331,8 @@ program of `examples/benchmarks`). Two trees are held to the same counts, and to
 the same machine instructions within a budget, by the standing gate
 (`bin/rune-measure standing-gate`, [performance.md](performance.md), *The
 standing gate*); the tests `measurement/standing-gate*` hold the gate to its
-verdicts. Where cycles and seconds are noisy by percents,
+verdicts, and `measurement/native-compile` the compiler that makes native code
+of itself to the machine instructions that a record has of it. Where cycles and seconds are noisy by percents,
 a count is a number that either matches or is a bug.
 
 **Byte-identical artefacts.** `make bootstrap` checks that the compiler
