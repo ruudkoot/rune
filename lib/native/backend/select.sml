@@ -55,14 +55,13 @@ struct
   (* ---- the allocation's target: its registers, and the spills: a value
      in its slot, a real's bits in its raw one (D27 B) ---- *)
   val spills : env NativeAlloc.target =
-    {gPool = M.gPool, fPool = M.fPool, maxFrame = M.maxFrame,
+    {gPool = M.gPool, fPool = M.fPool,
      load = fn {slot, into} => fn env as Env e =>
        if isRaw slot then (#raws e (); M.loadRaw (#seq e (), #d e into, s1, rawIndex slot))
        else loadSlot (env, slot, #d e into),
      store = fn {from, slot} => fn env as Env e =>
        if isRaw slot then (#raws e (); M.storeRaw (#seq e (), s1, rawIndex slot, #r e from))
-       else storeSlot (env, #r e from, slot),
-     copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
+       else storeSlot (env, #r e from, slot)}
 
   (* A switch goes through a table (switchCode), as it does in the
      bytecode and in tier 2's code of it: Lower makes one only where the
@@ -2021,25 +2020,42 @@ struct
                           go ((if polls k then handlerBlocks else Array.sub (succsA, k)) @ rest))
             in go [j] end
         in List.exists (fn j => j <= i andalso not (polls i orelse covered j)) targets end
-      (* moves in parallel into dsts from srcs (a dst the spill dropped: ~1),
-         then to the label; a jump back polls *)
+      (* moves in parallel into dsts from srcs, as many as there are, each a
+         register or a slot; then to the label; a jump back polls *)
       fun moveItem (name, srcs, dsts, target, poll : unit -> bool) =
         emitI (withPairs (memOk (op' {name = name, uses = srcs, defs = dsts, temps = [], early = false, clobAll = false,
                     targets = [target], exit = true, emit = fn env as Env e =>
           let
-            val all = ListPair.map (fn (d, s) => (clsOf d, #d e d, s)) (dsts, srcs)
-            val gp = List.mapPartial (fn (G, d, s) => if d >= 0 then (case #opnd e s of InReg r => SOME (d, r) | _ => NONE) else NONE
-                                       | _ => NONE) all
-            val gm = List.mapPartial (fn (G, d, s) => if d >= 0 then (case #opnd e s of InReg _ => NONE | InSlot k => SOME (d, k)) else NONE
-                                       | _ => NONE) all
-            val fp = List.mapPartial (fn (F, d, s) => if d >= 0 then SOME (d, #r e s) else NONE | _ => NONE) all
+            (* the places numbered: a register by its number, below 64, a slot by what it is past that *)
+            fun place (InReg r) = r
+              | place (InSlot s) = 64 + s
+            fun those c = List.mapPartial (fn x => x)
+                          (ListPair.map (fn (d, s) => if clsOf d = c then SOME (place (#into e d), place (#opnd e s)) else NONE) (dsts, srcs))
+            val reals = those F
+            val polls = poll ()
+            fun moveG (s, d) =
+              case (s < 64, d < 64) of
+                (true, true) => movRR (env, s, d)
+              | (false, true) => loadSlot (env, s - 64, d)
+              | (true, false) => storeSlot (env, s, d - 64)
+              | (false, false) => (loadSlot (env, s - 64, s0); storeSlot (env, s0, d - 64))
+            fun loadF (s, f) = M.loadRaw (#seq e (), f, s1, rawIndex (s - 64))
+            fun storeF (f, d) = M.storeRaw (#seq e (), s1, rawIndex (d - 64), f)
+            fun moveF (s, d) =
+              case (s < 64, d < 64) of
+                (true, true) => movFF (env, s, d)
+              | (false, true) => loadF (s, d)
+              | (true, false) => storeF (s, d)
+              | (false, false) => (loadF (s, M.f0); storeF (M.f0, d))
           in
-            if poll () then pollCode (env, srcs) else ();
-            parMoves (gp, fn (s, d) => movRR (env, s, d), s0);
-            List.app (fn (d, k) => loadSlot (env, k, d)) gm;
-            parMoves (fp, fn (s, d) => movFF (env, s, d), M.f2);
+            if polls then pollCode (env, srcs) else ();
+            (* the reals first, whose slots are taken by what the item before may have left in s1; the poll leaves nothing there *)
+            if List.exists (fn (d, s) => d <> s andalso (d >= 64 orelse s >= 64)) reals
+            then if polls then M.rawBase (#seq e (), s1) else #raws e () else ();
+            parPlaces (reals, moveF, M.f2);
+            parPlaces (those G, moveG, s1);
             #jmp e target
-          end}, List.filter (fn s => clsOf s = G) srcs), ListPair.zip (dsts, srcs)))
+          end}, srcs), ListPair.zip (dsts, srcs)))
       (* a parameter given itself is no move *)
       fun moves (ps, vs) =
         ListPair.unzip (List.mapPartial (fn (p, v) => if p = v then NONE else let val d = var p in SOME (d, if clsOf d = F then bitsFor (repOf p, v) else valueOf v) end)
@@ -2347,10 +2363,20 @@ struct
               end
             else
             let val g = valueOf v val more = List.map fieldOf rest
-            in branch ("returnn", g :: fvs more, [], fn env as Env e =>
-                 (ignore (List.foldl (fn (FV w, i) => (N.st64 (#seq e (), VMR, NL.VM_RETS + vsize * i, #r e w); i + 1)
-                                       | (FI k, i) => (N.st64i (#seq e (), VMR, NL.VM_RETS + vsize * i, k); i + 1)) 1 more);
-                  movRR (env, #r e g, s0); returns env))
+            in branchMem ("returnn", g :: fvs more, [], fn env as Env e =>
+                 let
+                   fun place (x, i) =
+                     (case x of
+                        FI k => N.st64i (#seq e (), VMR, NL.VM_RETS + vsize * i, k)
+                      | FV w =>
+                          let val r = case #opnd e w of InReg r => r | InSlot k => (loadSlot (env, k, s1); s1)
+                          in N.st64 (#seq e (), VMR, NL.VM_RETS + vsize * i, r) end;
+                      i + 1)
+                 in
+                   ignore (List.foldl place 1 more);
+                   case #opnd e g of InReg r => movRR (env, r, s0) | InSlot k => loadSlot (env, k, s0);
+                   returns env
+                 end)
             end
         | L.ReturnN [] => unsup "a return of no values"
 

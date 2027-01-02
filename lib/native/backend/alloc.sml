@@ -6,7 +6,9 @@
    linear scan without splitting, with hints, a vreg the scan finds no
    register for spilled and the scan run again -- on the same liveness,
    which a spill does not change for the vregs left in registers, the
-   temporaries' ranges read off the rewritten items; and at lint level 2 a
+   temporaries' ranges read off the rewritten items. It ends for every
+   function: with every vreg spilled that can be, no item wants more
+   registers than a machine gives out (NativeItems.mostG). At lint level 2 a
    check of the result, regalloc2's in kind. The masks of the collector are
    the same liveness's: a spilled vreg's slot holds it wherever it lives. *)
 structure NativeAlloc =
@@ -14,13 +16,11 @@ struct
   open NativeItems
 
   (* What the allocation knows of its target: the registers of each class
-     it gives out, in the order the scan prefers, each below 32; the most
-     slots a frame may have; and the code of a spill: a slot loaded into the
-     register of a vreg, one stored from it (a real's, a raw slot), a slot
-     of a value copied into another. *)
-  type 'env target = {gPool : int list, fPool : unit -> int list, maxFrame : int,
-                      load : {slot : int, into : int} -> 'env -> unit, store : {from : int, slot : int} -> 'env -> unit,
-                      copy : {from : int, slot : int} -> 'env -> unit}
+     it gives out, in the order the scan prefers, each below 32; and the
+     code of a spill: a slot loaded into the
+     register of a vreg, one stored from it (a real's, a raw slot). *)
+  type 'env target = {gPool : int list, fPool : unit -> int list,
+                      load : {slot : int, into : int} -> 'env -> unit, store : {from : int, slot : int} -> 'env -> unit}
 
   (* ---- sets of vregs as rising lists ---- *)
   fun sunion (a, b) =
@@ -262,15 +262,11 @@ struct
   fun mkStore ({store, ...} : 'env target, orig, src, dv, slot) =
     Op {name = "spill", uses = [src], defs = [], temps = [], early = false, clobAll = false, suse = [], pairs = [],
         targets = [], exit = false, usub = [], dsub = [], kind = Store (slot, dv), orig = orig, emit = store {from = src, slot = slot}}
-  (* a slot copied into another: a move's spilled destination from a spilled source read in memory *)
-  fun mkCopy ({copy, ...} : 'env target, orig, from, dv, slot) =
-    Op {name = "spillcopy", uses = [], defs = [], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Copy (from, slot, dv), orig = orig,
-        emit = copy {from = from, slot = slot}}
 
   (* the items again with the spilled vregs through temporaries: a load
-     before a use, a store after each definition; a move at a block's end
-     stores its spilled destinations before it. A load or a definition's
+     before a use, a store after each definition; but the moves of a jump
+     have their spilled sources and destinations where they are, in their
+     slots, however many there are. A load or a definition's
      temporary serves the uses after it in its extended block, up to a call
      -- and not into a block that a call lies before, which would leave its
      register what the call left in it there (a hole in its range, which a
@@ -356,7 +352,6 @@ struct
             let
               val () = Array.update (rfirst, i, !count)
               val usub' = ref usub val dsub' = ref dsub
-              val spilledDsts = if exit then List.filter (fn d => isSome (spilled d)) defs else []
               val uses' = List.mapPartial (fn u =>
                             case spilled u of
                               NONE => SOME u
@@ -367,26 +362,18 @@ struct
                                 case List.find (fn (w, _) => w = u) (!avail) of
                                   SOME (_, t) => (usub' := (u, t) :: !usub'; SOME t)
                                 | NONE =>
-                                    if List.exists (fn w => w = u) suse andalso clsOf u = G
-                                       andalso not (List.exists (fn d => d = u) spilledDsts)
+                                    if List.exists (fn w => w = u) suse
                                     then (usub' := (u, ~2 - s) :: !usub'; NONE)   (* read from its slot *)
                                     else
                                       let val t = newV' (clsOf u, originOf u, true)
                                       in emit (mkLoad (target, i, t, s)); usub' := (u, t) :: !usub';
                                          if reuse then avail := (u, t) :: !avail else (); SOME t end) uses
-              (* a block's end: its moves' spilled destinations stored first, from their sources *)
+              (* at a block's end, its moves' (moveItem): a spilled destination is written in its slot *)
               val defs' =
                 if exit then
-                  List.filter (fn d =>
-                    case spilled d of
-                      NONE => true
-                    | SOME s =>
-                        let
-                          val (u, src) = case List.find (fn (dd, _) => dd = d) pairs of
-                                           SOME (_, u) => (u, mapSub (!usub', u))
-                                         | NONE => unsup "a spilled definition at a block's end"
-                        in emit (if src <= ~2 then mkCopy (target, i, ~2 - src, d, s) else mkStore (target, i, src, d, s));
-                           ignore u; dsub' := (d, ~1) :: !dsub'; false end) defs
+                  List.filter (fn d => case spilled d of
+                                         NONE => true
+                                       | SOME s => (dsub' := (d, ~2 - s) :: !dsub'; false)) defs
                 else defs
               val () =
                 if exit then
@@ -423,7 +410,11 @@ struct
       {items = Vector.fromList (List.rev (!out)), rpos = rpos, rfirst = rfirst, rlast = rlast}
     end
 
-  fun allocate (target as {gPool, fPool, maxFrame, ...} : 'env target, its0 : 'env item vector, handlerLabs : int list, slotBase : int)
+  (* a scan that kept reloads for later uses and has no register for an item's own temporaries *)
+  exception Crowded
+  (* the scans after which what no register was found for yet is not spilled alone, but every vreg *)
+  val patience = 20
+  fun allocate (target as {gPool, fPool, ...} : 'env target, its0 : 'env item vector, handlerLabs : int list, slotBase : int)
       : 'env alloc =
     let
       val lo = liveness (its0, handlerLabs)
@@ -437,8 +428,8 @@ struct
                     else case clsOf v of
                            G => (Array.update (slotA, v, !nslots); nslots := !nslots + 1)
                          | F => (Array.update (slotA, v, rawSlot (!nraw)); nraw := !nraw + 1)
-      (* a frame's raw slots are no more than its slots (NativeEmitFn) *)
-      fun fits () = if Int.max (!nslots, !nraw) > maxFrame then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
+      fun fits () = if frameSlots (!nslots, !nraw) >= mostSlots
+                    then raise TooLarge ("a function's frame of more than " ^ Int.toString mostSlots ^ " slots") else ()
       fun spilledOrig v = if v < nv0 andalso Array.sub (slotA, v) >= 0 then SOME (Array.sub (slotA, v)) else NONE
       (* an item's own temporaries, which live within it and are never
          spilled: the rewrite reloads uses and stores definitions, not them *)
@@ -487,7 +478,8 @@ struct
           end) first
       fun round (k, reuse) =
         let
-          val () = if k > 20 then unsup "allocation does not converge" else ()
+          val () = if k <> patience then ()
+                   else Array.appi (fn (v, s) => if s >= 0 andalso not (Array.sub (itemTemp, v)) then spill v else ()) ostart
           val () = nv := nv0
           val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, handlerLabs, spilledOrig, reuse)
           val nvr = !nv
@@ -578,11 +570,13 @@ struct
                            case cands of
                              c :: _ => List.foldl (fn (w, b) => if Array.sub (stop, w) > Array.sub (stop, b) then w else b) c cands
                            | [] =>
-                               let val at = Int.max (Array.sub (start, v), Array.sub (stop, v)) div 2
-                               in unsup ("out of registers for the temporaries of one item: "
-                                         ^ (case Vector.sub (its, at) of Op {name, ...} => name | Lab _ => "a label")
-                                         ^ ", item " ^ Int.toString at)
-                               end
+                               if reuse then raise Crowded
+                               else
+                                 let val at = Int.max (Array.sub (start, v), Array.sub (stop, v)) div 2
+                                 in Error.bug ("native allocation: out of registers for what one item wants: "
+                                               ^ (case Vector.sub (its, at) of Op {name, ...} => name | Lab _ => "a label")
+                                               ^ ", item " ^ Int.toString at)
+                                 end
                        in
                          more := victim :: !more;
                          if victim = v then ()
@@ -634,9 +628,9 @@ struct
               {regOf = fn v =>
                          let val r = Array.sub (regA, v)
                          in if r >= 0 then r
-                            else unsup ("a vreg with no register: v" ^ Int.toString v ^ " (of v" ^ Int.toString (originOf v) ^ ")"
-                                        ^ (case spilledOrig v of SOME s => ", spilled to slot " ^ Int.toString s | NONE => "")
-                                        ^ (if Array.sub (start, v) < 0 then ", no range" else ""))
+                            else Error.bug ("native allocation: a vreg with no register: v" ^ Int.toString v ^ " (of v" ^ Int.toString (originOf v) ^ ")"
+                                            ^ (case spilledOrig v of SOME s => ", spilled to slot " ^ Int.toString s | NONE => "")
+                                            ^ (if Array.sub (start, v) < 0 then ", no range" else ""))
                          end,
                slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, start = start, stop = stop, maskAt = maskAt,
                liveAcross = fn (o', vs) =>
@@ -649,7 +643,7 @@ struct
         end
     in
       round (0, true)
-      handle Unsupported _ =>
+      handle Crowded =>
         (Array.appi (fn (v, s) => Array.update (slotA, v, s)) slot0; nslots := nslots0; nraw := nraw0; round (0, false))
     end
 
@@ -657,6 +651,22 @@ struct
      register and slot holds -- the origin vreg of its value -- met at
      labels; each use must find its value where the allocation says ---- *)
   exception CheckFailed of string
+  (* each item within what it may want of the registers (NativeItems.mostG) *)
+  fun bounded (its : 'env item vector) =
+    Vector.appi (fn (_, Lab _) => ()
+                  | (i, Op {name, uses, defs, temps, early, suse, exit, ...}) =>
+                      let
+                        fun has vs v = List.exists (fn w => w = v) vs
+                        val reads = List.filter (fn v => not (has suse v)) (sortU uses)
+                        (* (a jump writes its moves to the slots) *)
+                        val writes = if exit then [] else sortU defs
+                        fun count c = let fun n vs = List.length (List.filter (fn v => clsOf v = c) vs)
+                                      in n temps + (if early then n reads + n writes else Int.max (n reads, n writes)) end
+                      in
+                        if count G <= mostG andalso count F <= mostF then ()
+                        else raise CheckFailed ("item " ^ Int.toString i ^ ": " ^ name ^ " may want " ^ Int.toString (count G) ^ " general and "
+                                                ^ Int.toString (count F) ^ " floating-point registers")
+                      end) its
   fun check ({regOf, slotOf, nslots, nraw, items = its, ...} : 'env alloc, handlerLabs : int list) =
     let
       val n = Vector.length its
@@ -696,18 +706,17 @@ struct
       fun transferI (i, s) =
         case Vector.sub (its, i) of
           Lab _ => ()
-        | Op {uses, defs, temps, clobAll, kind, usub, ...} =>
+        | Op {uses, defs, temps, clobAll, kind, usub, dsub, ...} =>
             (case kind of
                Load slot => List.app (fn t => (holds (s, i, locOfSlot slot, t); Array.update (s, locOfReg t, originOf t))) defs
              | Store (slot, d) => (List.app (fn src => holds (s, i, locOfReg src, src)) uses; Array.update (s, locOfSlot slot, d))
-             | Copy (from, slot, d) => (if Array.sub (s, locOfSlot from) = none then fail (i, "a copy of an empty slot") else ();
-                                        Array.update (s, locOfSlot slot, d))
              | _ =>
                  (List.app (fn u => holds (s, i, locOfReg u, u)) uses;
                   List.app (fn (v, w) => if w <= ~2 then holds (s, i, locOfSlot (~2 - w), v) else ()) usub;
                   List.app (fn t => Array.update (s, locOfReg t, none)) temps;
                   if clobAll then Array.modifyi (fn (k, x) => if k < slots then none else x) s else ();
-                  List.app (fn d => Array.update (s, locOfReg d, originOf d)) defs))
+                  List.app (fn d => Array.update (s, locOfReg d, originOf d)) defs;
+                  List.app (fn (d, w) => if w <= ~2 then Array.update (s, locOfSlot (~2 - w), originOf d) else ()) dsub))
       fun go () =
         case !work of
           [] => ()

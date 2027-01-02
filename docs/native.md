@@ -464,6 +464,16 @@ a part):
   function of 1,500 arguments called at 1,000 depths of the stack, made for
   fibers and not: the arguments are above the frame that calls, which asks for
   the room of the most that a call of it passes.
+* **Frames of any size:** `native/frames` (and `frames-aarch64`), of a
+  function that keeps 4,092 values across a call of itself and of one that
+  keeps 4,300, on either side of what a sync's word has room for, with the
+  heap checked; none of either is left to the JIT.
+* **Moves of more values than registers** (`tests/aot/manymoves.sml`):
+  twenty ints, strings, 64-bit words and reals moved round in cycles, or
+  given to several places, by jumps and self tail calls, and a return of
+  fourteen; and in `native/verify` functions made by chance, allocated in
+  as few registers as one item may want
+  (`tests/compiler/native-registers.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the

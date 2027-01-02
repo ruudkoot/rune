@@ -1,8 +1,9 @@
 (* What the native back end's verifier refuses of a switch's table
    (lib/native/backend/verify.sml): code made by hand, of a function that
    jumps by a table to one of three blocks, taken as it is and then with one
-   thing wrong; and before them the tests of native-divide.sml. Each check
-   prints a line PASS or FAIL, and the program fails if one did. *)
+   thing wrong; and before them the tests of native-divide.sml and of
+   native-registers.sml. Each check prints a line PASS or FAIL, and the
+   program fails if one did. *)
 structure NativeVerifyTests =
 struct
   open NativeItems
@@ -10,6 +11,7 @@ struct
   fun say (ok, what) = (if ok then () else failed := true; print ((if ok then "PASS " else "FAIL ") ^ what ^ "\n"))
 
   val () = NativeDivideTests.all say
+  val () = NativeRegistersTests.all say
 
   (* blocks 1, 2 and 3 at 16, 24 and 32, the last the default, and 4, which
      the switch does not name, at 40; 48 bytes of code, then a table of four *)
@@ -28,7 +30,7 @@ struct
   val good = [16, 32, 24, 16]
   fun verify {code, tables, handlers} =
     NativeVerify.func
-      {name = "f", items = items, nslots = 0, nraw = 0, handlers = handlers, nparams = 0, codeRange = (0, 100), maxFrame = 4000, oddLandings = true,
+      {name = "f", items = items, nslots = 0, nraw = 0, handlers = handlers, nparams = 0, codeRange = (0, 100), oddLandings = true,
        out = {fid = 0, code = code, fixups = [] : unit list, regEntry = 0, frame = 1, need = 73, lands = [], syncs = [], sets = [], told = [], rows = [], depths = [],
               size = 48, tables = tables, blocks = blocks}}
   fun table (at, entries) = {item = 0, at = at, entries = entries, jumps = []}

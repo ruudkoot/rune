@@ -45,11 +45,6 @@ sig
   (* the arguments of a call into C, the VM its first, 0 *)
   val cArg : int -> N.reg
 
-  (* ---- the limits of a frame and of a sync's word, fid << syncTopBits | top ---- *)
-  val maxFrame : int
-  val maxFunctions : int
-  val syncTopBits : int
-
   (* ---- the buffer, whose labels are numbers, the first 0 ---- *)
   (* makes the code ready for a landing to begin at its end: the word a
      frame returns by is odd, by the landing's address (oddLandings) or by
@@ -65,10 +60,12 @@ sig
   val effect : N.instr -> effect
 
   (* ---- calls into C ---- *)
-  (* the VM made exact for one that may collect: the pc written, the word
-     and the slots' mask given to the stub; and what C may have moved read
+  (* the VM made exact for one that may collect: the pc written, and the
+     function, where the stack ends above its frame's base and the slots'
+     mask given to the stub, one word for the first two where they fit in
+     it, else an instruction or two more; and what C may have moved read
      again (s0 kept). They clobber s0, but for the reload, and s1. *)
-  val sync : (N.instr -> unit) * {pc : int, word : IntInf.int, live : IntInf.int} -> unit
+  val sync : (N.instr -> unit) * {pc : int, func : int, top : int, live : IntInf.int} -> unit
   val reload : (N.instr -> unit) -> unit
   (* the code they call, by the names those calls use *)
   val stubs : (string * ((N.instr -> unit) -> unit)) list

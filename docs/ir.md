@@ -3155,7 +3155,12 @@ A function, in turn:
   of the frame, a real encoded -- the masks of the collector at each
   landing and sync, and the check; what a handler needs is live at the
   items it is the innermost installed at alone; a linear scan without splitting, with
-  hints, run again with what found no register spilled.
+  hints, run again with what found no register spilled. It ends for every
+  function: an item of any number of values -- a call's arguments, a
+  return's, a jump's moves, of which the targets too -- reads and writes
+  them where they are, a register or a slot, and any other wants no more
+  registers than each machine gives out (`NativeItems.mostG`, `mostF`, to
+  which the check holds it, and `native/verify` the machines).
 * **The check** (`NativeAlloc.check`, from level 2 of the lint): forward
   over the items, each use must find its value where the allocation put
   it; a breach is a bug of the compiler.
@@ -3170,11 +3175,16 @@ every other for native; where one then cannot be made, those that took it for
 such are made again without it, for which all are made once more and kept
 (`NativeBackend.imageOf`).
 
-A function it cannot make (a frame of more than 4,000 slots, an item whose
-reloads want more registers than are free) is left to the JIT, which
-`RUNE_NATIVE_STATS=2` says of each; `RUNE_NATIVE_ONLY` leaves functions
-out on purpose, to find one whose code is wrong. `tests/ir/native.sml`
-holds the stage's dump (`--dump-after=native`).
+A frame has as many slots as its function wants. A sync gives its stub the
+function and where the stack ends in one word, which has room for 4,096
+slots and 2^20 functions; past either the code puts it right behind the
+stub's call (`NATIVE_MACHINE.sync`).
+
+A function with an operation that the back end does not know, a
+suspension's, is left to the JIT, which `RUNE_NATIVE_STATS=2` says of each;
+`RUNE_NATIVE_ONLY` leaves functions out on purpose, to find one whose code
+is wrong. `tests/ir/native.sml` holds the stage's dump
+(`--dump-after=native`).
 
 ## Tests
 
