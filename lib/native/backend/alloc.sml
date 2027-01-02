@@ -590,8 +590,15 @@ struct
                                List.app (fn d => if d >= nv0 then touch (d, if early then 2 * i else 2 * i + 1) else ()) defs;
                                List.app (fn t => if t >= nv0 then (touch (t, 2 * i); touch (t, 2 * i + 1)) else ()) temps)
                           | _ => ()) its
-          val order = List.filter (fn v => Array.sub (start, v) >= 0) (List.tabulate (nvr, fn v => v))
-          val order = msort (fn (a, b) => Array.sub (start, a) < Array.sub (start, b)) order
+          (* the vregs by where they start, those that start at one place by their numbers *)
+          val order =
+            let
+              val at = Array.array (2 * n + 1, [] : int list)
+              fun put v = if v < 0 then ()
+                          else let val p = Array.sub (start, v)
+                               in if p < 0 then () else Array.update (at, p, v :: Array.sub (at, p)); put (v - 1) end
+              fun gather (p, vs) = if p < 0 then vs else gather (p - 1, Array.sub (at, p) @ vs)
+            in put (nvr - 1); gather (2 * n, []) end
           val regA = Array.array (nvr, ~1)
           val more = ref []
           (* hints: a move's destination its source's register, a one-result

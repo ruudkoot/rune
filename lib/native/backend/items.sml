@@ -46,7 +46,7 @@ struct
   fun originOf v = Array.sub (!originA, v)
   fun isTemp v = Array.sub (!tempA, v)
 
-  (* a stable merge sort, rising by lt *)
+  (* a merge sort, rising by lt; it is not stable: of elements that lt does not order, those at even places come first *)
   fun msort (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
     let
       fun merge (a, b, acc) =
