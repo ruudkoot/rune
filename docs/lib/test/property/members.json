@@ -390,7 +390,7 @@
      "kind": "val",
      "name": "sample",
      "spec": "val sample : 'a gen -> Word64.word -> int -> 'a",
-     "doc": "`sample g seed size` is the value `g` draws from the source of `seed`\nat `size`: the same value every time.\n\n**Example** `sample (list int) 0w1 0 = []`\n\n",
+     "doc": "`sample g seed size` is the value `g` draws from the source of `seed`\nat `size`: the same value every time.\n\nIt starts at the root of the source, where a property draws its first\nvalue below it: what a case of a run drew is not `sample` of its seed,\nbut what `Check.replay` shows.\n\n**Example** `sample (list int) 0w1 0 = []`\n\n",
      "page": "sig/GEN.md#val-sample"
     },
     {
