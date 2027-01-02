@@ -26,6 +26,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `lower` | `Mid` | `Low` (`lib/compiler/backend/low.sml`, by `Lower`) | `LowLint`, `LowShapes` |
 | `gvn` | `Low` | `Low`, a value made again where another block made it already the other's (`lib/compiler/backend/gvn.sml`; *Low* below), from `-O1` | `LowLint`, `LowShapes` |
 | `hoist` | `Low` | `Low`, what a loop reads each time round of a value it never changes read once before it (`lib/compiler/backend/hoist.sml`; *Low* below), on request alone (*Passes that no level runs*, below) | `LowLint`, `LowShapes` |
+| `vmfuncs` | `Low` | `Low`, the functions that the register VM would else add to the program as it loads it (`lib/compiler/backend/vmfuncs.sml`; *The native back end* below), which go after the program's own, with `--native` | `LowLint` |
 | `stack` | `Low` | instruction lists (`lib/compiler/backend/stack.sml`), with `--target=stack` | the loader's checks and `RbcCheck` (`StackCheck`) |
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
 | `native` | `Low` and the register bytecode's tables | an image of x86-64 or AArch64 code beside the `.rbc` (`lib/native/backend`), with `--native` | the allocation's check, from level 2 |
@@ -3107,8 +3108,23 @@ own slots. It is written once for the machines it has: what one gives it, a
 `NATIVE_MACHINE` (`machine_sig.sml`; `x64_machine.sml`, `a64_machine.sml`),
 is its registers' roles, the instructions that the neutral level (`NativeAsm`,
 `NativeAsmA64`) has no operation for, its calls into C and its buffer, and
-the selection and the emission are functors over it, compiled for each. A
-function, in turn:
+the selection and the emission are functors over it, compiled for each.
+
+**The VM's functions of a program** are among those it is given. The register
+VM adds three kinds to a program that has them not as it loads it
+(`vm_isa_after_load`, `runtime/register/isa_regs.c`), and finds each by its
+name: `<fiber start>`, which a fiber begins in, and `<apply K R>` and
+`<apply return>` of a call's general path ([bytecode.md](bytecode.md), *Calls
+through a closure*). `VmFuncs` makes them as `Low`, the same that the VM would
+add, for the closures, the calls and the `fiber_spawn` that the program has, so
+that they are in its bytecode and have native code as its others have; a
+unit that is loaded while the program runs may need more of them, which the VM
+adds then, and which the JIT compiles as it does the unit. They have no
+place in the source, as the VM's have none. `tests/ir/vmfuncs.sml` shows them,
+and `aot/@whole.*` runs programs that go through them with no instruction
+interpreted and no function compiled.
+
+A function, in turn:
 
 * **Selection** (`select.sml`) makes items, each a sequence of
   instructions over virtual registers (`items.sml`: what it reads, writes and

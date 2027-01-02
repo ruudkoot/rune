@@ -2185,7 +2185,8 @@ uint32_t return_function_code(uint8_t *out, uint32_t *nlocals);
    where the program has a closure of more parameters than one or a call
    of more arguments, those it has not already, and <fiber start>, where it
    spawns fibers: after a program is loaded,
-   and after each unit (load_unit_mem). 1, or 0 and why. */
+   and after each unit (load_unit_mem). A program of rune --native has them.
+   1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen);
 /* What the instruction set gives the fibers (runtime/fiber.c): whether its
    engines switch between them; the function each begins in, <fiber start>,

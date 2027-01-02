@@ -359,6 +359,7 @@ program
       unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
       unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
       unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
+      unit compiler:backend/vmfuncs.sml lib/compiler/backend/vmfuncs.sml ascii
       unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
       unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
       unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -419,7 +420,7 @@ end
 provenance
   input runedoc.build f171c2ef3a92cf12e6896f8662160a4c4870e3d43a058846e7c3d5383c95e2b0
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
+  input lib/compiler/mid.build 9ee43b548a52bb0ebc05b66f116097f2841e965ca59ae8d3f9fbcc54dc7b3225
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/collections/library.build 5a456d5b405f1f66a758a6d09cce1d1c7908b10552cdcf8c6e104b0ec6630c2c
   input lib/unicode/library.build da76a57160e64a7b0b814b1e213820913ea245e3e1907d9c13e231cf24f812c6

@@ -427,7 +427,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
     uint32_t flags = rd32(f + 40);
     if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(vm, path, "made for another machine");
-    /* the loader appends its apply functions after the program's own */
+    /* (more where the loader has added some after the program's own) */
     if (nprog > vm->prog.nfuncs) nat_refuse(vm, path, "of a program of more functions");
     if (JIT_CALLS_RET(vm)) nat_refuse(vm, path, "not under --jit-returns=call");
     if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(vm, path, "no code region");
