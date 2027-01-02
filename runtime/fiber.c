@@ -1928,6 +1928,7 @@ static int at_start(VM *vm, const Fiber *f, const Obj *o) {
 }
 static int enters_among(VM *vm) {
     Obj *o;
+    unsigned c;
     for (;;) {
         Value v = vm->stack[vm->sp - 1];
         o = val_is_ptr(v) ? val_ptr(v) : NULL;
@@ -1935,7 +1936,7 @@ static int enters_among(VM *vm) {
             if (o && obj_kind_first(o) == K_IND) vm->stack[vm->sp - 1] = obj_field(o, 0);
             return ENTER_VALUE;
         }
-        unsigned c = obj_contag(o);
+        c = obj_contag(o);
         if (vm->prog.reruns ? c & THUNK_HELD || thunk_state(c) == THUNK_BLACKHOLE : c == (THUNK_BLACKHOLE | THUNK_WAITED)) break;
         if (c != THUNK_BLACKHOLE) {
             /* free by now; or its code is about to say BLACKHOLE, or its value to be there */
@@ -1945,7 +1946,7 @@ static int enters_among(VM *vm) {
         if (obj_awaited(o)) world_fence(vm);
     }
     vm->sp--;
-    unsigned c = obj_contag(o);
+    /* (by the state that was judged: read again it may be THUNK_UPDATED, for as long as its evaluator takes to see that one waits, obj_settles) */
     if (thunk_state(c) == THUNK_BLACKHOLE) {
         Value w = obj_field(o, 0);
         Fiber *owner = thunk_owner(w >> 63 && w & THUNK_WAITS ? fiber_waits_word(thunk_owner(w)) : w);

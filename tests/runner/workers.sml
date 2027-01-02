@@ -42,7 +42,7 @@ struct
   val notUnderTsan = ["comers", "handing"]
   (* Programs with suspensions, which several workers force at once
      (runtime/fiber.c, Suspensions among several workers) *)
-  val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "outside", "rings", "selectors",
+  val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "incalls", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "outside", "rings", "selectors",
                 "spins", "thunkdead", "thunkfirst", "thunkorder", "unbegun"]
   (* these save images of themselves, which a run with native code refuses on one worker too *)
   val notNative = ["images", "worlds"]
