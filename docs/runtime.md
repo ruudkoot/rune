@@ -1325,7 +1325,8 @@ by the structure `Fiber` of the Basis Library
   return is the program's, whatever the others are doing; an exception that
   a fiber does not handle ends the program as one of the first does, its
   trace ending `in <fiber start>`, the function every fiber begins in, which
-  the loader adds to a program that spawns. And where the running fiber
+  the loader adds to a program that spawns, but to one of `rune --native`, into
+  which the compiler puts it. And where the running fiber
   parks or ends, none is ready and nothing outside the program is waited
   for, nothing could ever make one so: the run
   ends with `runevm: fatal error at pc N in FUNC: deadlock: no fiber can

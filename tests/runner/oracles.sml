@@ -830,6 +830,46 @@ struct
         end
     in List.app level levels end
 
+  (* Of a program whose calls go through the functions that the VM adds to one
+     as it loads it -- a call's general path's and the one a fiber begins in --
+     a native run interprets no instruction and the JIT compiles no
+     function: the compiler puts them into the program, whose native code they
+     are (VmFuncs). Each prints what it is to, and a trace has of them
+     what it has under runevm. *)
+  val wholeSrcs =
+    List.map (fn n => "tests/lang/" ^ n ^ ".sml")
+             ["dec.fun_alias-more-arguments", "rt.closure_apply-paths", "rt.closure_apply-stack-end", "rt.trace_applied"]
+    @ ["tests/fibers/arities.sml", "tests/fibers/born.sml"]
+  fun aotWhole src =
+    let
+      val b = base src and n = name src
+      val dir = run ^ "/aot/@whole/" ^ n
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL aot.@whole." ^ n ^ ": " ^ why ^ "\n")
+      fun go (way, options) =
+        exec {cmd = ["bin/runevm"] @ options @ sib (b, ".vmargs") @ [f "prog.rbc"] @ sib (b, ".args"), dir = NONE, stdin = stdinOf b,
+              stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 600}
+      fun program l = not (List.exists (fn p => String.isPrefix p l) ["runevm: count:", "runevm: jit:"])
+      fun says what = List.exists (String.isPrefix ("runevm: " ^ what)) (lines (read (f "native.err")))
+    in
+      if exec {cmd = ["bin/rune", "--native"] @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "",
+               stderr = f "cerr", timeout = 0} <> 0
+      then fail ("rune --native: " ^ firstNonEmpty (f "cerr"))
+      else
+        let val vm = go ("vm", []) and nat = go ("native", ["--native", "--count", "--jit-stats"])
+        in
+          if nat <> vm then fail ("exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": " ^ firstNonEmpty (f "native.err"))
+          else if not (same (b ^ ".expected", f "native.out")) then fail (difference (b ^ ".expected", f "native.out"))
+          else if List.filter program (lines (read (f "native.err"))) <> lines (read (f "vm.err")) then
+            fail ("standard error differs: " ^ difference (f "vm.err", f "native.err"))
+          else if not (says "count: 0 instructions") then
+            fail ("interprets some: " ^ String.concatWith "; " (List.filter (not o program) (lines (read (f "native.err")))))
+          else if not (says "jit: 0 of ") then fail "the JIT compiles some"
+          else ()
+        end
+    end
+
   (* native code for Windows (--native=x86_64-windows; ir-and-optimization
      M20), as far as it goes with neither its runtime nor Windows: of each
      program of tests/aot the code is made and checked (the runner's lint
@@ -2487,6 +2527,7 @@ struct
     | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
     | ["aot-one", "--aarch64", "--levels", src] => SOME (fn () => aotOne (forA64, src, aotLevels))
     | ["aot-windows"] => SOME aotWindows
+    | ["aot-whole", src] => SOME (fn () => aotWhole src)
     | ["exe-one", src] => SOME (fn () => exeOne (forHere, src, false))
     | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (forHere, src, true))
     | ["exe-one", "--aarch64", src] => SOME (fn () => exeOne (forA64, src, false))
@@ -2679,7 +2720,8 @@ struct
               (List.map (Test.tag "check") (aot (aotSrcs @ ["tests/register/dead-roots.sml"], name, ["--levels"])
                                             @ aot (fiberSrcs, fn src => "fibers." ^ name src, ["--levels"])
                                             @ aot (glob ("tests/perf", ".sml"), name, [])
-                                            @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)])
+                                            @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)]
+                                            @ List.map (fn src => job ("@whole." ^ name src, ["aot-whole", src], [], 1, 600, 3600)) wholeSrcs)
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                           (Test.needs ["bin/rune", "bin/runevm", "bin/runevm-escape", "bin/runenative-templates-escape"]
                              (job ("@escape", ["native-escape"], [], 1, 1500, 3600))

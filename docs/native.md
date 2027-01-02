@@ -51,7 +51,10 @@ Native code is an engine of the register VM, beside its interpreter and its
 JIT, not a runtime of its own. A program that has it also has its bytecode,
 whole: a function the back end leaves (`RUNE_NATIVE_STATS=2` says why of each)
 runs as it does under `runevm`, tiering up to the JIT, and the engines call
-each other. So the collector, traces, exceptions, the foreign interface and
+each other. The functions that the VM adds to a program as it loads it -- those
+of a call's general path and the one that a fiber begins in -- the compiler
+puts into a program that has native code, which has code for them too
+([ir.md](ir.md), *The native back end*). So the collector, traces, exceptions, the foreign interface and
 every primitive are the VM's, and a program prints, raises, traces and exits as
 it does under `runevm`.
 
@@ -195,6 +198,12 @@ otherwise. The code of any other program has nothing of what follows, and
   `Fiber.at`, and whoever runs the fiber next goes there, from native code,
   from the JIT's or from the interpreter. A primitive's result is above the
   frame, where its first argument was.
+* **A fiber begins in native code**: `<fiber start>`, the function that calls
+  what was spawned, is one of the program's ([ir.md](ir.md), *The native back
+  end*), and the fiber's first frame is made with the slots of its code, which it
+  is entered at by whoever runs the fiber first (`isa_fiber_frame`,
+  `runtime/register/isa_regs.c`). That of a program whose first spawn is in a
+  unit it loads is the VM's, interpreted and then the JIT's.
 * **The fiber that goes on may be in another engine**: the answer of the call
   into C is its place (`nat_h_switch`, `nat_h_pollf`,
   `runtime/register/jit/aot.c`), the interpreter's where it has none.
@@ -449,6 +458,10 @@ a part):
   suite (`rune:native`);
   and the limits of `tests/runtime` that native code has a part in (`tags`,
   `heap-stack`, `sizes`, `gc-log`).
+* **Nothing left to the bytecode:** `aot/@whole.*` runs programs whose calls go
+  through a call's general path, and whose fibers begin and end, and holds
+  them to no instruction interpreted (`--count`) and no function that the JIT
+  compiled (`--jit-stats`).
 * **Calls both ways:** `exe` runs each program of `tests/aot` again with
   every other function left out of its native code, those at tier 2, at tier 1
   and interpreted.

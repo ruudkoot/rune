@@ -884,7 +884,10 @@ its function takes, and the call tests it.
   loader adds to a program that has a closure of more parameters than one or
   a call of more arguments (those it has not, after each unit too, as the
   REPL loads them), `<apply K R>` for each K up to the most parameters
-  and each R up to one less than the most arguments, so each has its native code.
+  and each R up to one less than the most arguments, so each has its native
+  code: the JIT's, and in a program of `rune --native` that made with the
+  program's own, since the compiler puts them into it (`VmFuncs`,
+  [ir.md](ir.md), *The native back end*).
   No trace shows a frame of theirs, nor does the debugger (`is_apply`,
   `runtime/vm.h`): they are the VM's and not the program's, whose calls go
   through them at one level of the optimiser and not at another.

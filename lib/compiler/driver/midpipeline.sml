@@ -266,7 +266,7 @@ struct
   (* The stages from Mid to the target's code, with ps the passes on Mid,
      by the names Pass.stage gives them *)
   fun stageNames (ps : midPass list) : string list =
-    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "gvn", "hoist", "stack", "registers"]
+    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "gvn", "hoist", "vmfuncs", "stack", "registers"]
 
   (* Mid to Low: the optional passes of the list, and Lower. Shake runs on a
      whole program only (Pass.whole), which is renumbered canonically first,
@@ -381,7 +381,13 @@ struct
            reads it after, and Regs lets go of each function's once it has
            made its code *)
         if !CompilerSettings.native andalso !Pass.whole then
-          let val code = registers low in !nativeHook (low, code); code end
+          let
+            (* with the functions that the VM would else add to the program
+               as it loads it, for which there would be no native code *)
+            val low = low @ Pass.stage {name = "vmfuncs", showIn = NONE, show = Low.show,
+                                        check = Pass.checkAt ("vmfuncs", 1) LowLint.check, size = Low.size} VmFuncs.program low
+            val code = registers low
+          in !nativeHook (low, code); code end
         else registers low
       end
     else

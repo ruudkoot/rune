@@ -41,6 +41,7 @@ files
   backend/lowshapes.sml
   backend/gvn.sml
   backend/hoist.sml
+  backend/vmfuncs.sml
   backend/fault.sml
   backend/stack.sml
   backend/regcodes.sml
