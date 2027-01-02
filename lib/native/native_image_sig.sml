@@ -59,8 +59,12 @@ sig
   (* `version` is the version of the layout `encode` writes. *)
   val version : int
 
-  (* `hash v` is the FNV-1a hash of the bytes of `v`, its low 30 bits (an
-     int of 31 bits holds it), which an image names its program's file by.
+  (* `hash v` is a hash of the bytes of `v` in 30 bits, which an int of 31
+     holds, by which an image names its program's file.
+
+     It takes three bytes at a time, little-endian, and the one or two that
+     are left one by one. The loader works out the same (`nat_hash`,
+     runtime/register/jit/aot.c).
 
      Example: `NativeImage.hash (Word8Vector.fromList []) = 0x011C9DC5` *)
   val hash : Word8Vector.vector -> int

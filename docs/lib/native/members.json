@@ -637,7 +637,7 @@
      "kind": "val",
      "name": "hash",
      "spec": "val hash : Word8Vector.vector -> int",
-     "doc": "`hash v` is the FNV-1a hash of the bytes of `v`, its low 30 bits (an\nint of 31 bits holds it), which an image names its program's file by.\n\n**Example** `NativeImage.hash (Word8Vector.fromList []) = 0x011C9DC5`\n\n",
+     "doc": "`hash v` is a hash of the bytes of `v` in 30 bits, which an int of 31\nholds, by which an image names its program's file.\n\nIt takes three bytes at a time, little-endian, and the one or two that\nare left one by one. The loader works out the same (`nat_hash`,\nruntime/register/jit/aot.c).\n\n**Example** `NativeImage.hash (Word8Vector.fromList []) = 0x011C9DC5`\n\n",
      "page": "sig/NATIVE_IMAGE.md#val-hash"
     },
     {

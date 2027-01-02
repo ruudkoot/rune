@@ -351,13 +351,16 @@ static uint8_t *nat_read(const char *path, size_t *len) {
     fclose(fp);
     return b;
 }
-/* the program an image is of: FNV-1a over its .rbc's bytes, its low 30
-   bits, as lib/native's driver works it out (NativeImage.hash, which a
-   31-bit int holds) */
+/* the program an image is of: a hash of its .rbc's bytes in 30 bits, three
+   bytes at a time, as the compiler works it out with an int of 31 bits
+   (NativeImage.hash, lib/native) */
+static uint32_t nat_mix(uint32_t h, uint32_t w) { h = ((h ^ w) * 0x2C1B3C6Du) & 0x3FFFFFFFu; return h ^ h >> 15; }
 static uint32_t nat_hash(const uint8_t *b, size_t n) {
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
-    return h & 0x3fffffffu;
+    uint32_t h = 0x011C9DC5u;
+    size_t i = 0;
+    for (; n - i > 2; i += 3) h = nat_mix(h, (uint32_t)b[i] | (uint32_t)b[i + 1] << 8 | (uint32_t)b[i + 2] << 16);
+    for (; i < n; i++) h = nat_mix(h, b[i]);
+    return h;
 }
 
 static void nat_refuse(VM *vm, const char *path, const char *why) {
@@ -390,7 +393,7 @@ static const uint8_t *nat_take(VM *vm, const char *path, const uint8_t **p, cons
    own bytes and to the program: a damaged file is refused. The code is the
    machine's, and what it does no check says (docs/bytecode.md, What is
    trusted). */
-enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_FIBERS = 16, NAT_FRAME_MOST = 1 << 24, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+enum { NAT_VERSION = 4, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_FIBERS = 16, NAT_FRAME_MOST = 1 << 24, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 /* the words a mask of a frame of so many slots has past its first */
 static uint32_t nat_words(uint32_t frame) { return frame > 64 ? (frame - 1) / 64 : 0; }

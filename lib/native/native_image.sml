@@ -11,14 +11,23 @@ struct
   type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,
                 code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}
 
-  val version = 3
+  val version = 4
   val headerSize = 44
 
   fun hash (v : Word8Vector.vector) : int =
     let
-      val h = Word8Vector.foldl (fn (b, h) => Word32.* (Word32.xorb (h, Word32.fromInt (Word8.toInt b)), 0wx01000193))
-                                0wx811C9DC5 v
-    in Word32.toInt (Word32.andb (h, 0wx3FFFFFFF)) end
+      val s = Byte.bytesToString v
+      val n = String.size s
+      fun byte i = Word.fromInt (Char.ord (String.sub (s, i)))
+      fun mix (h, w) =
+        let val h = Word.andb (Word.* (Word.xorb (h, w), 0wx2C1B3C6D), 0wx3FFFFFFF)
+        in Word.xorb (h, Word.>> (h, 0w15)) end
+      fun go (i, h) =
+        if n - i > 2
+        then go (i + 3, mix (h, Word.orb (byte i, Word.orb (Word.<< (byte (i + 1), 0w8), Word.<< (byte (i + 2), 0w16)))))
+        else if i < n then go (i + 1, mix (h, byte i))
+        else h
+    in Word.toInt (go (0, 0wx011C9DC5)) end
 
   fun u32 (b, n) = ByteBuf.pushU32LE (b, Word32.fromInt n)
 

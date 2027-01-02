@@ -31,10 +31,18 @@ struct
      code = bytes [0x90, 0x90, 0xC3, 0xCC, 0xC3],
      helpers = [(1, "nat_h_apply"), (3, "jit_h_raise")], reals = [(8, 2)], flags = 1}
 
+  (* (the values are what another program of the same hash gave) *)
   fun testHash () =
-    (eqInt ("the hash of no bytes is FNV-1a's basis, its low 30 bits", 0x011C9DC5, fn () => I.hash (bytes []));
-     eqInt ("the hash of \"a\"", 0x240C292C, fn () => I.hash (ofString "a"));
-     Expect.that ("a hash is below 2^30", I.hash (Word8Vector.tabulate (256, Word8.fromInt)) <= 0x3FFFFFFF))
+    (List.app (fn (s, h) => eqInt ("the hash of \"" ^ s ^ "\"", h, fn () => I.hash (ofString s)))
+       [("", 0x011C9DC5), ("a", 0x3E6DF20F), ("ab", 0x27208A28), ("abc", 0x09B65BB8), ("abcd", 0x2060EC6D),
+        ("rune-bytecode", 0x0E0149A7)];
+     let
+       val v = Word8Vector.tabulate (257, Word8.fromInt)
+       fun other i = Word8Vector.update (v, i, Word8.xorb (Word8Vector.sub (v, i), 0wx80))
+     in
+       Expect.that ("a hash is below 2^30", I.hash v <= 0x3FFFFFFF);
+       Expect.that ("the highest bit of each byte tells", List.all (fn i => I.hash (other i) <> I.hash v) (List.tabulate (257, fn i => i)))
+     end)
 
   fun testHeader () =
     let val v = I.encode image
