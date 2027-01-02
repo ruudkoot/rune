@@ -3989,7 +3989,7 @@ CHECK_TOOLS := vm boot runedoc basis-cache all repl dap kernel \
                bin/runevm-census heapsim bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
                $(if $(filter yes,$(NATIVE_HOST)),native-runtime build/.doctor-native)
-check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/rune-build.rbc bin/rune-generate bin/rune-inventory bin/rune-measure $(CHECK_TOOLS) bin/runevm-sml build/intinf-alloc-test bin/rune-native-check bin/rune-heap-check bin/rune-laws-hosts bin/rune-doc-check bin/rune-matrix bin/rune-budget bin/rune-bench-check bin/rune-scenarios bin/rune-incremental bin/rune-functor-gen bin/rune-external bin/rune-intinf bin/rune-windows bin/rune-suite bin/rune-protocol-check bin/rune-terminal bin/rune-ffi-check build/bench-counts.rbc
+check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/rune-build.rbc bin/rune-generate bin/rune-inventory bin/rune-measure $(CHECK_TOOLS) bin/runevm-sml build/intinf-alloc-test bin/rune-native-check bin/rune-heap-check bin/rune-laws-hosts bin/rune-doc-check bin/rune-matrix bin/rune-budget bin/rune-bench-check bin/rune-scenarios bin/rune-incremental bin/rune-functor-gen bin/rune-random bin/rune-external bin/rune-intinf bin/rune-windows bin/rune-suite bin/rune-protocol-check bin/rune-terminal bin/rune-ffi-check build/bench-counts.rbc
 
 # The tier quick: tests/lang in its first way, the libraries, tests/doc and
 # the canaries, under a minute (docs/testing.md, Tiers, profiles and what
@@ -4290,6 +4290,14 @@ bin/rune-functor-gen.rbc: $(RUNE) $(FUNCTOR_GEN_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/property $(FUNCTOR_GEN_SRCS) -o $@
 bin/rune-functor-gen: bin/rune-functor-gen.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-functor-gen.rbc" "$$@"\n' > $@
+	chmod +x $@
+
+# Random programs, natively and as bytecode (docs/testing.md, Random programs).
+RANDOM_SRCS := tests/runner/sh.sml tests/runner/nativeleft.sml tests/runner/randomsml.sml tests/runner/randomcut.sml tests/runner/randomrun.sml tests/runner/random-main.sml
+bin/rune-random.rbc: $(RUNE) $(RANDOM_SRCS) FORCE
+	$(RUNE) --library test/runner --library test/property $(RANDOM_SRCS) -o $@
+bin/rune-random: bin/rune-random.rbc bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-random.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 INTINF_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/bytecode.sml tests/runner/commandwords.sml \

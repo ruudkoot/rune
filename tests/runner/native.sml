@@ -84,6 +84,14 @@ struct
          cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   fun exeDebugA64 (name, src, memory) =
     Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"] (exeJobA64 (name, "native-exe-debug", [src], memory))
+  (* random programs, natively and as bytecode (bin/rune-random;
+     docs/testing.md, Random programs), which exits 0 where none failed *)
+  fun random (name, args, seconds) =
+    Test.requires ["native-host"] (Test.needs ["bin/rune-random", "bin/rune", "bin/runevm"]
+      (Test.it name {program = "/bin/sh",
+         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-random " ^ String.concatWith " " args ^ " --out \"$RUNE_TEST_RUN/native-random/" ^ name ^ "\""],
+         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds,
+         cap = 0, cpus = 1, memory = 1500, pools = [], exclusive = false, after = [], judge = Run.exitZero} : Run.command Test.tree))
   val exe =
     let
       fun named prefix src = (prefix ^ OS.Path.base (OS.Path.file src), src, 1000)
@@ -170,6 +178,16 @@ struct
              args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/runevm \"$RUNE_TEST_ROOT\"/bin/rune-native-verify-tests.rbc"],
              env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 600,
              cap = 0, cpus = 1, memory = 500, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)),
+     (* twenty seeds for good, and a fault that they are to find *)
+     tagged ["check", "test-register-native", "component:native", "component:compiler"]
+       (Test.describe "random"
+          (random ("@planted", ["planted", "--seed", "6", "--size", "2"], 1800)
+           :: List.tabulate (20, fn k => let val seed = Int.toString (k + 1) in random (seed, ["check", "--seed", seed], 1800) end))),
+     (* the day's, in no level: what a pull request is held to is the same
+        from one day to the next *)
+     tagged ["random-day", "component:native", "component:compiler"]
+       (Test.describe "random-day"
+          (List.map (fn k => random (k, ["check", "--day", k, "--seconds", "3000"], 7200)) ["1", "2"])),
      tagged ["nightly", "vm", "test-register-asan"]
        (Test.describe "prepare" [LibHosts.jobIn ["build"] ("asan", ["native-prepare-asan"], [], 1000)]),
      tagged ["nightly", "vm", "test-stress"]

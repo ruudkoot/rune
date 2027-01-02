@@ -47,6 +47,9 @@
 # it takes for the mean of the base, 157 s, and which take 11,019 s in the file's units: with that it would pass its budget, and what to
 # do about it is for the roadmap that balances it anew, which comes after the concurrent-runtime one (the owner, 2026-12-27).
 # repl's five slow lines: 2026-12-31 and 2027-01-01, -j 8 on the machine shared, the median of each one's runs, as measured.
+# native/random's (random programs, docs/testing.md): 2027-01-02, -j 4 on the machine shared, their CPU divided by 2, what that of
+# native/exe/faults and debuggers/gdb was of the file's then. The milestone is to hold all twenty seeds, so the one of the threshold or
+# more is named, and so is the harness's own check: for what they are to see, native code that is wrong.
 budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -115,7 +118,7 @@ suite	lsp	18	8.4	18	8.4
 suite	make	1	2.7	2	2.7
 suite	matrix	0	0.0	3424	3766.2
 suite	measurement	1	0.1	1	0.1
-suite	native	20	42.5	488	1848.0
+suite	native	39	85.8	488	1848.0
 suite	overloading	154	171.6	154	171.6
 suite	pl	1	0.4	2	7.2
 suite	platform	2	0.1	2	0.1
@@ -2301,6 +2304,8 @@ slow	make/check-docs-generated	31.6
 slow	make/test-lsp-scale	120.1
 slow	native/exe/debuggers/gdb	3.9
 slow	native/exe/faults	4.8
+slow	native/random/7	7.3
+slow	native/random/@planted	13.0
 slow	overloading/cache	7.4
 slow	pl/abi/support-abi	77.0
 slow	pl/repl/emulator	40.9
@@ -6955,6 +6960,8 @@ catch	incremental/flag-functor-budget-0	7.2	K6
 catch	incremental/store-damage	10.3	C5,C14
 catch	levels/pat.const_literals	7.9	K01
 catch	levels/rt.equality_work-limit	5.4	K02
+catch	native/random/7	7.3	random
+catch	native/random/@planted	13.0	random
 # pair PATH CPU: a program in a way of E3's greedy cover of the runtime, and of what the coverage guard missed since
 pair	lang/register-gc-throughput/basis.intinf_arith	0.0
 pair	lang/gc-low-pause-cycles/basis.runeforeign_callbacks	0.0

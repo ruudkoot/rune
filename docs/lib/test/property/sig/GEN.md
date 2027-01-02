@@ -100,6 +100,10 @@ val sample : 'a gen -> Word64.word -> int -> 'a
 `sample g seed size` is the value `g` draws from the source of `seed`
 at `size`: the same value every time.
 
+It starts at the root of the source, where a property draws its first
+value below it: what a case of a run drew is not [`sample`](#val-sample) of its seed,
+but what [`Check.replay`](../sig/CHECK.md#val-replay) shows.
+
 **Example** `sample (list int) 0w1 0 = []`
 
 ### <a name="val-draw"></a>`draw`
