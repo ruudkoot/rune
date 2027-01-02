@@ -926,8 +926,8 @@ records for it only at 2.
     `exception E of 'a` in a function is checked at `'a` in the function
     and at the types of each copy made of it;
   - the cast the compiler makes, an `open_cast` (*Functors compiled once*,
-    below), is to or from a flat type (`unit`, a tuple of units, `Ty.flat
-    n`); the program's own `unsafe_cast` is anything;
+    below), is to or from a flat type (`any`, a tuple of them, `Ty.flat
+    n`) and never to or from `unit`; the program's own `unsafe_cast` is anything;
   - a value of type `any` is made only by a cast and used only by one: a
     primitive that is no cast gives one only as what it takes out of what
     holds it (a `ref`, an array, a vector, a suspension: its description's
@@ -1145,8 +1145,9 @@ gives one is refused as for any option it does not know.
   test is `open_fits`, a primitive of its own), and otherwise calls the
   body's functions for it (`Translate.openFuns`), which see the object
   through `Ty.flat n`, a datatype of the basis whose constructors have `n`
-  fields, by a cast of their own (`open_cast`, which Lower makes an
-  `unsafe_cast`, and the lints hold to a flat side). A polymorphic one is
+  fields, each of the erased type (below), since what one holds is not known
+  there, by a cast of their own (`open_cast`, which Lower makes an
+  `unsafe_cast`, and the lints hold to a flat side and to no unit). A polymorphic one is
   made so each way at its forall's type, a join point's parameter.
   Simplify's equality functions leave such a datatype to
   `poly_eq`. Only the constructors the body uses get the functions.
@@ -2869,8 +2870,10 @@ plans/correctness/linting.md, M2):
   `src/isa/prims.sml`, which `runeisa` reads as an SML type: `PrimTys`),
   a field of a tuple or a constructor made in the
   function, a block's or a known function's parameter it is passed to,
-  what a closure's function reads of a value it captures, and an
-  exception. A value goes from where it is made to where it is taken,
+  what a closure's function reads of a value it captures, an
+  exception, and of a unit what was cast to it (`unsafe_cast`, which says of
+  no other what it is given): native code stores a unit with no write barrier.
+  A value goes from where it is made to where it is taken,
   under the order x <= x, x <= any, con0 <= con, ptr <= con: what is
   below is right; what is above is a downcast -- any into a typed
   representation, con into con0 or ptr -- which only ML's types justify,
@@ -2948,7 +2951,9 @@ names has what its making says: a tuple made again, a closure, the function
 itself and a handler's exception are values in the heap. Where a number's
 representation says so, tier 2 tests no tag of it and keeps it in a machine
 register without one. The dump lists them after a function's header (`reps v3:int ...`),
-the variables of representation anything left out.
+the variables of representation anything left out; and it writes a constant of
+64 bits with its kind (`const int64 5`, `const word64 0w5`), since neither is
+what an int's or a word's constant is.
 
 ### The stack target
 
@@ -3056,6 +3061,18 @@ function:
 * **Unset:** nothing reads a register not set on every way to the read; at a
   function's entry its parameters are set, and the scratch holds nothing at
   a label.
+* **What was set:** a register is shared by variables of one representation,
+  each from where it is made to its last use, so that a register may be set,
+  and by the wrong one. Where the check runs, `Regs` leaves notes among the
+  instructions (`Code.note`), which are no code and are taken out once it
+  has: which variable of `Low` an instruction reads each register for, which
+  it is to leave in one, and what a jump's moves give a block's parameters.
+  A register holds the variable it was given, or that of the register a
+  `MOVE` copied, until it is written again; where two ways into a label
+  differ, none; and at a handler's block none where the region writes it. A
+  read of a register that does not hold the variable it is read for is a
+  breach, and so is an instruction that leaves it nowhere, and a jump back
+  to a loop's head without what is read after the head.
 * **Labels:** a label's state is the meet of the ways in; a jump back goes to a
   loop head of the meta and sets what the head has set; at a loop head and
   a handler's block the registers are what they are declared; the handlers
@@ -3099,7 +3116,7 @@ It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
 `RUNE_REGVERIFY=1` runs it at every level, `off` too, `0` not at all, and `census`
 prints what it counted; `RUNE_REGVERIFY_INJECT=KIND` corrupts the code
-`Regs` made, before the check, in one of nineteen ways, which its tests
+`Regs` made, before the check, in one of twenty ways, which its tests
 (`register/@regverify-*`) hold it to refusing, or in three more what the
 unit expects of its imports, which S80 of `tests/incremental/SCENARIOS.md`
 holds the link to refusing; a unit so made is not stored in the cache.
@@ -3142,8 +3159,8 @@ A function, in turn:
 
 * **Selection** (`select.sml`) makes items, each a sequence of
   instructions over virtual registers (`items.sml`: what it reads, writes and
-  clobbers, its jumps), of a class each, G for values and F for unboxed
-  reals; the runtime's sequences and fast paths are `NativeSequences`,
+  clobbers, its jumps), of a class each, G for values and F for the bits of
+  reals and of 64-bit numbers; the runtime's sequences and fast paths are `NativeSequences`,
   (`NativeSequencesA64`) generated from the JIT's macro-assembler (`make
   templates`), the rest written here. An array of up to 64 elements that has
   just been made is filled as a new object is, with no index to check and no
@@ -3151,8 +3168,8 @@ A function, in turn:
   front ends of the other languages emit (`MidBuilder.emitVector`), a quarter
   of the code of a large Scheme program before (`tests/aot/newarray.sml`).
 * **Allocation** (`alloc.sml`): liveness once, from which come what is
-  spilled -- whatever lives across a call or into a handler, to its slot
-  of the frame, a real encoded -- the masks of the collector at each
+  spilled -- whatever lives across a call or into a handler, a value to its slot
+  of the frame, the bits of a number to a raw slot beside the stack -- the masks of the collector at each
   landing and sync, and the check; what a handler needs is live at the
   items it is the innermost installed at alone; a linear scan without splitting, with
   hints, run again with what found no register spilled. It ends for every

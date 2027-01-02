@@ -16,7 +16,7 @@ struct
   exception TooLarge of string
 
   (* ---- virtual registers: G (a general register: a value, tagged) or F
-     (a floating-point one: a real's bits) ---- *)
+     (a floating-point one: the bits of a real or of a 64-bit number) ---- *)
   datatype cls = G | F
   val clsA : cls array ref = ref (Array.array (0, G))
   val originA : int array ref = ref (Array.array (0, 0))
@@ -46,7 +46,8 @@ struct
   fun originOf v = Array.sub (!originA, v)
   fun isTemp v = Array.sub (!tempA, v)
 
-  (* a merge sort, rising by lt; it is not stable: of elements that lt does not order, those at even places come first *)
+  (* a stable merge sort, rising by lt: of two that neither is below the
+     other, the one that came first comes first *)
   fun msort (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
     let
       fun merge (a, b, acc) =
@@ -55,15 +56,17 @@ struct
         | (xs, []) => List.revAppend (acc, xs)
         | (x :: xs, y :: ys) =>
             if lt (y, x) then merge (a, ys, y :: acc) else merge (xs, b, x :: acc)
-      fun split (xs, a, b) =
-        case xs of
-          x :: y :: r => split (r, x :: a, y :: b)
-        | [x] => (List.rev (x :: a), List.rev b)
-        | [] => (List.rev a, List.rev b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort l = let val (a, b) = split (l, [], []) in merge (sort a, sort b, []) end
-    in sort xs end
+      (* the first n of xs, sorted, and the others *)
+      fun sort (n, xs) =
+        case (n, xs) of
+          (0, _) => ([], xs)
+        | (1, x :: r) => ([x], r)
+        | _ =>
+            let
+              val (a, r) = sort (n div 2, xs)
+              val (b, r) = sort (n - n div 2, r)
+            in (merge (a, b, []), r) end
+    in #1 (sort (List.length xs, xs)) end
 
   (* ---- the items of a function ---- *)
   (* What an item's code is given: r, a used vreg's register; d, a defined

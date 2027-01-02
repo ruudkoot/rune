@@ -318,6 +318,7 @@ struct
             | OpLabImm (opc, l, x) => OpLabImm (opc, lbase + l, x)
             | Lab l => Lab (lbase + l)
             | Pos (f, line, col, j) => Pos (file f, line, col, inline j)
+            | Note _ => it
           fun meta NONE = NONE
             | meta (SOME {arity, reps, blocks, loops, result, captures} : meta option) =
                 SOME {arity = arity, reps = reps, blocks = List.map (fn (l, ps) => (lbase + l, ps)) blocks,

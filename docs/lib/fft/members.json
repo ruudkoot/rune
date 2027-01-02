@@ -587,7 +587,7 @@
    ]
   },
   "FFT_BACKEND": {
-   "doc": "Pluggable FFT and trigonometric transform accelerator hook registry.\n\nProvides a pure-SML default backend and scoped registration hooks for\nexternal native FFT libraries (`libfftw3`, `vDSP`, `PocketFFT`, `cuFFT`)\nwithout introducing FFI dependencies into `lib/fft`.\n\n**Equivalents** `scipy.fft.set_backend`, FFTW planner backends, and\n`Blas.backend` / `Lapack.backend`.\n\n",
+   "doc": "Pluggable FFT and trigonometric transform accelerator hook registry.\n\nProvides a pure-SML default backend and scoped registration hooks for\nexternal native FFT libraries (`libfftw3`, `vDSP`, `PocketFFT`, `cuFFT`)\nwithout introducing FFI dependencies into `lib/fft`.\n\nThe transforms of `Fft` and `Dct` ask for the active backend each time they\nare called, and those of `Stft` for each frame; a plan of `FftPlan` is the\npure-SML kernels' own.\n\n**Equivalents** `scipy.fft.set_backend`, FFTW planner backends, and\n`Blas.backend` / `Lapack.backend`.\n\n",
    "page": "sig/FFT_BACKEND.md",
    "members": [
     {

@@ -763,7 +763,7 @@ refuses the other's file and image.
 * **The JIT** (`docs/plans/jit.md`; `runtime/register/README.md`, The driver
   and Tier 1): `--jit=off|baseline|opt|all` says which functions get
   native code (`RUNEVM_JIT=MODE` in the environment where no `--jit=` is
-  given, which `runevm-stack` ignores, since the compiler runs on it), `--jit-stats`
+  given, which `runevm-stack` ignores), `--jit-stats`
   prints at exit what the JIT did, and `--jit-check` runs a few bytes of
   code from memory for code, made as the JIT makes its own, and exits.
   `--jit-region=once|none` gives the JIT less than the system does: its
@@ -779,7 +779,7 @@ refuses the other's file and image.
   tiers both ways. Under `--jit=opt`, the default since M10 (M6 to M9:
   `--jit=baseline`, tier 1 by the same counters), a function is
   compiled at its Nth call, or when its work -- the iterations of its
-  loops and the calls it makes -- reaches N (`--jit-calls=N`,
+  loops and its calls, a second time -- reaches N (`--jit-calls=N`,
   `--jit-work=N`; the defaults are the sweep's, plans/jit.md M6), and the interpreter goes on in a function's code
   wherever a run of instructions begins -- a loop's head, the instruction
   after a call, a handler -- the frame being the same; `--jit-stress=N`

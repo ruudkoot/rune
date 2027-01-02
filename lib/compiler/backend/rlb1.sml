@@ -476,6 +476,7 @@ struct
             | C.OpLabImm (opc, l, x) => C.OpLabImm (opc, lbase + l, x)
             | C.Lab l => C.Lab (lbase + l)
             | C.Pos (f, line, col, j) => C.Pos (file f, line, col, inline j)
+            | C.Note _ => it
           fun metaOpt NONE = NONE
             | metaOpt (SOME {arity, reps, blocks, loops, result, captures} : C.meta option) =
                 SOME {arity = arity, reps = reps,

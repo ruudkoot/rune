@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the nineteen corruptions its switch
+`register/@regverify-*`: the twenty corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -137,7 +137,9 @@ the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
 a unit's files and their bases too (its builds at `-O0` and `-O3` are
-held to the same output, not bytes); `with-passes/*`, which the level
+held to the same output, not bytes), and, where a program runs more without
+native code than `tests/native-left.txt` says ([native.md](native.md), *What
+is left*); `with-passes/*`, which the level
 campaign has and the milestone has not, compiles each at `-O2` with every
 pass that no level runs besides ([ir.md](ir.md), *Passes that no level
 runs*), and holds it to what `-O2`'s build prints, so that such a pass
@@ -1196,7 +1198,23 @@ The files stay where they are: `tests/native-skip.txt`, `tests/windows-skip.txt`
 `tests/portability-skip.txt`, `tests/escape-skip.txt`, `tests/external/mlton-skip.txt`,
 `tests/lib/deviations.txt` and `tests/cross/deviations.txt` are in this
 format, and `make check` holds each to parse and to name programs that
-exist (`expectations/*`). `tests/cross/deviations.txt` is check-cross's
+exist (`expectations/*`), as it does `tests/native-left.txt`, which has a
+format of its own: how much each program runs without native code
+([native.md](native.md), *What is left*). `bin/rune-test native-left
+[PROGRAM...]` prints that list as it would have to be: it makes the list's
+programs native again, or those alone whose names begin by a PROGRAM
+(`lang/`, `fibers/claimed`), each at the levels of its lines and in the way of
+the test that holds it to them, runs them, and leaves out the line of one that
+has nothing left; `--write` puts it into the file. It says on standard error
+which program has more than its line; that is a fault to mend, as a program
+that is not in the list and has something left is, which only the tests find.
+The causes of the functions that the compiler left are the compiler's own
+word; any other stays until it is taken out of `causes`
+(`tests/runner/nativeleft.sml`), which is done first when a change takes one
+away, and a line that then has no cause has `?`, which the test
+`expectations/native-left` refuses: somebody has to find why. The test
+`native-left/@command` has it mend a list whose lines say too much.
+`tests/cross/deviations.txt` is check-cross's
 (`crossCheck` of `tests/runner/oracles.sml`): `HOST | CHECK | HOST-FLAKY |
 reason`, a build of check-cross and the name of a check of `cross/*`, for a
 host compiler's fault that comes and goes (SML/NJ's 32-bit collector), since
@@ -3745,7 +3763,8 @@ of a world that `Runtime.restore` carries on, the same in every engine
 (`options`); a world that a program with native code carries on, which may be
 saved again (`native`); memory that the system refuses, a long time zone
 and the log of the collections (`surroundings`); a stack of so many bytes, whose
-end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
+end the program catches (`limit`); the debugger's hook (`hook`), and a callback
+from C that it stops in (`callback`); foreign memory of more bytes than the heap has
 room for (`foreign`); and the census VM (`census`).
 
 They hold, too, what the VM refuses of a file that no compiler makes

@@ -1,0 +1,93 @@
+# What of a native program runs without native code: for each program that the
+# oracles aot and levels and the tests native-left/* make native, and that has
+# any, how many of its functions the back end leaves, how many instructions a
+# run interprets and how many functions the JIT compiles in it, in all of its
+# processes where it forks (docs/native.md, What is left).
+#
+#   PROGRAM LEVELS REFUSED INTERPRETED COMPILED CAUSES
+#
+# PROGRAM is the path below tests without .sml, or from examples without .build,
+# and LEVELS the levels that the line is of. A number that is another in each
+# run, but never none, is +, and - is one that nobody asks for, of a program
+# that is not run. CAUSES is why:
+#
+#   suspension  code that makes, evaluates or ends a suspension, which the back
+#               end does not make yet. Of the programs in SML only tests that
+#               name the primitives by _prim have it (thunk_make, thunk_force,
+#               thunk_blackhole, thunk_self_update): it is Haskell's front end
+#               that makes suspensions
+#   callback    a function that C calls
+#   uncaught    the handlers that run after an exception that none catches
+#
+# The list gets shorter only: a program that has more than its line says fails,
+# and so does one that has none of what its line says. A program that is not
+# here has nothing left. `bin/rune-test native-left` prints the list as it
+# would have to be (docs/testing.md, Expectations).
+
+# ---- tests/lang
+lang/basis.runeforeign_blocking	O0,U0	0	560	0	callback
+lang/basis.runeforeign_blocking	O1	0	348	0	callback
+lang/basis.runeforeign_blocking	O2,O3,U2	0	342	0	callback
+lang/basis.runeforeign_callback-mask	O0,U0	0	2311	0	callback
+lang/basis.runeforeign_callback-mask	O1	0	1418	0	callback
+lang/basis.runeforeign_callback-mask	O2,O3,U2	0	1394	0	callback
+lang/basis.runeforeign_callbacks	O0,U0	0	5730	0	callback
+lang/basis.runeforeign_callbacks	O1	0	3693	0	callback
+lang/basis.runeforeign_callbacks	O2,O3,U2	0	3653	0	callback
+lang/basis.runeforeign_namespace	O0,U0	0	505	0	callback
+lang/basis.runeforeign_namespace	O1	0	326	0	callback
+lang/basis.runeforeign_namespace	O2,O3,U2	0	320	0	callback
+lang/rt.exn.uncaught_flushes	O0,U0	0	575	0	uncaught
+lang/rt.exn.uncaught_flushes	O1,O2,O3,U2	0	307	0	uncaught
+
+# ---- tests/aot
+aot/callback	O0	0	242664	0	callback
+aot/callback	O1,U1	0	196662	0	callback
+aot/callback	O2,O3	0	196596	0	callback
+aot/callbacklarge	O0	0	150087	0	callback
+aot/callbacklarge	O1,U1	0	97965	0	callback
+aot/callbacklarge	O2,O3	0	97755	0	callback
+aot/deepapply	O0	3	1200187	1	suspension
+aot/deepapply	O1,O2,O3,U1	3	1200115	1	suspension
+aot/frameglobals	O0	2	225	0	suspension
+aot/frameglobals	O1,U1	2	200	0	suspension
+aot/frameglobals	O2,O3	2	199	0	suspension
+aot/rawslots	O0	0	708486	0	callback
+aot/rawslots	O1,U1	0	568458	0	callback
+aot/rawslots	O2,O3	0	568227	0	callback
+
+# ---- tests/fibers, those that say what the VM is to be given (.vmargs), which
+# the oracle aot has
+fibers/numbers	O0	1	9032	1	suspension
+fibers/numbers	O1,U1	1	10132	1	suspension
+fibers/numbers	O2,O3	1	10136	1	suspension
+
+# ---- the others of tests/fibers (native-left/fibers.*)
+fibers/abandoned	O1	4	702	0	suspension
+fibers/both	O1	8	5513	0	suspension
+fibers/cafs	O1	15	30852	3	suspension
+fibers/callbacks	O1	0	7508432	0	callback
+fibers/called	O1	0	1107430	0	callback
+fibers/claimed	O1	36	887995	24	suspension
+fibers/cutwaits	O1	4	1070	0	suspension
+fibers/foreigns	O1	0	69003	0	callback
+fibers/forks	O1	10	19339	0	suspension
+fibers/graph	O1	16	53234	3	suspension
+fibers/held	O1	19	831	0	suspension
+fibers/lazy	O1	9	880	0	suspension
+fibers/lazyagain	O1	8	953	0	suspension,callback
+fibers/lazycalls	O1	13	240810	2	suspension,callback
+fibers/lazychain	O1	8	12979	8	suspension
+fibers/lazygraph	O1	9	49667	4	suspension
+fibers/lazyrings	O1	12	1979	0	suspension
+fibers/lazystops	O1	4	1138	0	suspension,callback
+fibers/outside	O1	3	0	0	suspension
+fibers/raised	O1	0	140176	0	callback
+fibers/rings	O1	22	3548	0	suspension
+fibers/selectors	O1	9	1601	0	suspension
+fibers/spins	O1	2	328	0	suspension
+fibers/thunkdead	O1	9	8105	7	suspension
+fibers/thunkfirst	O1	13	221	0	suspension
+fibers/thunkorder	O1	3	44097	3	suspension
+fibers/thunks	O1	29	1485	0	suspension
+fibers/unbegun	O1	5	+	2	suspension

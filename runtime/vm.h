@@ -210,7 +210,8 @@ typedef struct Handler {
 /* The --jit options of runtime/register (runtime/register/jit.h, docs/plans/jit.md): the mode;
    --jit-stats; --jit-only=SPEC, which functions alone get code; the
    thresholds of --jit=baseline, in calls of a function and in its work,
-   the iterations of its loops and the calls it makes (0: the defaults);
+   the iterations of its loops and its calls a second time (0: the
+   defaults);
    --jit-stress=N, every Nth call into compiled code invalidating it
    instead. */
 typedef struct JitOptions {
@@ -2093,7 +2094,7 @@ int vm_run(VM *vm);                          /* vm_start, then the loop */
 typedef struct NativeSafepoints { size_t top, verify; int has_top, has_verify; } NativeSafepoints;
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved);
 void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
-int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
+int vm_callback_loop(VM *vm); /* the interpreter, or the debug loop, alone; never enters a driver or JIT */
 void vm_last_words(VM *vm);                  /* the closure of rt_uncaught run, the program's frames given up */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how
@@ -2114,7 +2115,7 @@ int vm_loop(VM *vm);                         /* the dispatch loop alone, from vm
 int vm_jit_arg(const char *arg, JitOptions *jit, int *check);
 int vm_jit_check(void);
 /* RUNEVM_JIT in the environment, the mode where no --jit= is given: taken
-   by runtime/register, ignored by runevm-stack (the compiler runs on it); 0 for a mode
+   by runtime/register, ignored by runevm-stack; 0 for a mode
    that is none. */
 int vm_jit_env(const char *mode, int *out);
 

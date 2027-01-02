@@ -73,7 +73,7 @@ enum { JIT_RET_DEFAULT = 0, JIT_RET_JMP, JIT_RET_CALL };
 /* One per function: the tier its code is at and the code's entry, which
    is NULL while the function is interpreted; the counters tier 0 keeps for
    the tiering policy (M6: calls of the function, and its work -- the
-   iterations of its loops and the calls it makes -- against the thresholds
+   iterations of its loops and its calls, a second time -- against the thresholds
    of JitProgram); and the code's table of pc to
    address, one entry for each place a run of instructions begins (a jump's
    target, a loop's head, a handler, the instruction after a call, the
@@ -207,8 +207,8 @@ typedef struct JitProgram {
     uint32_t tramp_mask;
     /* the policy (M6): --jit=baseline compiles a function at its
        calls_threshold-th call, or when its work -- the iterations of its
-       loops and the calls it makes, so that a function called once that
-       runs long is compiled too, and entered when its callee returns --
+       loops, so that a function called once that runs long in one is
+       compiled too, and entered at its head, and its calls a second time --
        reaches work_threshold; --jit-stress=N invalidates the callee's code
        at every Nth call into compiled code */
     uint32_t calls_threshold, work_threshold;

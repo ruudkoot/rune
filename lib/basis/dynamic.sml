@@ -3,47 +3,52 @@
    and `_virtual` and a module's `_export` compile to. A module's top level
    ends by handing its slots, as a tuple, and the fingerprint of its
    signature's ABI to export; load runs the module's unit and takes what it
-   handed, where the fingerprints agree. The slots cross as units: what a slot holds does not
-   change with the type it is given, and the fingerprints say the two sides
-   give the same. *)
+   handed, where the fingerprints agree. The slots cross as a function that
+   gives them, cast to one that gives a unit and back (slots): the
+   fingerprints say that the two sides give them the same type, and a cast
+   of the slots themselves would say of a tuple that it is a unit, which no
+   code that is made from it need treat as an object. *)
 structure RuneDynamic =
 struct
   exception Mismatch of string
   val cast = _prim "unsafe_cast" : 'a -> 'b
+  type slots = unit -> unit
+  fun crossing (slots : 'a) : slots = cast (fn () => slots)
+  fun crossed (slots : slots) : 'a = (cast slots : unit -> 'a) ()
   (* what the module whose top level runs in a fiber has exported, by the
      fiber: another may load a module at the same time *)
   val self = _prim "fiber_self" : unit -> unit ref
-  val exported : (unit ref * (string * unit)) list ref = ref []
+  val exported : (unit ref * (string * slots)) list ref = ref []
   (* what the program's modules exported, by name, the last first: a virtual
      module's implementation is the one of its name (docs/build.md), and a
      virtual functor's, "functor NAME", the record of its function *)
-  val named : (string * (string * unit)) list ref = ref []
+  val named : (string * (string * slots)) list ref = ref []
   (* what a name is, in a message *)
   fun described (name : string) : string * string =
     if String.isPrefix "functor " name then ("functor", String.extract (name, 8, NONE)) else ("module", name)
 
   fun others (me, all) = List.filter (fn (fiber, _) => fiber <> me) all
   (* what the running fiber has exported last, which is taken from there *)
-  fun taken () : (string * unit) option =
+  fun taken () : (string * slots) option =
     let val me = self ()
     in
       RuneLock.change (exported, fn all =>
         (others (me, all), Option.map (fn (_, e) => e) (List.find (fn (fiber, _) => fiber = me) all)))
     end
 
-  (* set (cast slots) as one change for every other fiber, on this worker and
+  (* set (crossed slots) as one change for every other fiber, on this worker and
      on the others: a reader sees the slots of one module and never some of
      another's (docs/runtime.md, Workers) *)
   val alone = _prim "rt_alone" : bool -> unit
-  fun atOnce (set : 'a -> unit, slots : unit) : unit =
-    (alone true; set (cast slots); alone false)
+  fun atOnce (set : 'a -> unit, slots : slots) : unit =
+    (alone true; set (crossed slots); alone false)
     handle e => (alone false; raise e)
 
   fun export (name : string, fingerprint : string, slots : 'a) : unit =
-    let val me = self ()
+    let val me = self () val slots = crossing slots
     in
-      RuneLock.change (exported, fn all => ((me, (fingerprint, cast slots)) :: others (me, all), ()));
-      RuneLock.change (named, fn ns => ((name, (fingerprint, cast slots)) :: ns, ()))
+      RuneLock.change (exported, fn all => ((me, (fingerprint, slots)) :: others (me, all), ()));
+      RuneLock.change (named, fn ns => ((name, (fingerprint, slots)) :: ns, ()))
     end
 
   fun take (name : string, fingerprint : string) : 'a =
@@ -51,7 +56,7 @@ struct
     in
       case List.find (fn (n, _) => n = name) (!named) of
         SOME (_, (f, slots)) =>
-          if f = fingerprint then cast slots
+          if f = fingerprint then crossed slots
           else raise Mismatch ("the implementation of the virtual " ^ kind ^ " " ^ bare ^ " implements another signature ("
                                ^ f ^ ") than the program wants (" ^ fingerprint ^ ")")
       | NONE => raise Mismatch ("the virtual " ^ kind ^ " " ^ bare ^ " has no implementation (implements " ^ bare

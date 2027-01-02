@@ -16,8 +16,9 @@
      the elaborator's, or a copy's that the pass which made it registered
      at the copy's types, or one's a pass put where it was at other types);
    * the cast the compiler makes, open_cast, an open constructor's, is to
-     or from unit, a tuple of units (Ty.flatArg) or a flat datatype
-     (Ty.flat); the program's own unsafe_cast is anything but a cast of a
+     or from the erased type, a tuple of values of it (Ty.flatArg) or a flat
+     datatype (Ty.flat), and never to or from unit, which would say of a
+     value of another kind that it is a unit; the program's own unsafe_cast is anything but a cast of a
      suspension to what is none, which is a force forgotten (docs/ir.md,
      Suspensions; the haskell98 roadmap's D4);
    * a value of the erased type (Ty.any: D12 of the mid-proposals
@@ -154,16 +155,17 @@ struct
   val isAny = Ty.isAny
   fun isFlat t =
     case Ty.view t of
-      Ty.Con (s, _, []) => isSome (Ty.flatOf s)
-    | Ty.Tuple ts => List.all isUnit ts
+      Ty.Con (s, _, []) => isSome (Ty.flatOf s) orelse isAny t
+    | Ty.Tuple (ts as _ :: _) => List.all isAny ts
     | _ => false
   fun cast (name : string, t : Ty.ty) : string option =
     if name <> "open_cast" then NONE
     else
       case Ty.view t of
         Ty.Arrow (d, c) =>
-          if isFlat d orelse isFlat c then NONE
-          else SOME ("an open_cast from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", neither unit nor flat")
+          if isUnit d orelse isUnit c then SOME ("an open_cast from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", one of them unit")
+          else if isFlat d orelse isFlat c then NONE
+          else SOME ("an open_cast from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", neither any nor flat")
       | _ => SOME ("an open_cast of type " ^ Ty.toString t)
 
   (* unreachable at type t: of no argument, so of unit, and of any result *)

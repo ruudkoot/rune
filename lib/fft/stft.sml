@@ -400,31 +400,70 @@ struct
       let val p = FftPlan.planC128WithLimits limits nFft
       in C128Engine (p, FftPlan.allocScratch p) end
 
+  (* One frame by the backend that is registered where the frame is made
+     (FftBackend), as the transforms of Fft are, or by the plan: of real
+     samples in timeBuf its spectrum in specBuf, and back. *)
   fun runForwardFrame (eng : fft_engine, nFft : int, timeBuf : RealArray.array, specBuf : RealArray.array) : unit =
-    case eng of
-      RfftEngine (pl, sc) =>
-        FftPlan.execRfftInto (pl, sc) {norm = FftPlan.Unnormalized}
-          {src = RealArray.vector timeBuf, dst = specBuf}
-    | C128Engine (pl, sc) => (
-        copyArrToArr (timeBuf, 0, specBuf, 0, 2 * nFft);
-        FftPlan.execC128InPlace (pl, sc) {forward = true, norm = FftPlan.Unnormalized} specBuf
-      )
+    let
+      val b = FftBackend.currentBackend ()
+      fun hook h = if nFft >= #minSize b then h b else NONE
+    in
+      case eng of
+        RfftEngine (pl, sc) =>
+          (case hook #rfftF64 of
+             SOME cb => cb {n = nFft, src = RealArray.vector timeBuf, srcOff = 0, dst = specBuf, dstOff = 0}
+           | NONE =>
+               FftPlan.execRfftInto (pl, sc) {norm = FftPlan.Unnormalized}
+                 {src = RealArray.vector timeBuf, dst = specBuf})
+      | C128Engine (pl, sc) =>
+          (case hook #fftC128 of
+             SOME cb =>
+               cb {n = nFft, dir = FftBackend.Forward, src = RealArray.vector timeBuf, srcOff = 0, dst = specBuf, dstOff = 0}
+           | NONE => (
+               copyArrToArr (timeBuf, 0, specBuf, 0, 2 * nFft);
+               FftPlan.execC128InPlace (pl, sc) {forward = true, norm = FftPlan.Unnormalized} specBuf
+             ))
+    end
 
   fun runInverseFrame (eng : fft_engine, nFft : int, specBuf : RealArray.array, timeBuf : RealArray.array) : unit =
-    case eng of
-      RfftEngine (pl, sc) =>
-        FftPlan.execIrfftInto (pl, sc) {norm = FftPlan.Backward}
-          {src = RealArray.vector specBuf, dst = timeBuf}
-    | C128Engine (pl, sc) => (
-        FftPlan.execC128InPlace (pl, sc) {forward = false, norm = FftPlan.Backward} specBuf;
-        let
-          fun lp i =
-            if i >= nFft then ()
-            else (RealArray.update (timeBuf, i, RealArray.sub (specBuf, 2 * i)); lp (i + 1))
-        in
-          lp 0
-        end
-      )
+    let
+      val b = FftBackend.currentBackend ()
+      fun hook h = if nFft >= #minSize b then h b else NONE
+      (* a backend's inverse is not divided by the length *)
+      val scale = 1.0 / Real.fromInt nFft
+    in
+      case eng of
+        RfftEngine (pl, sc) =>
+          (case hook #irfftF64 of
+             SOME cb => (
+               cb {n = nFft, src = RealArray.vector specBuf, srcOff = 0, dst = timeBuf, dstOff = 0};
+               RealArray.modify (fn x => x * scale) timeBuf
+             )
+           | NONE =>
+               FftPlan.execIrfftInto (pl, sc) {norm = FftPlan.Backward}
+                 {src = RealArray.vector specBuf, dst = timeBuf})
+      | C128Engine (pl, sc) =>
+          let
+            fun realParts (by : real) =
+              let
+                fun lp i =
+                  if i >= nFft then ()
+                  else (RealArray.update (timeBuf, i, by * RealArray.sub (specBuf, 2 * i)); lp (i + 1))
+              in
+                lp 0
+              end
+          in
+            case hook #fftC128 of
+              SOME cb => (
+                cb {n = nFft, dir = FftBackend.Inverse, src = RealArray.vector specBuf, srcOff = 0, dst = specBuf, dstOff = 0};
+                realParts scale
+              )
+            | NONE => (
+                FftPlan.execC128InPlace (pl, sc) {forward = false, norm = FftPlan.Backward} specBuf;
+                realParts 1.0
+              )
+          end
+    end
 
   fun splitBatchShape (shp : int list, dropLast : int) : int list * int =
     let

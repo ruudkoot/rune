@@ -501,7 +501,10 @@ debug> :next
 * **In a frame.** An expression at the `debug>` prompt, or `val x = exp`, is
   evaluated with the frame's variables in scope, as `(fn (x : t, ...) =>
   exp) values` would be, where the session names their types; anything else
-  is an entry as at the prompt. Nothing stops while it runs.
+  is an entry as at the prompt. Nothing stops while it runs. In a function
+  that C has called back neither this nor `:locals` is to be had, since both
+  load a unit, which a callback may not ([ffi/callbacks.md](ffi/callbacks.md));
+  its frames, steps and breakpoints are as anywhere.
 * **Pause.** With `:set pause on`, Ctrl-C stops the program where it is
   rather than interrupting it, and one while the REPL compiles a
   declaration stops the program at the first line it runs from there;

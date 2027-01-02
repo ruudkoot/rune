@@ -20,4 +20,12 @@ struct
     | CReal r => r
     | CString s => "\"" ^ String.toString s ^ "\""
     | CChar c => "#\"" ^ Char.toString (Char.chr c) ^ "\""
+
+  (* ... and of what kind it is, where no type beside it says: an Int64.int
+     of 5 is int64 5, and 5 an int *)
+  fun toKindString c =
+    case c of
+      CInt64 _ => "int64 " ^ toString c
+    | CWord64 _ => "word64 " ^ toString c
+    | _ => toString c
 end

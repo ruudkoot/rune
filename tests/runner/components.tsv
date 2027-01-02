@@ -86,6 +86,7 @@ tests/runner/mutation*	compiler
 tests/runner/librarymodel.sml	compiler
 tests/runner/exampleprojects.sml	compiler
 tests/runner/thunks.sml	compiler
+tests/native-left.txt	compiler
 
 # ---- the programs of tests/lang and tests/errors, which every way and every compiler runs
 tests/lang/*	lang

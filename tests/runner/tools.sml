@@ -1063,6 +1063,30 @@ struct
           else fail ("lib.examples: " ^ build ^ " failed to run: " ^ firstLine out)
         end
 
+  (* which functions of an example's project have no native code (NativeLeft):
+     made at the default level, as one program, and not run *)
+  val leftExamples = List.filter (fn p : ExampleProjects.project => #gate p = ExampleProjects.Ordinary orelse #gate p = ExampleProjects.RuneOnly)
+                                 ExampleProjects.projects
+  (* in the milestone too: of the quickest, those with the most moves in a
+     jump and with the largest top levels *)
+  val leftSampled = ["examples/units/rocket_kinematics_static_vs_dynamic", "examples/gis/geoip_mmdb_build_and_lookup",
+                     "examples/nlp/speech_tts_ssml_wav", "examples/mesh/implicit_dual_contouring_and_raytrace"]
+  fun leftCommand project = [fromRoot "bin/rune", "--native", "--whole"] @ ExampleProjects.arguments project
+  fun nativeLeftExample build =
+    let
+      val project = valOf (ExampleProjects.find build)
+      val dir = run ^ "/native-left/" ^ ExampleProjects.name build
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun bad what = say ("FAIL native-left." ^ ExampleProjects.name build ^ ": " ^ what ^ "\n")
+    in
+      if not (NativeLeft.compilingTo (leftCommand project @ ["-o", f "p.rbc"], f "cerr"))
+      then bad ("does not compile: " ^ NativeLeft.firstOwn (f "cerr"))
+      else case NativeLeft.wrong {program = ExampleProjects.name build, level = "O1", compile = read (f "cerr"), run = NONE, stale = true} of
+             NONE => ()
+           | SOME why => bad why
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1599,6 +1623,27 @@ struct
                 ("with-only", "valfun", true), ("with-only", "simplify", false)]
     end
 
+  (* ---- what the Basis Library says in SML though there is a primitive of
+     it, since compiled code calls that in C: no code of a program that uses
+     it has the primitive *)
+  fun basisPrims () =
+    let
+      val dir = run ^ "/compiler/basis-prims"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun ran (cmd, out) = exec {cmd = cmd, dir = NONE, stdin = "", stdout = f out, stderr = f "err", timeout = 300} = 0
+    in
+      if not (ran (["bin/rune", "--dump-after=lower", "-o", f "p.rbc", "tests/compiler/basis-prims.sml"], "low"))
+      then fail ("compiler.basis-prims: does not compile: " ^ firstLine (f "err"))
+      else if not (contains (f "low", "real_lt")) then fail "compiler.basis-prims: --dump-after=lower printed no code"
+      else
+        List.app (fn p => if contains (f "low", p) then fail ("compiler.basis-prims: the code has the primitive " ^ p) else ())
+                 ["int_abs", "int64_abs", "real_is_nan"];
+      if not (ran (["bin/runevm", f "p.rbc"], "out")) then fail ("compiler.basis-prims: the program fails: " ^ firstLine (f "err"))
+      else if lines (read (f "out")) = List.tabulate (7, fn _ => "true") then ()
+      else fail ("compiler.basis-prims: the program printed " ^ read (f "out"))
+    end
+
   (* ---- a client of the compiler from Mid on (the haskell98 roadmap's M4):
      built from the layer alone (lib/compiler/mid.build), where a name of
      the elaborator does not compile; Mid's text through its list of passes,
@@ -1716,7 +1761,7 @@ struct
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+         ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither any nor flat"),
          ("names", "is wanted"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
@@ -1726,7 +1771,7 @@ struct
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is set, which no Do before lists"), ("do-unset", unset),
-           ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither unit nor flat"),
+           ("functor-view", "the primitive functor_view of type string -> int"), ("open-cast", "neither any nor flat"),
            ("names", "is wanted")]
       @ at "midcanon"
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
@@ -1736,7 +1781,7 @@ struct
            ("names", "a list of another length")]
       @ at "expand"
           [("scope", notInScope), ("mkexn-copy", payload), ("functor-view", "the primitive functor_view of type string -> int"),
-           ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
+           ("open-cast", "neither any nor flat"), poly, ("do-unset", unset)]
       @ at "shake" [("scope", notInScope), poly]
       @ at "lift" [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
       @ at "workers" [("nary", "used as a value"), ("tyargs", "abstracts over")]
@@ -2482,6 +2527,7 @@ struct
     | ["lib-net-sim-determinism"] => SOME libNetSimDeterminism
     | ["html5lib"] => SOME runHtml5libConf
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
+    | ["native-left-example", build] => SOME (fn () => nativeLeftExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -2490,6 +2536,7 @@ struct
     | ["compiler", rune] => SOME (fn () => compilerProtection rune)
     | ["compiler-lint-rules"] => SOME lintRules
     | ["compiler-pass-names"] => SOME passNames
+    | ["compiler-basis-prims"] => SOME basisPrims
     | ["compiler-mid-client"] => SOME midClient
     | ["compiler-mid-readback"] => SOME midReadback
     | ["fault-one", spec] => SOME (fn () => faultOne spec)
@@ -2944,6 +2991,13 @@ struct
                              (job (ExampleProjects.name (#build p),
                                    ["lib-rune-only-example", #build p], [], 500, 600)))
                         (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
+       tagged ["test-register-native", "component:native"]
+         (Test.requires ["native-host"]
+            (Test.describe "native-left"
+               (List.map (fn p => Components.tag (List.map libComponent (#libraries p))
+                                    (tagged (if List.exists (fn n => n = ExampleProjects.name (#build p)) leftSampled then ["check"] else ["nightly", "campaign-only"])
+                                       (job (ExampleProjects.name (#build p), ["native-left-example", #build p], [], 1500, 1200))))
+                         leftExamples))),
        tagged ["nightly", "test-lib"]
          (Test.describe "lib"
             (List.map (fn {suite, hosts, ...} =>
@@ -2987,6 +3041,7 @@ struct
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))
              :: tagged ["test"] (job ("lint-rules", ["compiler-lint-rules"], [], 800, 900))
              :: tagged ["test"] (job ("pass-names", ["compiler-pass-names"], [], 500, 600))
+             :: tagged ["test"] (job ("basis-prims", ["compiler-basis-prims"], [], 500, 600))
              :: tagged ["test"] (job ("mid-client", ["compiler-mid-client"], [], 800, 900))
              :: tagged ["test"] (job ("mid-readback", ["compiler-mid-readback"], [], 1500, 900))
              :: [tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))])),

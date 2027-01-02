@@ -28,6 +28,7 @@ struct
         | item (Code.OpLabImm (oc, l, i)) = "OpLabImm " ^ Int.toString oc ^ " " ^ Int.toString l ^ " " ^ Int.toString i
         | item (Code.Lab l) = "Lab " ^ Int.toString l
         | item (Code.Pos (a, b, c, d)) = "Pos " ^ ints [a, b, c, d]
+        | item (Code.Note _) = "Note"
       fun norm (Code.Op (oc, a)) = Code.Ops (oc, List.map Code.I a)
         | norm (Code.OpLab (oc, l)) = Code.Ops (oc, [Code.L l])
         | norm (Code.OpLabImm (oc, l, i)) = Code.Ops (oc, [Code.L l, Code.I i])

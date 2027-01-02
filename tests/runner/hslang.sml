@@ -191,7 +191,7 @@ struct
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = requires,
+     wayNeeds = Lang.wayNeeds, requires = requires,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
 
   (* ---- the 2010 suites (the haskell2010 roadmap's M1, D38 and D41): the
@@ -237,7 +237,7 @@ struct
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = requires,
+     wayNeeds = Lang.wayNeeds, requires = requires,
      selected = selected, pending = HsConformance.pending2010, programTags = programTags}
   val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers)
   val rhcShared2010 =
@@ -267,7 +267,7 @@ struct
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = requires,
+     wayNeeds = Lang.wayNeeds, requires = requires,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = tiers}
 
   val capabilities =

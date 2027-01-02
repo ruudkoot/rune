@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure D = TensorDtype
   structure C = Complex
+  structure B = FftBackend
 
   val check = Expect.that
   val twoPi = 2.0 * Math.pi
@@ -155,6 +156,110 @@ struct
           center = true, padMode = St.Reflect, onesided = true,
           limits = E.defaultLimits
         } x1)
+    end
+
+  (* The frames go to the backend that is registered (FftBackend), one whose
+     transforms are the sums themselves, each counted: as many as there are
+     frames each way, one-sided and two-sided, whole and streamed, and the
+     same numbers as the library's own; and to none for a length below its
+     least. *)
+  fun testStftBackend () =
+    let
+      val calls = ref (0, 0, 0, 0)   (* rfft, irfft, complex forward, complex inverse *)
+      (* the sum over k < n of x k * exp (sign * 2 pi i j k / n) *)
+      fun dft (n, sign, x) j =
+        let
+          fun lp (k, re, im) =
+            if k >= n then (re, im)
+            else
+              let
+                val (xr, xi) = x k
+                val t = sign * twoPi * Real.fromInt (j * k mod n) / Real.fromInt n
+                val (c, s) = (Math.cos t, Math.sin t)
+              in
+                lp (k + 1, re + xr * c - xi * s, im + xr * s + xi * c)
+              end
+        in
+          lp (0, 0.0, 0.0)
+        end
+      fun put (dst, off, count, f) =
+        List.app (fn j => let val (re, im) = f j
+                          in RealArray.update (dst, off + 2 * j, re); RealArray.update (dst, off + 2 * j + 1, im) end)
+          (List.tabulate (count, fn j => j))
+      fun complexAt (src, off) k = (RealVector.sub (src, off + 2 * k), RealVector.sub (src, off + 2 * k + 1))
+      fun sums minSize : B.backend = {
+        name = "sums", minSize = minSize,
+        fftC128 = SOME (fn {n, dir, src, srcOff, dst, dstOff} =>
+          let
+            val (r, i, f, v) = !calls
+            val sign = case dir of B.Forward => (calls := (r, i, f + 1, v); ~1.0) | B.Inverse => (calls := (r, i, f, v + 1); 1.0)
+          in put (dst, dstOff, n, dft (n, sign, complexAt (src, srcOff))) end),
+        rfftF64 = SOME (fn {n, src, srcOff, dst, dstOff} =>
+          let val (r, i, f, v) = !calls
+          in
+            calls := (r + 1, i, f, v);
+            put (dst, dstOff, n div 2 + 1, dft (n, ~1.0, fn k => (RealVector.sub (src, srcOff + k), 0.0)))
+          end),
+        irfftF64 = SOME (fn {n, src, srcOff, dst, dstOff} =>
+          let
+            val (r, i, f, v) = !calls
+            (* the other half is the conjugate of this one, from its end *)
+            fun at k = if k <= n div 2 then complexAt (src, srcOff) k
+                       else let val (re, im) = complexAt (src, srcOff) (n - k) in (re, ~im) end
+          in
+            calls := (r, i + 1, f, v);
+            List.app (fn j => RealArray.update (dst, dstOff + j, #1 (dft (n, 1.0, at) j))) (List.tabulate (n, fn j => j))
+          end),
+        fftC64 = NONE, rfftF32 = NONE, irfftF32 = NONE, dctF64 = NONE, dstF64 = NONE
+      }
+      fun counted f = (calls := (0, 0, 0, 0); let val y = f () in (y, !calls) end)
+      fun close (a, b) = T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (a, b)
+      (* of complex ones, as their real and imaginary parts one after the other *)
+      fun parts z = let val v = T.toComplex128RealVector z in T.fromRealVector ([RealVector.length v], v) end
+      fun closeC (a, b) = T.shape a = T.shape b andalso close (parts a, parts b)
+      val n = 64
+      val x = T.fromList D.f64 ([n], deterministicF64 (0w903, n))
+      fun sOpts onesided : St.stft_opts = {
+        nFft = 16, hopLength = 4, winLength = NONE, window = W.Hann, windowSym = W.Periodic,
+        center = true, padMode = St.Reflect, onesided = onesided, limits = E.defaultLimits
+      }
+      fun iOpts onesided : St.istft_opts = {
+        nFft = 16, hopLength = 4, winLength = NONE, window = W.Hann, windowSym = W.Periodic,
+        center = true, onesided = onesided, length = SOME n, nolaTol = 1.0e~12, limits = E.defaultLimits
+      }
+      fun through (onesided, minSize) =
+        B.withBackend (sums minSize) (fn () =>
+          let
+            val (z, forward) = counted (fn () => St.stft (sOpts onesided) x)
+            val (y, back) = counted (fn () => St.istft (iOpts onesided) z)
+          in (z, forward, y, back) end)
+      val (z1, forward1, y1, back1) = through (true, 16)
+      val frames = List.nth (T.shape z1, 1)
+      val (z2, forward2, y2, back2) = through (false, 16)
+      val (_, forward3, y3, back3) = through (true, 17)
+      val (streamed, both) =
+        B.withBackend (sums 16) (fn () =>
+          counted (fn () =>
+            let
+              val ana = St.StftStream.initAnalyzer (sOpts true)
+              val syn = St.StftStream.initSynthesizer (iOpts true)
+              val a1 = St.StftStream.pushSynthesize syn (St.StftStream.pushAnalyze ana x)
+              val a2 = St.StftStream.pushSynthesize syn (St.StftStream.flushAnalyze ana)
+              val a3 = St.StftStream.flushSynthesize syn
+            in
+              T.slice (T.concat {axis = 0} [a1, a2, a3], [T.Range {start = SOME 0, stop = SOME n, step = NONE}])
+            end))
+    in
+      check ("STFT / ISTFT one-sided by a registered backend",
+        forward1 = (frames, 0, 0, 0) andalso back1 = (0, frames, 0, 0)
+        andalso closeC (z1, St.stft (sOpts true) x) andalso close (y1, x));
+      check ("STFT / ISTFT two-sided by a registered backend",
+        forward2 = (0, 0, frames, 0) andalso back2 = (0, 0, 0, frames)
+        andalso closeC (z2, St.stft (sOpts false) x) andalso close (y2, x));
+      check ("STFT / ISTFT below a backend's least length",
+        forward3 = (0, 0, 0, 0) andalso back3 = (0, 0, 0, 0) andalso close (y3, x));
+      check ("StftStream by a registered backend",
+        both = (frames, frames, 0, 0) andalso close (streamed, x))
     end
 
   (* ---- 2. CQT / ICQT / VQT & Mel / MFCC / Delta ---- *)
@@ -574,6 +679,7 @@ struct
   val tests =
     Test.describe "fft/stft-spectral"
       [Test.it "stft-istft-stream-griffinlim-reassigned" (wrapDiag testStftAndStream),
+       Test.it "stft-backend" (wrapDiag testStftBackend),
        Test.it "cqt-vqt-icqt-mel-mfcc-delta" (wrapDiag testCqtAndMelMfcc),
        Test.it "periodogram-welch-csd-coherence-multitaper-ls" (wrapDiag testSpectralEstimation),
        Test.it "hilbert-cepstrum-unwrap-resample-descriptors" (wrapDiag testAnalyticCepstrumResampleDescriptors),

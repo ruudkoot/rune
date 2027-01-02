@@ -788,7 +788,10 @@ what `Runtime.stats` says is live.
   is in a card the barrier marked, and that no slot of the stack below its
   watermark holds one (and in `runevm` that the return barrier is at the
   watermark); a failure is a message naming the
-  collection and status 2. `make test-heap` runs the language's tests so,
+  collection and status 2. It walks the whole heap each time, a minor
+  collection's too, so a run takes the longer the smaller the nursery is
+  beside the heap: most under `--gc low-pause`, whose nursery stays as it
+  is. `make test-heap` runs the language's tests so,
   with a heap of 64 KiB and a nursery of 8 KiB. Under it, as in the
   sanitiser builds, a primitive of rhc's raw-address family that would
   read or write the heap's chunks, the value stack or the frames is a
@@ -3300,6 +3303,11 @@ debug loop is a loop of its own.
   in (`Debugger.step_of`): the others go on where that one gives the worker
   away, and a step does not stop in them. A breakpoint, a pause and a raise
   stop whichever fiber comes there.
+* **Callbacks.** A callback from C, which has an interpreter of its own
+  ([ffi/callbacks.md](ffi/callbacks.md)), runs in the debug loop while debug
+  mode is on: what stops elsewhere stops in it, and a step out of it stops in
+  what called C. No unit is loaded there, so that the REPL says no variable
+  and evaluates nothing at such a stop (`vm-files/callback`).
 
 `tests/repl/debug.in` stops a program at every mode of the JIT and wants the
 same frames and values; `tests/terminal/repl-debug.script` pauses a loop

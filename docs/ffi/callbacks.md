@@ -46,7 +46,11 @@ driver reentry. The register callback interpreter cannot tier up, perform
 OSR, invalidate code, rebuild a JIT program, or change executable pages.
 A callback of a native program (`rune --native`) runs in that interpreter
 too, on the bytecode the image or the executable carries beside its code; it
-never enters native code. Unit loading and changes to debugger mode are rejected before
+never enters native code. In debug mode ([runtime.md](../runtime.md), *The
+debugger*) the callback runs in the debug loop instead, so that a breakpoint,
+a step or a raise stops in it; where debug mode begins or ends while it runs,
+the one loop takes over from the other inside the scope. Unit loading and
+changes to debugger mode are rejected before
 state changes while a callback scope is active. Save, restore and fork
 already reject live foreign resources before changing state. User interrupts
 are deferred until native control returns: `Runtime.maskInterrupt` is on when

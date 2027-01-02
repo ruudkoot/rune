@@ -521,9 +521,6 @@ struct
                   in List.app spill (Array.sub (liveIn, Array.sub (blockOf, i))); handlers (ls, vs) end
               | handlers ([], vs) = ignore (before' (n0, vs))
           in handlers (msort (fn (a, b) => labelAt (#labels lo, a) < labelAt (#labels lo, b)) handlerLabs, crossing) end
-      (* the variant of the -O0 allocator (D25 C, measured in M14 and not
-         taken): every value live into a block spilled, the scan left with
-         the blocks' own *)
       val () = fits ()
       (* what a scan that gives up starts again from, without reloads kept
          for later uses *)

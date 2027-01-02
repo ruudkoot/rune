@@ -10,6 +10,19 @@ struct
   (* An operand of Ops: a number, or a label whose offset it is. *)
   datatype operand = I of int | L of int
 
+  (* What the variables of Low have to do with the registers of the
+     instructions after it, up to the next: Regs says it where the check of
+     the code reads it (noting; RegVerify). A variable is its number in its
+     function. A note is no code, and none is left once the stage's check has
+     run (unnoted). *)
+  datatype note =
+      Takes of int * (int * int) list     (* as the function begins: how many variables it has, and
+                                             each register a parameter is in, with the parameter *)
+    | Reads of (int * int) list           (* they read each register for the variable *)
+    | Makes of int * int                  (* they leave the variable in the register *)
+    | Gives of (int * int * int) list     (* a jump's arguments are where they go: each register
+                                             holds the third, and is the second from here on *)
+
   datatype item =
       Op of int * int list                (* opcode, immediate operands *)
     | Ops of int * operand list           (* opcode, operands of which any may be a label *)
@@ -18,6 +31,7 @@ struct
     | Lab of int
     | Pos of int * int * int * int        (* file, line, column of what follows, and the inlined
                                              frames it is in (inlineIdx) *)
+    | Note of note
 
   (* The bytes an item takes in the code (Emit) *)
   fun itemSize (Op (_, args)) = 1 + 4 * List.length args
@@ -26,6 +40,7 @@ struct
     | itemSize (OpLabImm _) = 9
     | itemSize (Lab _) = 0
     | itemSize (Pos _) = 0
+    | itemSize (Note _) = 0
 
   (* What the register target says of a function beside its code
      (docs/bytecode.md, The representations; docs/plans/jit.md, M8): its
@@ -56,6 +71,18 @@ struct
   type program = {consts : const list, nglobals : int, funcs : func list, files : string list,
                   inlines : (string * int * int * int * int) list, nlabels : int, globalReps : int list,
                   expects : expects}
+
+  (* whether the code being made is to have notes, and a program without
+     them *)
+  val noting = ref false
+  val () = CompilerState.cellRoot ("Code.noting", noting)
+  fun isNote (Note _) = true
+    | isNote _ = false
+  fun unnotedFunc ({id, nlocals, code, name, meta} : func) : func =
+    {id = id, nlocals = nlocals, code = List.filter (not o isNote) code, name = name, meta = meta}
+  fun unnoted ({consts, nglobals, funcs, files, inlines, nlabels, globalReps, expects} : program) : program =
+    {consts = consts, nglobals = nglobals, funcs = List.map unnotedFunc funcs, files = files, inlines = inlines,
+     nlabels = nlabels, globalReps = globalReps, expects = expects}
 
   (* ---------------------------------------------------------------- *)
   (* The tables of the program being made.                              *)
@@ -247,17 +274,18 @@ struct
     | Lab l => "  L" ^ Int.toString l ^ ":"
     | Pos (f, l, c, i) =>
         "  ; " ^ Int.toString f ^ ":" ^ Int.toString l ^ ":" ^ Int.toString c ^ (if i = 0 then "" else " inlined " ^ Int.toString i)
+    | Note _ => ""   (* (none is shown: dump) *)
 
   (* The instructions of a program, for --pass-stats. *)
   fun size ({funcs, ...} : program) : int =
     List.foldl (fn ({code, ...} : func, n) =>
-                  List.foldl (fn (Lab _, n) => n | (Pos _, n) => n | (_, n) => n + 1) n code) 0 funcs
+                  List.foldl (fn (Lab _, n) => n | (Pos _, n) => n | (Note _, n) => n | (_, n) => n + 1) n code) 0 funcs
 
   fun dump (p : program) : string =
     let
-      fun const (c, (acc, i)) = ("const " ^ Int.toString i ^ " = " ^ Literal.toString c ^ "\n" :: acc, i + 1)
+      fun const (c, (acc, i)) = ("const " ^ Int.toString i ^ " = " ^ Literal.toKindString c ^ "\n" :: acc, i + 1)
       val cs = String.concat (List.rev (#1 (List.foldl const ([], 0) (#consts p))))
       val fs = String.concat (List.map (fn f => "function " ^ Int.toString (#id f) ^ " " ^ #name f ^ " (locals " ^ Int.toString (#nlocals f) ^ ")\n" ^
-                                           String.concat (List.map (fn it => itemToString it ^ "\n") (#code f))) (#funcs p))
+                                           String.concat (List.map (fn it => itemToString it ^ "\n") (#code (unnotedFunc f)))) (#funcs p))
     in cs ^ "globals " ^ Int.toString (#nglobals p) ^ "\n" ^ fs end
 end
