@@ -128,6 +128,17 @@ struct
         if String.isPrefix " " l andalso String.isSubstring "\t; " l then
           Option.map (fn pc => (pc, hd (String.tokens Char.isSpace (after "\t; " l) @ [""]))) (StringCvt.scanString (Int.scan StringCvt.DEC) l)
         else NONE) (lines (read (dir ^ "/disasm.out"))))
+      (* and of each function's first instruction *)
+      val firsts =
+        let
+          fun one (l, (begun, found)) =
+            if String.isPrefix "function " l then (SOME (numberAt (after "function " l)), found)
+            else
+              case begun of
+                SOME id => if String.isPrefix " " l then (NONE, (id, if String.isSubstring "\t; " l then hd (String.tokens Char.isSpace (after "\t; " l) @ [""]) else "") :: found)
+                           else (begun, found)
+              | NONE => (begun, found)
+        in Vector.fromList (List.rev (#2 (List.foldl one (NONE, []) (lines (read (dir ^ "/disasm.out")))))) end
 
       (* .symtab: one symbol for each function, its name and index, from
          where every call of it passes to its end; and one of what comes
@@ -237,12 +248,20 @@ struct
                         ^ (case foreign of (_, p) :: _ => placeOf p | [] => ""))
 
       (* each landing, which a frame waits at, has the place its trace names,
-         the instruction's before its pc; code of no position has none *)
+         the instruction's before its pc; code of no position has none. The
+         landing of an entry, which code made for fibers has where it asks
+         for room, is of the place where the function begins, as the entry
+         is, and its trace names the first instruction, as the bytecode's
+         does. *)
+      fun entered (id, p, want) =
+        Option.map placeOf (placeAt (addressOf (id, entryOf id))) = SOME (placeOf p) andalso
+        (case floorOf (firsts, id, op <) of SOME (k, first) => k = id andalso first = want | NONE => false)
       val () = List.app (fn (id, offset, pc) =>
                  case (placeAt (addressOf (id, offset)), floorOf (places, pc - 1, op <)) of
                    (SOME p, SOME (_, want)) =>
-                     require (placeOf p = want, "function " ^ Int.toString id ^ " +" ^ Int.toString offset ^ " (pc " ^ Int.toString pc
-                                                ^ ") is of " ^ placeOf p ^ ", the bytecode's of " ^ want)
+                     require (placeOf p = want orelse entered (id, p, want),
+                              "function " ^ Int.toString id ^ " +" ^ Int.toString offset ^ " (pc " ^ Int.toString pc
+                              ^ ") is of " ^ placeOf p ^ ", the bytecode's of " ^ want)
                  | (SOME p, NONE) => raise Check ("a landing of " ^ placeOf p ^ " where the bytecode has no line")
                  | (NONE, _) => ()) landings
 

@@ -124,6 +124,22 @@ struct
                   SOME p => p
                 | NONE => if long then past () else (case freeOf [(cstart, cend)] of SOME p => p | NONE => past ()))
         end
+      (* an entry's, of whose position, the function's, the bytecode has no
+         instruction as a rule: one of the first instruction's position, by
+         which a trace names the line that the bytecode's does; past the code
+         it would name the next function's *)
+      fun entryPc k =
+        let
+          fun first j = if j >= Vector.length positions then NONE
+                        else case List.find (fn (s, _) => s = cstart) (runsOf j) of SOME run => SOME run | NONE => first (j + 1)
+        in
+          case free k of
+            SOME _ => landPc k
+          | NONE =>
+              (case first 0 of
+                 NONE => landPc k
+               | SOME (s, e) => (case freeOf [(if long then s + 1 else s, e)] of SOME p => take p | NONE => landPc k))
+        end
       (* the line table's rows: a label where the position is another than
          the row's before, the last first *)
       val rows : (int * Low.pos option) list ref = ref []
@@ -247,7 +263,7 @@ struct
           fun leaving (kind, top, live as (mask, set), helper, arg, post) =
             let
               val at = N.label b
-              val pc = landPc orig
+              val pc = case kind of Entry => entryPc orig | _ => landPc orig
             in
               N.leaLabel (seq (), M.cArg arg, at);
               N.movRI (seq (), M.cArg (arg + 1), IntInf.fromInt pc);
