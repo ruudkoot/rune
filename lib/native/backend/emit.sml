@@ -33,7 +33,7 @@ struct
 
   val slotSize = NativeLayout.VALUE_SIZE
   (* most: the most arguments a call of the function passes *)
-  fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, positions : Low.pos option vector,
+  fun emitFunc (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, {number, position = places} : places,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
       val b = N.new ()
@@ -68,8 +68,17 @@ struct
          function is keyed by (outside the function's code where its
          position's runs have none left) *)
       val (cstart, cend) = #codeRange info fid
-      fun runsOf k = #pcRegions info (fid, if k >= 0 andalso k < Vector.length positions then Vector.sub (positions, k)
-                                           else NONE)
+      (* the number of the place the selection's item k is of, ~1 for none, and the place of a number, each's runs of pcs looked up once *)
+      fun placeOf k = if k >= 0 andalso k < Vector.length number then Vector.sub (number, k) else ~1
+      fun placeAt p = if p < 0 then NONE else Vector.sub (places, p)
+      val runs : (int * int) list option array = Array.array (Vector.length places + 1, NONE)
+      fun runsOf k =
+        let val p = placeOf k
+        in
+          case Array.sub (runs, p + 1) of
+            SOME rs => rs
+          | NONE => let val rs = #pcRegions info (fid, placeAt p) in Array.update (runs, p + 1, SOME rs); rs end
+        end
       fun pcAt k = case runsOf k of (s, _) :: _ => s + 1 | [] => cstart + 1
       val taken = ref (IntMap.empty : unit IntMap.map)
       (* a pc of the runs that no landing or sync has *)
@@ -134,7 +143,7 @@ struct
          it would name the next function's *)
       fun entryPc k =
         let
-          fun first j = if j >= Vector.length positions then NONE
+          fun first j = if j >= Vector.length number then NONE
                         else case List.find (fn (s, _) => s = cstart) (runsOf j) of SOME run => SOME run | NONE => first (j + 1)
         in
           case free k of
@@ -150,10 +159,17 @@ struct
       fun samePlace (NONE : Low.pos option, NONE : Low.pos option) = true
         | samePlace (SOME ({start = a, file = f, ...}, _), SOME ({start = b, file = g, ...}, _)) = a = b andalso f = g
         | samePlace _ = false
-      fun position p =
-        case !rows of
-          (_, q) :: _ => if samePlace (p, q) then () else rows := (here (), p) :: !rows
-        | [] => rows := [(here (), p)]
+      val lastPlace = ref ~2   (* the number of the last place told, which the last row is of *)
+      fun position n =
+        if n = !lastPlace then ()
+        else
+          let val p = placeAt n
+          in
+            lastPlace := n;
+            case !rows of
+              (_, q) :: _ => if samePlace (p, q) then () else rows := (here (), p) :: !rows
+            | [] => rows := [(here (), p)]
+          end
       (* The bytes the code has on the machine stack: what is pushed or
          taken off by the instructions emitted, told at a label a jump goes
          to by the jump, and nothing known (and nothing told) between a jump
@@ -215,7 +231,7 @@ struct
         in take (); active := List.filter (fn v => Array.sub (stop, v) >= 2 * i) (!active) end
       (* what item i (the selection's item orig) emits, a refusal saying which *)
       fun at (i, orig, th) =
-        (position (if orig >= 0 andalso orig < Vector.length positions then Vector.sub (positions, orig) else NONE); th ())
+        (position (placeOf orig); th ())
         handle Unsupported s => raise Unsupported (s ^ ", in item " ^ Int.toString i ^ " (selected as " ^ Int.toString orig ^ ")")
       fun envFor (i, orig, usub, dsub, defs, temps, none) =
         let
@@ -323,7 +339,7 @@ struct
             case List.find (fn (k, _) => k = key) (!shares) of
               SOME (_, l) => l
             | NONE => let val l = N.label b
-                      in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
+                      in shares := (key, l) :: !shares; slows := (l, fn () => (position ~1; th ())) :: !slows; l end
           fun table ls = let val l = N.label b in tables := (i, l, ls) :: !tables; l end
           (* the first nargs slots *)
           fun arguments nargs : live =
@@ -365,7 +381,7 @@ struct
       val () = drain ()
       (* the tables after the code: their room, which the labels' places fill *)
       val tables = List.rev (!tables)
-      val codeEnd = if null tables then NONE else (position NONE; SOME (here ()))
+      val codeEnd = if null tables then NONE else (position ~1; SOME (here ()))
       val () = List.app (fn (_, l, ls) => M.table (b, l, Vector.length ls)) tables
       val {code, fixups, labelOffset} = M.finish b
       val () = List.app (fn f => if isSome (M.named f) then () else unsup "a jump to a label never bound") fixups

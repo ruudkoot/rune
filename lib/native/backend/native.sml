@@ -23,10 +23,10 @@ struct
      return area its convention has registers for, and how its landings lie
      (NATIVE_MACHINE), and the flag its images carry (aot.c). *)
   type ('env, 'fixup) machine =
-    {select : progInfo * L.func -> {items : 'env item vector, positions : L.pos option vector, handlers : int list, nblocks : int},
+    {select : progInfo * L.func -> {items : 'env item vector, positions : places, handlers : int list, nblocks : int},
      spills : 'env NativeAlloc.target,
      fresh : unit -> unit,
-     emit : progInfo * int * int * int * (int -> bool) * L.pos option vector * 'env NativeAlloc.alloc -> 'fixup fnOut,
+     emit : progInfo * int * int * int * (int -> bool) * places * 'env NativeAlloc.alloc -> 'fixup fnOut,
      layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
                                     helpers : (int * string) list, reals : (int * int) list, slotBase : int,
                                     slotRefs : NativeObject.slot_reference list},
@@ -49,7 +49,8 @@ struct
   (* a position as Regs puts it into the code (Code.Pos: the file's index,
      line, column, the inlined frames' index), looked up and never added:
      NONE where the tables have it not *)
-  fun posKey ((sp, frames) : L.pos) : string option =
+  type key = int * int * int * int
+  fun posKey ((sp, frames) : L.pos) : key option =
     let
       fun file name = StringMap.find (!Code.fileIndex, name)
     in
@@ -57,10 +58,16 @@ struct
         NONE => NONE
       | SOME (fl, line, col) =>
           case (file fl, Code.inlineFound frames) of
-            (SOME f, SOME i) => SOME (keyOf (f, line, col, i))
+            (SOME f, SOME i) => SOME (f, line, col, i)
           | _ => NONE
     end
-  and keyOf (f, line, col, i) = String.concatWith ":" (List.map Int.toString [f, line, col, i])
+  (* the runs of pcs that a function's bytecode has of each position, in their order, in buckets by a hash of the position *)
+  type regions = (key * (int * int) list ref) list array
+  fun bucket (table : regions, (f, line, col, i) : key) =
+    ((line mod 65536) * 61 + (col mod 65536) * 7 + i mod 65536 * 3 + f mod 65536) mod Array.length table
+  fun runsAt (table : regions, k as (f, line, col, i) : key) : (int * int) list ref option =
+    Option.map #2 (List.find (fn ((f', line', col', i'), _) => line' = line andalso col' = col andalso i' = i andalso f' = f)
+                             (Array.sub (table, bucket (table, k))))
 
   (* Results in registers (D29 B): a function whose callers read places
      of the return area past its first result (Extra) gives the first four
@@ -174,15 +181,23 @@ struct
           fun walk ([], at, cur, acc) = close (cur, at, acc)
             | walk (it :: rest, at, cur, acc) =
                 case it of
-                  Code.Pos p => walk (rest, at, SOME (keyOf p, at), close (cur, at, acc))
+                  Code.Pos p => walk (rest, at, SOME (p, at), close (cur, at, acc))
                 | _ => walk (rest, at + Code.itemSize it, cur, acc)
           and close (SOME (k, s), e, acc) = if e > s then (k, (s, e)) :: acc else acc
             | close (NONE, _, acc) = acc
         in
-          List.foldl (fn ((k, r), m) => StringMap.insert (m, k, r :: (case StringMap.find (m, k) of SOME rs => rs | NONE => [])))
-                     StringMap.empty (walk (items, off, NONE, []))
+          let
+            val runs = walk (items, off, NONE, [])
+            val table : regions = Array.array (List.length runs + 1, [])
+          in
+            List.app (fn (k, r) =>
+                        case runsAt (table, k) of
+                          SOME rs => rs := r :: !rs
+                        | NONE => let val b = bucket (table, k) in Array.update (table, b, (k, ref [r]) :: Array.sub (table, b)) end) runs;
+            table
+          end
         end
-      val last = ref (~1, StringMap.empty)
+      val last = ref (~1, Array.array (1, []) : regions)
       fun regions g =
         if #1 (!last) = g then SOME (#2 (!last))
         else case (IntMap.find (codes, g), IntMap.find (ranges, g)) of
@@ -200,7 +215,7 @@ struct
        pcRegions = fn (g, po) =>
                      case (po, regions g) of
                        (SOME p, SOME m) => (case posKey p of
-                                              SOME k => (case StringMap.find (m, k) of SOME rs => rs | NONE => [])
+                                              SOME k => (case runsAt (m, k) of SOME rs => !rs | NONE => [])
                                             | NONE => [])
                      | _ => []}
     end
@@ -248,7 +263,7 @@ struct
     in Array.update (phases, k, Array.sub (phases, k) + (!Pass.instructions () - i0)); r end
 
   (* a function selected and allocated, with the vregs' state its emission reads *)
-  type 'env made = {fid : int, alloc : 'env NativeAlloc.alloc, nblocks : int, most : int, lowOps : int, positions : L.pos option vector,
+  type 'env made = {fid : int, alloc : 'env NativeAlloc.alloc, nblocks : int, most : int, lowOps : int, positions : places,
                vstate : cls array * int array * bool array * int, handlers : int list, nparams : int}
 
   (* the most arguments a call of the function passes, whose places are

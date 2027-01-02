@@ -263,6 +263,11 @@ struct
      callee's among it, begins past them. *)
   fun frameSlots (nslots, nraw) = Int.max (Int.max (nslots, nraw), 1)
 
+  (* The places in the source that a function's items are of: each item's
+     number, and by it the position. An item's is the last L.At before it, so
+     that a run of items has one number. *)
+  type places = {number : int vector, position : Low.pos option vector}
+
   (* What the collector is told of a frame: which of its first 64 slots are
      live, a mask, and of the others in a set as the image has it
      (NativeImage.set), of no numbers where the frame has no more; whether

@@ -39,9 +39,13 @@ struct
 
   val items : item list ref = ref []
   (* where each item came from, as Regs places its code: the position of the
-     last At before it, the blocks in order, from the function's own *)
-  val here : L.pos option ref = ref NONE
-  val positions : L.pos option list ref = ref []
+     last At before it, the blocks in order, from the function's own; the
+     places, the last first, the number of the last, and each item's
+     (NativeItems.places) *)
+  val places : L.pos option list ref = ref []
+  val here = ref ~1
+  val positions : int list ref = ref []
+  fun setHere p = (places := p :: !places; here := !here + 1)
   fun emitI it = (items := it :: !items; positions := !here :: !positions)
 
   (* a copy, and an int's payload tagged (rd := 2 rs + 1), a source before its destination *)
@@ -261,9 +265,9 @@ struct
     in N.cmp32MI (#seq e (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl); #bind e back end
 
   fun selectFunc (info : progInfo, f : L.func)
-      : {items : item vector, positions : L.pos option vector, handlers : int list, nblocks : int} =
+      : {items : item vector, positions : places, handlers : int list, nblocks : int} =
     let
-      val () = (items := []; positions := []; here := Option.map (fn sp => (sp, [])) (#pos f))
+      val () = (items := []; positions := []; places := []; here := ~1; setHere (Option.map (fn sp => (sp, [])) (#pos f)))
       val fibers = #fibers info
       (* what a room check promises of the stack past the address it compares (vm_slack, vm.h) *)
       val slack = if fibers then NL.NATIVE_FIBER_SLACK else NL.NATIVE_SLACK
@@ -2516,14 +2520,14 @@ struct
           List.app (fn L.Def (x, oper) => if x = skip then () else operation (x, oper)
                      | L.Push l => (newArray := NONE; push l)
                      | L.Pop => emitI (withKind (plain ("pop", [], [], false, fn Env e => M.decrement (#seq e (), VMR, NL.VM_HP)), Pop))
-                     | L.At p => here := SOME p) instrs;
+                     | L.At p => setHere (SOME p)) instrs;
           transfer (i, t, fused)
         end
       val _ = List.foldl (fn (b, i) => (block (i, b); i + 1)) 0 blocks
       val its = Vector.fromList (List.rev (!items))
-      val ps = Vector.fromList (List.rev (!positions))
+      val ps = {number = Vector.fromList (List.rev (!positions)), position = Vector.fromList (List.rev (!places))}
     in
-      items := []; positions := [];
+      items := []; positions := []; places := [];
       {items = its, positions = ps, handlers = handlerBlocks, nblocks = nblocks}
     end
 end
