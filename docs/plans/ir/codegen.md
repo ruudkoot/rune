@@ -21,10 +21,10 @@ and need no IR of LLVM's kind for it (E1, E7, E16) [counted; x86-64, one tree at
 - **Right first** (M1, M3, M4). The faults of master, and five gaps in its tests. Then a check of what the allocator
   made, and an interpreter of `Low` fed with random programs, before the passes that they judge: the prototypes made
   wrong code at least twelve times, and four of those passed all of `tests/lang`.
-- **Native code for all of a native program** (M20, by D29, the owner's). No function of an SML program is left to the
-  JIT or the interpreter because the back end cannot make it, nor is one run there because of how it is entered. Today
-  loops with many reals are, the top level of large programs, callbacks from C, closures given more arguments than they
-  take, and the first step of each fiber.
+- **Native code for all of a native program** (M20, by D29, the owner's). No function of a program is left to the JIT or
+  the interpreter because the back end cannot make it, nor is one run there because of how it is entered. Today loops
+  with many reals are, the top level of large programs, callbacks from C, closures given more arguments than they take,
+  the first step of each fiber, and whatever makes, forces or updates a suspension, which is most of a Haskell program.
 - **Cheaper compiles** (M2): the native stage at 0.79 of its VM instructions, for the same code (E4).
 - **Selection by rules, layout, one allocator with all its parts** (M5 to M8): 16% of the instructions of MLton's
   programs, 18% with what a datatype says at a test (E8, E7).
@@ -58,8 +58,8 @@ onto master `15237642c4`, *the base*, 1,149 commits later, in which `concurrent-
 143) and `audit1` (144) are complete. Every `path:line` is at the pin unless it says *at the base*. What is cited of
 `concurrent-runtime` is of its branch at `31eae724cc`. What the experiments built is kept as patches against the pin.
 
-**All decisions are taken.** The owner on 2027-01-01: D1 to D26 as recommended, D29 new. D27 and D28 were taken on
-2026-12-26. Four of them say more than yes:
+**All decisions are taken.** The owner on 2027-01-01: D1 to D26 as recommended, D29 new, which took in suspensions on
+2027-01-02. D27 and D28 were taken on 2026-12-26. Four of them say more than yes:
 - D17 and D16: no third tier, and no 64-bit numbers raw in objects, although both were in the scope;
 - D4 relaxes a rule of `AGENTS.md` (the sequences of opened operations are written in SML), from the day M13 lands;
 - D20 changes `concurrent-runtime`'s D62 (the stack VM as a reference) and lowers what the coverage guard counts: its
@@ -126,7 +126,8 @@ On 2027-01-01, before the work began, word for word:
 > * i take all the decisions as you recommended
 > * we found several instanced where native code is falling back to the jit. these need to be fixed in this roadmap as well. in native code the jit is for dynamically loaded code, not a fallback for cased the native code generator cannot handle
 
-and, a little later: "sorry just rune/sml97, we can leave the other front-end for other roadmap". Both are D29.
+and, a little later: "sorry just rune/sml97, we can leave the other front-end for other roadmap". On 2027-01-02, after
+the work had begun: "please have suspensions working in native code too". All three are D29.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -5668,7 +5669,7 @@ recommended, on 2027-01-01. **Bold** in the table: those that the owner gave.
 | D26 | verification | seven layers: lints, the allocation's check, no refusals, random programs, the interpreter, mutants, z3 on rules | M3, M4, M20 |
 | D27 | order with `concurrent-runtime` | **it is complete first** | |
 | D28 | faults of master | **all planned here** | M1 |
-| D29 | functions without native code | **none in a program of `rune`'s; the JIT runs what is loaded while the program runs** | M20, M14 |
+| D29 | functions without native code | **none in a program of `rune`'s or of `rhc`'s; the JIT runs what is loaded while the program runs** | M20, M14 |
 
 ### D1. How many IRs below `Low`
 
@@ -6550,8 +6551,10 @@ Lands in M1, and where *Defects of master* names a later milestone.
 word (`docs/native.md`, *Another engine*). Is that how a native program should be?
 
 **Decided (the owner, 2027-01-01):** no. In a native program the JIT is for code that is loaded while the program runs.
-It is no fallback for what the native code generator cannot handle. This holds for `rune` and SML here; the other front
-ends are left to other roadmaps (N10).
+It is no fallback for what the native code generator cannot handle. This held for `rune` and SML alone at first. On
+2027-01-02 the owner added suspensions, which are Haskell's: so it holds for the programs of `rhc` too, where nothing
+else was refused (below, i). What is left to other roadmaps is the support layers of Prolog, Scheme and Common Lisp,
+which are linked as bytecode and never reach the back end (N10).
 
 **What falls back today,** at the base [counted; `results/F1`]. `--count` and `--jit-stats` of a native run say what was
 interpreted and what the JIT compiled; `RUNE_NATIVE_STATS=2` says what the back end refused.
@@ -6566,6 +6569,7 @@ interpreted and what the JIT compiled; `RUNE_NATIVE_STATS=2` says what the back 
 | f | what runs after an uncaught exception | entered as a callback is (`vm_last_words`, `runtime/callback.c:47`) | 1 program of `tests/lang` |
 | g | units from a store | `rune --units --native` is refused, and a link has no native code of a unit (`src/driver/main.sml:2022`) | by reading |
 | h | an image read at the start (`--restore`), even of the program itself, if its code returns results in registers | `runtime/register/jit/aot.c:584` | by reading |
+| i | a function that makes, forces, claims or updates a suspension | the back end has no code for the five primitives `thunk_*` (`lib/native/backend/select.sml:1949` at the base) | Haskell: 3,150 of the 3,660 functions of ten programs of `tests/hs`, and no function there for another reason (`results/F2`, 2027-01-02); in SML only tests that name the primitives, `tests/aot/deepapply.sml` and 24 of `tests/fibers` |
 
 **In all:** of the 284 programs that the libraries' examples and tests build at `-O1`, 79 have a function without native
 code, 99 functions of 745,796 [counted]. MLton's 48 programs, the 17 of `tests/perf` and the compiler (12,740
@@ -6595,6 +6599,10 @@ other programs that a running program loads (until M15 for units that bring nati
   code back. *No engine calls another* (`AGENTS.md`) stays true of the JIT: a callback is a new delimiter on C's stack
   as it is now.
 - *g, h:* in M14, with the store's native code and with the frames of images.
+- *i:* the five primitives get native code. The JIT has all of them in line, over the macro-assembler from which the back
+  end's sequences are generated, so what they do to an object is written once already. New is the force, which is a test
+  and, where the suspension has not run yet, a call of other native code. In the median of 26 programs of nofib 49
+  suspensions are made for 121 forces (`docs/performance.md`, *The Haskell base*): three in five find a value at least.
 - *The rest* of the back end's refusals are read one by one. Each is either mended too, or cannot happen and becomes an
   internal error that names itself.
 
@@ -6611,6 +6619,8 @@ refusal stays a fallback.
 **What would reopen it.** A machine on which some function cannot be made at all.
 
 Lands in M20, and g and h in M14.
+
+**Changed since:** (i) was left to N10 until 2027-01-02.
 
 ## Milestones
 
@@ -6635,7 +6645,7 @@ first.
 | # | Title | After | Gain expected | Size, lines [estimate] |
 |---|---|---|---|---|
 | M1 | Defects of master | at once | right results | 500 |
-| M20 | Native code for all of a native program | at once; its *b* beside M2 | nothing falls back: loops of (a) 0.7 of tier 2 [inferred] | 1,000 |
+| M20 | Native code for all of a native program | at once; its *b* beside M2 | nothing falls back: loops of (a) 0.7 of tier 2 [inferred] | 1,600 |
 | M2 | The back end's compile time | at once | -11% of a native compile | 900 |
 | M3 | The allocation's check, and planted faults | M1, M20 | none: a check | 600 |
 | M4 | An interpreter of `Low`, and random programs | M1 | none: a check | 1,100, and 900 generated |
@@ -6689,7 +6699,7 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
   `lib/basis/int.sml`, `real.sml`, `lib/tensor/tensor_storage.sml`, `lib/fft/stft.sml`; `Makefile`,
   `tests/runner/oracles.sml`, `tests/opt/prims.sml`; `docs/`.
 
-### M20. Native code for all of a native program (D29; about 1,000 lines [estimate]; at once, its step 2 beside M2)
+### M20. Native code for all of a native program (D29; about 1,600 lines [estimate]; at once, its step 2 beside M2)
 
 * **What:** in this order; each step takes its programs off the list of M1 that says what is refused or interpreted.
   1. **Moves of any number of values** (D29 a): in a jump, a jump back and a call of the function itself, sources and
@@ -6704,27 +6714,44 @@ The gains do not add up exactly: E7's table (*The experiments*) has M5 to M8 and
      loaded later and needs more of them gets them as now.
   4. **Callbacks from C, and what runs after an uncaught exception** (D29 e, f): the callback's loop enters native code.
      What a callback may not do stays as it is: no compiling, no code taken back, no wait.
-  5. **What is left of the refusals,** each of the back end's places read: mended, or an internal error.
-  6. **A refusal ends the compile,** with the function's name and the reason, in a program of `rune`'s. A front end
-     that has functions which the back end cannot make says so, and keeps today's way (N10).
-  7. **The test:** a native run interprets nothing and compiles nothing, over the programs that *Testing* names.
-* **What does not land:** suspensions and the support layers (N10); units from a store and images (M14); code for what
-  is typed (M15); a VM without the JIT.
+  5. **Suspensions** (D29 i): native code for the five primitives, on x86-64 and AArch64.
+     - *Made:* the fresh closure becomes a suspension by its header; one that captures nothing is copied first.
+     - *Forced:* an immediate, or an object that is no suspension, is the value; an updated one holds it; a selector asks
+       C and is tested again; any other is called as a closure is, returns to a landing, and gives its result.
+     - *Claimed and updated:* the code of a suspension writes the header of its own closure, and its value through the
+       barrier. Where fibers own suspensions, where somebody waits for one and while a cycle marks, C does it as in tier
+       2. Code made for fibers takes the claim that holds among several workers.
+     - *A raise* out of a suspension's code leaves it as in the other engines. Where suspensions run again (lazy ML's,
+       `Program.reruns`) what a fiber holds as it leaves stays the C's.
+     Every sequence comes out of `masm.c` (`make templates`), none is written in the back end.
+  6. **What is left of the refusals,** each of the back end's places read: mended, or an internal error.
+  7. **A refusal ends the compile,** with the function's name and the reason, whatever the front end.
+  8. **The test:** a native run interprets nothing and compiles nothing, over the programs that *Testing* names.
+* **What does not land:** the support layers of `rprolog`, `rscheme` and `rlisp` (N10); units from a store and images
+  (M14); code for what is typed (M15); a VM without the JIT.
 * **Variants to build and tune:** for (a) slots as operands of the jump's item, or the values past the registers moved
   by items of their own before it: by the instructions of the loops that fall back, and on a tie the first. For (b) two
-  words always, or past the limit alone: the second unless the first costs under 0.1% on MLton's programs.
+  words always, or past the limit alone: the second unless the first costs under 0.1% on MLton's programs. For a
+  force: what lives across it in its slot from its definition on, as at any call; or in registers on the quick way, and
+  written to the slots and read back around the call alone. By the instructions of `tests/hs/perf` and of the 26
+  programs of nofib that `docs/performance.md` counts (*The Haskell base*). The second is expected to win, since most
+  forces find a value.
 * **Starts from:** `results/F1` (the programs and the two scripts that count); `results/E9/patches/e9-own.patch`, six
   lines for E7's allocator and words alone, as a model; `results/E9/tests/many64.sml`, `manyreal.sml`,
   `results/E11/tests/micro.sml`.
 * **Rests on:** D29.
 * **Done when:** no function of SML is refused at `-O0` to `-O3` in `tests/lang`, `tests/fibers`, `tests/perf`, MLton's
-  programs, the compiler, and the tests and examples of every library, on x86-64 and AArch64; native runs of them
-  interpret no instruction and compile no function, but for the list; MLton's programs and the compiler take no more
-  instructions than at the base; a mutant puts one refusal back and the test sees it.
+  programs, the compiler, and the tests and examples of every library, on x86-64 and AArch64, nor one of Haskell in
+  `tests/hs`; native runs of them interpret no instruction and compile no function, but for the list; MLton's programs
+  and the compiler take no more instructions than at the base, and a program without suspensions has the same code as
+  before step 5; no program of `tests/hs/perf` or of nofib's 26 takes more instructions natively than in tier 2; the
+  suspensions of `tests/fibers` hold natively with several workers, under every collector's stress and under
+  ThreadSanitizer; a mutant puts one refusal back and the test sees it.
 * **Touches:** `lib/native/backend/alloc.sml`, `select.sml`, `emit.sml`, `native.sml`, `verify.sml`, `x64_machine.sml`,
-  `a64_machine.sml`; `lib/compiler/backend/lower.sml`, `lib/compiler/driver/midpipeline.sml`; `runtime/callback.c`,
-  `runtime/register/interp.c`, `isa_regs.c`, `jit/aot.c`; `docs/native.md`, `docs/ir.md`, `docs/ffi/callbacks.md`,
-  `AGENTS.md`; `tests/runner/oracles.sml`, `tests/concurrency/mutants.tsv`.
+  `a64_machine.sml`, the generated `lib/native/native_sequences*.sml`; `lib/compiler/backend/lower.sml`,
+  `lib/compiler/driver/midpipeline.sml`; `runtime/callback.c`, `runtime/register/interp.c`, `isa_regs.c`, `jit/aot.c`,
+  `jit/masm.c`; `docs/native.md`, `docs/ir.md`, `docs/rhc.md`, `docs/ffi/callbacks.md`, `AGENTS.md`;
+  `tests/runner/oracles.sml`, `tests/concurrency/mutants.tsv`.
 
 ### M2. The back end's compile time (D25, D19; about 900 lines changed [estimate]; at once)
 
@@ -7148,7 +7175,7 @@ campaign and the two hosts' suites run once, at the close.
 | When | What |
 |---|---|
 | every milestone in `lib/native` | `make test-register-native`; the allocation's check at lint level 2 over `tests/lang`, MLton's programs, the libraries and the compiler; the fault that the milestone plants |
-| M20 on | a native run of `tests/lang`, `tests/fibers`, MLton's programs and the libraries' tests interprets no instruction and compiles no function, but for a list with reasons (units and images loaded, the debugger) |
+| M20 on | a native run of `tests/lang`, `tests/fibers`, MLton's programs, the libraries' tests and `tests/hs` interprets no instruction and compiles no function, but for a list with reasons (units and images loaded, the debugger) |
 | M4 on | the interpreter over `tests/lang`, and random programs over night, seeds kept |
 | every milestone in native code, the JIT or the runtime | AArch64 and Windows, before it is done (D13); builds of the compiler by MLton and Poly/ML |
 | M10 to M12 | `--gc-stress`, `--gc-verify`, `make test-heap`, `make test-stress`; deep recursion on a small stack |
@@ -7176,7 +7203,7 @@ Each is a brief for a roadmap of its own, with what this one leaves ready for it
 | N5 | Unboxed records and sums, by the programmer's word | as OxCaml's layouts | M12's raw fields | ray, tsp (E10) |
 | N6 | Profile guidance | block order and inlining by counts | E3's counters; M7's pass | not measured |
 | N7 | The collector's cost for the compiler | with allocation in C 42% of what the compiler executes; the collector alone 38 (E2) | nothing here | `docs/performance.md:1290` |
-| N10 | No fallback in the other front ends | suspensions in native code, for `rhc`; the support layers of `rprolog`, `rscheme` and `rlisp` with native code of their own. Left out of D29 by the owner (2027-01-01) | M20's rule and its test; M14's units with native code, which the layers are | a suspension leaves most functions of a Haskell program to the JIT (`docs/rhc.md:232` at the base); with the layers native three programs take 0.67 to 0.80 of tier 2 where now they take 0.81 to 0.99 (`docs/performance.md:1209` at the base) |
+| N10 | The support layers of `rprolog`, `rscheme` and `rlisp` natively | their runtimes in SML are linked as units of bytecode, which the JIT runs in a native program. Suspensions were here until the owner took them into M20 (2027-01-02) | M20's rule and its test; M14's units with native code, which the layers are | with the layers native three programs take 0.67 to 0.80 of tier 2 where now they take 0.81 to 0.99 (`docs/performance.md:1209` at the base) |
 | N9 | Loops | what D5 leaves out: partial redundancy, unrolling, checks of a whole range before a loop | M9's clones, M13's dialect | nothing on today's programs (E1); `lib/tensor` keeps 156 loops with a test of overflow (E11) |
 | N8 | A kernel in C for `lib/tensor` | the product of one packed block, 150 to 300 lines with GCC's vector types, behind the hook that `Blas` has; results held to SML's bits; then a `RealArray` lent through the FFI. Vector types in the language only when a user asks | the hooks of `lib/tensor`, `lib/fft`, `lib/sparse`; E11's kernels and digests | 21% of the cycles left on `lib/tensor`'s benchmark; four to six times on large products (E11) |
 
