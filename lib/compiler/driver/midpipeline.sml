@@ -188,12 +188,6 @@ struct
         unknown calls) *)
      {name = "lift", from = 1, run = fn m => Lift.program (targetInfo ()) m,
       gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
-     (* Workers again, on what Simplify's specialisation made, with the
-        tuples loops carry flattened too (ir-and-optimization M8, D16 B:
-        flat), from -O2, for whole programs. A body may make again a tuple
-        it was given, which allocates: Simplify's summaries of what the
-        functions do, which may say that it does not, are forgotten first *)
-     {name = "reworkers", from = 2, run = fn m => (Effects.clear (); Workers.again (targetInfo ()) m), gate = fn () => here "reworkers"},
      (* a global whose value the inliner and Lift made a function of the
         top level is that function where it is used: its calls known, for
         resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies
@@ -201,6 +195,15 @@ struct
         with it in the geometric mean, for 0.1% more of their compile; at
         -O2 0.2% (tyan 7.8%) for 0.3% *)
      {name = "valfun", from = 2, run = Mono.valfun, gate = fn () => true},
+     (* Workers again, on what Simplify's specialisation made, with the
+        tuples loops carry flattened too (ir-and-optimization M8, D16 B:
+        flat), from -O2, for whole programs. A body may make again a tuple
+        it was given, which allocates: Simplify's summaries of what the
+        functions do, which may say that it does not, are forgotten first.
+        After valfun, whose known calls it takes the tuples from: MLton's
+        md5 allocates 2% of what it did with reworkers first, and runs 16%
+        fewer instructions of the VM's *)
+     {name = "reworkers", from = 2, run = fn m => (Effects.clear (); Workers.again (targetInfo ()) m), gate = fn () => here "reworkers"},
      (* Simplify again, for what mono's copies, fspec's and valfun's known
         calls left it, from -O2 (M3): at -O1 it ran MLton's programs 1.4%
         fewer instructions at tier 2 in the geometric mean for 1.5% more of

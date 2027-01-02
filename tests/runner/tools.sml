@@ -1585,10 +1585,10 @@ struct
       fun rune (n, flags) =
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
-      val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
+      val optional = "expand, shake, lift, mono, workers, simplify, valfun, reworkers, resimplify, refs, uncurry, trees, inline, "
                      ^ "specialise, equality, once, fspec, cse, concat, results, gvn, hoist"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
-                   ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, hoist, vmfuncs, stack, registers, native, emit, all"
+                   ^ "valfun, reworkers, resimplify, refs, uncurry, lower, gvn, hoist, vmfuncs, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
@@ -1660,10 +1660,10 @@ struct
         exec {cmd = ["bin/rune", "--build", "tests/compiler/" ^ b ^ ".build", "-o", f (b ^ ".rbc")], dir = NONE, stdin = "",
               stdout = f (b ^ ".cerr"), stderr = f (b ^ ".cerr"), timeout = 600}
       val lists =
-        [("none", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", []),
-         ("remove", "shake lift mono simplify shake lift reworkers valfun resimplify uncurry shake", []),
-         ("insert", "shake lift client mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
-         ("replace", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", [])]
+        [("none", "shake lift mono workers simplify shake lift valfun reworkers resimplify refs uncurry shake", []),
+         ("remove", "shake lift mono simplify shake lift valfun reworkers resimplify uncurry shake", []),
+         ("insert", "shake lift client mono workers simplify shake lift valfun reworkers resimplify refs uncurry shake", ["client saw 2 functions"]),
+         ("replace", "shake lift mono workers simplify shake lift valfun reworkers resimplify refs uncurry shake", [])]
       fun client (b, e) =
         exec {cmd = ["/usr/bin/env", "RUNE_LINT=3", "bin/runevm", f (b ^ ".rbc"), e, f (b ^ "-" ^ e ^ ".rbc")], dir = NONE,
               stdin = "", stdout = f (b ^ "-" ^ e ^ ".out"), stderr = f (b ^ "-" ^ e ^ ".err"), timeout = 300}

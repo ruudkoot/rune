@@ -18,8 +18,8 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `mono` | `Mid` | `Mid`, polymorphic functions that test equality or are given functions copied at the closed types they are used at (`lib/compiler/core/mono.sml`), from `-O1` | `MidLint` |
 | `workers` | `Mid` | `Mid`, tupled and curried functions split into workers and wrappers (`lib/compiler/core/workers.sml`), from `-O1` | `MidLint` |
 | `simplify` | `Mid` | `Mid`, shrunk (`lib/compiler/core/simplify.sml`), from `-O1` | `MidLint` |
-| `reworkers` | `Mid` | `Mid`, `workers` again on what `simplify` made, the tuples loops carry flattened too (`Workers.again`), from `-O2` on a whole program, after `lift`'s second run | `MidLint` |
 | `valfun` | `Mid` | `Mid`, a global bound to a function of the top level that function where it is used (`Mono.valfun`), from `-O2`, after `lift`'s second run | `MidLint` |
+| `reworkers` | `Mid` | `Mid`, `workers` again on what `simplify` made, the tuples loops carry flattened too (`Workers.again`), from `-O2` on a whole program, after `valfun` | `MidLint` |
 | `resimplify` | `Mid` | `Mid`, shrunk again (`simplify` once more), from `-O2` | `MidLint` |
 | `refs` | `Mid` | `Mid`, a loop's local refs as values (`lib/compiler/core/refs.sml`), from `-O1` | `MidLint` |
 | `uncurry` | `Mid` | `Mid`, curried functions given n-ary twins, and chains of calls through a closure made one call of their arguments (`Uncurry` in `lib/compiler/core/workers.sml`; D15 C), from `-O1` | `MidLint` |
@@ -50,7 +50,7 @@ representation, and says what it cost. An optional pass, one that only
 optimises, says from which level it runs (`Pass.enabled`): `trees`, which is
 how `translate` compiles a match (see *Matches*), then `expand` (under
 *Functors compiled once*), `shake`, `lift`, `mono`, `workers`, `simplify`,
-`reworkers`, `valfun`, `resimplify` and `refs`, in that order, and `shake`
+`valfun`, `reworkers`, `resimplify` and `refs`, in that order, and `shake`
 again after `simplify` and at the end, where `simplify` inlined (see *The
 optimisations of Mid*); `inline` and `specialise` are what `simplify` does
 besides shrinking, each of which may be left out, as are `equality`,
@@ -140,7 +140,7 @@ without*):
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
 | `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `once`, `specialise`, `equality`, `fspec`, `cse` and `concat`, `refs`, `uncurry`, `shake` again (twice), `results` and `gvn` | 12, 64, 100%, 2, on; 150% |
-| `-O2` | those, `reworkers`, `valfun` and `resimplify` | 16, 64, 100%, 3, on; 150% |
+| `-O2` | those, `valfun`, `reworkers` and `resimplify` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
 What they cost and gain, measured as the milestone landed
@@ -2190,8 +2190,8 @@ says that it returns and changes nothing (*Effects*, above).
   bound to the parameter or to such a field is the same
   ([plans/performance.md](plans/performance.md), M8): a function of two
   vectors of three reals takes six reals.
-* **`reworkers`** (from `-O2`, on a whole program, after `lift`'s second
-  run; ir-and-optimization M8, D16 B: `flat`): `workers` again
+* **`reworkers`** (from `-O2`, on a whole program, after `valfun`;
+  ir-and-optimization M8, D16 B: `flat`): `workers` again
   (`Workers.again`), on what `simplify`'s inlining and specialisation
   made, where a tuple may also go whole to the place it came in by (a
   loop that carries it), or to a place whose function the first run's
@@ -2201,7 +2201,12 @@ says that it returns and changes nothing (*Effects*, above).
   what `simplify` wrote down of the functions' effects is forgotten before it
   (`tests/ir/reworkers-effects.sml`); a worker of more than 16 parameters keeps the
   first run's rule, and one that passes a tuple to a function given no
-  worker (`--fuel`) is given none either. `psdes-random`'s loop carries
+  worker (`--fuel`) is given none either. It comes after `valfun`, whose
+  known calls it makes calls of workers (`tests/ir/reworkers-valfun.sml`):
+  before it MLton's `md5`, whose round functions are values such as
+  `val FF = XX F`, made a tuple of seven for every call, 44 times the
+  bytes and 19% more of the VM's instructions, and no other program of
+  MLton's or `tests/perf` ran otherwise by 0.1%. `psdes-random`'s loop carries
   its two words and makes none of its 27 GB of pairs. At `-O2`, against
   it without `reworkers`, MLton's programs but `psdes-random` ran 1.3%
   fewer instructions at tier 2 in the geometric mean (`knuth-bendix`
