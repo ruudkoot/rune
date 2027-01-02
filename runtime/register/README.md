@@ -270,7 +270,9 @@ gives with the rest; a partial application's held values put before the
 arguments and the call made again. `vm_isa_after_load` adds `<apply return>`
 and the `<apply K R>` a program needs (the most parameters a `CLOSUREN`
 gives, the most arguments a `CALLN` gives: `Program.apply_amax`,
-`apply_nmax`, found by the check of the code). `RUNE_APPLY_STATS=1`
+`apply_nmax`, found by the check of the code) and has not: a program of
+`rune --native` comes with them, and with `<fiber start>`, which have native
+code then (`VmFuncs`, [docs/ir.md](../../docs/ir.md), *The native back end*). `RUNE_APPLY_STATS=1`
 prints the general path's uses at exit, and the compiled code's
 (*Tier 1*); `=2` the uses by site too.
 
@@ -1490,7 +1492,11 @@ does not move that one, the JIT makes none in a run with native code.
   slow path claims the room or makes the object once it has polled
   (`nat_h_growp`, `nat_h_allocp`; `nat_h_applyp` before the general path
   of a call), and the code goes on past the check it came from: the
-  room's limit stays 0 while an interrupt waits that the poll leaves. A
+  room's limit stays 0 while an interrupt waits that the poll leaves. At
+  an entry the code says that the stack ends at the arguments, so that
+  the claim makes every slot of the frame past the clean part `unit`, and
+  `nat_claim` has it end past the frame before the poll
+  (`tests/aot/claimed.sml`). A
   jump back -- a branch's to an earlier block too -- and a self tail call
   test `VM.interrupt` only where the loop could go round without either:
   where the block that jumps does neither and some way from the block it
@@ -1714,7 +1720,8 @@ the runtime's own:
   pc's in a run of `.bss` as long as the bytecode (on AArch64 four times that:
   lldb wants an address of code to be a multiple of 4), which nothing else
   uses, and a second compilation unit has the names and the lines of the functions
-  without native code there; the runtime's `<apply K R>` are `rune_apply`.
+  without native code there; what the runtime adds to the program, as a unit
+  is loaded (`<apply K R>`), is `rune_apply`.
   The outermost frame's caller is a piece of `.text` that nothing runs, with
   `.eh_frame`'s rule: its name for a debugger is `rune_native_entered` and its
   symbol `__morestack`, the one name whose frame gdb lets lie further in than

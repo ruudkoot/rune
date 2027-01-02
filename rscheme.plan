@@ -856,6 +856,7 @@ program
       unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
       unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
       unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
+      unit compiler:backend/vmfuncs.sml lib/compiler/backend/vmfuncs.sml ascii
       unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
       unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
       unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -920,7 +921,7 @@ end
 provenance
   input rscheme.build 43add303c5bec9689f8385dccf660194c92c4852d837c974119d117028498318
   input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
-  input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
+  input lib/compiler/mid.build 9ee43b548a52bb0ebc05b66f116097f2841e965ca59ae8d3f9fbcc54dc7b3225
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0

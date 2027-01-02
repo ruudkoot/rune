@@ -67,7 +67,9 @@ struct
 
   (* ---- the items of a function ---- *)
   (* What an item's code is given: r, a used vreg's register; d, a defined
-     one's (a spill may give the two sides of one vreg two temporaries); seq,
+     one's (a spill may give the two sides of one vreg two temporaries); into,
+     where a jump's move puts a vreg it defines, a register or the slot it
+     was spilled to; seq,
      the function's buffer for NativeAsm and NativeSequences; and the
      emitter's services: slow, a slow path's label, its code after the
      function's items; shared, the label of a block of code the function's
@@ -78,7 +80,7 @@ struct
      its instructions, a place the layout fills (that of a helper's address),
      a symbol of the code and a condition. A used vreg's value is in a
      register or, where the item takes it so (memOk), in a slot of the
-     frame. raws makes in s1 what the frame's raw slots are read and
+     frame, a raw one for a real's bits (opnd). raws makes in s1 what the frame's raw slots are read and
      written by (NATIVE_MACHINE.rawBase), which the item before may have
      left there; raw, whether the frame has any.
      safe is a call into C from a slow path, the registers live across it
@@ -98,6 +100,7 @@ struct
       r : int -> int,
       d : int -> int,
       opnd : int -> operand,
+      into : int -> operand,
       ins : 'instr -> unit,
       jcc : 'cond * int -> unit,
       jmp : int -> unit,
@@ -125,10 +128,12 @@ struct
       reload : unit -> unit
     }
   (* what the spill's rewrite made an item: a reload of a slot into its
-     temporary, a store into a slot of the vreg it holds, a slot copied into
-     another; and what the selection made one that installs a handler of the
-     function, the block of that label, or takes the last installed away *)
-  datatype kind = Plain | Load of int | Store of int * int | Copy of int * int * int | Push of int | Pop
+     temporary, or a store into a slot of the vreg it holds; and what the
+     selection made one that installs a handler of the function, the block of
+     that label, or takes the last installed away *)
+  datatype kind = Plain | Load of int | Store of int * int | Push of int | Pop
+  (* usub and dsub: where the rewrite put a used and a defined vreg that was
+     spilled, a temporary or, ~2 - s, slot s itself *)
   datatype 'env item =
       Lab of int
     | Op of {name : string, uses : int list, defs : int list, temps : int list, early : bool, clobAll : bool,
@@ -156,6 +161,14 @@ struct
   fun plain (name, uses, defs, early, emit) =
     op' {name = name, uses = uses, defs = defs, temps = [], early = early, clobAll = false, targets = [], exit = false,
          emit = emit}
+  (* The most registers of each class that an item may want with every vreg
+     spilled that can be: those it reads but may not read from a slot, its
+     temporaries and what it writes. An item of any number of values takes
+     them from their slots (memOk). Each machine gives out as many at least
+     (tests/compiler/native-registers.sml), so that an allocation always
+     ends; the allocation's check holds the items to it (lint level 2). *)
+  val mostG = 8
+  val mostF = 4
   fun itemUses (Op r) = #uses r | itemUses (Lab _) = []
   fun itemDefs (Op r) = #defs r @ #temps r | itemDefs (Lab _) = []
 
@@ -183,12 +196,43 @@ struct
                     end
             end
     in go moves end
+  (* the same between places of any kind, each a number of its own, and of
+     any number of them: a place once nothing is left to read it, then the
+     one it was given, if that was its last reader; what is left are cycles,
+     each through the scratch place *)
+  fun parPlaces (moves : (int * int) list, mv : int * int -> unit, scratch : int) =
+    let
+      val moves = List.filter (fn (d, s) => d <> s) moves
+      (* where each place left to fill is given its value from, and how many of them read a place *)
+      val from = ref (List.foldl (fn ((d, s), m) => IntMap.insert (m, d, s)) IntMap.empty moves)
+      val reads = ref (IntMap.empty : int IntMap.map)
+      fun readers s = getOpt (IntMap.find (!reads, s), 0)
+      fun count (s, k) = reads := IntMap.insert (!reads, s, readers s + k)
+      fun take d = let val s = IntMap.find (!from, d) in from := IntMap.remove (!from, d); s end
+      fun fill d =
+        case take d of
+          NONE => ()
+        | SOME s => (mv (s, d); count (s, ~1); if readers s = 0 then fill s else ())
+      (* d's own value is in the scratch place, and p is the next to fill of the cycle *)
+      fun cycle (d, p) =
+        case take p of
+          NONE => ()
+        | SOME s => if s = d then mv (scratch, p) else (mv (s, p); cycle (d, s))
+    in
+      List.app (fn (_, s) => count (s, 1)) moves;
+      List.app (fn (d, _) => if readers d = 0 then fill d else ()) moves;
+      List.app (fn (d, _) => if IntMap.member (!from, d) then (mv (d, scratch); cycle (d, d)) else ()) moves
+    end
 
   (* ---- the slots of a frame: those of its values, from 0, which the
      collector reads by the masks; and its raw slots, from rawSlot 0, each
      the 64 bits of a real, in the frame's part of the area beside the
-     stack that the collector never reads (VM.raw, vm.h; D27 B) ---- *)
-  val firstRaw = 1048576
+     stack that the collector never reads (VM.raw, vm.h; D27 B). A frame
+     has fewer than mostSlots of each, as many as the register VM takes
+     (NAT_FRAME_MOST, aot.c): no program's function comes near, and one that
+     did would be refused as code too large is ---- *)
+  val firstRaw = 16777216
+  val mostSlots = firstRaw
   fun rawSlot r = firstRaw + r
   fun isRaw s = s >= firstRaw
   fun rawIndex s = s - firstRaw

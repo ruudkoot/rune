@@ -94,7 +94,7 @@ struct
           let
             val () = need (at, 28)
             val frame = w (at + 16)
-            val () = if frame > 1048576 then raise Fail "native image: a frame too large" else ()
+            val () = if frame > 16777216 then raise Fail "native image: a frame too large" else ()
             val length = setLength frame
             val (landings, at') =
               list (w (at + 24), at + 28, 16, fn a => (need (a, 16); ((w a, w (a + 4), Binary.getU64LE (v, a + 8)), a + 16)))

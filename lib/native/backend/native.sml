@@ -30,21 +30,21 @@ struct
      layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
                                     helpers : (int * string) list, reals : (int * int) list, slotBase : int,
                                     slotRefs : NativeObject.slot_reference list},
-     maxResultRegs : int, maxFrame : int, oddLandings : bool, flag : int}
+     maxResultRegs : int, oddLandings : bool, flag : int}
   structure SelectX64 = NativeSelectFn (NativeX64)
   structure EmitX64 = NativeEmitFn (NativeX64)
   val x86_64 : (SelectX64.env, NativeX64.fixup) machine =
     {select = SelectX64.selectFunc, spills = SelectX64.spills,
      fresh = EmitX64.fresh,
      emit = EmitX64.emitFunc, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
-     maxFrame = NativeX64.maxFrame, oddLandings = NativeX64.oddLandings, flag = 0}
+     oddLandings = NativeX64.oddLandings, flag = 0}
   structure SelectA64 = NativeSelectFn (NativeA64)
   structure EmitA64 = NativeEmitFn (NativeA64)
   val aarch64 : (SelectA64.env, NativeA64.fixup) machine =
     {select = SelectA64.selectFunc, spills = SelectA64.spills,
      fresh = EmitA64.fresh,
      emit = EmitA64.emitFunc, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
-     maxFrame = NativeA64.maxFrame, oddLandings = NativeA64.oddLandings, flag = 4}
+     oddLandings = NativeA64.oddLandings, flag = 4}
 
   (* a position as Regs puts it into the code (Code.Pos: the file's index,
      line, column, the inlined frames' index), looked up and never added:
@@ -264,16 +264,13 @@ struct
         | transfer (_, m) = m
     in List.foldl (fn ({instrs, transfer = t, ...} : L.block, m) => transfer (t, List.foldl instr m instrs)) 1 blocks end
 
-  fun compileFunc ({select, spills, maxFrame, ...} : ('env, 'fixup) machine, level, info, f : L.func) : 'env made option =
+  fun compileFunc ({select, spills, ...} : ('env, 'fixup) machine, level, info, f : L.func) : 'env made option =
     (resetV ();
      let
        val {items, positions, handlers, nblocks} = phase (0, fn () => select (info, f))
        val a = phase (1, fn () => NativeAlloc.allocate (spills, items, handlers, List.length (#params f)))
-       (* the frame emitFunc makes: refused here, before the check and the emission *)
-       val () = if frameSlots (#nslots a, #nraw a) > maxFrame
-                then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
-                  (fn a => NativeAlloc.check (a, handlers)
+                  (fn a => (NativeAlloc.bounded items; NativeAlloc.check (a, handlers))
                            handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a)
      in SOME {fid = #id f, alloc = a, nblocks = nblocks, most = mostArgs f, lowOps = lowOpsOf f, positions = positions,
               vstate = (!clsA, !originA, !tempA, !nv), handlers = handlers, nparams = List.length (#params f)} end)
@@ -424,7 +421,7 @@ struct
     end
 
   (* the image of a program, all but the hash and size of its file *)
-  fun imageOf (machine as {layout, maxResultRegs, maxFrame, oddLandings, flag, fresh, ...} : ('env, 'fixup) machine)
+  fun imageOf (machine as {layout, maxResultRegs, oddLandings, flag, fresh, ...} : ('env, 'fixup) machine)
               (low : L.program, code : Code.program) : native option =
     let
       val level = statsLevel ()
@@ -450,7 +447,7 @@ struct
             (phase (4, fn () => Pass.checkAt ("nativeverify", 2)
                NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
                                   nslots = #nslots (#alloc m), nraw = #nraw (#alloc m), handlers = #handlers m, nparams = #nparams m,
-                                  codeRange = #codeRange info (#fid m), maxFrame = maxFrame,
+                                  codeRange = #codeRange info (#fid m),
                                   oddLandings = oddLandings, out = out});
              ((#lowOps m, #nraw (#alloc m) > 0), out))
           fun leftOut () = List.app (fn f : L.func => if only (#id f) then () else note (level, f, "left out by RUNE_NATIVE_ONLY")) low

@@ -7,8 +7,8 @@
 
    The masks against the slots' liveness: which slots of the frame are live
    is worked out again, on the allocation's items and from the slots they
-   read and write alone (a reload reads its slot, a spill writes it, a copy
-   both, an operand read in memory reads it), not from the vregs whose
+   read and write alone (a reload reads its slot, a spill writes it, an
+   operand read in memory reads it, a jump's move into one writes it), not from the vregs whose
    liveness made the masks; every operation may raise into the innermost
    handler of the function installed there, so what is live into that
    handler is live into each, as the allocation has it. Every slot live
@@ -45,23 +45,21 @@ struct
 
   (* the slots an item reads and writes *)
   fun effects (Lab _) = ([], [])
-    | effects (Op {kind, usub, ...}) =
+    | effects (Op {kind, usub, dsub, ...}) =
         let
-          val mem = List.mapPartial (fn (_, w) => if w <= ~2 then SOME (~2 - w) else NONE) usub
+          fun slots sub = List.mapPartial (fn (_, w) => if w <= ~2 then SOME (~2 - w) else NONE) sub
           val (r, w) = case kind of
                          Load s => ([s], [])
                        | Store (s, _) => ([], [s])
-                       | Copy (from, s, _) => ([from], [s])
                        | _ => ([], [])
-        in (A.sortU (r @ mem), A.sortU w) end
+        in (A.sortU (r @ slots usub), A.sortU (w @ slots dsub)) end
 
   (* one function: its name for the messages, the allocation's items and
      slots, its handlers' labels, its parameters, the bytecode's range of
-     pcs, the most slots the target's frames have, whether its return words
-     are the landings' addresses (x86-64), which are odd then, and what the
-     emission made of it *)
+     pcs, whether the target's return words are the landings' addresses
+     (x86-64), which are odd then, and what the emission made of it *)
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
-            codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
+            codeRange = (cstart : int, _ : int), oddLandings : bool, out : 'fixup fnOut} : unit =
     let
       val {frame, need, code, regEntry, lands, sets, told, size, tables, blocks, ...} = out
       val total = Word8Vector.length code
@@ -69,7 +67,7 @@ struct
       fun bad m = fail (name, m)
 
       (* ---- the frame ---- *)
-      val () = if frame < 1 orelse frame > maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
+      val () = if frame < 1 orelse frame >= mostSlots then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
       val () = if nslots > frame then bad ("spill slots to " ^ Int.toString nslots ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if nraw > frame then bad ("raw slots to " ^ Int.toString nraw ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if need < frame then bad "less room than the frame" else ()

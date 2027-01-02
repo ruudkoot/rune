@@ -53,15 +53,6 @@ struct
                handle Subscript => raise Encode "an argument past C's fourth"
   val keptAt = 32
 
-  (* past 63 the collector takes each slot of a frame as a root, which a
-     value in the slot allows (a real's bits are in no such slot: D27 B); a sync's word (fid << 12 | sp, in
-     32 bits) wants its top under 4096 and the function under 2^20: a
-     frame of maxFrame slots leaves room above it for what a call into C
-     keeps there and its arguments *)
-  val syncTopBits = 12
-  val maxFrame = 4000
-  val maxFunctions = 1048576
-
   fun landing a = (B.align (a, 2, B.Nops); e (a, X.Nop))
   val oddLandings = true
   fun table (a, l, n) = (B.align (a, 4, B.Zeros); N.bind (a, l); B.zeros (a, 4 * n))
@@ -83,12 +74,23 @@ struct
 
   (* the stubs every function's syncs and reloads call (eax the function
      and the top's slot, fid << 12 | sp; r11 the live mask; the pc written
-     before the call); they clobber rax and r11 alone *)
-  fun sync (ins, {pc, word, live}) =
-    (ins (X.Mov (X.L, imm pc, vmf NL.VM_PC));
-     ins (X.Mov (X.L, X.I (X.Int word), X.R rax));
-     ins (if IntInf.< (live, 4294967296) then X.Mov (X.L, X.I (X.Int live), X.R r11) else X.MovAbs (live, r11));
-     ins (X.Call (X.Near (sym "Ssync"))))
+     before the call); they clobber rax and r11 alone. A top of 4096 or
+     more, which only a frame of some thousands of slots has, or a function
+     past the first 2^20 is no part of that word: the stub is given 0 for
+     it, and the code puts it right behind the call. *)
+  val syncTopBits = 12
+  fun sync (ins, {pc, func, top, live}) =
+    let
+      val far = top >= 4096 val late = func >= 1048576
+      val word = IntInf.+ (IntInf.* (IntInf.fromInt (if late then 0 else func), 4096), IntInf.fromInt (if far then 0 else top))
+    in
+      ins (X.Mov (X.L, imm pc, vmf NL.VM_PC));
+      ins (X.Mov (X.L, X.I (X.Int word), X.R rax));
+      ins (if IntInf.< (live, 4294967296) then X.Mov (X.L, X.I (X.Int live), X.R r11) else X.MovAbs (live, r11));
+      ins (X.Call (X.Near (sym "Ssync")));
+      if far then ins (X.Alu (X.ADD, X.Q, imm top, vmf NL.VM_SP)) else ();
+      if late then ins (X.Mov (X.L, imm func, vmf NL.VM_FUNC)) else ()
+    end
   fun reload ins = ins (X.Call (X.Near (sym "Sreload")))
   val stubs : (string * ((X.instr -> unit) -> unit)) list =
       [("Ssync", fn ins =>
