@@ -138,10 +138,9 @@ register VM runs (*Another engine*):
   instruction whose moves want more registers than are free, as the jump back
   to the head of a loop may that changes many 64-bit numbers; a frame of more
   than 4,000 slots, which the top level of a large program may have; and code
-  that makes, evaluates or ends a suspension. The last is no matter of SML's,
-  which has none: Haskell's front end makes them ([rhc.md](rhc.md)), and of the
-  programs in SML only tests that name the primitives of suspensions by
-  `_prim`.
+  that makes, evaluates or ends a suspension, which the back end does not make
+  yet. Suspensions come from Haskell's front end ([rhc.md](rhc.md)), and of the
+  programs in SML only from tests that name their primitives by `_prim`.
 * **Code that the runtime makes for itself,** a few instructions of bytecode
   between functions that are native: what begins a fiber and what ends it,
   what calls a function from C, and what applies a closure to more or to

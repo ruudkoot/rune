@@ -13,11 +13,11 @@
 #
 #   moves       an item whose moves want more registers than are left
 #   frame       a frame of more than 4,000 slots
-#   suspension  the code that makes, evaluates or ends a suspension, which the
-#               back end has none for. No program of SML has one but tests that
-#               name its primitives (thunk_make, thunk_force, thunk_blackhole,
-#               thunk_self_update) by _prim: they are for Haskell's front end.
-#               So these lines may stay, as no other may
+#   suspension  code that makes, evaluates or ends a suspension, which the back
+#               end does not make yet. Of the programs in SML only tests that
+#               name the primitives by _prim have it (thunk_make, thunk_force,
+#               thunk_blackhole, thunk_self_update): it is Haskell's front end
+#               that makes suspensions
 #   apply       a closure applied to more or to fewer arguments than it takes,
 #               by the runtime
 #   fiber       the first instructions of a fiber and those that end it
