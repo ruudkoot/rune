@@ -18,15 +18,16 @@ struct
 
   type env = (N.t, N.instr, M.place, M.symbol, N.cond) NativeItems.env
 
-  (* the helpers and the real constants the functions name, for the image *)
+  (* the helpers and the real constants the functions name, for the image; a helper's with the place of its slot *)
   val helpers : string list ref = ref []
-  val helperSet : unit StringMap.map ref = ref StringMap.empty
+  val helperPlaces : M.place StringMap.map ref = ref StringMap.empty
   val reals : int list ref = ref []
   val realSet : unit IntMap.map ref = ref IntMap.empty
-  fun fresh () = (helpers := []; helperSet := StringMap.empty; reals := []; realSet := IntMap.empty)
-  fun noteHelper x =
-    if StringMap.member (!helperSet, x) then ()
-    else (helperSet := StringMap.insert (!helperSet, x, ()); helpers := x :: !helpers)
+  fun fresh () = (helpers := []; helperPlaces := StringMap.empty; reals := []; realSet := IntMap.empty)
+  fun helperPlace x =
+    case StringMap.find (!helperPlaces, x) of
+      SOME p => p
+    | NONE => let val p = M.place ("H" ^ x) in helperPlaces := StringMap.insert (!helperPlaces, x, p); helpers := x :: !helpers; p end
   fun noteReal x =
     if IntMap.member (!realSet, x) then ()
     else (realSet := IntMap.insert (!realSet, x, ()); reals := x :: !reals)
@@ -214,7 +215,6 @@ struct
          by the item before: one access after another makes it once *)
       val rawsMade = ref false
       fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
-      fun helperOp name = (noteHelper name; M.place ("H" ^ name))
       fun real (ix, d) = (noteReal ix; M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
       fun syncCode (sp, mask : IntInf.int, pc) = M.sync (seq (), {pc = pc, func = fid, top = sp, live = mask})
       fun reloadCode () = M.reload ins
@@ -280,7 +280,7 @@ struct
             let val live as (mask, set) = maskAt (orig, false)
             in told := (i, Sync, live) :: !told; syncCode (frame + k + pushed, mask, syncPc (orig, set)) end
           else ();
-          M.callC (ins, helperOp helper);
+          M.callC (ins, helperPlace helper);
           if sync then reloadCode () else ();
           post fsz;
           M.takeReals (ins, fl, fsz);
@@ -302,7 +302,7 @@ struct
           N.movRI (seq (), M.cArg (arg + 1), IntInf.fromInt pc);
           told := (i, kind, live) :: !told;
           syncCode (top, mask, syncPc (orig, set));
-          M.callC (ins, helperOp helper);
+          M.callC (ins, helperPlace helper);
           reloadCode ();
           post ();
           flush ();
@@ -368,7 +368,7 @@ struct
         Env {seq = seq, r = r, d = d, opnd = opnd, into = into, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
              raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
              raw = nraw > 0, leaves = if fibers then SOME leaves else NONE, entered = entered,
-             helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
+             helperOp = helperPlace, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
       val n = Vector.length its
       fun one (i, it) =
         (advance i;
@@ -483,18 +483,19 @@ struct
       val out = Word8Array.array (total, 0w0)
       fun put (at, v) = Word8Array.copyVec {src = v, dst = out, di = at}
       val funcAt = List.foldl (fn ((at, f : M.fixup fnOut), m) => IntMap.insert (m, #fid f, at + #regEntry f)) IntMap.empty placed
-      val helperMap = List.foldl (fn ((h, a), m) => StringMap.insert (m, h, a)) StringMap.empty helperAt
+      val helperMap = List.foldl (fn ((h, a), m) => StringMap.insert (m, "H" ^ h, a)) StringMap.empty helperAt
       val realMap = List.foldl (fn ((r, a), m) => IntMap.insert (m, r, a)) IntMap.empty realAt
       (* F<g>, a function's entry for a known call; H<name>, a helper's
          slot; R<ix>, a real constant's; and the stubs *)
       fun symAt s =
         let
-          fun tail () = String.extract (s, 1, NONE)
-          fun number () = valOf (Int.fromString (tail ()))
+          val n = String.size s
+          fun digits (i, k) = if i = n then k else digits (i + 1, 10 * k + Char.ord (String.sub (s, i)) - Char.ord #"0")
+          fun number () = digits (1, 0)
         in
           case String.sub (s, 0) of
             #"F" => IntMap.find (funcAt, number ())
-          | #"H" => StringMap.find (helperMap, tail ())
+          | #"H" => StringMap.find (helperMap, s)
           | #"R" => IntMap.find (realMap, number ())
           | _ => Option.map #2 (List.find (fn (n, _, _) => n = s) stubAt)
         end
