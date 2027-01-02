@@ -1,0 +1,41 @@
+one: 3 7
+two: 100 201
+two, the first: 1 ~1
+two, the last: ~1 3
+seven: 100 101 102 103 104 105 106
+seven, from the third on: ~1 ~1 2 3 4 5 6
+seven, two of them: ~1 1 2 ~1 ~1 ~1 ~1
+colour: 0 1 2 3 4 5
+colour, two of them: ~1 ~1 2 3 ~1 ~1
+front: 0 101
+front, the object: ~1 1
+back: 100 1
+back, the constant: ~1 1
+lists: 0 1 6
+their last: ~1 1 3
+options: ~2 ~1 1
+leaf: 0 1 2 103 4 5 6
+leaf, the object: ~1 ~1 ~1 1 ~1 ~1 ~1
+leaf, a constant: ~1 ~1 ~1 ~1 4 ~1 ~1
+leaf, the object and two constants: ~1 1 ~1 1 ~1 5 ~1
+node: 100 101 102 3 104 105 106
+node, the constant: ~1 ~1 ~1 3 ~1 ~1 ~1
+node, an object: ~1 2 ~1 ~1 ~1 ~1 ~1
+node, all but the constant: 0 1 2 ~1 4 5 6
+mixed: 0 101 2 103 4 105 6 107 8 109 10 111
+mixed, the constants: 0 ~1 2 ~1 4 ~1 6 ~1 8 ~1 10 ~1
+mixed, the objects: ~1 1 ~1 3 ~1 5 ~1 7 ~1 9 ~1 11
+mixed, all but a constant: 0 1 2 3 ~1 5 6 7 8 9 10 11
+mixed, all but an object: 0 1 2 3 4 5 6 ~1 8 9 10 11
+mixed, the middle: ~1 ~1 ~1 3 4 5 6 7 ~1 ~1 ~1 ~1
+mixed, one of each: ~1 ~1 ~1 3 4 ~1 ~1 ~1 ~1 ~1 ~1 ~1
+captured: ~10 ~10 ~10 ~10 10 12 ~10 ~10 ~10 ~10 ~10 ~10
+of the top level: 3 4
+a field: ~1 ~1 ~1 ~1 4 1 ~1 ~1 ~1 ~1 ~1 ~1
+a cell: 0 1 ~1 ~1 ~1 ~1 ~1 ~1 ~1 ~1 ~1 ~1
+a call: 7 2 8 4 4 4 4 4 4 4 4 4
+a loop: 4 3 2 1 0 1 1 1 1 1 1 1
+a functor's, of a pair: 0 301 2
+a functor's, of an int: 0 401 2
+trees: 0 1 2
+trees of reals: 0 1 2

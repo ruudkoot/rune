@@ -2122,16 +2122,22 @@ struct
       and returns (Env e) = M.return (#ins e, BASE, ~vsize)
       (* A switch's code: x, kept, its value's word (tagged) or a
          constructor's tag, to the block of its case, or to dj; none is below
-         least, where given. tableMin cases or more go through a table of the
-         code (Env's table): the number less the least case's, one comparison,
-         unsigned, for both ends, and the entry's distance from the table's
-         start added to it. Fewer are told apart one after the other, two at a
-         time where they are the least the number may be. s0 and s1 are its own
-         (s0 may be x). *)
-      fun switchCode (env as Env e, x, isTagged, least : int option, cases : (int * int) list, dj) =
+         least, where given, and where all, each that may be is a case.
+         tableMin cases or more go through a table of the code (Env's table):
+         the number less the least case's, one comparison, unsigned, for both
+         ends, and the entry's distance from the table's start added to it.
+         Fewer are told apart one after the other, two at a time where they
+         are the least the number may be, and the last of all not asked for.
+         s0 and s1 are its own (s0 may be x). *)
+      fun switchCode (env as Env e, x, isTagged, least : int option, all, cases : (int * int) list, dj) =
         let
           val seq = #seq e
-          val cs = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val sorted = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val last = Vector.length sorted - 1
+          val inTable = last + 1 >= tableMin
+          val (cs, dj) = if all andalso not inTable andalso last >= 0
+                         then (Vector.tabulate (last, fn i => Vector.sub (sorted, i)), #2 (Vector.sub (sorted, last)))
+                         else (sorted, dj)
           val n = Vector.length cs
           fun key i = #1 (Vector.sub (cs, i))
           fun block i = #2 (Vector.sub (cs, i))
@@ -2156,7 +2162,7 @@ struct
                 else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, if lowest then nextKey (key i) else low))
               end
         in
-          if n < tableMin then inTurn (0, least)
+          if not inTable then inTurn (0, least)
           else
             let
               (* from 0 where the least is little more *)
@@ -2174,13 +2180,41 @@ struct
               (* (the word of 0 is 1) *)
               val odd = if first = 0 andalso isTagged then 1 else 0
             in
-              N.cmpRI (seq (), from, step * size + odd);
-              #jcc e (N.AboveEq, dj);
+              if all then () else (N.cmpRI (seq (), from, step * size + odd); #jcc e (N.AboveEq, dj));
               N.leaLabel (seq (), s1, table);
               M.ld32sx (seq (), s0, s1, from, 4 div step, ~2 * odd);
               N.addRR (seq (), s0, s1);
               M.jumpReg (#ins e, s0)
             end
+        end
+      (* A switch on the constructor of a value whose datatype is known
+         (L.constructors): the constants told apart by the value's word, the
+         objects by their headers' tags, and the two by a test for a pointer
+         where the datatype has both. Those of a kind that all go to one
+         block (together) are not told apart. *)
+      fun switchKnown (env as Env e, g, known as {constant, constants, objects, ...} : L.constructors, cases, dj) =
+        let
+          val (ofConstants, ofObjects) = List.partition (fn (t, _) => L.isConstant (known, t)) cases
+          fun together ([], _) = SOME dj
+            | together ([(_, l)], n) = if n = 1 then SOME l else NONE
+            | together _ = NONE
+          fun side (x, c, n, mine) =
+            case together (mine, n) of
+              SOME l => #jmp e l
+            | NONE => (if c then () else NS.loadContag (#seq e (), x, g);
+                       switchCode (env, x, c, Option.map #1 (Vector.findi (fn (_, c') => c' = c) constant), List.length mine = n, mine, dj))
+          fun constantsSide () = side (g, true, constants, ofConstants)
+          fun objectsSide () = side (s0, false, objects, ofObjects)
+        in
+          if constants = 0 then objectsSide ()
+          else if objects = 0 then constantsSide ()
+          else
+            (N.testRI (#seq e (), g, 1);
+             case (together (ofObjects, objects), together (ofConstants, constants)) of
+               (SOME l, _) => (#jcc e (N.Equal, l); constantsSide ())
+             | (NONE, SOME l) => (#jcc e (N.NotEqual, l); objectsSide ())
+             | (NONE, NONE) =>
+                 let val imm = #lab e () in #jcc e (N.NotEqual, imm); objectsSide (); #bind e imm; constantsSide () end)
         end
       fun switch (name, v, cases, d, code) =
         let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
@@ -2196,18 +2230,30 @@ struct
                  in branch ("if", [g], [tj, ej], fn Env e =>
                       (N.cmpRI (#seq e (), #r e g, 1); #jcc e (N.Equal, ej); #jmp e tj))
                  end)
-        | L.IfTag (v, tag, tl, el) =>
+        | L.IfTag (v, tag, known, tl, el) =>
             (case fused of
                (* a compare's boolean: true is tag 1 *)
                SOME (p, a, b) => if tag = 1 then cmpBranch (p, a, b, bix tl, bix el) else cmpBranch (p, a, b, bix el, bix tl)
              | NONE =>
                  let val g = valueOf v val tj = bix tl val ej = bix el
-                 in
-                   (* (a tag past 16 bits is a nullary constructor's alone) *)
-                   if repOf v = L.RCon0 orelse tag > Types.maxBoxedTag then
+                   fun constant () =
                      branch ("iftag0", [g], [tj, ej], fn Env e =>
                        (N.cmpRI (#seq e (), #r e g, 2 * tag + 1); #jcc e (N.NotEqual, ej); #jmp e tj))
+                 in
+                   (* (a tag past 16 bits is a nullary constructor's alone) *)
+                   if repOf v = L.RCon0 orelse tag > Types.maxBoxedTag then constant ()
                    else
+                   case known of
+                     SOME (cs as {constants, objects, ...}) =>
+                       if L.isConstant (cs, tag) then constant ()
+                       else
+                         (* an object: by the test for a pointer where the datatype has constants,
+                            and by its header's tag where it has other objects *)
+                         branch ("iftagb", [g], [tj, ej], fn Env e =>
+                           (if constants = 0 then () else (N.testRI (#seq e (), #r e g, 1); #jcc e (N.NotEqual, ej));
+                            if objects = 1 then () else (M.cmp16MI (#seq e (), #r e g, NL.OBJ_CONTAG, tag); #jcc e (N.NotEqual, ej));
+                            #jmp e tj))
+                   | NONE =>
                      branch ("iftag", [g], [tj, ej], fn Env e =>
                        let val seq = #seq e val r = #r e g val imm' = #lab e () val join = #lab e ()
                        in N.testRI (seq (), r, 1); #jcc e (N.NotEqual, imm');
@@ -2216,12 +2262,15 @@ struct
                           #bind e join; #jcc e (N.NotEqual, ej); #jmp e tj
                        end)
                  end)
-        | L.Switch (v, cases, d) =>
+        | L.Switch (v, known, cases, d) =>
             switch ("switch", v, cases, d, fn (env as Env e, g, cs, dj) =>
-              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, cs, dj)
-              else (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, cs, dj)))
-        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, cs, dj))
-        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, cs, dj))
+              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, false, cs, dj)
+              else
+                case known of
+                  SOME k => switchKnown (env, g, k, cs, dj)
+                | NONE => (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, false, cs, dj)))
+        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, false, cs, dj))
+        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, false, cs, dj))
         | L.Return v =>
             if #resultRegs info (#id f) > 0 then
               (* the places in registers: those the block's last call
@@ -2377,7 +2426,7 @@ struct
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>
                 if x = v andalso Array.sub (uses, x) = 1 andalso (isSome (intCmp p) orelse realCmp p)
                 then SOME (p, a, b) else NONE
-            | (L.IfTag (v, tag, _, _), SOME (x, L.Prim (p, [a, b]))) =>
+            | (L.IfTag (v, tag, _, _, _), SOME (x, L.Prim (p, [a, b]))) =>
                 if x = v andalso (tag = 0 orelse tag = 1) andalso Array.sub (uses, x) = 1
                    andalso (isSome (intCmp p) orelse realCmp p)
                 then SOME (p, a, b) else NONE

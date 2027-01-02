@@ -557,14 +557,17 @@ struct
      executable, the functions being those of its dump (the compiler may
      make two of one: the function and what calls it with its arguments
      apart). *)
-  fun instructions (tool, dir, binutils, exe, functions) name =
+  (* each with its operands *)
+  fun instructionsOf (tool, dir, binutils, exe, functions) name =
     let
       fun one (id, _, _, _) =
         (tool (name, [binutils ^ "objdump", "--disassemble=" ^ name ^ "#" ^ Int.toString id, "--no-show-raw-insn", exe]);
-         List.mapPartial (fn l => case String.tokens Char.isSpace l of at :: oper :: _ => if String.isSuffix ":" at then SOME oper else NONE | _ => NONE)
+         List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                    at :: oper :: operands => if String.isSuffix ":" at then SOME (oper, String.concat operands) else NONE | _ => NONE)
                          (lines (read (dir ^ "/" ^ name ^ ".out"))))
       val code = List.concat (List.map one (List.filter (fn (_, n, _, _) => n = name) functions))
     in require (List.length code > 20, "objdump shows no code of " ^ name); code end
+  fun instructions from name = List.map #1 (instructionsOf from name)
 
   (* ---- switches of ten thousand cases ---- *)
   (* The program: a datatype of 10,000 constructors, and functions of them
@@ -784,6 +787,109 @@ struct
       require (read (dir ^ "/run.out") = "another\nit\nanother\n", "it prints " ^ firstNonEmpty (dir ^ "/run.out"))
     end
 
+  (* ---- what a datatype says at a test ---- *)
+  (* Functions that match values of a datatype of objects alone (objects), of
+     one constant beside two objects (both), and of six of each by turns
+     (mixed), every constructor a case. *)
+  fun constructorsProgram () =
+    String.concat
+      ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+       "datatype three = A of int | B of int | C of int\n",
+       "fun objects v = case v of A a => a | B a => a + 10 | C a => a + 20\n",
+       "datatype some = D | E of int | F of int\n",
+       "fun both v = case v of D => 0 | E a => a + 10 | F a => a + 20\n",
+       "datatype twelve = ", String.concatWith " | " (List.tabulate (12, fn k => "G" ^ Int.toString k ^ (if k mod 2 = 0 then "" else " of int"))), "\n",
+       "fun mixed v = case v of ",
+       String.concatWith " | " (List.tabulate (12, fn k => "G" ^ Int.toString k ^ (if k mod 2 = 0 then " => " else " a => a + ") ^ Int.toString (10 * k))), "\n",
+       (* (each beside another function, for it to be called) *)
+       "fun show (fs, vs) = List.app (fn f => print (String.concatWith \" \" (List.map (Int.toString o f) vs) ^ \"\\n\")) fs\n",
+       "val () = show ([objects, fn _ => 0], [A 1, B 1, C 1])\n",
+       "val () = show ([both, fn _ => 0], [D, E 1, F 1])\n",
+       "val () = show ([mixed, fn _ => 0], [", String.concatWith ", " (List.tabulate (12, fn k => "G" ^ Int.toString k ^ (if k mod 2 = 0 then "" else " 1"))), "])\n"]
+  (* The same of datatypes declared elsewhere, in two files: the first
+     declares two, and a functor whose body matches values of two that its
+     parameter has (and names no constructor whose argument is of the
+     parameter's own type, since it would call for how that is laid out);
+     the second matches values of the first's, and applies the functor to
+     structures that declare theirs in other orders. At -O0 a functor is a
+     function, and its body one code for every structure it is applied to. *)
+  val constructorsElsewhere =
+    (String.concat
+       ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+        "structure Kinds =\nstruct\n  datatype three = A of int | B of int | C of int\n  datatype some = D | E of int | F of int\nend\n",
+        "signature KINDS =\nsig\n  type t\n  datatype three = A of int | B of int | C of t\n  datatype some = D | E of int | F of t\n",
+        "  val threes : three list\n  val somes : some list\nend\n",
+        "functor Of (K : KINDS) =\nstruct\n",
+        "  fun objects v = case v of K.A a => a | K.B a => a + 10 | _ => 20\n",
+        "  fun both v = case v of K.D => 0 | K.E a => a + 10 | _ => 20\n",
+        "  val given = List.map objects K.threes @ List.map both K.somes\nend\n"],
+     String.concat
+       ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+        "structure P =\nstruct\n  type t = string\n  datatype three = C of t | A of int | B of int\n  datatype some = F of t | E of int | D\n",
+        "  val threes = [A 1, B 1, C \"\"]\n  val somes = [D, E 1, F \"\"]\nend\n",
+        "structure I =\nstruct\n  type t = int * int\n  datatype three = B of int | C of t | A of int\n  datatype some = E of int | D | F of t\n",
+        "  val threes = [A 2, B 2, C (1, 2)]\n  val somes = [D, E 2, F (1, 2)]\nend\n",
+        "structure OfP = Of (P)\nstructure OfI = Of (I)\n",
+        "fun objects v = case v of Kinds.A a => a | Kinds.B a => a + 10 | Kinds.C a => a + 20\n",
+        "fun both v = case v of Kinds.D => 0 | Kinds.E a => a + 10 | Kinds.F a => a + 20\n",
+        "fun show ns = print (String.concatWith \" \" (List.map Int.toString ns) ^ \"\\n\")\n",
+        "val () = show OfP.given\nval () = show OfI.given\n",
+        "val () = show (List.map objects [Kinds.A 1, Kinds.B 1, Kinds.C 1] @ List.map both [Kinds.D, Kinds.E 1, Kinds.F 1])\n"])
+  (* They give natively what their cases say; the code tests whether the
+     value is an object once where its datatype has both kinds and not at all
+     where it has objects alone, whether the datatype is declared there, in
+     another file or by a functor's parameter; and mixed goes through a table
+     for its constants and one for its objects, each of their least tag to
+     their greatest. *)
+  fun constructors machine () =
+    let
+      val dir = directory (case machine of Here => "constructors" | AArch64 => "constructors-aarch64")
+      (* (of the lowest bit, which a pointer has not) *)
+      val (native, by, binutils, isTest) =
+        case machine of
+          Here => ("--native", [], "", fn (oper, operands) => String.isPrefix "test" oper andalso String.isPrefix "$0x1," operands)
+        | AArch64 => ("--native=aarch64-linux", ["qemu-aarch64", "-L", env ("A64ROOT", "/usr/aarch64-linux-gnu")], "aarch64-linux-gnu-",
+                      fn (oper, operands) => (oper = "tbz" orelse oper = "tbnz") andalso String.isSubstring ",#0," operands
+                                             orelse oper = "tst" andalso String.isSuffix ",#0x1" operands)
+      val src = dir ^ "/constructors.sml" and exe = dir ^ "/program"
+      val () = write (src, constructorsProgram ())
+      fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
+      val () = tool ("native", ["bin/rune", native, "--lint=2", "--dump-after=native", src, "-o", exe])
+      val () = tool ("run", by @ [exe])
+      fun printed vs = String.concatWith " " (List.map Int.toString vs) ^ "\n" ^ String.concatWith " " (List.map (fn _ => "0") vs) ^ "\n"
+      val printed = printed [1, 11, 21] ^ printed [0, 11, 21] ^ printed (List.tabulate (12, fn k => 10 * k + k mod 2))
+      val () = require (read (dir ^ "/run.out") = printed, "it prints " ^ firstNonEmpty (dir ^ "/run.out"))
+      val dump = read (dir ^ "/native.out")
+      val (functions, _) = nativeDump dump
+      fun askedOf (exe, functions, how) (name, wanted) =
+        let val n = List.length (List.filter isTest (instructionsOf (tool, dir, binutils, exe, functions) name))
+        in require (n = wanted, Int.toString n ^ " tests for an object in the code of " ^ name ^ how ^ ", not " ^ Int.toString wanted) end
+      val asked = askedOf (exe, functions, "")
+      (* and of the two files, as a whole program and as one made of units *)
+      val (first, second) = (dir ^ "/first.sml", dir ^ "/second.sml")
+      val () = (write (first, #1 constructorsElsewhere); write (second, #2 constructorsElsewhere))
+      fun elsewhere (way, flags) =
+        let
+          val exe = dir ^ "/" ^ way
+          val () = tool (way ^ "-native", ["bin/rune", native, "-O0", "--lint=2"] @ flags @ ["--dump-after=native", first, second, "-o", exe])
+          val () = tool (way ^ "-run", by @ [exe])
+          val out = read (dir ^ "/" ^ way ^ "-run.out")
+          val () = require (out = "1 11 20 0 11 20\n2 12 20 0 12 20\n1 11 21 0 11 21\n", way ^ " prints " ^ out)
+          val (functions, _) = nativeDump (read (dir ^ "/" ^ way ^ "-native.out"))
+          val asked = askedOf (exe, functions, " of the program " ^ way)
+        in asked ("Of.objects", 0); asked ("Of.both", 1); asked ("objects", 0); asked ("both", 1) end
+      val tables = List.mapPartial (fn l => if String.isPrefix "function " l andalso String.isSubstring "(mixed)" l andalso String.isSubstring " of tables" l
+                                            then SOME (numberAt (after ", " (after " bytes at " l))) else NONE) (lines dump)
+    in
+      asked ("objects", 0);
+      asked ("both", 1);
+      asked ("mixed", 1);
+      (* (the constants' from 0 to 10, the objects' from 0, which costs no subtraction, to 11; and what places them at a multiple of 4) *)
+      require (List.map (fn n => n div 4) tables = [23], "mixed has tables of " ^ String.concatWith ", " (List.map Int.toString tables) ^ " bytes, not of 92");
+      elsewhere ("whole", []);
+      elsewhere ("units", ["--units", "--whole", "--no-cache"])
+    end
+
   (* What the JIT's code of a match has, by the same rule (switch_few,
      runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
      matches of one case fewer than leastTable, comparisons and no jump
@@ -922,6 +1028,8 @@ struct
     | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))
     | command ["native-divisions", "--aarch64"] = SOME (protect "divisions-aarch64" (divisions AArch64))
+    | command ["native-constructors"] = SOME (protect "constructors" (constructors Here))
+    | command ["native-constructors", "--aarch64"] = SOME (protect "constructors-aarch64" (constructors AArch64))
     | command ["native-templates"] = SOME (protect "templates" templates)
     | command ["native-assemble", opdefs, primdefs, listing, out] =
         SOME (fn () => write (out, BytecodeFixture.assemble {opdefs = opdefs, primdefs = primdefs, listing = listing}))

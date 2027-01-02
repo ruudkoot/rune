@@ -16,9 +16,11 @@
    where that raises; a sync, before the item) is in the mask it tells, and
    none is read before it is written (live at the entry), nor a raw slot,
    which no mask has: the collector never reads one. Every label an item
-   jumps to and every handler's is bound. A switch's table: after the code,
-   and each entry where a block starts that the item jumps to, none a
-   handler's, every one it names among them. The frame: the spill slots and
+   jumps to and every handler's is bound. A switch's tables (one of a match
+   on a datatype may have two, of its constants and of its objects): after
+   the code, and each entry where a block starts that the item jumps to,
+   none a handler's; and each block the item names but its default in one of
+   its tables, or jumped to by an instruction of it. The frame: the spill slots and
    the raw ones within it, the masks of its slots, within the most the
    sync's word has; the landings at odd offsets within the code, each pc
    once; the functions in the image in order, aligned, within the code,
@@ -105,7 +107,7 @@ struct
 
       (* ---- the tables, each after the one before ---- *)
       val handlerSet = List.foldl (fn (h, m) => IntMap.insert (m, h, ())) IntMap.empty handlers
-      fun table ({item, at, entries}, from) =
+      fun table ({item, at, entries, jumps}, (from, items)) =
         let
           fun wrong m = bad ("the table of item " ^ Int.toString item ^ " " ^ m)
           val targets = case Vector.sub (its, item) of Op {targets, ...} => targets | Lab _ => wrong "of no jump"
@@ -114,7 +116,7 @@ struct
           val () = List.app (fn l => if IntMap.member (handlerSet, l) then wrong "of a handler's block" else ()) targets
           val targetSet = List.foldl (fn (t, m) => IntMap.insert (m, t, ())) IntMap.empty targets
           (* where the blocks start that it may name *)
-          val starts = List.foldl (fn ((l, k), m) => if IntMap.member (targetSet, l) then IntMap.insert (m, k, l) else m)
+          val starts = List.foldl (fn ((l, k), m) => if IntMap.member (targetSet, l) then IntMap.insert (m, k, ()) else m)
                                   IntMap.empty blocks
           fun entry (k, seen) =
             if k = entries then seen
@@ -126,18 +128,28 @@ struct
                   then IntMap.find (starts, IntInf.toInt toInf)
                   else NONE
               in case found of
-                   SOME l => entry (k + 1, IntMap.insert (seen, l, ()))
+                   SOME () => if IntInf.toInt toInf >= size then wrong "of a block after the code"
+                              else entry (k + 1, IntMap.insert (seen, IntInf.toInt toInf, ()))
                  | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ IntInf.toString toInf ^ ", no block of its item's")
               end
-          val seen = entry (0, IntMap.empty)
-        in
-          IntMap.appi (fn (k, l) => if k >= size then wrong "of a block after the code"
-                                   else if IntMap.member (seen, l) then ()
-                                   else if SOME l = (case targets of d :: _ => SOME d | [] => NONE) then ()
-                                   else wrong ("without its case at offset " ^ Int.toString k)) starts;
-          at + 4 * entries
-        end
-      val () = if List.foldl table size tables <> total then bad "bytes after its tables" else ()
+          (* where the entries of the item's tables go, so far *)
+          val earlier = case IntMap.find (items, item) of SOME (seen, _, _) => seen | NONE => IntMap.empty
+        in (at + 4 * entries, IntMap.insert (items, item, (entry (0, earlier), targets, jumps))) end
+      val (tablesEnd, switches) = List.foldl table (size, IntMap.empty) tables
+      val () = if tablesEnd <> total then bad "bytes after its tables" else ()
+      val places = if IntMap.isEmpty switches then IntMap.empty
+                   else List.foldl (fn ((l, k), m) => IntMap.insert (m, l, k)) IntMap.empty blocks
+      val () =
+        IntMap.appi (fn (item, (seen, targets, jumps)) =>
+                       let
+                         val jumped = List.foldl (fn (l, m) => IntMap.insert (m, l, ())) IntMap.empty jumps
+                         fun wrong m = bad ("the table of item " ^ Int.toString item ^ " without its case " ^ m)
+                         fun case' l =
+                           if IntMap.member (jumped, l) then ()
+                           else case IntMap.find (places, l) of
+                                  NONE => wrong ("of block " ^ Int.toString l)
+                                | SOME k => if IntMap.member (seen, k) then () else wrong ("at offset " ^ Int.toString k)
+                       in case targets of _ :: cases => List.app case' cases | [] => () end) switches
 
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its

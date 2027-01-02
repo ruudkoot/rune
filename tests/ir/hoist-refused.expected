@@ -37,7 +37,7 @@ function f1 weight (v1 v2 v3, 0 captured)
   b2:
     return v6
   b3:
-    iftag v4 0 b4 b5
+    iftag v4 0c b4 b5 (1c, 1)
   b4:
     v9 = const 1
     v10 = prim int_sub v5 v9

@@ -20,6 +20,12 @@
      it was made of;
    * a Select is of a tuple of more fields than its index; a Call and a
      TailCall of a closure; ConTag, IfTag and Switch of a datatype's value;
+   * what an IfTag or a Switch says of its datatype's constructors is what
+     the datatype's table says: how many are constants and how many objects,
+     and which each tag it asks for is, the datatype the value's own, and
+     none of a constructor's object seen whatever its datatype (Ty.flatOf),
+     since native code leaves out the tests that they answer and takes what
+     they say is an object for an address;
    * a Field and a Decon are of a datatype's value; every Con of a (stamp,
      tag) in the program is of one number of fields, which every Field of
      it is below, two or more, and every Decon is 1 of: the producers of a
@@ -235,6 +241,18 @@ struct
             let
               val c = Option.map (fn {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)) (Ty.datatypeOf stamp)
             in StampTable.insert (consMemo, stamp, c); c end
+      (* a datatype's table, with how many of its constructors are constants
+         and how many objects, once *)
+      val kindsMemo = StampTable.table 64
+      fun kindsOf (stamp : int) =
+        case StampTable.find (kindsMemo, stamp) of
+          SOME k => k
+        | NONE =>
+            let
+              val k = Option.map (fn {cons, ...} =>
+                                    let val n = Vector.foldl (fn ((_, arg), n) => if isSome arg then n + 1 else n) 0 cons
+                                    in (cons, Vector.length cons - n, n) end) (Ty.datatypeOf stamp)
+            in StampTable.insert (kindsMemo, stamp, k); k end
       (* the tags of a datatype's constructors, where it has more than one
          and its layout is its own *)
       fun tagsOf (stamp : int) : int list option =
@@ -443,6 +461,31 @@ struct
             | s' => if ok s' then shaped := !shaped + 1 else bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", which is " ^ show s')
           fun isData (Data _) = true
             | isData _ = false
+          (* what a test of y's tag is told of the constructors of its datatype *)
+          fun told (here, what, y, known : constructors option, tags) =
+            case known of
+              NONE => ()
+            | SOME {stamp, constant, constants, objects} =>
+                let
+                  fun wrong m = bug (here () ^ ": " ^ what ^ " of " ^ v y ^ " is told of datatype " ^ Int.toString stamp ^ " " ^ m)
+                  fun say (c, n) = Int.toString c ^ " constants and " ^ Int.toString n ^ " objects"
+                  fun kind c = if c then "a constant" else "an object"
+                in
+                  agreeing (here, y, Data stamp, fn () => "what " ^ what ^ " is told of");
+                  case (Ty.flatOf stamp, kindsOf stamp) of
+                    (NONE, SOME (cons, cs, n)) =>
+                      (if constants = cs andalso objects = n then ()
+                       else wrong (say (constants, objects) ^ " where it has " ^ say (cs, n));
+                       List.app (fn t =>
+                                   if t < 0 orelse t >= Vector.length cons orelse t >= Vector.length constant
+                                   then wrong ("with no constructor " ^ Int.toString t)
+                                   else
+                                     let val c = not (isSome (#2 (Vector.sub (cons, t))))
+                                     in if Vector.sub (constant, t) = c then ()
+                                        else wrong ("that constructor " ^ Int.toString t ^ " is " ^ kind (not c) ^ ", which is " ^ kind c)
+                                     end) tags)
+                  | _ => wrong "which has no constructors of its own"
+                end
 
           (* what tags each variable may have where each block begins, from
              the ways into it, in their order (every way goes forward but a
@@ -719,15 +762,17 @@ struct
                                              tested (b, y, narrow (facts, y, fn ts => but (ts, t))))
                    | SOME (Same (y, z)) => (tested (a, y, equate (facts, y, z)); edge (b, facts))
                    | NONE => (edge (a, facts); edge (b, facts)))
-              | IfTag (y, t, a, b) =>
+              | IfTag (y, t, known, a, b) =>
                   (subject (here, fn () => "an IfTag", y, isData);
+                   told (here, "an IfTag", y, known, [t]);
                    let val y = readOf y
                    in
                      tested (a, y, narrow (facts, y, fn ts => just (ts, t)));
                      tested (b, y, narrow (facts, y, fn ts => but (ts, t)))
                    end)
-              | Switch (y, cases, d) =>
+              | Switch (y, known, cases, d) =>
                   (subject (here, fn () => "a Switch", y, isData);
+                   told (here, "a Switch", y, known, List.map #1 cases);
                    let val y = readOf y
                    in
                      List.app (fn (t, l) => tested (l, y, narrow (facts, y, fn ts => just (ts, t)))) cases;

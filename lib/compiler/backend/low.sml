@@ -81,12 +81,25 @@ struct
     | Pop                                 (* pop the handler pushed last *)
     | At of pos                           (* where the instructions that follow came from *)
 
+  (* What a datatype, by its stamp, says of its constructors, for a test of
+     a value's tag: by tag, whether one is a constant, an immediate, or has
+     an argument, an object in the heap; and how many are constants and how
+     many objects. LowShapes holds it to the datatype's table. *)
+  type constructors = {stamp : int, constant : bool vector, constants : int, objects : int}
+  (* whether constructor t is a constant; a tag that the datatype has not is
+     taken for one, whose test reads no memory *)
+  fun isConstant ({constant, ...} : constructors, t) = t < 0 orelse t >= Vector.length constant orelse Vector.sub (constant, t)
+
   datatype transfer =
       Goto of label * var list
     | If of var * label * label           (* on a bool *)
-    | IfTag of var * int * label * label  (* whether var's constructor has the tag *)
-    | Switch of var * (int * label) list * label  (* by var's constructor's tag: the block of each tag,
-                                                     and the one for the rest *)
+    | IfTag of var * int * constructors option * label * label
+                                          (* whether var's constructor has the tag; and what var's datatype
+                                             says of them, where its type says which it is (Lower.tested),
+                                             by which native code leaves out what the type answers *)
+    | Switch of var * constructors option * (int * label) list * label
+                                          (* by var's constructor's tag: the block of each tag, and the one
+                                             for the rest; its datatype's constructors as in IfTag *)
     | SwitchInt of var * (int * label) list * label  (* by var's value, an int's or a char's: the block
                                                         of each value, and the one for the rest
                                                         (big-adts M9) *)
@@ -121,8 +134,8 @@ struct
     case t of
       Goto (l, _) => [l]
     | If (_, a, b) => [a, b]
-    | IfTag (_, _, a, b) => [a, b]
-    | Switch (_, cases, d) => List.map #2 cases @ [d]
+    | IfTag (_, _, _, a, b) => [a, b]
+    | Switch (_, _, cases, d) => List.map #2 cases @ [d]
     | SwitchInt (_, cases, d) => List.map #2 cases @ [d]
     | SwitchWord (_, cases, d) => List.map #2 cases @ [d]
     | _ => []
@@ -152,8 +165,8 @@ struct
     case t of
       Goto (_, vs) => vs
     | If (v, _, _) => [v]
-    | IfTag (v, _, _, _) => [v]
-    | Switch (v, _, _) => [v]
+    | IfTag (v, _, _, _, _) => [v]
+    | Switch (v, _, _, _) => [v]
     | SwitchInt (v, _, _) => [v]
     | SwitchWord (v, _, _) => [v]
     | Return v => [v]
@@ -216,8 +229,8 @@ struct
     case t of
       Goto (l, vs) => Goto (l, List.map f vs)
     | If (v, a, b) => If (f v, a, b)
-    | IfTag (v, tag, a, b) => IfTag (f v, tag, a, b)
-    | Switch (v, cases, d) => Switch (f v, cases, d)
+    | IfTag (v, tag, cs, a, b) => IfTag (f v, tag, cs, a, b)
+    | Switch (v, cs, cases, d) => Switch (f v, cs, cases, d)
     | SwitchInt (v, cases, d) => SwitchInt (f v, cases, d)
     | SwitchWord (v, cases, d) => SwitchWord (f v, cases, d)
     | Return v => Return (f v)
@@ -366,13 +379,21 @@ struct
         | Push h => "    push " ^ l h
         | Pop => "    pop"
         | At _ => ""
+      (* a constructor tested, a constant's tag with a c after it, and how many
+         constructors of each kind the datatype has, where it is known *)
+      fun tagText cs t = Int.toString t ^ (case cs of SOME c => if isConstant (c, t) then "c" else "" | NONE => "")
+      fun constructorsText (cs : constructors option) =
+        case cs of
+          SOME {constants, objects, ...} => " (" ^ Int.toString constants ^ "c, " ^ Int.toString objects ^ ")"
+        | NONE => ""
       fun transfer t =
         case t of
           Goto (b, xs) => "    goto " ^ l b ^ (if null xs then "" else " " ^ vs xs)
         | If (x, a, b) => "    if " ^ v x ^ " " ^ l a ^ " " ^ l b
-        | IfTag (x, tag, a, b) => "    iftag " ^ v x ^ " " ^ Int.toString tag ^ " " ^ l a ^ " " ^ l b
-        | Switch (x, cases, d) =>
-            "    switch " ^ v x ^ String.concat (List.map (fn (t, b) => " " ^ Int.toString t ^ ":" ^ l b) cases) ^ " else " ^ l d
+        | IfTag (x, tag, cs, a, b) => "    iftag " ^ v x ^ " " ^ tagText cs tag ^ " " ^ l a ^ " " ^ l b ^ constructorsText cs
+        | Switch (x, cs, cases, d) =>
+            "    switch " ^ v x ^ String.concat (List.map (fn (t, b) => " " ^ tagText cs t ^ ":" ^ l b) cases) ^ " else " ^ l d
+            ^ constructorsText cs
         | SwitchInt (x, cases, d) =>
             "    switchint " ^ v x ^ String.concat (List.map (fn (k, b) => " " ^ Int.toString k ^ ":" ^ l b) cases) ^ " else " ^ l d
         | SwitchWord (x, cases, d) =>
