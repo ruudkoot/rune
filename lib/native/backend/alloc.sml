@@ -219,14 +219,28 @@ struct
             (case Vector.sub (its, i) of
                Op _ => let val h = Array.sub (inner, i) in if h < 0 then [] else Array.sub (liveIn, labBlock h) end
              | Lab _ => [])
-      val cache : int list array option array = Array.array (nb, NONE)
+      (* What is live out of a block's items is kept as the walk back had it,
+         not made for each: the vregs it had met, each with the item before
+         which it is not live, set as the walk comes there (~1 until then).
+         Those it is done with are dropped once they are the most, so that a
+         list asked for costs what it holds, and the walk no more than the
+         block has items, of however many live vregs. *)
+      val cache : (int * int ref) list array option array = Array.array (nb, NONE)
+      val since = Array.array (nvr, ref ~1)
       fun walk b =
         let
           val s = Array.sub (first, b) val e = Array.sub (last, b)
           val outs = Array.array (e - s + 1, [])
-          val cur = ref (Array.sub (liveOut, b))
-          val () = List.app (fn v => Array.update (mark, v, true)) (!cur)
-          fun add v = if Array.sub (mark, v) then () else (Array.update (mark, v, true); cur := v :: !cur)
+          val cur = ref ([] : (int * int ref) list)
+          val held = ref 0 val gone = ref 0
+          fun met v = let val from = ref ~1
+                      in Array.update (mark, v, true); Array.update (since, v, from); held := !held + 1; (v, from) end
+          val () = cur := List.map met (Array.sub (liveOut, b))
+          fun add v = if Array.sub (mark, v) then () else cur := met v :: !cur
+          fun drop i d =
+            if Array.sub (mark, d)
+            then (Array.update (mark, d, false); Array.sub (since, d) := i; held := !held - 1; gone := !gone + 1)
+            else ()
           fun back i =
             if i < s then ()
             else
@@ -234,19 +248,21 @@ struct
                 val it = Vector.sub (its, i)
                 val () = Array.update (outs, i - s, !cur)
                 val ds = itemDefs it
-                val () = if List.null ds then ()
-                         else (List.app (fn d => Array.update (mark, d, false)) ds;
-                               cur := List.filter (fn v => Array.sub (mark, v)) (!cur))
+                val () = List.app (drop i) ds
+                val () = if !gone <= !held + 16 then ()
+                         else (cur := List.filter (fn (_, from) => !from < 0) (!cur); gone := 0)
                 val () = List.app add (itemUses it)
                 val () = List.app add (needsAt i)
               in back (i - 1) end
           val () = back e
-          val () = List.app (fn v => Array.update (mark, v, false)) (!cur)
+          val () = List.app (fn (v, _) => Array.update (mark, v, false)) (!cur)
         in Array.update (cache, b, SOME outs); outs end
       fun outOf i =
         let val b = Array.sub (blockOf, i)
             val outs = case Array.sub (cache, b) of SOME o' => o' | NONE => walk b
-        in Array.sub (outs, i - Array.sub (first, b)) end
+            fun live [] = []
+              | live ((v, from) :: vs) = if !from <= i then v :: live vs else live vs
+        in live (Array.sub (outs, i - Array.sub (first, b))) end
     in {outOf = outOf, needsAt = needsAt, liveIn = liveIn, liveOut = liveOut, blocks = bl, labels = labs} end
 
   (* ---- the result ---- *)
