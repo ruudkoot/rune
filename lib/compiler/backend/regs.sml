@@ -18,7 +18,11 @@
      block begins with CATCH.
    * The arguments of a jump move into the block's parameters in parallel;
      a jump to the next block falls through, and one to a block that only
-     returns its parameter returns. *)
+     returns its parameter returns.
+   * Where the check of the code runs (Code.noting), notes among the
+     instructions say which variable each register is read for and given,
+     by which it holds what the registers are shared for to what the code
+     does (RegVerify). *)
 structure Regs : TARGET where type code = Code.program =
 struct
   structure L = Low
@@ -198,6 +202,15 @@ struct
         case (it, !code) of
           (C.Pos _, C.Pos _ :: rest) => code := it :: rest
         | _ => (code := it :: !code; items := !items + 1)
+      (* the notes: what the instructions after one read, which also ends
+         what the last one makes, and what they make, where the variable has
+         a register of its own *)
+      val noting = !C.noting
+      fun note n = if noting then emit (C.Note n) else ()
+      fun homed x = Array.sub (regs, x) >= 0 andalso usesOf x > 0
+      fun reads xs = if noting then note (C.Reads (List.map (fn x => (reg x, x)) (List.filter homed xs))) else ()
+      fun makes x = if noting andalso homed x then note (C.Makes (reg x, x)) else ()
+      val () = if noting then note (C.Takes (nv, List.map (fn x => (reg x, x)) (#params f))) else ()
       val here : (int * int * int * int) ref = ref (~1, ~1, ~1, ~1)
       fun at ((sp, frames) : L.pos) =
         case Source.lineColOf sp of
@@ -213,7 +226,9 @@ struct
       (* what the register of x holds: the scratch, where x has none, anything *)
       fun regRepOf x = if Array.sub (regs, x) < 0 then L.RAny else repOf x
       fun operation (x, oper) =
-        let val d = reg x
+        let
+          val d = reg x
+          val () = if noting then (reads (L.uses oper); makes x) else ()
         in
           case oper of
             L.Const (Literal.CInt i) =>
@@ -332,6 +347,9 @@ struct
               moves (List.filter (fn (d, _) => d <> scratch)
                                  (ListPair.map (fn (p, v) => (if usesOf p = 0 andalso not debugging then scratch else reg p, reg v))
                                                (params, vs)));
+              if noting
+              then note (C.Gives (List.map (fn (p, v) => (reg p, p, v)) (List.filter (fn (p, _) => homed p) (ListPair.zip (params, vs)))))
+              else ();
               if i = from + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf i)]))
             end
         end
@@ -363,7 +381,7 @@ struct
         (emit (C.Lab (labelOf i));
          if Array.sub (handlers, i) then
            (case params of
-              [x] => op' (R.CATCH, [reg x])
+              [x] => (reads []; makes x; op' (R.CATCH, [reg x]))
             | _ => bug "a handler's block of other than one parameter")
          else ();
          List.app set params;
@@ -371,6 +389,7 @@ struct
                     | L.Push l => emit (C.Ops (R.PUSHHANDLER, [C.L (labelOf (blockIndex l))]))
                     | L.Pop => op' (R.POPHANDLER, [])
                     | L.At sp => at sp) instrs;
+         if noting then reads (L.transferUses transfer) else ();
          case transfer of
            L.Goto (l, vs) => jump (i, l, vs)
          | L.If (v, t, e) =>

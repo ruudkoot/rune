@@ -197,11 +197,29 @@ int vm_jit_env(const char *mode, int *out) {
     return 1;
 }
 
-/* Foreign callbacks run only the plain interpreter. Passing no JitProgram
+/* A foreign callback is interpreted throughout. Passing no JitProgram
    forbids tier-up, OSR, invalidation and executable-page changes while a
-   native foreign-call frame is parked below the callback delimiter. */
+   native foreign-call frame is parked below the callback delimiter. In debug
+   mode it runs in the debug loop, so that what stops the program stops it here
+   too. There is no driver to give the program back to: a loop that leaves for
+   the other one (reg_poll_slow's 2, DEBUG_BEGUN, or debug mode over) is
+   followed by that one, until the callback's frame returns (3). */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
     if (vm->shared->world) return loop_many_called(vm);
-    return vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
+    Debugger *d = vm->shared->dbg;
+    /* no HANDOVER made this frame, and the line last seen at its place on the
+       stack is another's: the callback's before it, most often */
+    if (d && d->on) dbg_new_frame(vm);
+    int r;
+    do {
+        d = vm->shared->dbg;
+        if (d && d->on) {
+            int outer = d->running;   /* the debug loop may have called C */
+            d->running = 1;
+            r = loop_debug(vm, NULL);
+            d->running = outer;
+        } else r = vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
+    } while (r == RUN_INTERP);
+    return r;
 }

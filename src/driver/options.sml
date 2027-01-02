@@ -118,7 +118,8 @@ struct
     \                    and take it from there when nothing it was compiled from\n\
     \                    changed (default: $RUNE_CACHE, else .rune in the\n\
     \                    workspace, by the rune.workspace above the build file or\n\
-    \                    the first input, else beside that file; docs/units.md)\n\
+    \                    the first input, else beside that file; where DIR or\n\
+    \                    $RUNE_CACHE is empty, in none; docs/units.md)\n\
     \  --no-cache        with --units, compile every unit\n\
     \  --cache-trim      remove from the store what no compile took for longer\n\
     \                    than --cache-max-age DAYS (default 7), then the least\n\

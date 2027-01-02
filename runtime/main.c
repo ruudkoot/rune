@@ -109,7 +109,7 @@ static void usage(void) {
         "  --jit=MODE      register VM: off, baseline, opt or all (docs/plans/jit.md)\n"
         "  --jit-stats     register VM: what the JIT did, to stderr at exit\n"
         "  --jit-only=SPEC register VM: give code to functions LO-HI, or the odd or even ones, alone\n"
-        "  --jit-calls=N, --jit-work=N  register VM: compile a function at its Nth call, or at N iterations of its loops and calls it makes (baseline)\n"
+        "  --jit-calls=N, --jit-work=N  register VM: compile a function at its Nth call, or at N iterations of its loops and calls of it (baseline)\n"
         "  --jit-stress=N  register VM: every Nth call into compiled code invalidates it (a test of invalidation)\n"
         "  --deopt-stress=N  register VM: compiled code leaves for the interpreter at every Nth instruction (a test of the frames' exactness)\n"
         "  --jit-perf-map  register VM: write /tmp/perf-PID.map, so that perf record names compiled functions\n"

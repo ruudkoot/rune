@@ -385,6 +385,63 @@ val () = show "eq boxes" (fn () => b (big = big) ^ b (big = Int64.fromInt maxInt
 fun exn (e : exn) = (raise e) handle Fail _ => "Fail" | Div => "Div" | Subscript => "Subscript" | Overflow => "Overflow" | _ => "other"
 val () = show "exceptions" (fn () => String.concatWith " " (List.map exn [Fail "x", Div, Subscript, Overflow, Size, Chr]))
 
+(* ---- a 64-bit number made an int, a word or the other 64-bit number:
+   int64_to_int word64_to_int word64_to_int_x word64_to_word word64_to_int64
+   word64_from_int64. Each of a number out of a list, whose representation the
+   compiler does not know, of one out of a constructor by a polymorphic
+   function, and of one just computed, which is 64 bits in a register; on both
+   sides of what an int and a word hold, and of what a value holds without a
+   box. And each in a loop that carries the number, and its sum with it. *)
+val int64ToInt = _prim "int64_to_int" : Int64.int -> int
+val word64ToInt = _prim "word64_to_int" : Word64.word -> int
+val word64ToIntX = _prim "word64_to_int_x" : Word64.word -> int
+val word64ToWord = _prim "word64_to_word" : Word64.word -> word
+val word64ToInt64 = _prim "word64_to_int64" : Word64.word -> Int64.int
+val int64ToWord64 = _prim "word64_from_int64" : Int64.int -> Word64.word
+datatype 'a held = Held of 'a | Empty
+fun given (Held x, _) = x | given (Empty, d) = d
+fun holds x = List.nth ([Empty, Held x], List.length [x])
+val no64 = ref (Int64.fromInt 0)
+val no64w = ref (Word64.fromInt 0)
+val int64s = List.map (valOf o Int64.fromString)
+  ["0", "1", "~1", "~7", "4611686018427387903", "4611686018427387904", "~4611686018427387904", "~4611686018427387905",
+   "9223372036854775807", "~9223372036854775808"]
+fun shape f x = f x handle Overflow => "Overflow"
+fun three (name, text, f, add) x =
+  show (name ^ " " ^ text x) (fn () => shape f x ^ " " ^ shape (fn x => f (given (holds x, x))) x ^ " " ^ shape (fn x => f (add x)) x)
+fun ofInt64 x =
+  let val add = fn x => x + !no64
+  in
+    three ("int64 to int", Int64.toString, Int.toString o int64ToInt, add) x;
+    three ("int64 to word64", Int64.toString, Word64.toString o int64ToWord64, add) x
+  end
+fun ofWord64 w =
+  let val add = fn w => w + !no64w
+  in
+    three ("word64 to int", Word64.toString, Int.toString o word64ToInt, add) w;
+    three ("word64 to int, signed", Word64.toString, Int.toString o word64ToIntX, add) w;
+    three ("word64 to word", Word64.toString, Word.toString o word64ToWord, add) w;
+    three ("word64 to int64", Word64.toString, Int64.toString o word64ToInt64, add) w
+  end
+val () = List.app ofInt64 int64s
+val word64s = List.map int64ToWord64 int64s
+val () = List.app ofWord64 word64s
+fun sumInt (0, _ : Int64.int, sum) = sum
+  | sumInt (n, x, sum) = sumInt (n - 1, x + 1, sum + int64ToInt x)
+fun sumIntX (0, _ : Word64.word, sum) = sum
+  | sumIntX (n, w, sum) = sumIntX (n - 1, w + 0w1, sum + word64ToIntX w)
+fun sumWord (0, _ : Word64.word, sum) = sum
+  | sumWord (n, w, sum) = sumWord (n - 1, w + 0w1, sum + word64ToWord w)
+fun sumInt64 (0, _ : Word64.word, sum) = sum
+  | sumInt64 (n, w, sum) = sumInt64 (n - 1, w + 0w1, Int64.- (word64ToInt64 w, sum))
+fun sumWord64 (0, _ : Int64.int, sum) = sum
+  | sumWord64 (n, x, sum) = sumWord64 (n - 1, x - 1, Word64.xorb (sum, Word64.~>> (int64ToWord64 x, 0w2)))
+val () = List.app (fn x => show ("int64 loop " ^ Int64.toString x)
+  (fn () => shape (fn x => Int.toString (sumInt (3, x, 0))) x ^ " " ^ shape (fn x => Word64.toString (sumWord64 (3, x, 0w0))) x)) int64s
+val () = List.app (fn w => show ("word64 loop " ^ Word64.toString w)
+  (fn () => shape (fn w => Int.toString (sumIntX (3, w, 0))) w ^ " " ^ Word.toString (sumWord (3, w, 0w0)) ^ " "
+            ^ shape (fn w => Int64.toString (sumInt64 (3, w, 0))) w)) word64s
+
 (* ---- a primitive of two arguments that fails takes both from the VM's
    stack: a call whose failure left one there (the concurrent-runtime
    roadmap, M4) gave what is computed around it another operand, and ran

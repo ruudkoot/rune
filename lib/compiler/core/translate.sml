@@ -904,7 +904,7 @@ struct
      one read boxed is an object of the d fields of its argument, a tuple,
      by its descriptor d; one read flat is an object of one field that
      holds its argument. They see the object through Ty.flat, a datatype
-     whose constructors have so many fields *)
+     whose constructors have so many fields, each of the erased type *)
   and openFuns (opens : Elaborate.openCon list, k : unit -> lexp) : lexp =
     case opens of
       [] => k ()

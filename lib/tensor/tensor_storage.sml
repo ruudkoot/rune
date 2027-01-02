@@ -2178,38 +2178,26 @@ struct
 
             fun microKernel (kb : int, ap0 : int, bp0 : int, ciBase : int, mr : int, nr : int) : unit =
               let
-                fun loop (p, ap, bp, c00, c01, c02, c03,
-                                     c10, c11, c12, c13,
-                                     c20, c21, c22, c23,
-                                     c30, c31, c32, c33) =
-                  if p >= kb then
-                    (c00, c01, c02, c03, c10, c11, c12, c13,
-                     c20, c21, c22, c23, c30, c31, c32, c33)
+                (* two rows at a time: eight sums and six elements fit the machine's sixteen registers of reals *)
+                fun rows (p, ap, bp, c0, c1, c2, c3, d0, d1, d2, d3) =
+                  if p >= kb then (c0, c1, c2, c3, d0, d1, d2, d3)
                   else
                     let
                       val a0 = RealArray.sub (packA, ap)
                       val a1 = RealArray.sub (packA, ap + 1)
-                      val a2 = RealArray.sub (packA, ap + 2)
-                      val a3 = RealArray.sub (packA, ap + 3)
                       val b0 = RealArray.sub (packB, bp)
                       val b1 = RealArray.sub (packB, bp + 1)
                       val b2 = RealArray.sub (packB, bp + 2)
                       val b3 = RealArray.sub (packB, bp + 3)
                     in
-                      loop (p + 1, ap + 4, bp + 4,
-                        c00 + a0 * b0, c01 + a0 * b1, c02 + a0 * b2, c03 + a0 * b3,
-                        c10 + a1 * b0, c11 + a1 * b1, c12 + a1 * b2, c13 + a1 * b3,
-                        c20 + a2 * b0, c21 + a2 * b1, c22 + a2 * b2, c23 + a2 * b3,
-                        c30 + a3 * b0, c31 + a3 * b1, c32 + a3 * b2, c33 + a3 * b3)
+                      rows (p + 1, ap + 4, bp + 4,
+                        c0 + a0 * b0, c1 + a0 * b1, c2 + a0 * b2, c3 + a0 * b3,
+                        d0 + a1 * b0, d1 + a1 * b1, d2 + a1 * b2, d3 + a1 * b3)
                     end
-                val (c00, c01, c02, c03,
-                     c10, c11, c12, c13,
-                     c20, c21, c22, c23,
-                     c30, c31, c32, c33) =
-                  loop (0, ap0, bp0, 0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0)
+                val (c00, c01, c02, c03, c10, c11, c12, c13) =
+                  rows (0, ap0, bp0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                val (c20, c21, c22, c23, c30, c31, c32, c33) =
+                  rows (0, ap0 + 2, bp0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
                 fun upd (ii, jj, v) =
                   let val pos = ciBase + ii * sc0 + jj * sc1
                   in RealArray.update (cArr, pos, RealArray.sub (cArr, pos) + alpha * v) end

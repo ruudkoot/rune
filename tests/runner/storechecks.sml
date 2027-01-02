@@ -96,6 +96,22 @@ struct
       val r = rune s ["RUNE_CACHE=" ^ path s "elsewhere"] ["--units", "--cache-dir", "given", "--build", "p.build", "-o", "g.rbc"]
       val () = ok s "--cache-dir" r
       val () = check s "--cache-dir is not where the store is" (not (List.null (filesBelow s "given")))
+      (* either of them empty: no store, and none in the directory the compile runs in *)
+      fun none (what, environment, options) =
+        let
+          (* but the compile's own output and what this harness keeps of it *)
+          fun others () = List.filter (fn f => not (String.isSubstring "/logs/" f orelse String.isSuffix "/n.rbc" f)) (filesBelow s ".")
+          val before' = others ()
+          val r = rune s environment (["--units", "--explain-rebuild"] @ options @ ["--build", "p.build", "-o", "n.rbc"])
+          val made = List.filter (fn f => not (List.exists (fn g => g = f) before')) (others ())
+        in
+          ok s what r;
+          check s (what ^ " wrote " ^ String.concatWith " " (List.take (made, Int.min (3, List.length made)))) (List.null made);
+          check s (what ^ " took units from a store") (List.length (compiledBy r) >= 3)
+        end
+      val () = none ("an empty RUNE_CACHE", ["RUNE_CACHE="], [])
+      val () = none ("an empty --cache-dir", [], ["--cache-dir", ""])
+      val () = none ("an empty --cache-dir beside a RUNE_CACHE", ["RUNE_CACHE=" ^ path s "elsewhere"], ["--cache-dir", ""])
       (* no workspace above: beside the build file *)
       val t = OS.FileSys.tmpName ()
       val () = OS.FileSys.remove t handle OS.SysErr _ => ()

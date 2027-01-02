@@ -32,11 +32,12 @@ struct
   val quot = _prim "int_quot" : int * int -> int
   val rem = _prim "int_rem" : int * int -> int
   val ~ = _prim "int_neg" : int -> int
-  val abs = _prim "int_abs" : int -> int
   val op < = _prim "int_lt" : int * int -> bool
   val op <= = _prim "int_le" : int * int -> bool
   val op > = _prim "int_gt" : int * int -> bool
   val op >= = _prim "int_ge" : int * int -> bool
+  (* in SML, as a primitive of its own would be a call of C *)
+  fun abs (a : int) = if a < 0 then ~ a else a
 
   fun min (a : int, b) = if a < b then a else b
   fun max (a : int, b) = if a > b then a else b

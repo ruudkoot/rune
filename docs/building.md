@@ -536,8 +536,8 @@ the register bytecode on `bin/runevm32`, `bin/runevm-ppc64` and
 ARM VM, every mode of its JIT against its interpreter. Then two things no
 single VM can show:
 
-* the counts of `runevm-stack --count` must agree **to the byte** on every VM and on
-  this one. They are the instructions executed and the bytes and objects
+* the counts of `--count` must agree **to the byte** on every VM of a bytecode,
+  the stack's and the register one, and on this machine's. They are the instructions executed and the bytes and objects
   allocated, and they depend on the program and its input alone, so a VM that
   lays out a value differently says so here.
 * an image of `Runtime.save` must cross **in every direction**: each VM writes

@@ -173,6 +173,11 @@ struct
     (checked ("low reps: an int into an int", fn () => LowLint.check [withReps ([block (0, [Def (1, Const (Literal.CInt 1))], Return 1)], [RAny, RInt])], "");
      checked ("low reps: a ptr into an int", fn () => LowLint.check [withReps ([block (0, [Def (1, Const (Literal.CString "s"))], Return 1)], [RAny, RInt])],
               "v1 is int where what makes it is ptr");
+     checked ("low reps: an int cast to a unit",
+              fn () => LowLint.check [withReps ([block (0, [Def (1, Const (Literal.CInt 1)), Def (2, Prim ("unsafe_cast", [1]))], Return 2)], [RAny, RInt, RUnit])],
+              "v2 is unit where what is cast, v1, is int");
+     checked ("low reps: a unit cast to a unit",
+              fn () => LowLint.check [withReps ([block (0, [Def (1, Unit), Def (2, Prim ("unsafe_cast", [1]))], Return 2)], [RAny, RUnit, RUnit])], "");
      checked ("low reps: con0 into con", fn () => LowLint.check [withReps ([block (0, [Def (1, Con0 0)], Return 1)], [RAny, RCon])], "");
      report ("low reps: any into int, a downcast counted",
              downcastsOf ("downcasts-1", [block (0, [Def (1, Global 7)], Return 1)], [RAny, RInt]) = 1, "not counted once");
@@ -512,9 +517,13 @@ struct
       lam ("a real of type int", L.Const (L.CReal "1.0", Ty.int), "a constant 1.0 of type int");
       (* the compiler's own cast, and the program's *)
       lam ("an open_cast to a flat datatype", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flat 2)), [i1]), "");
-      lam ("an open_cast to a tuple of units", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flatArg 2)), [i1]), "");
+      lam ("an open_cast to a tuple of the erased type", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flatArg 2)), [i1]), "");
+      lam ("an open_cast to the erased type", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.any)), [i1]), "");
+      lam ("an open_cast to unit", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.unit)), [i1]), "an open_cast from int to unit, one of them unit");
+      lam ("an open_cast to a tuple of units", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.tuple [Ty.unit, Ty.unit])), [i1]),
+           "an open_cast from int to unit * unit, neither any nor flat");
       lam ("an open_cast of neither side flat", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.string)), [i1]),
-           "an open_cast from int to string, neither unit nor flat");
+           "an open_cast from int to string, neither any nor flat");
       lam ("an open_cast of a type that is no arrow", L.Prim ("open_cast", SOME Ty.int, [i1]), "an open_cast of type int");
       lam ("the program's unsafe_cast from string to int", L.Prim ("unsafe_cast", SOME (Ty.arrow (Ty.string, Ty.int)), [s1]), "");
       (* an exception's payload, and a copy's (Ty.copyExn) *)
@@ -828,8 +837,8 @@ struct
       (* an open constructor's function (Translate.openFuns), each result an
          open_cast's, and one that returns its argument *)
       fun conFun (f, opened) : M.fundef =
-        {name = f, label = NONE, place = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = Ty.unit,
-         body = if opened then M.Return (M.Prim ("open_cast", Ty.arrow (Ty.list (Ty.gen 81), Ty.unit), [M.Var (f + 1, [])]))
+        {name = f, label = NONE, place = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = if opened then Ty.any else Ty.unit,
+         body = if opened then M.Return (M.Prim ("open_cast", Ty.arrow (Ty.list (Ty.gen 81), Ty.any), [M.Var (f + 1, [])]))
                 else M.Let (f + 2, ([], Ty.unit), M.Prim ("print", Ty.arrow (Ty.string, Ty.unit), [M.Const (Literal.CString "", Ty.string)]),
                             M.Return (M.Atom M.Unit))}
       val callB = M.App (M.Var (64, [gb]), [nilB])
@@ -842,9 +851,9 @@ struct
                M.Val (47, ([79], listB), M.Return (M.Prim ("unsafe_cast", Ty.arrow (Ty.any, listB), [M.Global (46, [])])))],
               "is bound to primitive unsafe_cast, which is no value");
       handed ("a call of an open constructor's function at a scheme",
-              inVal (M.Fun ([conFun (64, true)], schemed (Ty.unit, callB))), "");
+              inVal (M.Fun ([conFun (64, true)], schemed (Ty.any, callB))), "");
       handed ("a call of an open constructor's global function at a scheme",
-              [M.Funs [conFun (64, true)], M.Val (70, ([], Ty.unit), schemed (Ty.unit, M.App (M.Global (64, [gb]), [nilB])))], "");
+              [M.Funs [conFun (64, true)], M.Val (70, ([], Ty.unit), schemed (Ty.any, M.App (M.Global (64, [gb]), [nilB])))], "");
       handed ("a thunk_make at a scheme",
               inVal (M.Fun ([code], schemed (susp, M.Prim ("thunk_make", Ty.arrow (Ty.arrow (Ty.unit, listB), susp), [M.Var (60, [gb])])))), "");
       handed ("an unsafe_cast to a suspension at a scheme",
@@ -1099,7 +1108,7 @@ struct
      (* what the functors' code sees an open constructor's object as is
         built in, so that a dump with it is read back *)
      let
-       val text = "(abstract d 0)\n(funs\n  (fn g1 ((v1 : unit * unit)) : d\n    (let (v2 : flat2) (con 0 v1 : flat2)\n"
+       val text = "(abstract d 0)\n(funs\n  (fn g1 ((v1 : any * any)) : d\n    (let (v2 : flat2) (con 0 v1 : flat2)\n"
                   ^ "    (return (prim open_cast v2 : flat2 -> d)))))"
        val q = MidText.parse text
      in

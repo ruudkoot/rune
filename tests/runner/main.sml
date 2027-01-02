@@ -375,9 +375,10 @@ struct
      the way it names: tests/lang/gc-nightly.txt those of tests/lang
      (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
      tests/lang and tests/perf in levels, units or units-stack, compiles or
-     nightly (tests/runner/oracles.sml); and tests/lib/quick.txt, the
-     tier quick's smoke test of each library, tests of lib, one a library
-     (tests/runner/tools.sml) *)
+     nightly (tests/runner/oracles.sml); tests/native-left.txt programs that
+     aot, levels or native-left makes native (tests/runner/nativeleft.sml); and
+     tests/lib/quick.txt, the tier quick's smoke test of each library, tests
+     of lib, one a library (tests/runner/tools.sml) *)
   fun listed (name, file, components, stale) =
     Test.tag "check"
       (Components.tag components
@@ -398,6 +399,17 @@ struct
                          then SOME ("not a program of tests/lang or tests/perf: " ^ n)
                          else NONE)
                       Oracles.heavy)
+  val nativeLeft =
+    listed ("native-left", NativeLeft.file, ["compiler"], fn () =>
+      let
+        val programs = List.map NativeLeft.nameOf ("tests/register/dead-roots.sml" :: Oracles.langPerf @ Oracles.aotSrcs @ Oracles.fiberSrcs)
+                       @ List.map (fn k => "fibers/" ^ k) Fibers.leftPrograms @ List.map (ExampleProjects.name o #build) Tools.leftExamples
+      in
+        List.mapPartial (fn {program = n, ...} : NativeLeft.line =>
+                           if List.exists (fn p => p = n) programs then NONE else SOME ("not a program of levels, aot or native-left: " ^ n))
+                        (NativeLeft.lines ())
+      end
+      handle NativeLeft.Bad why => [why])
   val libQuick =
     listed ("lib-quick", "tests/lib/quick.txt", ["build"], fn () =>
       let
@@ -416,7 +428,7 @@ struct
 
   val expected =
     Test.describe "expectations"
-      [gcNightly, levelsNightly, libQuick,
+      [gcNightly, levelsNightly, nativeLeft, libQuick,
        expectations ("native-skip", "tests/native-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
@@ -444,8 +456,9 @@ struct
       (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   (* a filtered run makes what its tests need and no more (testing-time's
      M8): what a dry run of heap/* and of one program of tests/lang on the
-     VM of gcbits would make; and the frozen Basis, for those that count on
-     its units *)
+     VM of gcbits would make; the VM that a program runs on in an oracle and
+     in a way of rhc's; and the frozen Basis, for those that count on its
+     units *)
   val dryRunNeeds =
     Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
       [Test.it "dry-run-needs"
@@ -458,6 +471,10 @@ struct
                  ^ "case \" $h\" in *' bin/rhc '*) echo \"FAIL heap/* would make bin/rhc: $h\";; esac\n"
                  ^ "g=$(\"$t\" run --dry-run 'lang/register-gcbits/basis.array_ops' | made) || exit 1\n"
                  ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"
+                 ^ "l=$(\"$t\" run --dry-run levels/tak | made) || exit 1\n"
+                 ^ "case \" $l\" in *' bin/rune-stack '*'bin/runevm-stack '*) ;; *) echo \"FAIL levels/tak would not make the stack's compiler and VM: $l\";; esac\n"
+                 ^ "s=$(\"$t\" run --dry-run hs/lang/test/cls.fixity.inclass | made) || exit 1\n"
+                 ^ "case \" $s\" in *' bin/runevm-stack '*) ;; *) echo \"FAIL hs/lang/test/cls.fixity.inclass would not make the stack VM: $s\";; esac\n"
                  ^ "set -- incremental/S1 cache-random/compiler compiler-mutants/cache-C8 scenarios/dist/frozen\n"
                  ^ "c=$(\"$t\" run --dry-run \"$@\") || exit 1\n"
                  ^ "for f; do echo \"$c\" | grep \"^run $f .* lib/cache/indexes[ )]\" > /dev/null || echo \"FAIL $f does not need lib/cache/indexes\"; done\n"],
@@ -546,7 +563,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), VMFiles.tree, IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), VMFiles.tree, IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Fibers.leftTree, NativeLines.tree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -722,6 +739,9 @@ val () =
         SOME f => f ()
       | NONE =>
       case Fibers.command args of
+        SOME f => f ()
+      | NONE =>
+      case NativeLines.command args of
         SOME f => f ()
       | NONE =>
       case Concurrent.command args of

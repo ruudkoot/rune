@@ -1,0 +1,310 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = closure f1 
+    v3 = setglobal g1 v2
+    v4 = const 1
+    v5 = const 2
+    v6 = tuple v4 v5
+    v7 = setglobal g2 v6
+    v8 = const 2
+    v9 = global g2
+    v10 = tuple v9 v8
+    v11 = callk f1 v10
+    v12 = setglobal g3 v11
+    v13 = global g3
+    v14 = select 0 v13
+    v15 = setglobal g4 v14
+    v16 = global g4
+    v17 = con0 1
+    v18 = call v16 v17
+    v19 = setglobal g5 v18
+    v20 = ()
+    return v20
+  reps v2:ptr v4:int v5:int v6:ptr v8:int v9:ptr v10:ptr v13:ptr v16:ptr v17:con
+function f1 functor Open (v1, 0 captured)
+  b0:
+    v2 = select 1 v1
+    v3 = select 0 v1
+    v4 = closure f2 v2
+    v5 = closure f3 v2
+    v6 = closure f4 v2 v3 v4 v5
+    v7 = ()
+    v8 = tuple v6 v7
+    return v8
+  reps v1:ptr v2:int v4:ptr v5:ptr v6:ptr v7:unit v8:ptr
+function f2 Open.con (v1, 1 captured)
+  b0:
+    v2 = env 0
+    v3 = const 2
+    v4 = prim poly_eq v2 v3
+    if v4 b1 b2
+  b1:
+    v5 = prim unsafe_cast v1
+    v6 = select 0 v5
+    v7 = select 1 v5
+    v8 = con 0 v6 v7
+    v9 = prim unsafe_cast v8
+    return v9
+  b2:
+    v10 = env 0
+    v11 = const 3
+    v12 = prim poly_eq v10 v11
+    if v12 b3 b4
+  b3:
+    v13 = prim unsafe_cast v1
+    v14 = select 0 v13
+    v15 = select 1 v13
+    v16 = select 2 v13
+    v17 = con 0 v14 v15 v16
+    v18 = prim unsafe_cast v17
+    return v18
+  b4:
+    v19 = env 0
+    v20 = const 4
+    v21 = prim poly_eq v19 v20
+    if v21 b5 b6
+  b5:
+    v22 = prim unsafe_cast v1
+    v23 = select 0 v22
+    v24 = select 1 v22
+    v25 = select 2 v22
+    v26 = select 3 v22
+    v27 = con 0 v23 v24 v25 v26
+    v28 = prim unsafe_cast v27
+    return v28
+  b6:
+    v29 = env 0
+    v30 = const 5
+    v31 = prim poly_eq v29 v30
+    if v31 b7 b8
+  b7:
+    v32 = prim unsafe_cast v1
+    v33 = select 0 v32
+    v34 = select 1 v32
+    v35 = select 2 v32
+    v36 = select 3 v32
+    v37 = select 4 v32
+    v38 = con 0 v33 v34 v35 v36 v37
+    v39 = prim unsafe_cast v38
+    return v39
+  b8:
+    v40 = env 0
+    v41 = const 6
+    v42 = prim poly_eq v40 v41
+    if v42 b9 b10
+  b9:
+    v43 = prim unsafe_cast v1
+    v44 = select 0 v43
+    v45 = select 1 v43
+    v46 = select 2 v43
+    v47 = select 3 v43
+    v48 = select 4 v43
+    v49 = select 5 v43
+    v50 = con 0 v44 v45 v46 v47 v48 v49
+    v51 = prim unsafe_cast v50
+    return v51
+  b10:
+    v52 = env 0
+    v53 = const 7
+    v54 = prim poly_eq v52 v53
+    if v54 b11 b12
+  b11:
+    v55 = prim unsafe_cast v1
+    v56 = select 0 v55
+    v57 = select 1 v55
+    v58 = select 2 v55
+    v59 = select 3 v55
+    v60 = select 4 v55
+    v61 = select 5 v55
+    v62 = select 6 v55
+    v63 = con 0 v56 v57 v58 v59 v60 v61 v62
+    v64 = prim unsafe_cast v63
+    return v64
+  b12:
+    v65 = env 0
+    v66 = const 8
+    v67 = prim poly_eq v65 v66
+    if v67 b13 b14
+  b13:
+    v68 = prim unsafe_cast v1
+    v69 = select 0 v68
+    v70 = select 1 v68
+    v71 = select 2 v68
+    v72 = select 3 v68
+    v73 = select 4 v68
+    v74 = select 5 v68
+    v75 = select 6 v68
+    v76 = select 7 v68
+    v77 = con 0 v69 v70 v71 v72 v73 v74 v75 v76
+    v78 = prim unsafe_cast v77
+    return v78
+  b14:
+    v79 = builtinexn 0
+    v80 = ()
+    v81 = mkexn v79 v80
+    raise v81
+  reps v2:int v3:int v4:con0 v5:ptr v8:ptr v9:con v10:int v11:int v12:con0 v13:ptr v17:ptr v18:con v19:int v20:int v21:con0 v22:ptr v27:ptr v28:con v29:int v30:int v31:con0 v32:ptr v38:ptr v39:con v40:int v41:int v42:con0 v43:ptr v50:ptr v51:con v52:int v53:int v54:con0 v55:ptr v63:ptr v64:con v65:int v66:int v67:con0 v68:ptr v77:ptr v78:con v79:ptr v80:unit v81:ptr
+function f3 Open.decon (v1, 1 captured)
+  b0:
+    v2 = env 0
+    v3 = const 2
+    v4 = prim poly_eq v2 v3
+    if v4 b1 b2
+  b1:
+    v5 = prim unsafe_cast v1
+    v6 = field 0 0 v5
+    v7 = field 0 1 v5
+    v8 = tuple v6 v7
+    v9 = prim unsafe_cast v8
+    return v9
+  b2:
+    v10 = env 0
+    v11 = const 3
+    v12 = prim poly_eq v10 v11
+    if v12 b3 b4
+  b3:
+    v13 = prim unsafe_cast v1
+    v14 = field 0 0 v13
+    v15 = field 0 1 v13
+    v16 = field 0 2 v13
+    v17 = tuple v14 v15 v16
+    v18 = prim unsafe_cast v17
+    return v18
+  b4:
+    v19 = env 0
+    v20 = const 4
+    v21 = prim poly_eq v19 v20
+    if v21 b5 b6
+  b5:
+    v22 = prim unsafe_cast v1
+    v23 = field 0 0 v22
+    v24 = field 0 1 v22
+    v25 = field 0 2 v22
+    v26 = field 0 3 v22
+    v27 = tuple v23 v24 v25 v26
+    v28 = prim unsafe_cast v27
+    return v28
+  b6:
+    v29 = env 0
+    v30 = const 5
+    v31 = prim poly_eq v29 v30
+    if v31 b7 b8
+  b7:
+    v32 = prim unsafe_cast v1
+    v33 = field 0 0 v32
+    v34 = field 0 1 v32
+    v35 = field 0 2 v32
+    v36 = field 0 3 v32
+    v37 = field 0 4 v32
+    v38 = tuple v33 v34 v35 v36 v37
+    v39 = prim unsafe_cast v38
+    return v39
+  b8:
+    v40 = env 0
+    v41 = const 6
+    v42 = prim poly_eq v40 v41
+    if v42 b9 b10
+  b9:
+    v43 = prim unsafe_cast v1
+    v44 = field 0 0 v43
+    v45 = field 0 1 v43
+    v46 = field 0 2 v43
+    v47 = field 0 3 v43
+    v48 = field 0 4 v43
+    v49 = field 0 5 v43
+    v50 = tuple v44 v45 v46 v47 v48 v49
+    v51 = prim unsafe_cast v50
+    return v51
+  b10:
+    v52 = env 0
+    v53 = const 7
+    v54 = prim poly_eq v52 v53
+    if v54 b11 b12
+  b11:
+    v55 = prim unsafe_cast v1
+    v56 = field 0 0 v55
+    v57 = field 0 1 v55
+    v58 = field 0 2 v55
+    v59 = field 0 3 v55
+    v60 = field 0 4 v55
+    v61 = field 0 5 v55
+    v62 = field 0 6 v55
+    v63 = tuple v56 v57 v58 v59 v60 v61 v62
+    v64 = prim unsafe_cast v63
+    return v64
+  b12:
+    v65 = env 0
+    v66 = const 8
+    v67 = prim poly_eq v65 v66
+    if v67 b13 b14
+  b13:
+    v68 = prim unsafe_cast v1
+    v69 = field 0 0 v68
+    v70 = field 0 1 v68
+    v71 = field 0 2 v68
+    v72 = field 0 3 v68
+    v73 = field 0 4 v68
+    v74 = field 0 5 v68
+    v75 = field 0 6 v68
+    v76 = field 0 7 v68
+    v77 = tuple v69 v70 v71 v72 v73 v74 v75 v76
+    v78 = prim unsafe_cast v77
+    return v78
+  b14:
+    v79 = builtinexn 0
+    v80 = ()
+    v81 = mkexn v79 v80
+    raise v81
+  reps v1:con v2:int v3:int v4:con0 v5:ptr v8:ptr v10:int v11:int v12:con0 v13:ptr v17:ptr v19:int v20:int v21:con0 v22:ptr v27:ptr v29:int v30:int v31:con0 v32:ptr v38:ptr v40:int v41:int v42:con0 v43:ptr v50:ptr v52:int v53:int v54:con0 v55:ptr v63:ptr v65:int v66:int v67:con0 v68:ptr v77:ptr v79:ptr v80:unit v81:ptr
+function f4 Open.f (v1, 4 captured)
+  b0:
+    iftag v1 0 b2 b3 (1c, 1)
+  b2:
+    v2 = env 0
+    v3 = const 0
+    v4 = prim imm_eq v2 v3
+    if v4 b5 b6
+  b5:
+    v5 = decon 0 v1
+    goto b4 v5
+  b6:
+    v6 = env 3
+    v7 = call v6 v1
+    goto b4 v7
+  b4(v8):
+    v9 = env 0
+    v10 = const 0
+    v11 = prim imm_eq v9 v10
+    if v11 b7 b8
+  b7:
+    v12 = con 0 v8
+    return v12
+  b8:
+    v13 = env 2
+    tailcall v13 v8
+  b3:
+    goto b1
+  b1:
+    iftag v1 1c b10 b11 (1c, 1)
+  b10:
+    v14 = env 0
+    v15 = const 0
+    v16 = prim imm_eq v14 v15
+    if v16 b12 b13
+  b12:
+    v17 = env 1
+    v18 = con 0 v17
+    return v18
+  b13:
+    v19 = env 2
+    v20 = env 1
+    tailcall v19 v20
+  b11:
+    goto b9
+  b9:
+    v21 = builtinexn 0
+    v22 = ()
+    v23 = mkexn v21 v22
+    raise v23
+  reps v1:con v2:int v3:int v4:con0 v6:ptr v9:int v10:int v11:con0 v12:con v13:ptr v14:int v15:int v16:con0 v18:con v19:ptr v21:ptr v22:unit v23:ptr

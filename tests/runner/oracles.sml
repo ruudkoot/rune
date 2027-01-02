@@ -111,6 +111,14 @@ struct
       [("run", ["--checked"])]),
      ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "O3", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
       [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"]), ("native", ["--native", "--checked"])])]
+  (* the options of a level: whole, or whole of its units' Mid *)
+  fun levelFlags k =
+    case k of
+      "O1" => []
+    | "U0" => ["--units", "--whole", "--no-cache", "-O0"]
+    | "U1" => ["--units", "--whole", "--no-cache"]
+    | "U2" => ["--units", "--whole", "--no-cache", "-O2"]
+    | _ => ["-" ^ k]
   (* the builds with native code, and the ways that run it *)
   fun nativeBuild (t, k) = t = "registers" andalso k <> "UL"
   fun nativeWay w = w = "native"
@@ -128,14 +136,9 @@ struct
          linked by Link (UL), whose unit files, bases too, are kept to
          compare *)
       fun flags (t, k, lint) =
-        case k of
-          "O0" => ["-O0"]
-        | "O2" => ["-O2"]
-        | "O3" => ["-O3"]
-        | "U0" => ["--units", "--whole", "--no-cache", "-O0"]
-        | "U2" => ["--units", "--whole", "--no-cache", "-O2"]
-        | _ => ["--units", "-O1", "--cache-dir", file (t, k, if lint then ".cache" else ".plain.cache"),
-                "--emit-units", file (t, k, if lint then ".units" else ".plain.units")]
+        if k <> "UL" then levelFlags k
+        else ["--units", "-O1", "--cache-dir", file (t, k, if lint then ".cache" else ".plain.cache"),
+              "--emit-units", file (t, k, if lint then ".units" else ".plain.units")]
       fun clear (t, k) =
         List.app (fn ext => rmTree (file (t, k, ext))) [".cache", ".plain.cache", ".units", ".plain.units"]
       fun native (t, k) = if nativeBuild (t, k) then ["--native"] else []
@@ -153,7 +156,8 @@ struct
               val compared = List.exists (fn c => c = k) compares
               val () = clear (t, k)
               val linted =
-                exec {cmd = [rune] @ flags (t, k, true) @ native (t, k) @ cargs @ checks @ [src, "-o", file (t, k, ".rbc")],
+                execEnv (NativeLeft.compiling o setEnv ("RUNEVM_INTINF", "sml"))
+                     {cmd = [rune] @ flags (t, k, true) @ native (t, k) @ cargs @ checks @ [src, "-o", file (t, k, ".rbc")],
                       dir = NONE, stdin = "", stdout = "", stderr = file (t, k, ".cerr"), timeout = 0} = 0
               val plain =
                 linted andalso
@@ -164,7 +168,7 @@ struct
               val what = t ^ " " ^ String.concatWith " " (List.filter (fn w => not (String.isPrefix out w))
                                                                       (flags (t, k, true) @ native (t, k) @ cargs))
               val ok =
-                if not linted then (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": " ^ firstLine (file (t, k, ".cerr")) ^ "\n"); false)
+                if not linted then (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": " ^ NativeLeft.firstOwn (file (t, k, ".cerr")) ^ "\n"); false)
                 else if not plain then
                   (say ("FAIL levels." ^ n ^ ": " ^ what ^ ", without the lint: " ^ firstLine (file (t, k, ".plain.cerr")) ^ "\n"); false)
                 else if compared andalso not (same (file (t, k, ".rbc"), file (t, k, ".plain.rbc"))) then
@@ -212,12 +216,25 @@ struct
                                                            builds))
                                   levelTargets)
           fun ran (t, k, w) = t ^ "." ^ k ^ "." ^ w
+          (* a native run is asked what it did without native code too, which is no word of the program's *)
+          fun asked w = if nativeWay w then NativeLeft.running else []
           val () = List.app (fn (t, k, w, vm, vmflags) =>
-                               write (file (t, k, "." ^ w ^ ".code"),
-                                      Int.toString (exec {cmd = [vm] @ vmflags @ sib (b, ".vmargs") @ [file (t, k, ".rbc")] @ sib (b, ".args"),
-                                                          dir = SOME dir, stdin = stdinOf b, stdout = file (t, k, "." ^ w ^ ".out"),
-                                                          stderr = file (t, k, "." ^ w ^ ".err"), timeout = 0}) ^ "\n"))
+                               let fun part ext = file (t, k, "." ^ w ^ ext)
+                               in
+                                 write (part ".code",
+                                        Int.toString (exec {cmd = [vm] @ vmflags @ asked w @ sib (b, ".vmargs") @ [file (t, k, ".rbc")] @ sib (b, ".args"),
+                                                            dir = SOME dir, stdin = stdinOf b, stdout = part ".out",
+                                                            stderr = part ".err", timeout = 0}) ^ "\n");
+                                 if nativeWay w then (write (part ".said", read (part ".err")); write (part ".err", NativeLeft.ownRun (read (part ".err")))) else ()
+                               end)
                             runs
+          (* what of each native build runs without native code, held to the list of it *)
+          fun left (t, k) =
+            case NativeLeft.wrong {program = NativeLeft.nameOf src, level = k, compile = read (file (t, k, ".cerr")), stale = true,
+                                   run = if List.exists (fn (t', k', w, _, _) => t' = t andalso k' = k andalso nativeWay w) runs
+                                         then SOME (read (file (t, k, ".native.said"))) else NONE} of
+              NONE => ()
+            | SOME why => say ("FAIL levels." ^ n ^ ": " ^ t ^ " " ^ k ^ ": " ^ why ^ "\n")
           fun check [] = ()
             | check ((t, k, w, _, _) :: rest) =
                 case List.find (fn part => not (same (file ("stack", "O0", ".run" ^ part), file (t, k, "." ^ w ^ part))))
@@ -227,7 +244,8 @@ struct
                     say ("FAIL levels." ^ n ^ ": stack.O0.run and " ^ ran (t, k, w) ^ " differ (" ^ String.extract (part, 1, NONE) ^ ": "
                          ^ difference (file ("stack", "O0", ".run" ^ part), file (t, k, "." ^ w ^ part)) ^ ")\n")
         in
-          check (List.tl runs)
+          check (List.tl runs);
+          List.app (fn (t, _, _, builds, _, _, _) => List.app (fn k => if nativeBuild (t, k) then left (t, k) else ()) builds) levelTargets
         end
     end
 
@@ -386,7 +404,7 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     nineteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     twenty corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
      the first of (docs/plans/correctness/vm-verifier.md). Two are of
      suspensions, and made in a program that has them. And a program with a
@@ -395,6 +413,7 @@ struct
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
      ("unset", "which is not set on every way here"),
+     ("stale", "is read for v"),
      ("noresult", "RESULT is due after CALLK"),
      ("arity", "arguments, whose arity is"),
      ("catch", "a handler's block that does not begin with CATCH"),
@@ -726,7 +745,8 @@ struct
      bytecode's at the same position (lib/native/backend/emit.sml); a
      program with an .expected prints that. It allocates what the bytecode
      does too, the same bytes and objects (--count, whose instructions
-     native code does not count). tests/aot has the paths E13
+     native code does not count), and runs without native code no more of
+     itself than tests/native-left.txt says (NativeLeft). tests/aot has the paths E13
      found wanting and those the milestone asks for: a million tail calls
      through the general path of a call in constant stack (tail.vmargs), an
      interrupt raised at a poll of native code, handlers past the array's
@@ -753,7 +773,7 @@ struct
      tests/fibers whose .vmargs says which (windowsjobs.sml has them so too) *)
   val fiberSrcs = List.filter (fn f => exists (fromRoot (OS.Path.base f ^ ".vmargs"))) (glob ("tests/fibers", ".sml"))
   fun ofFibers src = List.exists (fn s => s = src) fiberSrcs
-  val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
+  val aotLevels = List.map (fn k => (k, levelFlags k)) ["O1", "O0", "O2", "O3", "U1"]
   fun aotOne ({suite, option, vm = nativeVm, ...} : nativeFor, src, levels) =
     let
       val b = base src and n0 = name src
@@ -779,9 +799,10 @@ struct
           val n = if k = "O1" then n0 else n0 ^ "@" ^ k
           val () = OS.FileSys.remove (f "prog.nat") handle OS.SysErr _ => ()
         in
-          if exec {cmd = ["bin/rune", option] @ flags @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
-                   stdout = "", stderr = f "cerr", timeout = 0} <> 0
-          then say ("FAIL aot." ^ n ^ ": rune --native: " ^ firstNonEmpty (f "cerr") ^ "\n")
+          if execEnv (NativeLeft.compiling o setEnv ("RUNEVM_INTINF", "sml"))
+                     {cmd = ["bin/rune", option] @ flags @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
+                      stdout = "", stderr = f "cerr", timeout = 0} <> 0
+          then say ("FAIL aot." ^ n ^ ": rune --native: " ^ NativeLeft.firstOwn (f "cerr") ^ "\n")
           else if not (exists (f "prog.nat")) then say ("FAIL aot." ^ n ^ ": rune --native wrote no prog.nat\n")
           else
             let
@@ -789,7 +810,9 @@ struct
                 exec {cmd = [vm] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
                       stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
               val vm = go ("vm", "bin/runevm", ["--count"])
-              val nat = go ("native", nativeVm, ["--native", "--count"])
+              val nat = go ("native", nativeVm, "--native" :: NativeLeft.running)
+              val () = write (f "said", read (f "stderr.native"))
+              val () = write (f "stderr.native", NativeLeft.ownJit (read (f "stderr.native")))
             in
               if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": " ^ nativeVm ^ " --native did not run\n")
               else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
@@ -801,7 +824,11 @@ struct
                      ^ firstNonEmpty (f "stderr.native") ^ "\n")
               else if allocated "stderr.vm" <> allocated "stderr.native" then
                 say ("FAIL aot." ^ n ^ ": standard error, or what is allocated, differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
-              else ()
+              else
+                case NativeLeft.wrong {program = NativeLeft.nameOf src, level = k, compile = read (f "cerr"), run = SOME (read (f "said")),
+                                       stale = nativeVm = "bin/runevm"} of
+                  NONE => ()
+                | SOME why => say ("FAIL aot." ^ n ^ ": " ^ why ^ "\n")
             end
         end
     in List.app level levels end
@@ -2571,7 +2598,7 @@ struct
         | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
         | "exe-one" :: "--aarch64" :: _ => [#vm forA64, "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
-                    else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
+                    else if starts ["levels", "positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
                     else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
                     then ["bin/rune-boot", "bin/rune.rbc", "bin/rune.stack.rbc"] @ stack
                     else []

@@ -113,9 +113,10 @@ structure MarkA = MarkF (struct val n = 1 end)
 val weird : (unit * unit) * (unit * unit) = RuneDynamic.cast ()
 val () = print (Int.toString MarkA.m ^ "\n")
 
-(* 6. A cast through unit and back at another type in the program's own
+(* 6. A cast through another type and back at a third in the program's own
    code, what RuneDynamic.cast is for, failed MidLint's rule of the casts a
-   record's slots had (D3), which have none now. *)
-fun viaUnit (x : int * int) =
-  let val u : unit = RuneDynamic.cast x val back : int * string = RuneDynamic.cast u in #1 back end
-val () = print (Int.toString (viaUnit (7, 8)) ^ "\n")
+   record's slots had (D3), which have none now. Not through unit, which a
+   pair is not: LowLint refuses that. *)
+fun viaRef (x : int * int) =
+  let val r : unit ref = RuneDynamic.cast x val back : int * string = RuneDynamic.cast r in #1 back end
+val () = print (Int.toString (viaRef (7, 8)) ^ "\n")

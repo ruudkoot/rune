@@ -142,6 +142,28 @@ struct
       val prog = compiledOf ("tests/runtime/debughook.sml", dir, ["--allow-prim"])
     in ignore (prints ("a hook that raises", "escaped, 1 call\nmine, 2 calls\nmine, 3 calls", [fromRoot "bin/runevm", prog])); say "PASS the debugger's hook\n" end
 
+  (* ---- a callback from C that the debugger looks at, called by each engine *)
+  fun callback () =
+    let
+      val dir = fresh "callback"
+      val {prints, ...} = runs dir
+      val prog = compiledOf ("tests/runtime/debugcallback.sml", dir, ["-O0", "--allow-prim"])
+      fun at lines = String.concat (List.map (fn (event, line) => "; " ^ event ^ " at " ^ line) lines)
+      fun breaks n = List.tabulate (n, fn _ => ("1", "24"))
+      val want = String.concatWith "\n"
+        ["no debug mode: 1 3 5 7 9; 7 calls",
+         "debug mode: 1 3 5 7 9; 7 calls",
+         "a breakpoint: 1 3 5 7 9; 7 calls" ^ at (breaks 7),
+         "steps: 1 3 5 7 9; 7 calls" ^ at (breaks 1 @ [("2", "25"), ("2", "34")] @ breaks 6),
+         "out of the callback: 1 3 5 7 9; 7 calls" ^ at (breaks 3 @ [("2", "34"), ("2", "39")]),
+         "a raise: Mine; 1 calls; 4 at 25",
+         "an exception: Mine; 1 calls"]
+      fun one options = ignore (prints (String.concatWith " " ("a callback in debug mode" :: options), want, fromRoot "bin/runevm" :: options @ [prog]))
+    in
+      List.app one [[], ["--jit=off"], ["--jit=all", "--jit-tier=2"], ["--gc-stress", "5", "--nursery", "4096"]];
+      say "PASS a callback that the debugger looks at\n"
+    end
+
   (* ---- foreign memory of more bytes than the heap has room for *)
   fun foreign () =
     let
@@ -240,6 +262,7 @@ struct
     ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("hook", hook, ["bin/runevm"], 200) ::
+    ("callback", callback, ["bin/runevm"], 200) ::
     ("foreign", foreign, ["bin/runevm"], 300) ::
     ("census", census, ["bin/runevm-census"], 200) ::
     ("bytecode", bytecode, ["bin/runevm", "bin/runevm-stack"], 200) ::

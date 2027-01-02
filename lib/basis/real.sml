@@ -24,7 +24,9 @@ struct
   val op >= = _prim "real_ge" : real * real -> bool
   val op == = _prim "real_eq" : real * real -> bool
   fun (a != b) = not (a == b)
-  val isNan = _prim "real_is_nan" : real -> bool
+  (* in SML, as a primitive of its own would be a call of C: a NaN alone is
+     not equal to itself, and no comparison with one holds *)
+  fun isNan r = not (r == r)
 
   val posInf = 1.0 / 0.0
   val negInf = ~1.0 / 0.0
@@ -34,7 +36,7 @@ struct
      4.9E~324 (SML/NJ 110.79 rejects it, 110.99.9 reads 0.0) *)
   val minPos = minNormalPos / 4503599627370496.0
 
-  fun isFinite r = not (isNan r) andalso r < posInf andalso r > negInf
+  fun isFinite r = r < posInf andalso r > negInf
   fun isNormal r = isFinite r andalso abs r >= minNormalPos
   fun sign r = if isNan r then raise Domain else if r < 0.0 then ~1 else if r > 0.0 then 1 else 0
 

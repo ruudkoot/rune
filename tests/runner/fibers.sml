@@ -746,6 +746,40 @@ struct
     nativelyAt {name = m, place = placed m, builds = List.filter (fn (b, _, _) => String.isPrefix "N1" b) nativeBuilds, slices = [2, 7, 50],
                 rarer = 7}
 
+  (* how much of a program runs without native code (NativeLeft): made at the
+     default level and run once by itself, a turn ending at every third poll,
+     so that it counts the same each time, and never for one of `programs` that
+     is not of `anywhere`, which may count on no turn to end by itself. Not of
+     one that wants arguments, or more programs than itself, or that ends in an
+     error, nor of one that says what the VM is to be given, which the oracle
+     aot makes native and runs *)
+  val leftPrograms =
+    List.filter (fn k => not (List.exists (fn o' => o' = k) ["damaged", "ends", "images", "linked_lazy", "worlds"]
+                              orelse List.exists (fn src => src = source k) Oracles.fiberSrcs))
+                (List.map basename (glob ("tests/fibers", ".sml")))
+  fun leftCommand k = ["bin/rune", "--allow-prim", "--native", source k]
+  fun leftTurns k =
+    let fun among l = List.exists (fn x => x = k) l
+    in [if among programs andalso not (among anywhere) then calm else sliced 3] end
+  fun left k =
+    let
+      val dir = run ^ "/native-left/fibers." ^ k
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+      fun bad what = say ("FAIL native-left.fibers." ^ k ^ ": " ^ what ^ "\n")
+    in
+      if not (NativeLeft.compilingTo (leftCommand k @ ["-o", f "prog.rbc"], f "cerr"))
+      then bad ("does not compile: " ^ NativeLeft.firstOwn (f "cerr"))
+      else
+        let val code = exec {cmd = [vm, "--native"] @ leftTurns k @ NativeLeft.running @ ["prog.rbc"], dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 300}
+        in
+          if code <> 0 then bad ("exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (f "err"))
+          else case NativeLeft.wrong {program = "fibers/" ^ k, level = "O1", compile = read (f "cerr"), run = SOME (read (f "err")), stale = true} of
+                 NONE => ()
+               | SOME why => bad why
+        end
+    end
+
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
   val suitePrograms = List.map #name (List.filter (fn r => #profile r = "smoke") catalogue)
@@ -965,6 +999,7 @@ struct
     | command ["fibers-slices", k] = SOME (fn () => sliceOne k)
     | command ["fibers-native", k] = SOME (fn () => natively k)
     | command ["fibers-native", "--on", m, k] = SOME (fn () => nativelyOn m k)
+    | command ["fibers-left", k] = SOME (fn () => left k)
     | command ["fibers-suite", name] = SOME (fn () => suite name)
     | command ["fibers-suite", "--on", m, name] = SOME (fn () => suiteOn m name)
     | command ["fibers-on", m] = SOME (fn () => elsewhere m)
@@ -1015,6 +1050,10 @@ struct
   fun on (m, tools) =
     let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
     in Test.requires tools (Test.needs [vm] (Oracles.job (m, ["fibers-on", m], [], 1, 1000, 3600))) end
+  val leftTree =
+    tagged ["check", "test-register-native", "component:native", "component:runtime"]
+      (Test.requires ["native-host"]
+         (Test.describe "native-left" (List.map (fn k => Oracles.job ("fibers." ^ k, ["fibers-left", k], [], 1, 1000, 900)) leftPrograms)))
   val tree =
     tagged ["component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
       (Test.describe "fibers"

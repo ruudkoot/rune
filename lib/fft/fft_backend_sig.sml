@@ -4,6 +4,10 @@
    external native FFT libraries (`libfftw3`, `vDSP`, `PocketFFT`, `cuFFT`)
    without introducing FFI dependencies into `lib/fft`.
 
+   The transforms of `Fft` and `Dct` ask for the active backend each time they
+   are called, and those of `Stft` for each frame; a plan of `FftPlan` is the
+   pure-SML kernels' own.
+
    Equivalents: `scipy.fft.set_backend`, FFTW planner backends, and
    `Blas.backend` / `Lapack.backend`.
 
