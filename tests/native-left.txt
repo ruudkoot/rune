@@ -64,7 +64,7 @@ fibers/numbers	O2,O3	1	10136	1	suspension
 
 # ---- the others of tests/fibers (native-left/fibers.*)
 fibers/abandoned	O1	4	702	0	suspension
-fibers/both	O1	8	5489	0	suspension
+fibers/both	O1	8	5513	0	suspension
 fibers/cafs	O1	15	30852	3	suspension
 fibers/callbacks	O1	0	7508432	0	callback
 fibers/called	O1	0	1107430	0	callback
@@ -74,7 +74,7 @@ fibers/foreigns	O1	0	69003	0	callback
 fibers/forks	O1	10	19339	0	suspension
 fibers/graph	O1	16	53234	3	suspension
 fibers/held	O1	19	831	0	suspension
-fibers/lazy	O1	9	875	0	suspension
+fibers/lazy	O1	9	880	0	suspension
 fibers/lazyagain	O1	8	953	0	suspension,callback
 fibers/lazycalls	O1	13	240810	2	suspension,callback
 fibers/lazychain	O1	8	12979	8	suspension
@@ -89,5 +89,5 @@ fibers/spins	O1	2	328	0	suspension
 fibers/thunkdead	O1	9	8105	7	suspension
 fibers/thunkfirst	O1	13	221	0	suspension
 fibers/thunkorder	O1	3	44097	3	suspension
-fibers/thunks	O1	29	1484	0	suspension
+fibers/thunks	O1	29	1485	0	suspension
 fibers/unbegun	O1	5	+	2	suspension

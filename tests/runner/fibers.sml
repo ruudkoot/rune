@@ -748,16 +748,19 @@ struct
 
   (* how much of a program runs without native code (NativeLeft): made at the
      default level and run once by itself, a turn ending at every third poll,
-     so that it counts the same each time, but for two that count on no turn
-     to end. Not of one that wants arguments, or more programs than itself, or
-     that ends in an error, nor of one that says what the VM is to be given,
-     which the oracle aot makes native and runs *)
+     so that it counts the same each time, and never for one of `programs` that
+     is not of `anywhere`, which may count on no turn to end by itself. Not of
+     one that wants arguments, or more programs than itself, or that ends in an
+     error, nor of one that says what the VM is to be given, which the oracle
+     aot makes native and runs *)
   val leftPrograms =
     List.filter (fn k => not (List.exists (fn o' => o' = k) ["damaged", "ends", "images", "linked_lazy", "worlds"]
                               orelse List.exists (fn src => src = source k) Oracles.fiberSrcs))
                 (List.map basename (glob ("tests/fibers", ".sml")))
   fun leftCommand k = ["bin/rune", "--allow-prim", "--native", source k]
-  fun leftTurns k = [if k = "channel" orelse k = "rounding" then calm else sliced 3]
+  fun leftTurns k =
+    let fun among l = List.exists (fn x => x = k) l
+    in [if among programs andalso not (among anywhere) then calm else sliced 3] end
   fun left k =
     let
       val dir = run ^ "/native-left/fibers." ^ k
