@@ -269,7 +269,7 @@
 (val g3 : int
   (let (v8 : int) (prim thunk_force g2 : int susp -> int)
   (return (prim int_add v8 1 : (int * int) -> int))))
-(* after reworkers *)
+(* after valfun *)
 (val g1 : int ref
   (return (prim ref_new 41 : int -> int ref)))
 (val g2 : int susp
@@ -285,7 +285,7 @@
 (val g3 : int
   (let (v8 : int) (prim thunk_force g2 : int susp -> int)
   (return (prim int_add v8 1 : (int * int) -> int))))
-(* after valfun *)
+(* after reworkers *)
 (val g1 : int ref
   (return (prim ref_new 41 : int -> int ref)))
 (val g2 : int susp
