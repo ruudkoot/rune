@@ -16,7 +16,42 @@ static void expect(const char *what, const A64 *a, const char *hex) {
 }
 #define T(what, hex, ...) do { A64 a; a64_init(&a); __VA_ARGS__; expect(what, &a, hex); a64_free(&a); } while (0)
 
+/* three labels referred to by turns, by each kind of reference, 300 times
+   in all, and bound one after another with references to the others between:
+   the same words as of the instructions that are given the offsets */
+static void references(void) {
+    enum { LABELS = 3, REFS = 300 };
+    A64 a; A64Label l[LABELS];
+    size_t at[REFS];
+    a64_init(&a);
+    for (int k = 0; k < LABELS; k++) a64_label_init(&l[k]);
+    for (int i = 0; i < REFS; i++) {
+        A64Label *to = &l[i % LABELS];
+        if (i >= REFS / 2 && i % 50 == 0 && (i - REFS / 2) / 50 < LABELS) a64_bind(&a, &l[(i - REFS / 2) / 50]);
+        at[i] = a.n;
+        switch (i % 4) {
+        case 0: a64_b(&a, to); break;
+        case 1: a64_bcond(&a, A64_NE, to); break;
+        case 2: a64_adr(&a, X0, to); break;
+        default: a64_u32(&a, 0); a64_offset32_at(&a, at[i], 8, to);
+        }
+    }
+    for (int i = 0; i < REFS && !a.failed; i++) {
+        const uint8_t *p = a.buf + at[i];
+        uint32_t w = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+        int64_t rel = l[i % LABELS].at - (int64_t)at[i];
+        uint32_t words = (uint32_t)(rel / 4), wanted = i % 4 == 0 ? 0x14000000 | (words & 0x3FFFFFF)
+                                                     : i % 4 == 1 ? 0x54000001 | (words & 0x7FFFF) << 5
+                                                     : i % 4 == 2 ? 0x10000000 | (words & 0x7FFFF) << 5
+                                                     : (uint32_t)(l[i % LABELS].at - 8);
+        if (w != wanted) { printf("FAIL reference %d: %08x, expected %08x\n", i, (unsigned)w, (unsigned)wanted); fails++; }
+    }
+    if (a.failed) { printf("FAIL references: the encoder failed\n"); fails++; }
+    a64_free(&a);
+}
+
 int main(void) {
+    references();
     T("mov x0, x1", "e00301aa", a64_mov_rr(&a, X0, X1));
     T("mov x9, #0x1234", "894682d2", a64_mov_ri(&a, X9, 0x1234));
     T("mov x9, #0x12340000", "8946a2d2", a64_mov_ri(&a, X9, 0x12340000));
@@ -122,21 +157,21 @@ int main(void) {
     T("scvtf d0, x1", "2000629e", a64_scvtf(&a, V0, X1));
     T("fcvtzs x0, d1", "2000789e", a64_fcvtzs(&a, X0, V1));
     /* branches and labels: forward and back, and the conditions */
-    T("b forward", "02000014000020d4000020d4", { A64Label l; a64_label_init(&l); a64_b(&a, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.ne back", "000020d4e1ffff54", { A64Label l; a64_label_init(&l); a64_bind(&a, &l); a64_brk(&a); a64_bcond(&a, A64_NE, &l); a64_label_free(&l); });
-    T("b.lo forward", "43000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LO, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.hs", "42000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_HS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.hi", "48000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_HI, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.ls", "49000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.lt", "4b000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LT, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.le", "4d000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LE, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.gt", "4c000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_GT, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.ge", "4a000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_GE, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.vs", "46000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_VS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.mi", "44000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_MI, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("b.pl", "45000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_PL, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("adr x0, +16", "80000010000020d4000020d4000020d4000020d4", { A64Label l; a64_label_init(&l); a64_adr(&a, X0, &l); a64_brk(&a); a64_brk(&a); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
-    T("table entry", "0c000000000020d4000020d4000020d4", { A64Label l; a64_label_init(&l); a64_u32(&a, 0); a64_offset32_at(&a, 0, 0, &l); a64_brk(&a); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); a64_label_free(&l); });
+    T("b forward", "02000014000020d4000020d4", { A64Label l; a64_label_init(&l); a64_b(&a, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.ne back", "000020d4e1ffff54", { A64Label l; a64_label_init(&l); a64_bind(&a, &l); a64_brk(&a); a64_bcond(&a, A64_NE, &l); });
+    T("b.lo forward", "43000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LO, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.hs", "42000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_HS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.hi", "48000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_HI, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.ls", "49000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.lt", "4b000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LT, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.le", "4d000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_LE, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.gt", "4c000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_GT, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.ge", "4a000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_GE, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.vs", "46000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_VS, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.mi", "44000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_MI, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("b.pl", "45000054000020d4000020d4", { A64Label l; a64_label_init(&l); a64_bcond(&a, A64_PL, &l); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("adr x0, +16", "80000010000020d4000020d4000020d4000020d4", { A64Label l; a64_label_init(&l); a64_adr(&a, X0, &l); a64_brk(&a); a64_brk(&a); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
+    T("table entry", "0c000000000020d4000020d4000020d4", { A64Label l; a64_label_init(&l); a64_u32(&a, 0); a64_offset32_at(&a, 0, 0, &l); a64_brk(&a); a64_brk(&a); a64_bind(&a, &l); a64_brk(&a); });
     if (fails) { printf("a64: %d failures\n", fails); return 1; }
     printf("a64: ok\n");
     return 0;

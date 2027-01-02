@@ -73,7 +73,6 @@ void tx_label_name(AsmSmlLabel *l, const char *name) { l->name = name; }
 void as_init(Asm *a) { memset(a, 0, sizeof *a); }
 void as_free(Asm *a) { tx_clear(a); free(a->lines); a->lines = NULL; a->cap = 0; }
 void as_label_init(AsmLabel *l) { memset(l, 0, sizeof *l); }
-void as_label_free(AsmLabel *l) { (void)l; }
 void as_bind(Asm *a, AsmLabel *l) { l->bound = 1; emit(a, "N.bind (a, %s)", label(a, l)); }
 int as_bound(const AsmLabel *l) { return l->bound; }
 int as_dangling(const AsmLabel *l) { (void)l; return 0; }

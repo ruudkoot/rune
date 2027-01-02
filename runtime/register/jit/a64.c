@@ -11,25 +11,23 @@ enum { FIX_B26, FIX_B19, FIX_ADR, FIX_TABLE };
 enum { SCRATCH = X16 };   /* the encoder's own: IP0, which no code of the JIT keeps anything in */
 
 void a64_init(A64 *a) { memset(a, 0, sizeof *a); }
-void a64_free(A64 *a) { free(a->buf); memset(a, 0, sizeof *a); }
-int a64_room(A64 *a, size_t more) {
+void a64_free(A64 *a) { free(a->buf); free(a->fixes); memset(a, 0, sizeof *a); }
+/* room for a word more; 0 when there is none, and the encoder is failed */
+static int grow(A64 *a) {
     if (a->failed) return 0;
-    if (a->n + more <= a->cap) return 1;
     size_t cap = a->cap ? a->cap * 2 : 1024;
-    while (cap < a->n + more) cap *= 2;
     uint8_t *p = realloc(a->buf, cap);
     if (!p) { a->failed = 1; return 0; }
     a->buf = p; a->cap = cap;
     return 1;
 }
-static void put32(uint8_t *p, uint32_t w) { p[0] = (uint8_t)w; p[1] = (uint8_t)(w >> 8); p[2] = (uint8_t)(w >> 16); p[3] = (uint8_t)(w >> 24); }
+static inline void put32(uint8_t *p, uint32_t w) { p[0] = (uint8_t)w; p[1] = (uint8_t)(w >> 8); p[2] = (uint8_t)(w >> 16); p[3] = (uint8_t)(w >> 24); }
 static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-void a64_word(A64 *a, uint32_t w) { if (a64_room(a, 4)) { put32(a->buf + a->n, w); a->n += 4; } }
+void a64_word(A64 *a, uint32_t w) { if ((!a->failed && a->n + 4 <= a->cap) || grow(a)) { put32(a->buf + a->n, w); a->n += 4; } }
 void a64_u32(A64 *a, uint32_t v) { a64_word(a, v); }
 void a64_u64(A64 *a, uint64_t v) { a64_word(a, (uint32_t)v); a64_word(a, (uint32_t)(v >> 32)); }
 
-void a64_label_init(A64Label *l) { l->at = -1; l->fix = NULL; l->nfix = l->cap = 0; }
-void a64_label_free(A64Label *l) { free(l->fix); l->fix = NULL; l->nfix = l->cap = 0; }
+void a64_label_init(A64Label *l) { l->at = -1; l->fixes = -1; }
 int a64_bound(const A64Label *l) { return l->at >= 0; }
 
 /* a reference to l at `at`, resolved now or when l is bound */
@@ -59,20 +57,20 @@ static void patch(A64 *a, size_t at, int kind, size_t table, int64_t target) {
 static void refer(A64 *a, A64Label *l, size_t at, int kind, size_t table) {
     if (a->failed) return;
     if (l->at >= 0) { patch(a, at, kind, table, l->at); return; }
-    if (l->nfix == l->cap) {
-        int cap = l->cap ? l->cap * 2 : 4;
-        A64Fix *f = realloc(l->fix, (size_t)cap * sizeof *f);
+    if (a->nfixes == a->fixes_cap) {
+        int32_t cap = a->fixes_cap ? a->fixes_cap * 2 : 64;
+        A64Fix *f = realloc(a->fixes, (size_t)cap * sizeof *f);
         if (!f) { a->failed = 1; return; }
-        l->fix = f; l->cap = cap;
+        a->fixes = f; a->fixes_cap = cap;
     }
-    l->fix[l->nfix].at = at; l->fix[l->nfix].kind = kind; l->fix[l->nfix].table = table;
-    l->nfix++;
+    a->fixes[a->nfixes] = (A64Fix){ at, table, kind, l->fixes };
+    l->fixes = a->nfixes++;
 }
 void a64_bind(A64 *a, A64Label *l) {
     if (a->failed) return;
     l->at = (int64_t)a->n;
-    for (int i = 0; i < l->nfix; i++) patch(a, l->fix[i].at, l->fix[i].kind, l->fix[i].table, l->at);
-    l->nfix = 0;
+    for (int32_t i = l->fixes; i >= 0; i = a->fixes[i].next) patch(a, a->fixes[i].at, a->fixes[i].kind, a->fixes[i].table, l->at);
+    l->fixes = -1;
 }
 
 /* ---- the instructions ---- */

@@ -10,10 +10,9 @@
 void as_init(Asm *a) { x64_init(a); }
 void as_free(Asm *a) { x64_free(a); }
 void as_label_init(AsmLabel *l) { x64_label_init(l); }
-void as_label_free(AsmLabel *l) { x64_label_free(l); }
 void as_bind(Asm *a, AsmLabel *l) { x64_bind(a, l); }
 int as_bound(const AsmLabel *l) { return x64_bound(l); }
-int as_dangling(const AsmLabel *l) { return l->nrefs > 0; }
+int as_dangling(const AsmLabel *l) { return l->refs >= 0; }
 void as_u32(Asm *a, uint32_t v) { x64_u32(a, v); }
 void as_u64(Asm *a, uint64_t v) { x64_u64(a, v); }
 void as_offset32_at(Asm *a, size_t at, size_t table_at, AsmLabel *l) { x64_offset32_at(a, at, table_at, l); }
@@ -93,7 +92,6 @@ void as_jcc(Asm *a, int cc, AsmLabel *l) {
         x64_jcc(a, CC_P, &no);
         x64_jcc(a, CC_E, l);
         x64_bind(a, &no);
-        x64_label_free(&no);
         return;
     }
     x64_jcc(a, cc, l);

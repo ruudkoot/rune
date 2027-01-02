@@ -14,33 +14,34 @@ enum X64Xmm { XMM0 = 0, XMM1, XMM2, XMM3, XMM4, XMM5, XMM6, XMM7, XMM8, XMM9, XM
 /* the condition of a jcc or setcc: the low four bits of its opcode */
 enum X64Cond { CC_O = 0, CC_NO, CC_B, CC_AE, CC_E, CC_NE, CC_BE, CC_A, CC_S, CC_NS, CC_P, CC_NP, CC_L, CC_GE, CC_LE, CC_G };
 
-/* A label: where it is bound in the buffer, or -1; and the places that
-   refer to it before it is, each a rel32 to patch when it is. */
-typedef struct X64Label {
-    int32_t at;
-    int32_t *refs;      /* a rel32 to patch at refs[i]; or -(at + 1) for a table entry at at */
-    int32_t *tables;    /* for a table entry, the table's start */
-    int nrefs, refs_cap;
-} X64Label;
+/* A label: where it is bound in the buffer, or -1; and, until it is, the
+   last place that refers to it (X64.refs), or -1. It has no memory of its
+   own to free. */
+typedef struct X64Label { int32_t at, refs; } X64Label;
+/* Four bytes at `at` that say where a label is, once it is bound: a rel32,
+   from the byte after them, or an entry of the table at `table` (-1:
+   none), from there; and the place that refers to the same label before
+   this one, or -1. */
+typedef struct X64Ref { int32_t at, table, next; } X64Ref;
 
 typedef struct X64 {
     uintptr_t base;     /* where the code will be placed, for a jump to an address (0: unknown) */
     uint8_t *buf;
     size_t n, cap;
+    X64Ref *refs;       /* the references to labels not bound when they were made */
+    int32_t nrefs, refs_cap;
     int failed;         /* out of memory, or a label never bound: the code is not to be used */
 } X64;
 
 void x64_init(X64 *a);
 void x64_free(X64 *a);
 size_t x64_size(const X64 *a);
-/* room for n more bytes; 0 when there is none, and the encoder is failed */
-int x64_room(X64 *a, size_t n);
+/* bytes that are no instruction: a table's, or what pads to an address */
 void x64_byte(X64 *a, uint8_t b);
 void x64_u32(X64 *a, uint32_t v);
 void x64_u64(X64 *a, uint64_t v);
 
 void x64_label_init(X64Label *l);
-void x64_label_free(X64Label *l);
 void x64_bind(X64 *a, X64Label *l);
 int x64_bound(const X64Label *l);
 

@@ -614,8 +614,8 @@ typedef struct Scan {
    but this function's, and has no landing */
 enum { BY_BRANCH = 1, BY_RETURN, BY_ANY };
 
-AsmLabel *jit_label(Jit *j, uint32_t pc) { return &j->labels[pc - j->from]; }
-AsmLabel *jit_landing(Jit *j, uint32_t pc) { return j->landings ? &j->landings[pc - j->from] : &j->labels[pc - j->from]; }
+AsmLabel *jit_label(Jit *j, uint32_t pc) { return &j->labels[j->label_of[pc - j->from]]; }
+AsmLabel *jit_landing(Jit *j, uint32_t pc) { return j->landings ? &j->landings[j->label_of[pc - j->from]] : jit_label(j, pc); }
 
 #if JIT_TARGET
 /* ---- tier 2: what is live where, and the homes (M9) ---- */
@@ -943,7 +943,6 @@ static void emit_poll(Masm *m, const Slow *s, uint32_t uncounted, MsHelper helpe
     as_lea(&m->a, R_S1, COUNTR, -1, 1, -(int32_t)uncounted);
     as_st64(&m->a, VMR, (int32_t)offsetof(VM, instructions), R_S1);
     ms_handback(m, RUN_STAY);
-    as_label_free(&other); as_label_free(&leave); as_label_free(&hand);
 }
 static void emit_slow(Masm *m, Slow *sp) {
     Jit *j = (Jit *)m;   /* the Masm is the first member */
@@ -1070,7 +1069,6 @@ static void emit_slow(Masm *m, Slow *sp) {
         ms_jump_if_immediate(m, s.a, &leave);
         ms_if_free_selector(m, s.a, R_S3, &s.back);
         as_bind(&m->a, &leave);
-        as_label_free(&leave);
         ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
     } else if (s.kind == SLOW_CLAIM) {
         /* ENTER's claim (emit.c, call_object) of a selector, which goes on,
@@ -1118,7 +1116,6 @@ static void emit_slow(Masm *m, Slow *sp) {
         if (s.c) ms_test_false(m, s.b);
         as_jmp(&m->a, &s.back);
         as_bind(&m->a, &hand);
-        as_label_free(&hand);
         ms_handback_rax(m);
     }
 }
@@ -1128,6 +1125,12 @@ static void emit_slow(Masm *m, Slow *sp) {
 /* the instructions tier 1 compiles: every one, since M5 */
 static int supported(uint8_t op) { (void)op; return 1; }
 
+/* a label for each of n targets, and the 0th (Jit.labels) */
+static AsmLabel *labels_new(uint32_t n) {
+    AsmLabel *l = malloc(((size_t)n + 1) * sizeof *l);
+    if (l) for (uint32_t k = 0; k <= n; k++) as_label_init(&l[k]);
+    return l;
+}
 static void reached(Jit *j, Scan *sc, uint32_t pc, uint8_t how) {
     uint8_t *t = &sc->target[pc - j->from];
     *t = *t ? BY_ANY : how;
@@ -1181,8 +1184,16 @@ static int scan(Jit *j, Scan *sc) {
         }
         pc += l;
     }
-    /* a jump to a RESULT that is passed over, for which there is no code */
-    for (uint32_t i = 0; i < len; i++) if (sc->target[i] && sc->phantom[i]) return 0;
+    uint32_t n = 0;
+    for (uint32_t i = 0; i <= len; i++) if (sc->target[i]) {
+        if (sc->phantom[i]) return 0;   /* a jump to a RESULT that is passed over, for which there is no code */
+        n++;
+    }
+    j->label_of = calloc((size_t)len + 1, sizeof *j->label_of);
+    j->targets = malloc(((size_t)n + 1) * sizeof *j->targets);
+    j->labels = labels_new(n);
+    if (!j->label_of || !j->targets || !j->labels) return 0;
+    for (uint32_t i = 0; i <= len; i++) if (sc->target[i]) { j->targets[++j->ntargets] = i; j->label_of[i] = j->ntargets; }
     return 1;
 }
 
@@ -1267,7 +1278,7 @@ static int emit_function(Jit *j, Scan *sc) {
         if (!sc->start[at]) { pc++; continue; }
         if (sc->phantom[at]) { pc += rop_length(code + pc); in_run = 0; j->nknown = 0; continue; }
         if (sc->target[at]) {
-            as_bind(&m->a, &j->labels[at]);
+            as_bind(&m->a, jit_label(j, pc));
             in_run = 0;
             j->nknown = 0;
             if (sc->target[at] != BY_RETURN) m->slots = 0;
@@ -1406,7 +1417,6 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     ms_emit_ret_tramp(&a, JIT_WIN, (MsHelper)jit_h_return, &leave);
     size_t call_interp_at = a.n;
     ms_emit_call_interp(&a, JIT_WIN, (MsHelper)jit_h_enter_interp, &leave, JIT_CALLS_RET(vm));
-    as_label_free(&leave);
     as_ret_align(&a);   /* a return word too (native-frames.md, M5) */
     size_t barrier_at = a.n;
     ms_emit_barrier(&a, JIT_WIN, (MsHelper)jit_h_barrier);
@@ -1506,11 +1516,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     j.m.tramp_mask = jit->tramp_mask;
     j.from = fn->code_offset; j.to = fn->code_end;
     uint32_t len = j.to - j.from;
-    j.labels = malloc(((size_t)len + 1) * sizeof(AsmLabel));
     Scan sc = { NULL, NULL, NULL, NULL, NULL };
-    int ok = j.labels != NULL;
-    if (ok) for (uint32_t i = 0; i <= len; i++) as_label_init(&j.labels[i]);
-    ok = ok && scan(&j, &sc);
+    int ok = scan(&j, &sc);
     j.target = sc.target;
     if (ok && vm->shared->jit.profile && j.sites_cap) {
         j.sites = calloc(j.sites_cap, sizeof(Site));
@@ -1537,10 +1544,9 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         else j.m.reps = fn->reps;
         if (fn->has_meta && liveness(&j, &sc) && choose_homes(&j)) {
             sc.owed = calloc((size_t)len + 1, sizeof *sc.owed);
-            if (sc.owed) j.landings = malloc(((size_t)len + 1) * sizeof(AsmLabel));
+            if (sc.owed) j.landings = labels_new(j.ntargets);
             if (!j.landings) ok = 0;
             else {
-                for (uint32_t i = 0; i <= len; i++) as_label_init(&j.landings[i]);
                 j.m.homes = j.homes;
                 for (uint32_t i = 0; i < len; i++)
                     if (sc.start[i] && p->code[j.from + i] == ROP_PUSHHANDLER) j.m.has_handlers = 1;
@@ -1548,7 +1554,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 j.m.live = j.live_in;
                 j.m.from = j.from;
                 /* the entry: the parameters' homes loaded */
-                if (!j.callret) as_bind(&j.m.a, &j.landings[0]);
+                if (!j.callret) as_bind(&j.m.a, jit_landing(&j, j.from));
                 ms_role(&j.m, MR_LAND);
                 land(&j, j.from);
                 ms_role(&j.m, MR_BODY);
@@ -1581,14 +1587,15 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
        homes live there loaded, then on to the instruction */
     j.m.ahead = 0;
     if (ok && j.landings) {
-        for (uint32_t i = 1; i < len; i++)
-            if (sc.target[i] > BY_BRANCH && j.labels[i].at >= 0) {
-                as_bind(&j.m.a, &j.landings[i]);
-                ms_begin(&j.m, j.from + i);
+        for (uint32_t k = 2; k <= j.ntargets; k++)   /* (the first is the entry) */
+            if (sc.target[j.targets[k]] > BY_BRANCH && j.labels[k].at >= 0) {
+                uint32_t pc = j.from + j.targets[k];
+                as_bind(&j.m.a, &j.landings[k]);
+                ms_begin(&j.m, pc);
                 ms_role(&j.m, MR_LAND);
-                ms_mark_pc(&j.m, j.from + i);
-                land(&j, j.from + i);
-                as_jmp(&j.m.a, &j.labels[i]);
+                ms_mark_pc(&j.m, pc);
+                land(&j, pc);
+                as_jmp(&j.m.a, &j.labels[k]);
             }
         ok = !j.m.a.failed;
     }
@@ -1597,17 +1604,17 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
        instruction too */
     if (ok && j.callret && j.landings) {
         as_bind(&j.m.a, &j.entry);
-        as_bind(&j.m.a, &j.landings[0]);
+        as_bind(&j.m.a, jit_landing(&j, j.from));
         ms_begin(&j.m, j.from);
         ms_role(&j.m, MR_LAND);
         ms_mark_pc(&j.m, j.from);
         land(&j, j.from);
-        as_jmp(&j.m.a, &j.labels[0]);
+        as_jmp(&j.m.a, jit_label(&j, j.from));
         ok = !j.m.a.failed;
     }
     if (ok) {
         /* a jump to nowhere, or a handler there */
-        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i]) || (j.landings && as_dangling(&j.landings[i]))) ok = 0;
+        for (uint32_t k = 0; k <= j.ntargets && ok; k++) if (as_dangling(&j.labels[k]) || (j.landings && as_dangling(&j.landings[k]))) ok = 0;
     }
     if (ok) {
         size_t size = (j.m.a.n + 15) & ~(size_t)15;
@@ -1621,7 +1628,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                    tier 2 those that have a landing */
                 uint8_t least = j.landings ? BY_RETURN : BY_BRANCH;
                 uint32_t nosr = 0;
-                for (uint32_t i = 0; i < len; i++) if (sc.target[i] >= least && j.labels[i].at >= 0) nosr++;
+                for (uint32_t k = 1; k <= j.ntargets; k++) if (sc.target[j.targets[k]] >= least && j.labels[k].at >= 0) nosr++;
                 CodeObject *co = &jit->codes[f];
                 free(co->osr_pcs); free(co->osr_offs);
                 co->osr_pcs = malloc((nosr ? nosr : 1) * sizeof *co->osr_pcs);
@@ -1629,10 +1636,11 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 co->nosr = 0;
                 /* tier 2 is entered at its landings, which load the homes */
                 if (co->osr_pcs && co->osr_offs)
-                    for (uint32_t i = 0; i < len; i++)
-                        if (sc.target[i] >= least && j.labels[i].at >= 0) {
-                            AsmLabel *l = j.landings ? &j.landings[i] : &j.labels[i];
-                            co->osr_pcs[co->nosr] = j.from + i; co->osr_offs[co->nosr] = (uint32_t)l->at; co->nosr++;
+                    for (uint32_t k = 1; k <= j.ntargets; k++)
+                        if (sc.target[j.targets[k]] >= least && j.labels[k].at >= 0) {
+                            co->osr_pcs[co->nosr] = j.from + j.targets[k];
+                            co->osr_offs[co->nosr] = (uint32_t)(j.landings ? &j.landings[k] : &j.labels[k])->at;
+                            co->nosr++;
                         }
                 free(co->sites);
                 co->sites = j.sites; co->nsites = j.nsites;
@@ -1642,10 +1650,11 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 co->param_home = NULL;
                 co->nparams = 0;
                 co->reg_entry = -1;
-                if (j.nparams && j.labels[0].at >= 0 && (co->param_home = malloc(j.nparams))) {
+                const AsmLabel *first = jit_label(&j, j.from);
+                if (j.nparams && first->at >= 0 && (co->param_home = malloc(j.nparams))) {
                     memcpy(co->param_home, j.param_home, j.nparams);
                     co->nparams = j.nparams;
-                    co->reg_entry = (int32_t)j.labels[0].at;
+                    co->reg_entry = (int32_t)first->at;
                     co->reg_call = j.callret ? (int32_t)j.reg_call_entry.at : co->reg_entry;
                 }
                 jit_code_placed(vm, jit, f, at, j.m.a.n, j.nlands, j.land_offs, j.land_pcs);
@@ -1661,11 +1670,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
             }
         }
     }
-    if (j.labels) { for (uint32_t i = 0; i <= len; i++) as_label_free(&j.labels[i]); free(j.labels); }
-    if (j.landings) { for (uint32_t i = 0; i <= len; i++) as_label_free(&j.landings[i]); free(j.landings); }
-    as_label_free(&j.entry);
-    as_label_free(&j.call_entry);
-    as_label_free(&j.reg_call_entry);
+    free(j.label_of); free(j.targets); free(j.labels); free(j.landings);
     if (sync_live != j.live_in) free(sync_live);
     free(j.live_in); free(j.homes);
     free(j.sites);

@@ -25,7 +25,12 @@ typedef struct Jit {
     JitProgram *jit;
     uint32_t f;             /* the function */
     uint32_t next;          /* the pc after the instruction being emitted */
-    AsmLabel *labels;       /* one per byte of the function's code, bound where an instruction that is a target begins */
+    /* the targets the scan found, numbered from 1 in the order of the code:
+       targets[k] is where the kth begins, by pc - from, and label_of[pc - from]
+       the number of the one there, or 0 */
+    uint32_t *label_of, *targets;
+    uint32_t ntargets;
+    AsmLabel *labels;       /* one per target, bound where its instruction begins; and the 0th, of what is no target, which is never bound */
     uint32_t from, to;      /* the function's code */
     int unsupported;        /* an instruction tier 1 does not compile was met */
     /* a fused compare and branch (M7): the register whose bool the flags
@@ -58,7 +63,8 @@ typedef struct Jit {
        register, one word per byte of code), and the landings: where the
        code is entered from outside -- a call returning, a raise, the
        interpreter mid-way, the entry itself -- which load the homes live
-       there and go on to the instruction's label */
+       there and go on to the instruction's label; they are numbered as the
+       labels are */
     AsmLabel entry;         /* the code's start: the fill of the registers with unit (M10), then the entry's landing */
     int tier;
     Home *homes;

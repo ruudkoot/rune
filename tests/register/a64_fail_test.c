@@ -17,7 +17,7 @@ static int trial(int fail) {
     A64Label label;
     a64_init(&a);
     a64_label_init(&label);
-    for (int i = 0; i < 16; i++) a64_b(&a, &label);
+    for (int i = 0; i < 80; i++) a64_b(&a, &label);   /* more than the references have room for at first */
     for (int i = 0; i < 1024; i++) a64_word(&a, 0xD503201F);
     a64_bcond(&a, A64_EQ, &label);
     a64_adr(&a, X0, &label);
@@ -26,7 +26,6 @@ static int trial(int fail) {
     a64_offset32_at(&a, at, at, &label);
     a64_bind(&a, &label);
     int failed = fail ? !a.failed : a.failed;
-    a64_label_free(&label);
     a64_free(&a);
     failed |= probe_finish();
     if (failed) printf("FAIL a64 allocation failure %d: invalid cleanup, continued allocation or missing failure\n", fail);
@@ -48,8 +47,7 @@ static int table_failure(int bound) {
     a64_u32(&a, 0);
     a64_offset32_at(&a, at, at, &label);
     if (!bound) a64_bind(&a, &label);
-    int failed = !a.failed || a.n != at || label.nfix != 0;
-    a64_label_free(&label);
+    int failed = !a.failed || a.n != at || label.fixes >= 0;
     a64_free(&a);
     failed |= probe_finish();
     if (failed) printf("FAIL a64 failed table word (%s label)\n", bound ? "bound" : "forward");
@@ -69,7 +67,6 @@ static int bad_offset(size_t at, int bound, int branch) {
     else a64_offset32_at(&a, at, 0, &label);
     if (!bound) a64_bind(&a, &label);
     int failed = !a.failed;
-    a64_label_free(&label);
     a64_free(&a);
     failed |= probe_finish();
     if (failed) printf("FAIL a64 patch bounds (%s, %s)\n", bound ? "bound" : "forward", branch ? "branch" : "table");

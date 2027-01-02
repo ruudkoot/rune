@@ -19,12 +19,11 @@ static int trial(int fail) {
     X64Label label;
     x64_init(&a);
     x64_label_init(&label);
-    for (int i = 0; i < 16; i++) x64_jmp(&a, &label);
+    for (int i = 0; i < 80; i++) x64_jmp(&a, &label);   /* more than the references have room for at first */
     for (int i = 0; i < 4096; i++) x64_byte(&a, 0x90);
     x64_jcc(&a, CC_E, &label);
     x64_bind(&a, &label);
     int failed = fail ? !a.failed : a.failed;
-    x64_label_free(&label);
     x64_free(&a);
     failed |= probe_finish();
     if (failed) printf("FAIL x64 allocation failure %d: invalid cleanup or missing failure\n", fail);
@@ -44,8 +43,7 @@ static int table_failure(int bound) {
     x64_u32(&a, 0);
     x64_offset32_at(&a, at, at, &label);
     if (!bound) x64_bind(&a, &label);
-    int failed = !a.failed || a.n != at || label.nrefs != 0;
-    x64_label_free(&label);
+    int failed = !a.failed || a.n != at || label.refs >= 0;
     x64_free(&a);
     failed |= probe_finish();
     if (failed) printf("FAIL x64 failed table word (%s label)\n", bound ? "bound" : "forward");

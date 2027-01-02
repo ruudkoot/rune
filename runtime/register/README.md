@@ -514,16 +514,17 @@ in the same frame, with every value in its slot.
 
 * **`x64.h`, `x64.c`**: the encoder. A buffer of bytes, labels bound and
   patched (a rel32 to a label, or a table entry relative to a table's
-  start), and the instructions the macro-assembler is written in: moves,
-  8-byte copies through an xmm register, arithmetic, SSE2 on doubles,
-  branches, calls. Nothing here knows a Value or a VM. Where the
-  machine has a shorter form for what is asked, the encoder gives it:
+  start), and the instructions the macro-assembler is written in, each of
+  which asks for room once, for the longest there is: moves, 8-byte copies
+  through an xmm register, arithmetic, SSE2 on doubles, branches, calls.
+  Nothing here knows a Value or a VM. Where the machine has a shorter form for what is asked, the encoder gives it:
   a move of an immediate that 32 bits hold is the move to the low half,
   a test of bits the low byte has is a test of that byte (a tag's test
   is two to four bytes, not seven), a multiplication by a small
-  constant has it in a byte. Allocation failure stops emission and label
-  patching; each successful reallocation immediately replaces its owned
-  pointer, so cleanup is safe if the next allocation fails. The
+  constant has it in a byte. A label owns no memory: the references made
+  to labels before they are bound are in one array of the encoder's, each
+  label's a list in it, so that a label costs two numbers and nothing has
+  to free one. Allocation failure stops emission and label patching. The
   `x64-allocation-failures` check moves every reallocated buffer and fails
   each allocation in turn.
 * **`masm.h`, `masm.c`**: the macro-assembler, and the conventions the
@@ -1872,12 +1873,10 @@ stop emitting, recording references and patching labels after allocation failure
 and check patch offsets against the emitted buffer. `x64_fail_test.c` and
 `a64_fail_test.c` fail every allocation in a workload with a moving
 allocator, then finish and destroy it; they also fail a table word at the
-buffer's end with forward and already bound labels. The AArch64 encoder
-uses a single array of references, so it has no paired-reallocation
-ownership to keep, but its table patches need the same failure guards.
-Trampoline padding also stops on failure; otherwise its alignment loop,
-or the Windows x86-64 trailing padding loop, can wait forever for a failed
-buffer to grow. Both allocation fixtures cover these paths too.
+buffer's end with forward and already bound labels. Trampoline padding also
+stops on failure; otherwise its alignment loop, or the Windows x86-64
+trailing padding loop, can wait forever for a failed buffer to grow. Both
+allocation fixtures cover these paths too.
 What the implementation gives:
 
 * **The registers**, under the portable names: the three the code keeps

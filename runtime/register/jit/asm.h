@@ -148,7 +148,6 @@ static inline int as_result(int k) {
 void as_init(Asm *a);
 void as_free(Asm *a);
 void as_label_init(AsmLabel *l);
-void as_label_free(AsmLabel *l);
 void as_bind(Asm *a, AsmLabel *l);
 int as_bound(const AsmLabel *l);
 int as_dangling(const AsmLabel *l);                          /* referred to and not bound: a slow path to be written yet (ms_emit_slow_paths), and at the end code not to be used */

@@ -24,8 +24,49 @@ static int expect(const char *what, X64 *a, const char *hex) {
     if (strcmp(got, hex) != 0) { printf("FAIL %s: %s, expected %s\n", what, got, hex); return 1; }
     return 0;
 }
-int main(void) {
+static int32_t word_at(const X64 *a, size_t at) {
+    return (int32_t)((uint32_t)a->buf[at] | (uint32_t)a->buf[at + 1] << 8 | (uint32_t)a->buf[at + 2] << 16 | (uint32_t)a->buf[at + 3] << 24);
+}
+/* three labels referred to by turns, in jumps and in the entries of a
+   table, 300 times in all, and bound one after another with references to
+   the others between */
+static int references(void) {
+    enum { LABELS = 3, REFS = 300 };
+    X64 a; X64Label l[LABELS];
+    size_t at[REFS]; int fails = 0;
+    x64_init(&a);
+    for (int k = 0; k < LABELS; k++) x64_label_init(&l[k]);
+    for (int i = 0; i < REFS; i++) {
+        if (i >= REFS / 2 && i % 50 == 0 && (i - REFS / 2) / 50 < LABELS) x64_bind(&a, &l[(i - REFS / 2) / 50]);
+        if (i % 2) { x64_jmp(&a, &l[i % LABELS]); at[i] = a.n - 4; }
+        else { at[i] = a.n; x64_u32(&a, 0); x64_offset32_at(&a, at[i], 7, &l[i % LABELS]); }
+    }
+    for (int i = 0; i < REFS; i++) {
+        int32_t from = i % 2 ? (int32_t)at[i] + 4 : 7, to = l[i % LABELS].at;
+        if (word_at(&a, at[i]) != to - from) { printf("FAIL reference %d: %d, expected %d\n", i, word_at(&a, at[i]), to - from); fails++; }
+    }
+    if (a.failed) { printf("FAIL references: the encoder failed\n"); fails++; }
+    x64_free(&a);
+    return fails;
+}
+/* the longest instructions at each distance from the end of the buffer as
+   it is first made: the same bytes as in an empty one */
+static int at_the_end(void) {
     int fails = 0;
+    for (int k = 0; k < 20; k++) {
+        X64 a, b;
+        x64_init(&a); x64_init(&b);
+        for (int i = 0; i < 4096 - k; i++) x64_byte(&a, 0x90);
+        size_t n = a.n;
+        x64_mov_mi(&a, R12, 0x12345678, 0x789ABCD); x64_mov_mi(&b, R12, 0x12345678, 0x789ABCD);
+        x64_lock_cmpxchg16_mr(&a, R12, 0x12345678, R9); x64_lock_cmpxchg16_mr(&b, R12, 0x12345678, R9);
+        if (a.failed || a.n - n != b.n || memcmp(a.buf + n, b.buf, b.n) != 0) { printf("FAIL an instruction %d bytes before the buffer's end\n", k); fails++; }
+        x64_free(&a); x64_free(&b);
+    }
+    return fails;
+}
+int main(void) {
+    int fails = references() + at_the_end();
     X64 a;
     /* the bytes */
     x64_init(&a); x64_mov_rr(&a, RAX, R13); fails += expect("mov rax, r13", &a, "4c89e8"); x64_free(&a);
@@ -108,7 +149,7 @@ int main(void) {
     x64_ret(&a);
     Fn2 f = as_fn2(run(&a));
     if (f(40, 2) != 42) { printf("FAIL loop: %ld\n", f(40, 2)); fails++; }
-    x64_label_free(&top); x64_label_free(&done); x64_free(&a);
+    x64_free(&a);
     /* the high halves of products, signed and unsigned: rax := a, then
        imul or mul by b, and rdx returned */
     for (int sgn = 0; sgn < 2; sgn++) {

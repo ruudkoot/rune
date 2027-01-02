@@ -7,10 +7,9 @@
 void as_init(Asm *a) { a64_init(a); }
 void as_free(Asm *a) { a64_free(a); }
 void as_label_init(AsmLabel *l) { a64_label_init(l); }
-void as_label_free(AsmLabel *l) { a64_label_free(l); }
 void as_bind(Asm *a, AsmLabel *l) { a64_bind(a, l); }
 int as_bound(const AsmLabel *l) { return a64_bound(l); }
-int as_dangling(const AsmLabel *l) { return l->nfix > 0; }
+int as_dangling(const AsmLabel *l) { return l->fixes >= 0; }
 void as_u32(Asm *a, uint32_t v) { a64_u32(a, v); }
 void as_u64(Asm *a, uint64_t v) { a64_u64(a, v); }
 void as_offset32_at(Asm *a, size_t at, size_t table_at, AsmLabel *l) { a64_offset32_at(a, at, table_at, l); }
@@ -119,7 +118,6 @@ void as_cas_mr(Asm *a, int base, int32_t disp, int r) {
     a64_str(a, r, base, disp);
     as_bind(a, &other);
     a64_mov_rr(a, R_S0, R_T);   /* the flags are the comparison's still */
-    as_label_free(&other);
 }
 void as_cas16_mr(Asm *a, int base, int32_t disp, int r) {
     AsmLabel other; as_label_init(&other);
@@ -129,7 +127,6 @@ void as_cas16_mr(Asm *a, int base, int32_t disp, int r) {
     a64_strh(a, r, base, disp);
     as_bind(a, &other);
     a64_mov_rr(a, R_S0, R_T);
-    as_label_free(&other);
 }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { a64_ldrb(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }

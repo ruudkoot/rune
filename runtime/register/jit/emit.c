@@ -220,7 +220,6 @@ static void floor_div(Jit *j, int mod) {
     as_jcc(A, CC_NS, &done);
     if (mod) as_add_rr(A, R_S2, R_S1); else as_sub_ri(A, R_S0, 1);
     as_bind(A, &done);
-    as_label_free(&done);
 }
 /* ---- division by a constant (functors-units M1) ----
    Where tier 2 knows the divisor's register to hold a constant (compile.c,
@@ -346,10 +345,8 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         as_jcc(A, CC_S, slow);
         ms_set_reg(M, d, T_CON0, R_S0);
         ms_bool_flags(M, R_S0);
-        as_label_free(&yes); as_label_free(&no); as_label_free(&store); as_label_free(&walk);
     }
     as_bind(A, &done);
-    as_label_free(&done); as_label_free(&heap);
 }
 /* ptr_eq: the identity of two values, the identity of their words -- but
    for two boxes of one number (p_ptr_eq, runtime/prims.c), which the
@@ -369,7 +366,6 @@ static void identical(Jit *j, int32_t d, int32_t x, int32_t y, AsmLabel *slow) {
     as_jcc(A, CC_E, slow);             /* else unequal, and the flags say so */
     as_bind(A, &same);
     set_bool(j, d, CC_E);
-    as_label_free(&same);
 }
 /* `=` of strings (string_eq, the compiler's `=` at string; performance M5):
    in line whatever their lengths -- the same string, else the lengths,
@@ -392,7 +388,6 @@ static void string_equal(Jit *j, int32_t d, int32_t x, int32_t y, AsmLabel *slow
     as_bind(A, &done);
     ms_set_reg(M, d, T_CON0, R_S0);
     ms_bool_flags(M, R_S0);
-    as_label_free(&yes); as_label_free(&no); as_label_free(&done);
 }
 /* the order of two strings (string_order, String.< and the others): in
    line where the shorter is at most 8 bytes (ms_string_order_short, M5),
@@ -423,7 +418,6 @@ static void string_compare(Jit *j, int32_t p, int32_t d, int32_t x, int32_t y, A
     case PRIM_string_gt: set_bool(j, d, CC_A); break;
     default: set_bool(j, d, CC_AE); break;
     }
-    as_label_free(&longer); as_label_free(&done);
 }
 
 static void alloc(Jit *j, int kind, int contag, uint32_t n, int fill, int32_t d, int32_t a, int32_t b, const uint8_t *L);
@@ -462,7 +456,6 @@ static void mark_selector(Jit *j, int32_t d, int32_t x, int32_t y, int32_t z, As
     ms_set_selector(M, R_S1, R_S3);
     as_bind(A, &done);
     ms_set(M, d, T_UNIT, 0);
-    as_label_free(&done);
 }
 /* Whether the code in line of primitive p, below, takes its argument k, a
    real, as the double (two_real, ms_load_real), and, for k < 0, whether it
@@ -646,7 +639,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
             floor_div(j, 1);
             as_mov_rr(A, R_S0, R_S2);   /* the remainder out of R_S2, which giving a slot its word uses */
             as_bind(A, &done);
-            as_label_free(&general); as_label_free(&done);
             ms_set_payload(M, d, T_INT, R_S0, slow);
             break;
         }
@@ -700,7 +692,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         if (p == PRIM_int_asr) as_xor_rr(A, R_S0, R_S2);
         as_bind(A, &done);
         ms_set_payload(M, d, T_INT, R_S0, slow);
-        as_label_free(&ok); as_label_free(&done);
         break;
     }
 #endif
@@ -741,7 +732,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         if (p == PRIM_word_lsl) as_shl_rr(A, R_S0); else as_shr_rr(A, R_S0);
         as_bind(A, &done);
         ms_set_payload(M, d, T_WORD, R_S0, slow);   /* a word of the word size, or the primitive's to box */
-        as_label_free(&ok); as_label_free(&done);
         break;
     }
     case PRIM_word_to_int: ms_one_imm(M, x, T_WORD, slow); ms_word_to_int(M, 0, slow); ms_set_num(M, d, T_INT, R_S0, slow); break;
@@ -806,7 +796,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         if (p == PRIM_word64_lsl) as_shl_rr(A, R_S0); else as_shr_rr(A, R_S0);
         as_bind(A, &done);
         ms_set_num64(M, d, T_WORD64, R_S0, slow);
-        as_label_free(&ok); as_label_free(&done);
         break;
     }
     /* the same 64 bits, read as the other type */
@@ -869,7 +858,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
             if (p == PRIM_real_floor) { as_fcmp(A, F_S0, F_S1); as_jcc(A, CC_FAE, &done); as_sub_ri(A, R_S0, 1); }
             else { as_fcmp(A, F_S1, F_S0); as_jcc(A, CC_FAE, &done); as_add_ri(A, R_S0, 1); }
             as_bind(A, &done);
-            as_label_free(&done);
         }
         as_mov_rr(A, R_S1, R_S0);
         as_add_rr(A, R_S1, R_S0);        /* twice the number: an overflow where 63 bits do not hold it */
@@ -944,7 +932,6 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         ms_set_kind(M, R_S0, K_THUNK, R_S1);
         ms_set_reg(M, d, T_PTR, R_S0);
         as_bind(A, &done);
-        as_label_free(&captures); as_label_free(&done);
         break;
     }
     case PRIM_thunk_selector: mark_selector(j, d, x, y, z, slow); break;
@@ -1149,7 +1136,6 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     as_bind(A, &hand);
     ms_handback(M, RUN_INTERP);
     as_bind(A, &done);
-    as_label_free(&raised); as_label_free(&hand); as_label_free(&done);
 }
 
 /* an object of n fields, fast in line or through the helper, then filled
@@ -1361,7 +1347,7 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     uint32_t table = j->next;
     AsmLabel past, tbl; as_label_init(&past); as_label_init(&tbl);
     ms_load_tag_of_con(M, R_S0, a, jit_fatal(j, FATAL_SWITCH, 0, 0, 0));
-    if (switch_few(j, table, b)) { as_label_free(&past); as_label_free(&tbl); return; }
+    if (switch_few(j, table, b)) return;
     as_cmp_ri(A, R_S0, b);
     as_jcc(A, CC_AE, &past);   /* unsigned: a negative tag is past it too */
     as_lea_label(A, R_S1, &tbl);
@@ -1377,7 +1363,6 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     }
     as_bind(A, &past);
     as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
-    as_label_free(&past); as_label_free(&tbl);
     (void)pc;
 }
 /* SWITCHINT (big-adts M9) and SWITCHWORD (F3): the int, char or word less
@@ -1399,7 +1384,7 @@ static void emit_switch_value(Jit *j, int32_t a, int32_t b, int32_t c, int tag, 
     ms_load_payload(M, R_S0, a);
     if (c != 0) as_sub_ri(A, R_S0, c);
 #ifndef RUNE_INT64   /* (whose boxes go to past, bound below) */
-    if (switch_few(j, table, b)) { as_label_free(&past); as_label_free(&tbl); return; }
+    if (switch_few(j, table, b)) return;
 #endif
     as_cmp_ri(A, R_S0, b);
     as_jcc(A, CC_AE, &past);
@@ -1416,7 +1401,6 @@ static void emit_switch_value(Jit *j, int32_t a, int32_t b, int32_t c, int tag, 
     }
     as_bind(A, &past);
     as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
-    as_label_free(&past); as_label_free(&tbl);
 }
 void emit_SWITCHINT(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     (void)pc;
@@ -1662,13 +1646,12 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     ms_role(M, MR_JUMP);
     if (j->callret) call_callee(j, (uint32_t)a, ph != NULL);
     else if (!ph) to_callee(j, (uint32_t)a);
-    else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
+    else if (!reg_entry) as_jmp(A, jit_label(j, j->from));   /* itself, past its entry's landing */
     else {
         depends(j, (uint32_t)a);
         as_jmp_to(A, reg_entry);
     }
     call_landing(j, &after);
-    as_label_free(&after);
 }
 void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint32_t n) {
     (void)pc; (void)b;
@@ -1702,7 +1685,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
                 as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
             }
             ms_role(M, MR_JUMP);
-            if (!reg_entry) as_jmp(A, &j->labels[0]);
+            if (!reg_entry) as_jmp(A, jit_label(j, j->from));
             else {
                 depends(j, (uint32_t)a);
                 as_jmp_to(A, reg_entry);
@@ -1880,7 +1863,6 @@ static void fill_unit_dynamic(Jit *j) {
     as_jcc(A, CC_AE, &ok);
     as_mov_ri(A, R_S0, 1);
     as_bind(A, &ok);
-    as_label_free(&ok);
     ms_scale_index(M, R_S0);
     as_add_rr(A, R_S0, R_S4);                    /* the first to fill */
     as_mov_rr(A, R_H2, R_S3);                    /* (rdx holds the frame's base) */
@@ -1893,7 +1875,6 @@ static void fill_unit_dynamic(Jit *j) {
     ms_next_value(M, R_S0);
     as_jmp(A, &loop);
     as_bind(A, &done);
-    as_label_free(&loop); as_label_free(&done);
 }
 /* ---- D15 C tuned: the general path's common cases in compiled code ----
    A call through a closure that has not as many parameters as the call
@@ -1957,7 +1938,6 @@ static void make_pap(Jit *j, uint32_t n, const int32_t *args, AsmLabel *general)
     ms_alloc_undo(M, K_CLOSURE, n + 2);
     as_jmp(A, general);
     as_bind(A, &done);
-    as_label_free(&fail); as_label_free(&done);
 }
 /* the words from [rax] up to [r8] to [rcx] up (r11 clobbered) */
 static void copy_words(Jit *j) { ms_copy_words(M, R_S0, R_S1, R_S3, R_S6); }
@@ -2068,7 +2048,6 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
         ms_role(M, MR_JUMP);
         to_callee(j, stub);
     }
-    as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
 /* A tail call's cases, at odd: in the frame's place, its return word
    kept; the arguments, for n >= 2, above the frame already (tail_object),
@@ -2161,7 +2140,6 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         ms_role(M, MR_JUMP);
         to_callee(j, stub);
     }
-    as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
 
 /* ---- item 24: the general path's cases shared, out of line ----
@@ -2346,7 +2324,6 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
         as_st64i(a, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());   /* a known function's: none */
         shared_enter(m);
     }
-    as_label_free(&back); as_label_free(&pap); as_label_free(&make); as_label_free(&more); as_label_free(&over); as_label_free(&fail);
 }
 /* the shared code of the calls of n arguments (tail: of the tail calls),
    made and placed when a call first wants it; NULL where it cannot be */
@@ -2385,7 +2362,6 @@ static void apply_hand(Jit *j, uint32_t n, const int32_t *args, AsmLabel *odd, A
     as_u32(A, 0);
     as_offset32_at(A, rec_at + REC_BACK, rec_at, general);
     as_u32(A, after ? (uint32_t)sizeof(Value) * (j->m.nlocals + MS_HEADER) : 0);
-    as_label_free(&rec);
 }
 
 /* A call through a closure reads a home last where it stores the
@@ -2399,12 +2375,12 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     int fast = kind == K_CLOSURE && apply_fast_on(j);
     if (kind == K_CLOSURE) {
         Slow *g = ms_slow(M, SLOW_APPLY, j->next);
-        if (!g) { as_label_free(&odd); return; }
+        if (!g) return;
         g->a = (int32_t)pc;
         gen_c = &g->here;
         general = fast ? &odd : gen_c;
     }
-    if (result_at(j, j->next) < 0) { jit_unsupported(j); as_label_free(&odd); return; }   /* a call the compiler follows by RESULT, always */
+    if (result_at(j, j->next) < 0) { jit_unsupported(j); return; }   /* a call the compiler follows by RESULT, always */
     AsmLabel after; as_label_init(&after);   /* the landing (M6) */
     /* before the restart label: the slots stay right across a restart (M9);
        under --jit-profile, every home live here, which the profile's helper
@@ -2415,7 +2391,7 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     ms_role(M, MR_ARGS);
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, args[i]);
     int grow = grow_slow(j);
-    if (grow < 0) { as_label_free(&after); as_label_free(&odd); return; }
+    if (grow < 0) return;
     ms_role(M, MR_CLOS);
     closure_function(j, a, R_S2, kind, general, n);
     called(j, pc);
@@ -2458,8 +2434,6 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
         else apply_fast(j, a, n, args, &odd, gen_c, &after, grow);
     }
     call_landing(j, &after);
-    as_label_free(&after);
-    as_label_free(&odd);
 }
 void emit_CALL(Jit *j, uint32_t pc, int32_t a, int32_t b) { call_object(j, pc, a, 1, &b, K_CLOSURE); }
 void emit_ENTER(Jit *j, uint32_t pc, int32_t a, int32_t b) { call_object(j, pc, a, 1, &b, K_THUNK); }
@@ -2511,7 +2485,6 @@ void emit_FORCE(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
         as_jmp(A, &have);
     }
     as_bind(A, &enter);
-    as_label_free(&have); as_label_free(&thunk); as_label_free(&enter);
 }
 /* the running frame's closure into rax, which must be a suspension */
 static void suspension(Jit *j, int what) {
@@ -2532,7 +2505,6 @@ static void suspension_or_ind(Jit *j, int what) {
     as_cmp_ri(A, R_S1, K_IND);
     as_jcc(A, CC_NE, jit_fatal(j, what, 0, 0, 0));
     as_bind(A, &ok);
-    as_label_free(&ok);
 }
 /* BLACKHOLE and UPDATE: a write of the suspension's header, and UPDATE's
    of its first field through the barrier. Where the program has spawned a
@@ -2638,7 +2610,7 @@ static void tail_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     if (j->jit->profile) ms_writeback(M, pc);
     else for (uint32_t i = 0; i < n; i++) ms_need_word(M, args[i]);
     int grow = grow_slow(j);
-    if (grow < 0) { as_label_free(&odd); return; }
+    if (grow < 0) return;
     /* more than one argument: above the frame first, since they are read
        from its registers, which become the callee's (D15 C) */
     if (n > 1) for (uint32_t i = 0; i < n; i++) ms_store_nth(M, BASER, j->m.nlocals + i, args[i]);
@@ -2673,7 +2645,6 @@ static void tail_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
         else apply_fast_tail(j, a, n, args, &odd, &g->here, grow);
     }
     ms_role(M, MR_BODY);
-    as_label_free(&odd);
 }
 void emit_TAILCALL(Jit *j, uint32_t pc, int32_t a, int32_t b) { tail_object(j, pc, a, 1, &b); }
 /* after a CALL or CALLK a RESULT is the callee's RET's to do, and is passed
@@ -2832,7 +2803,6 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
         as_jcc(A, CC_NE, &more);
         as_st64(A, shared, SCHED(tail), R_S3);
         as_bind(A, &more);
-        as_label_free(&more);
     }
     as_add_mi(A, shared, SCHED(n.switches), 1);
     /* the other's context, the VM's */
@@ -2875,7 +2845,6 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     ms_store_counts(M);
     ms_call(M, (MsHelper)jit_h_switched);
     ms_handback_rax(M);
-    as_label_free(&away); as_label_free(&seen);
 }
 /* fiber_yield: done, at done, where no other fiber is ready */
 static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
@@ -2886,7 +2855,6 @@ static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
     as_add_mi(A, VMR, OFF(turns), -1);
     ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
     as_jmp(A, done);
-    as_label_free(&alone);
 }
 /* fiber_wait_park (w, e): the helper's where the wait in register w is not
    the running fiber's present one, which it refuses, where its value was
@@ -2929,13 +2897,11 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
         as_ld64(A, R_S0, VMR, OFF(ret_value));
         as_jmp_r(A, R_GO);
         as_bind(A, &hand);
-        as_label_free(&hand);
     }
     ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */
     as_bind(A, &back);
     ms_reload(M);
     as_bind(A, &done);
-    as_label_free(&done); as_label_free(&slow); as_label_free(&back);
 }
 /* PUSHHANDLER in line where the table has room (M5): the handler written
    as vm_push_handler writes it -- its pc, the VM's stack pointer (the
@@ -2967,7 +2933,6 @@ void emit_PUSHHANDLER(Jit *j, uint32_t pc, int32_t a) {
     ms_call(M, (MsHelper)jit_h_push_handler);
     ms_reload_clobbered(M, pc);   /* the stack did not move; the homes the call clobbered (M9) */
     as_bind(A, &pushed);
-    as_label_free(&full); as_label_free(&pushed);
 }
 void emit_POPHANDLER(Jit *j, uint32_t pc) {
     (void)pc;
@@ -3040,7 +3005,6 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
         as_st64(A, R_S1, 0, R_S0);
         as_jmp_r(A, R_S6);
         as_bind(A, &slow);
-        as_label_free(&slow); as_label_free(&nodbg);
     }
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
@@ -3052,7 +3016,6 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     as_jmp_r(A, R_S0);
     as_bind(A, &hand);
     ms_handback(M, RUN_INTERP);
-    as_label_free(&hand);
 }
 
 /* ---- D15 C: calls of n arguments through a closure ----

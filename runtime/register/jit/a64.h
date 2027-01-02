@@ -22,28 +22,30 @@ enum A64VReg { V0, V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, 
 enum A64Cond { A64_EQ = 0, A64_NE = 1, A64_HS = 2, A64_LO = 3, A64_MI = 4, A64_PL = 5, A64_VS = 6, A64_VC = 7,
                A64_HI = 8, A64_LS = 9, A64_GE = 10, A64_LT = 11, A64_GT = 12, A64_LE = 13, A64_AL = 14 };
 
-typedef struct A64Fix { size_t at; int kind; size_t table; } A64Fix;
-typedef struct A64Label {
-    int64_t at;          /* the offset bound, or -1 */
-    A64Fix *fix;         /* the references made before it was bound */
-    int nfix, cap;
-} A64Label;
+/* A label: the offset where it is bound, or -1; and, until it is, the last
+   place that refers to it (A64.fixes), or -1. It has no memory of its own
+   to free. */
+typedef struct A64Label { int64_t at; int32_t fixes; } A64Label;
+/* a place to fix once its label is bound: where, the start of the table it
+   is an entry of, how it says an offset (a64.c), and the place that refers
+   to the same label before this one, or -1 */
+typedef struct A64Fix { size_t at, table; int kind; int32_t next; } A64Fix;
 
 typedef struct A64 {
     uintptr_t base;      /* where the code will run, for a branch to an address (a64_b_to); 0: unknown */
     uint8_t *buf;
     size_t n, cap;
+    A64Fix *fixes;       /* the references to labels not bound when they were made */
+    int32_t nfixes, fixes_cap;
     int failed;
 } A64;
 
 void a64_init(A64 *a);
 void a64_free(A64 *a);
-int a64_room(A64 *a, size_t more);
 void a64_word(A64 *a, uint32_t w);
 void a64_u32(A64 *a, uint32_t v);        /* raw data, for a table */
 void a64_u64(A64 *a, uint64_t v);
 void a64_label_init(A64Label *l);
-void a64_label_free(A64Label *l);
 void a64_bind(A64 *a, A64Label *l);
 int a64_bound(const A64Label *l);
 

@@ -100,7 +100,7 @@ void ms_init(Masm *m, uint32_t nlocals, uint32_t maxstack, int win, const void *
     m->leave = leave;
 }
 void ms_free(Masm *m) {
-    for (int i = 0; i < m->nslow; i++) { as_label_free(&m->slow[i]->here); as_label_free(&m->slow[i]->back); free(m->slow[i]); }
+    for (int i = 0; i < m->nslow; i++) free(m->slow[i]);
     free(m->slow);
     as_free(&m->a);
 }
@@ -196,7 +196,6 @@ static void encode_real(Masm *m, int xmm, AsmLabel *fail) {
     as_ld64(&m->a, R_S2, VMR, OFF(shared));
     as_ld64(&m->a, R_S2, R_S2, SHARED_OFF(real_boxes) + 8 * REAL_BOX_ZERO);
     as_bind(&m->a, &ok);
-    as_label_free(&ok);
 #endif
 }
 /* xmm := the real of the word in R_S2: an immediate, decoded (the word
@@ -228,7 +227,6 @@ static void decode_real(Masm *m, int xmm, AsmLabel *unless) {
     }
     as_fld(&m->a, xmm, R_S2, (int32_t)sizeof(Obj));
     as_bind(&m->a, &done);
-    as_label_free(&box); as_label_free(&done);
 }
 
 /* A real's home to its slot: encoded, or boxed by the slow path, which
@@ -281,7 +279,6 @@ static void decode_num(Masm *m, int reg, int tag, AsmLabel *unless) {
     }
     as_ld64(&m->a, reg, R_S2, (int32_t)sizeof(Obj));
     as_bind(&m->a, &done);
-    as_label_free(&box); as_label_free(&done);
 }
 /* A raw int's or word's home to its slot: its word, or boxed by the slow
    path where it has none, as a real's (real_to_slot). */
@@ -1350,7 +1347,6 @@ void ms_if_free_selector(Masm *m, int obj, int r, AsmLabel *to) {
     as_cmp_ri(&m->a, r, THUNK_HELD - THUNK_SELECTOR);
     as_jcc(&m->a, CC_B, to);
     as_bind(&m->a, &no);
-    as_label_free(&no);
 }
 void ms_need_plain_thunks(Masm *m, AsmLabel *slow) {
     as_cmp32_mi(&m->a, VMR, OFF(view.thunks), 0);
@@ -1384,7 +1380,6 @@ void ms_claim_selector(Masm *m, int obj, int r, AsmLabel *claimed) {
     as_cas16_mr(&m->a, obj, (int32_t)offsetof(Obj, contag), r);
     as_jcc(&m->a, CC_E, claimed);
     as_bind(&m->a, &no);
-    as_label_free(&no);
 }
 void ms_own_claimed(Masm *m, int obj, int r) {
     as_ld64(&m->a, r, VMR, OFF(names));
@@ -1441,7 +1436,6 @@ void ms_log_captures(Masm *m, int obj, AsmLabel *slow) {
     as_jcc(&m->a, CC_NE, &more);
     as_st64(&m->a, VMR, OFF(log_used), USED);
     as_bind(&m->a, &done);
-    as_label_free(&next); as_label_free(&done); as_label_free(&more);
 }
 _Static_assert(THUNK_WAITS == (Value)1 << 62, "what ms_if_waited tests");
 void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to) {
@@ -1494,7 +1488,6 @@ void ms_equal_heap(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel 
     as_jmp(&m->a, no);
     as_bind(&m->a, &strings);
     ms_string_equal(m, a, b, yes, no, walk);
-    as_label_free(&differ); as_label_free(&strings);
 }
 void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel *escape) {
     enum { KA = R_S2, KB = R_S3, T = R_S6 };
@@ -1541,7 +1534,6 @@ void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabe
     as_test_rr(&m->a, KA, KA);
     as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
     as_jmp(&m->a, escape);
-    as_label_free(&loop); as_label_free(&last); as_label_free(&rare);
 }
 /* the order of two short strings in line (masm.h): str_cmp's, on the
    bytes as unsigned (runtime/prims.c) */
@@ -1574,7 +1566,6 @@ void ms_string_order_short(Masm *m, AsmLabel *longer) {
     as_bind(&m->a, &lengths);
     as_cmp_rr(&m->a, LA, LB);                    /* the same bytes: the shorter first */
     as_bind(&m->a, &done);
-    as_label_free(&min); as_label_free(&lengths); as_label_free(&done);
 }
 
 /* what the section says register s holds, at tier 2 (M8 of
@@ -1597,7 +1588,6 @@ void ms_tag_of_con_reg(Masm *m, int r) {
     as_bind(&m->a, &ptr);
     as_ld16(&m->a, r, r, (int32_t)offsetof(Obj, contag));
     as_bind(&m->a, &done);
-    as_label_free(&ptr); as_label_free(&done);
 }
 void ms_load_tag_of_con(Masm *m, int r, int32_t s, AsmLabel *unless) {
     const Home *h = ms_home(m, s);
@@ -1622,7 +1612,6 @@ void ms_load_tag_of_con(Masm *m, int r, int32_t s, AsmLabel *unless) {
     if (!trusted) kind_is(m, r, K_CON, unless);
     as_ld16(&m->a, r, r, (int32_t)offsetof(Obj, contag));
     as_bind(&m->a, &done);
-    as_label_free(&ptr); as_label_free(&done);
 }
 
 /* JUMPIFNOTTAG: to target unless R(s) is a value of the constructor of tag
@@ -1656,7 +1645,6 @@ void ms_jump_unless_tag(Masm *m, int32_t s, int32_t c, AsmLabel *target, AsmLabe
         as_cmp_ri(&m->a, r, (int32_t)w);
         as_jcc(&m->a, CC_NE, target);
         as_bind(&m->a, &done);
-        as_label_free(&imm); as_label_free(&done);
         return;
     }
     ms_load_tag_of_con(m, R_S0, s, unless);
@@ -1745,7 +1733,6 @@ void ms_reload(Masm *m) {
             as_jcc(&m->a, CC_NE, m->home_fails(m, r));
         }
         as_bind(&m->a, &skip);
-        as_label_free(&skip);
         as_st64i(&m->a, VMR, OFF(verify_gc), -1);   /* until the next sync: a collection count never reached */
     }
     if (m->homes) {
@@ -1887,7 +1874,6 @@ void ms_alloc_dynamic(Masm *m, int kind, int len, int size, AsmLabel *slow) {
         as_sub_rr(&m->a, BASEI, size);
         as_jmp(&m->a, slow);
         as_bind(&m->a, &done);
-        as_label_free(&undo); as_label_free(&done);
     } else {
         as_cmp_mi(&m->a, VMR, OFF(gc_stress), 0);
         as_jcc(&m->a, CC_NE, slow);
@@ -1936,7 +1922,6 @@ void ms_copy_words(Masm *m, int src, int dst, int end, int tmp) {
     as_add_ri(&m->a, dst, VALUE_SIZE);
     as_jmp(&m->a, &loop);
     as_bind(&m->a, &done);
-    as_label_free(&loop); as_label_free(&done);
 }
 void ms_store_field(Masm *m, int obj, uint32_t i, int32_t s) {
     if (i >= m->nfields) bug("a field the object does not have", i, m->nfields);
@@ -2017,7 +2002,6 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_st8i(&m->a, U, 0, 1);
     as_st8i(&m->a, T, (int32_t)offsetof(Chunk, dirty_any), 1);   /* the chunk's summary */
     as_bind(&m->a, &done);
-    as_label_free(&done);
 }
 /* R(s) stored at [at + off], and the register that it was stored from: its
    home, or R_S2 */
@@ -2064,7 +2048,6 @@ static void logs_in(Masm *m, int obj, int at, int32_t off, int r, int r2) {
     as_st64(&m->a, r2, 0, r);
     as_add_mi(&m->a, VMR, OFF(log_used), 1);
     as_bind(&m->a, &done);
-    as_label_free(&old); as_label_free(&done);
 }
 /* R_S2, R_S3 and R_S6 are clobbered */
 static void logs(Masm *m, int obj, int at, int32_t off) { if (m->shares) logs_in(m, obj, at, off, R_S2, R_S3); }
@@ -2173,7 +2156,6 @@ void ms_add_field(Masm *m, int obj, int n, int o, int t, AsmLabel *slow) {
     as_jcc(&m->a, CC_O, slow);
     as_cas_mr(&m->a, obj, FIELD_OFF(0), t);
     as_jcc(&m->a, CC_NE, &again);
-    as_label_free(&again);
 }
 void ms_element_address(Masm *m, int rd, int obj, int index) { as_lea(&m->a, rd, obj, index, VALUE_SIZE, 0); }
 void ms_store_field_imm(Masm *m, int obj, uint32_t i, int tag, int32_t payload) {
@@ -2376,7 +2358,6 @@ void ms_emit_select(Asm *a, int win, MsHelper helper) {
     ms_jump_if_immediate(&m, R_S1, &same);
     ms_load_kind(&m, R_S2, R_S1);
     as_bind(&m.a, &con);
-    as_label_free(&con);
     as_cmp_ri(&m.a, R_S2, K_CON);
     as_jcc(&m.a, CC_NE, &same);
     ms_load_contag(&m, R_S2, R_S1);
@@ -2428,7 +2409,6 @@ void ms_emit_select(Asm *a, int win, MsHelper helper) {
     for (int k = 0; k < AS_NHOMES_G; k++) { int r = as_home_g(win, k); if (!as_keeps_g(win, r)) as_ld64(&m.a, r, VMR, gspill(r)); }
     for (int k = 0; k < AS_NHOMES_F; k++) { int f = as_home_f(win, k); if (!as_keeps_f(win, f)) as_fld(&m.a, f, VMR, fspill(f)); }
     as_ret(&m.a);
-    as_label_free(&same); as_label_free(&take); as_label_free(&chain);
     *a = m.a;
 }
 void ms_emit_call_interp(Asm *a, int win, MsHelper helper, AsmLabel *leave, int callret) {
