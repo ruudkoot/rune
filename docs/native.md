@@ -474,6 +474,11 @@ a part):
   fourteen; and in `native/verify` functions made by chance, allocated in
   as few registers as one item may want
   (`tests/compiler/native-registers.sml`).
+* **What is live:** in `native/verify`, what the allocation has as live in
+  each block, across each call and where a handler begins, and the masks that
+  it gives, of functions made by chance with handlers in handlers and frames
+  on either side of 64 slots, against the same worked out item by item
+  (`tests/compiler/native-liveness.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the

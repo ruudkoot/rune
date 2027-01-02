@@ -1,8 +1,8 @@
 (* What the native back end's verifier refuses of a switch's table
    (lib/native/backend/verify.sml): code made by hand, of a function that
    jumps by a table to one of three blocks, taken as it is and then with one
-   thing wrong; and before them the tests of native-divide.sml and of
-   native-registers.sml. Each check prints a line PASS or FAIL, and the
+   thing wrong; and before them the tests of native-divide.sml,
+   native-registers.sml and native-liveness.sml. Each check prints a line PASS or FAIL, and the
    program fails if one did. *)
 structure NativeVerifyTests =
 struct
@@ -12,6 +12,7 @@ struct
 
   val () = NativeDivideTests.all say
   val () = NativeRegistersTests.all say
+  val () = NativeLivenessTests.all say
 
   (* blocks 1, 2 and 3 at 16, 24 and 32, the last the default, and 4, which
      the switch does not name, at 40; 48 bytes of code, then a table of four *)

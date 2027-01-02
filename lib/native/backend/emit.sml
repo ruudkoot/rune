@@ -36,7 +36,7 @@ struct
   val far = getOpt (Int.maxInt, 1073741823)
   (* b: the buffer its code is made in; most: the most arguments a call of the function passes *)
   fun emitFunc b (info : progInfo, fid : int, nblocks : int, most : int, isNative : int -> bool, {number, position = places} : places,
-                {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
+                {regOf, slotOf = _, nslots, nraw, items = its, origOf, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
       val () = N.clear b
       fun here () = let val l = N.label b in N.bind (b, l); l end
@@ -376,8 +376,10 @@ struct
         (advance i;
          case it of
            Lab l => (rawsMade := false; bind l)
-         | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, kind, ...} =>
-             (jumps := [];
+         | Op {usub, dsub, defs, temps, emit, clobAll, exit, targets, kind, ...} =>
+             let val orig = origOf i
+             in
+              jumps := [];
               cur := {i = i, orig = orig, usub = usub, dsub = dsub, defs = defs, temps = temps,
                       act = if clobAll orelse (exit andalso null targets) then [] else !active};
               position (placeOf orig);
@@ -390,7 +392,8 @@ struct
               (* a jump to the next item's label, the item's last, left out *)
               case (!pending, if i + 1 < n then SOME (Vector.sub (its, i + 1)) else NONE) of
                 (SOME l, SOME (Lab l')) => if l = l' then pending := NONE else flush ()
-              | _ => flush ()))
+              | _ => flush ()
+             end)
       fun drain () =
         case !slows of
           [] => ()

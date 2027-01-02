@@ -292,7 +292,8 @@ struct
     in outOf end
 
   (* ---- the result ---- *)
-  (* start and stop: each register vreg's range, in positions of the
+  (* origOf: the selection's item that an item serves; start and stop: each
+     register vreg's range, in positions of the
      rewritten items (item i reads at 2i, writes at 2i + 1); maskAt (o,
      landing): the frame's slots that hold a value live at the
      selection's item o -- across it at a landing, at it at a sync; a raw
@@ -302,19 +303,19 @@ struct
      keeps -- the selection's vreg if o reads it or it is live out of o,
      which a range alone does not say where it spans a hole, a temporary
      always *)
-  type 'env alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, nraw : int, items : 'env item vector,
+  type 'env alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, nraw : int, items : 'env item vector, origOf : int -> int,
                 start : int array, stop : int array, maskAt : int * bool -> NativeItems.live,
                 liveAcross : int * int list -> int list}
 
   fun mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, b) => b | NONE => v
 
   (* ---- the spills' loads and stores ---- *)
-  fun mkLoad ({load, ...} : 'env target, orig, t, slot) =
+  fun mkLoad ({load, ...} : 'env target, t, slot) =
     Op {name = "reload", uses = [], defs = [t], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Load slot, orig = orig, emit = load {slot = slot, into = t}}
-  fun mkStore ({store, ...} : 'env target, orig, src, dv, slot) =
+        targets = [], exit = false, usub = [], dsub = [], kind = Load slot, emit = load {slot = slot, into = t}}
+  fun mkStore ({store, ...} : 'env target, src, dv, slot) =
     Op {name = "spill", uses = [src], defs = [], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Store (slot, dv), orig = orig, emit = store {from = src, slot = slot}}
+        targets = [], exit = false, usub = [], dsub = [], kind = Store (slot, dv), emit = store {from = src, slot = slot}}
 
   (* the items again with the spilled vregs through temporaries: a load
      before a use, a store after each definition; but the moves of a jump
@@ -324,14 +325,27 @@ struct
      -- and not into a block that a call lies before, which would leave its
      register what the call left in it there (a hole in its range, which a
      call into C would keep as a value).
-     Each item keeps the index of the selection's item it serves (orig);
-     rpos the index of that item in the result, rfirst and rlast the first
-     and last item made for it. *)
-  fun rewrite (target : 'env target, its : 'env item vector, labs : labels, handlerLabs : int list, spilled : int -> int option, reuse : bool) =
+     An item that names no spilled vreg is the selection's own. Of each item
+     made, orig has the index of the selection's item it serves; of each of
+     those, rpos has its index in the result, rfirst and rlast that of the
+     first and the last item made for it. *)
+  fun rewrite (target : 'env target, its : 'env item vector, labs : labels, handlerLabs : int list, slots : int array, reuse : bool) =
     let
-      val out = ref [] val count = ref 0
-      fun emit it = (out := it :: !out; count := !count + 1)
       val n = Vector.length its
+      val out = ref (Array.array (n + n div 2 + 16, Lab lowest)) val orig = ref (Array.array (n + n div 2 + 16, 0)) val count = ref 0
+      fun emit (i, it) =
+        let val k = !count
+        in
+          if k < Array.length (!out) then ()
+          else
+            let
+              fun twice (a, x) = let val b = Array.array (2 * k, x) in Array.copy {src = a, dst = b, di = 0}; b end
+            in out := twice (!out, Lab lowest); orig := twice (!orig, 0) end;
+          Array.update (!out, k, it); Array.update (!orig, k, i); count := k + 1
+        end
+      (* the slot a vreg is spilled to, ~1 for none; and whether one of several is *)
+      fun slotOf v = Array.sub (slots, v)
+      fun anySpilled [] = false | anySpilled (v :: vs) = slotOf v >= 0 orelse anySpilled vs
       val rpos = Array.array (n, 0) val rfirst = Array.array (n, 0) val rlast = Array.array (n, 0)
       (* of each label how many come to it, and the first and the last item of those *)
       val nl = Array.length labs
@@ -385,33 +399,27 @@ struct
       val carried = Array.array (nl, IntMap.empty : int IntMap.map)
       val avail : int IntMap.map ref = ref IntMap.empty
       fun without (a, v) = if IntMap.member (a, v) then IntMap.remove (a, v) else a
-      fun one (i, Lab l) =
-            (Array.update (rfirst, i, !count); Array.update (rpos, i, !count);
-             emit (Lab l);
-             Array.update (rlast, i, !count - 1);
+      fun one (i, it) =
+        case it of
+          Lab l =>
+            (same (i, it);
              avail := (if not reuse orelse npreds l <> 1 then IntMap.empty
                        else if i > 0 andalso not (isExit (i - 1)) then !avail
                        else Array.sub (carried, l - lowest)))
-        | one (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit = false, usub, dsub, kind, emit = em, ...})
-            (* no spilled vreg: as it was, a call ending what is loaded *)
-            = if List.all (fn v => not (isSome (spilled v))) uses andalso List.all (fn v => not (isSome (spilled v))) defs
-              then (Array.update (rfirst, i, !count); Array.update (rpos, i, !count);
-                    emit (Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll,
-                              suse = suse, pairs = pairs, targets = targets, exit = false, usub = usub, dsub = dsub,
-                              kind = kind, orig = i, emit = em});
-                    Array.update (rlast, i, !count - 1);
-                    if clobAll then avail := IntMap.empty else ())
-              else general (i, Vector.sub (its, i))
-        | one (i, it) = general (i, it)
+        | Op {exit, uses, defs, clobAll, ...} =>
+            if exit orelse anySpilled uses orelse anySpilled defs then general (i, it)
+            else (same (i, it); if clobAll then avail := IntMap.empty else ())
+      and same (i, it) =
+        let val k = !count in Array.update (rfirst, i, k); Array.update (rpos, i, k); Array.update (rlast, i, k); emit (i, it) end
       and general (_, Lab _) = ()
-        | general (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, kind, emit = em, ...}) =
+        | general (i, it as Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, kind, emit = em}) =
             let
               val () = Array.update (rfirst, i, !count)
               val usub' = ref usub val dsub' = ref dsub
               val uses' = List.mapPartial (fn u =>
-                            case spilled u of
-                              NONE => SOME u
-                            | SOME s =>
+                            case slotOf u of
+                              ~1 => SOME u
+                            | s =>
                                 case List.find (fn (w, _) => w = u) (!usub') of
                                   SOME (_, t) => if t <= ~2 then NONE else SOME t
                                 | NONE =>
@@ -422,14 +430,14 @@ struct
                                     then (usub' := (u, ~2 - s) :: !usub'; NONE)   (* read from its slot *)
                                     else
                                       let val t = newV' (clsOf u, originOf u, true)
-                                      in emit (mkLoad (target, i, t, s)); usub' := (u, t) :: !usub';
+                                      in emit (i, mkLoad (target, t, s)); usub' := (u, t) :: !usub';
                                          if reuse then avail := IntMap.insert (!avail, u, t) else (); SOME t end) uses
               (* at a block's end, its moves' (moveItem): a spilled destination is written in its slot *)
               val defs' =
                 if exit then
-                  List.filter (fn d => case spilled d of
-                                         NONE => true
-                                       | SOME s => (dsub' := (d, ~2 - s) :: !dsub'; false)) defs
+                  List.filter (fn d => case slotOf d of
+                                         ~1 => true
+                                       | s => (dsub' := (d, ~2 - s) :: !dsub'; false)) defs
                 else defs
               val () =
                 if exit then
@@ -447,22 +455,23 @@ struct
               val defs' =
                 if exit then defs'
                 else List.map (fn d =>
-                       case spilled d of
-                         NONE => d
-                       | SOME s => let val t = newV' (clsOf d, originOf d, true)
+                       case slotOf d of
+                         ~1 => d
+                       | s => let val t = newV' (clsOf d, originOf d, true)
                                    in after := (t, d, s) :: !after; dsub' := (d, t) :: !dsub';
                                       if reuse then avail := IntMap.insert (!avail, d, t) else (); t end) defs'
             in
               Array.update (rpos, i, !count);
-              emit (Op {name = name, uses = uses', defs = defs', temps = temps, early = early, clobAll = clobAll,
-                        suse = suse, pairs = pairs, targets = targets, exit = exit, usub = !usub', dsub = !dsub',
-                        kind = kind, orig = i, emit = em});
-              List.app (fn (t, d, s) => emit (mkStore (target, i, t, d, s))) (List.rev (!after));
+              emit (i, if List.null (!usub') andalso List.null (!dsub') then it
+                       else Op {name = name, uses = uses', defs = defs', temps = temps, early = early, clobAll = clobAll,
+                                suse = suse, pairs = pairs, targets = targets, exit = exit, usub = !usub', dsub = !dsub',
+                                kind = kind, emit = em});
+              List.app (fn (t, d, s) => emit (i, mkStore (target, t, d, s))) (List.rev (!after));
               Array.update (rlast, i, !count - 1)
             end
     in
       Vector.appi one its;
-      {items = Vector.fromList (List.rev (!out)), rpos = rpos, rfirst = rfirst, rlast = rlast}
+      {items = ArraySlice.vector (ArraySlice.slice (!out, 0, SOME (!count))), orig = !orig, rpos = rpos, rfirst = rfirst, rlast = rlast}
     end
 
   (* The vregs that live across a call which does not write them, each once with
@@ -597,7 +606,11 @@ struct
           val () = if k <> patience then ()
                    else Array.appi (fn (v, s) => if s >= 0 andalso not (Array.sub (itemTemp, v)) then spill v else ()) ostart
           val () = nv := nv0
-          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, #labels lo, handlerLabs, spilledOrig, reuse)
+          val {items = its, orig, rpos, rfirst, rlast} =
+            if !nslots = slotBase andalso !nraw = 0 then
+              (* nothing is spilled *)
+              let val each = Array.tabulate (n0, fn i => i) in {items = its0, orig = each, rpos = each, rfirst = each, rlast = each} end
+            else rewrite (target, its0, #labels lo, handlerLabs, slotA, reuse)
           val nvr = !nv
           val n = Vector.length its
           val start = Array.array (nvr, ~1) val stop = Array.array (nvr, ~1)
@@ -620,6 +633,8 @@ struct
                                             else ()) ostart
           (* the temporaries the rewrite made: their own ranges *)
           val () =
+            if nvr = nv0 then ()
+            else
             Vector.appi (fn (i, Op {uses, defs, temps, early, ...}) =>
                               (List.app (fn u => if u >= nv0 then touch (u, 2 * i) else ()) uses;
                                List.app (fn d => if d >= nv0 then touch (d, if early then 2 * i else 2 * i + 1) else ()) defs;
@@ -816,7 +831,7 @@ struct
                                             ^ (case spilledOrig v of SOME s => ", spilled to slot " ^ Int.toString s | NONE => "")
                                             ^ (if Array.sub (start, v) < 0 then ", no range" else ""))
                          end,
-               slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, start = start, stop = stop, maskAt = maskAt,
+               slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, origOf = fn i => Array.sub (orig, i), start = start, stop = stop, maskAt = maskAt,
                liveAcross = fn (o', vs) =>
                               let
                                 val () = known o'

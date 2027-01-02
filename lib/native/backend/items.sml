@@ -138,25 +138,25 @@ struct
       Lab of int
     | Op of {name : string, uses : int list, defs : int list, temps : int list, early : bool, clobAll : bool,
              suse : int list, pairs : (int * int) list, targets : int list, exit : bool,
-             usub : (int * int) list, dsub : (int * int) list, kind : kind, orig : int, emit : 'env -> unit}
+             usub : (int * int) list, dsub : (int * int) list, kind : kind, emit : 'env -> unit}
 
   (* an item some of whose uses (suse) may be read from their slots where spilled (env's opnd) *)
-  fun memOk (Op {name, uses, defs, temps, early, clobAll, pairs, targets, exit, usub, dsub, kind, orig, emit, ...}, mu) =
+  fun memOk (Op {name, uses, defs, temps, early, clobAll, pairs, targets, exit, usub, dsub, kind, emit, ...}, mu) =
         Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = mu,
-            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, orig = orig, emit = emit}
+            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, emit = emit}
     | memOk (it, _) = it
   (* a move's pairs, destination then source, kept beside its uses and definitions (the spill's rewrite) *)
-  fun withPairs (Op {name, uses, defs, temps, early, clobAll, suse, targets, exit, usub, dsub, kind, orig, emit, ...}, ps) =
+  fun withPairs (Op {name, uses, defs, temps, early, clobAll, suse, targets, exit, usub, dsub, kind, emit, ...}, ps) =
         Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = suse,
-            pairs = ps, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, orig = orig, emit = emit}
+            pairs = ps, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, emit = emit}
     | withPairs (it, _) = it
-  fun withKind (Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, orig, emit, ...}, k) =
+  fun withKind (Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, emit, ...}, k) =
         Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = suse,
-            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = k, orig = orig, emit = emit}
+            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = k, emit = emit}
     | withKind (it, _) = it
   fun op' {name, uses, defs, temps, early, clobAll, targets, exit, emit} =
     Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = [], pairs = [],
-        targets = targets, exit = exit, usub = [], dsub = [], kind = Plain, orig = ~1, emit = emit}
+        targets = targets, exit = exit, usub = [], dsub = [], kind = Plain, emit = emit}
   (* an ordinary item: no branch, no call *)
   fun plain (name, uses, defs, early, emit) =
     op' {name = name, uses = uses, defs = defs, temps = [], early = early, clobAll = false, targets = [], exit = false,
