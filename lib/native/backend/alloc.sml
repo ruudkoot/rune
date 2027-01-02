@@ -16,7 +16,7 @@ struct
   open NativeItems
 
   (* What the allocation knows of its target: the registers of each class
-     it gives out, in the order the scan prefers, each below 32; and the
+     it gives out, in the order the scan prefers, each below 31; and the
      code of a spill: a slot loaded into the
      register of a vreg, one stored from it (a real's, a raw slot). *)
   type 'env target = {gPool : int list, fPool : unit -> int list,
@@ -465,6 +465,63 @@ struct
       {items = Vector.fromList (List.rev (!out)), rpos = rpos, rfirst = rfirst, rlast = rlast}
     end
 
+  (* The vregs that live across a call which does not write them, each once with
+     the first such call, those of an earlier call first and among one's the
+     last that a walk back from its block's end met. A walk back through each
+     block that has a call: a vreg lives across the last call passed if it was
+     met before that call was. *)
+  fun acrossCalls (its : 'env item vector, {liveIn, liveOut, innerAt, blocks = {first, last, blockOf, ...}, ...} : live) : (int * int) list =
+    case Vector.foldli (fn (i, Op {clobAll = true, ...}, bs) =>
+                             let val b = Array.sub (blockOf, i) in case bs of b' :: _ => if b' = b then bs else b :: bs | [] => [b] end
+                         | (_, _, bs) => bs) [] its of
+      [] => []
+    | blocks =>
+        let
+          val nvr = !nv val none = Vector.length its
+          (* the item before which each is live, 0 where it is not, and its rank among the live *)
+          val upTo = Array.array (nvr, 0) val rank = Array.array (nvr, 0)
+          val call = Array.array (nvr, ~1) val callRank = Array.array (nvr, 0)
+          (* the handler whose needs a vreg is one of *)
+          val needed = Array.array (nvr, ~1)
+          fun add ([], _, r) = r
+            | add (v :: vs, i, r) =
+                if Array.sub (upTo, v) > 0 then add (vs, i, r)
+                else (Array.update (upTo, v, i); Array.update (rank, v, r); add (vs, i, r - 1))
+          fun gone (v, c) =
+            let val i = Array.sub (upTo, v)
+            in
+              if i = 0 then ()
+              else (if c < i then (Array.update (call, v, c); Array.update (callRank, v, Array.sub (rank, v))) else ();
+                    Array.update (upTo, v, 0))
+            end
+          (* whether the handler h needs one of them too *)
+          fun kill ([], _, _, again) = again
+            | kill (v :: vs, c, h, again) = (gone (v, c); kill (vs, c, h, again orelse Array.sub (needed, v) = h andalso h >= 0))
+          fun block b =
+            let
+              val s = Array.sub (first, b) val e = Array.sub (last, b)
+              fun go (i, c, h, r) =
+                if i < s then c
+                else
+                  case Vector.sub (its, i) of
+                    Lab _ => go (i - 1, c, h, r)
+                  | Op {uses, defs, temps, clobAll, ...} =>
+                      let
+                        val again = kill (temps, c, h, kill (defs, c, h, false))
+                        val r = add (uses, i, r)
+                        val j = innerAt i
+                        val r = if j < 0 orelse (j = h andalso not again) then r
+                                else (if j = h then () else List.app (fn v => Array.update (needed, v, j)) (Array.sub (liveIn, j));
+                                      add (Array.sub (liveIn, j), i, r))
+                      in go (i - 1, if clobAll then i else c, j, r) end
+              val outs = Array.sub (liveOut, b)
+              val c = (ignore (List.foldl (fn (v, k) => (Array.update (upTo, v, e + 1); Array.update (rank, v, k); k - 1)) ~1 (List.rev outs));
+                       go (e, none, ~1, ~1 - List.length outs))
+            in List.app (fn v => gone (v, c)) (Array.sub (liveIn, b)) end
+          val () = List.app block blocks
+          val found = Array.foldri (fn (v, c, vs) => if c < 0 then vs else (c, v) :: vs) [] call
+        in msort (fn ((c, v), (d, w)) => c < d orelse (c = d andalso Array.sub (callRank, v) < Array.sub (callRank, w))) found end
+
   (* a scan that kept reloads for later uses and has no register for an item's own temporaries *)
   exception Crowded
   (* the scans after which what no register was found for yet is not spilled alone, but every vreg *)
@@ -474,12 +531,9 @@ struct
     let
       val lo = liveness (its0, handlerLabs)
       val nv0 = !nv
-      (* the marks of liveAcross *)
-      val across = Array.array (nv0, false)
+      val n0 = Vector.length its0
       val {liveIn, liveOut, innerAt, ...} = lo
       val {first, last, blockOf, nb} = #blocks lo
-      val outOf = liveOutOf (its0, lo)
-      fun needsAt i = case innerAt i of ~1 => [] | h => Array.sub (liveIn, h)
       val slotA = Array.array (nv0, ~1)
       val nslots = ref slotBase val nraw = ref 0
       fun spill v = if Array.sub (slotA, v) >= 0 then ()
@@ -495,15 +549,19 @@ struct
       val () = Vector.app (fn Op {temps, ...} => List.app (fn t => if t < nv0 then Array.update (itemTemp, t, true) else ()) temps
                             | Lab _ => ()) its0
       (* across a call, or into a handler: spilled before any scan *)
-      val handlerSet = List.foldl (fn (l, m) => IntMap.insert (m, l, ())) IntMap.empty handlerLabs
+      val crossing = acrossCalls (its0, lo)
       val () =
-        Vector.appi (fn (i, Lab l) =>
-                          if isSome (IntMap.find (handlerSet, l))
-                          then List.app spill (Array.sub (liveIn, Array.sub (blockOf, i)))
-                          else ()
-                      | (i, Op {clobAll = true, defs, ...}) =>
-                          List.app (fn v => if List.exists (fn d => d = v) defs then () else spill v) (outOf i)
-                      | _ => ()) its0
+        if List.null handlerLabs then List.app (fn (_, v) => spill v) crossing
+        else
+          let
+            fun before' (i, (c, v) :: vs) = if c < i then (spill v; before' (i, vs)) else (c, v) :: vs
+              | before' (_, []) = []
+            fun handlers (l :: ls, vs) =
+                  let val i = labelAt (#labels lo, l)
+                      val vs = before' (i, vs)
+                  in List.app spill (Array.sub (liveIn, Array.sub (blockOf, i))); handlers (ls, vs) end
+              | handlers ([], vs) = ignore (before' (n0, vs))
+          in handlers (msort (fn (a, b) => labelAt (#labels lo, a) < labelAt (#labels lo, b)) handlerLabs, crossing) end
       (* the variant of the -O0 allocator (D25 C, measured in M14 and not
          taken): every value live into a block spilled, the scan left with
          the blocks' own *)
@@ -651,37 +709,105 @@ struct
              round (k + 1, reuse))
           else
             let
-              (* the slots of vregs vs: those below 64 a bit each, in three words of
-                 22 bits (a 31-bit word holds them), made one IntInf at the end *)
               fun slotAt v = if v < nv0 then Array.sub (slotA, v) else ~1
-              fun maskOf vs : NativeItems.live =
-                let
-                  val w = Array.array (3, 0w0 : word)
-                  val () = List.app (fn v =>
-                                       let val s = slotAt v
-                                       in if s >= 0 andalso s < 64
-                                          then Array.update (w, s div 22, Word.orb (Array.sub (w, s div 22),
-                                                                                    Word.<< (0w1, Word.fromInt (s mod 22))))
-                                          else ()
-                                       end) vs
-                  fun part k = IntInf.fromInt (Word.toInt (Array.sub (w, k)))
+              (* What is live out of each of the selection's items, found once the
+                 places are settled by one walk of each block that is asked
+                 about: of the frame's first 64 slots a bit each, in three words of
+                 22 (a 31-bit word holds them), and of the registers in
+                 a word a class. In a frame of more slots the slots are
+                 looked up in lists (liveOutOf), for what is past the 64th. *)
+              val frame = frameSlots (!nslots, !nraw)
+              val far = frame > 64
+              fun row used = Array.array (if used then n0 else 0, 0w0 : word)
+              val two = not far andalso !nslots > 22 val three = not far andalso !nslots > 44
+              val s0A = row (not far) val s1A = row two val s2A = row three val gA = row true val fA = row true
+              val s0 = ref (0w0 : word) val s1 = ref (0w0 : word) val s2 = ref (0w0 : word)
+              val g = ref (0w0 : word) val f = ref (0w0 : word)
+              fun bit k = Word.<< (0w1, Word.fromInt k)
+              fun come v =
+                let val s = Array.sub (slotA, v)
                 in
-                  (if Array.sub (w, 1) = 0w0 andalso Array.sub (w, 2) = 0w0 then part 0
-                   else IntInf.orb (part 0, IntInf.orb (IntInf.<< (part 1, 0w22), IntInf.<< (part 2, 0w44))),
-                   setOf (frameSlots (!nslots, !nraw), fn add => List.app (fn v => add (slotAt v)) vs))
+                  if s < 0 then
+                    let val r = Array.sub (regA, v)
+                    in if r < 0 then () else case clsOf v of G => g := Word.orb (!g, bit r) | F => f := Word.orb (!f, bit r) end
+                  else if s < 22 then s0 := Word.orb (!s0, bit s)
+                  else if s < 44 then s1 := Word.orb (!s1, bit (s - 22))
+                  else if s < 64 then s2 := Word.orb (!s2, bit (s - 44))
+                  else ()
                 end
+              fun go v =
+                let val s = Array.sub (slotA, v)
+                in
+                  if s < 0 then
+                    let val r = Array.sub (regA, v)
+                    in if r < 0 then () else case clsOf v of G => g := Word.andb (!g, Word.notb (bit r)) | F => f := Word.andb (!f, Word.notb (bit r)) end
+                  else if s < 22 then s0 := Word.andb (!s0, Word.notb (bit s))
+                  else if s < 44 then s1 := Word.andb (!s1, Word.notb (bit (s - 22)))
+                  else if s < 64 then s2 := Word.andb (!s2, Word.notb (bit (s - 44)))
+                  else ()
+                end
+              fun clear () = (s0 := 0w0; s1 := 0w0; s2 := 0w0; g := 0w0; f := 0w0)
+              fun walk b =
+                let
+                  val s = Array.sub (first, b)
+                  (* h: the handler of the item after, whose needs, each in a slot, are n0, n1, n2 *)
+                  fun back (i, h, n0, n1, n2) =
+                    if i < s then ()
+                    else
+                      (Array.update (gA, i, !g); Array.update (fA, i, !f);
+                       if far then () else Array.update (s0A, i, !s0);
+                       if two then Array.update (s1A, i, !s1) else ();
+                       if three then Array.update (s2A, i, !s2) else ();
+                       case Vector.sub (its0, i) of
+                         Lab _ => back (i - 1, h, n0, n1, n2)
+                       | Op {uses, defs, temps, ...} =>
+                           let val j = innerAt i
+                           in
+                             List.app go defs; List.app go temps; List.app come uses;
+                             if j < 0 then back (i - 1, j, 0w0, 0w0, 0w0)
+                             else if j = h then (s0 := Word.orb (!s0, n0); s1 := Word.orb (!s1, n1); s2 := Word.orb (!s2, n2); back (i - 1, j, n0, n1, n2))
+                             else
+                               let val (a0, a1, a2) = (!s0, !s1, !s2)
+                                   val () = (s0 := 0w0; s1 := 0w0; s2 := 0w0; List.app come (Array.sub (liveIn, j)))
+                                   val (n0, n1, n2) = (!s0, !s1, !s2)
+                               in s0 := Word.orb (a0, n0); s1 := Word.orb (a1, n1); s2 := Word.orb (a2, n2); back (i - 1, j, n0, n1, n2) end
+                           end)
+                in clear (); List.app come (Array.sub (liveOut, b)); back (Array.sub (last, b), ~1, 0w0, 0w0, 0w0) end
+              val walked = Array.array (nb, false)
+              fun known o' =
+                let val b = Array.sub (blockOf, o')
+                in if Array.sub (walked, b) then () else (Array.update (walked, b, true); walk b) end
+              fun needs o' = case innerAt o' of ~1 => [] | h => Array.sub (liveIn, h)
+              val outOf = if far then liveOutOf (its0, lo) else fn _ => []
+              fun part w = IntInf.fromInt (Word.toInt w)
+              fun join (a, b, c) =
+                if b = 0w0 andalso c = 0w0 then part a
+                else IntInf.orb (part a, IntInf.orb (IntInf.<< (part b, 0w22), IntInf.<< (part c, 0w44)))
+              (* the slots of vregs, of a frame of more than 64 *)
+              fun maskOf vs : NativeItems.live =
+                let val live = (clear (); List.app (fn v => if slotAt v < 0 then () else come v) vs; join (!s0, !s1, !s2))
+                in (live, setOf (frame, fn add => List.app (fn v => add (slotAt v)) vs)) end
               (* at a landing, what the frame keeps while it waits: what is
                  live after the call but what the call defines, and what the
                  handler it is in reads should the call raise -- a
                  definition's old value among it (the verifier found it, M14) *)
               fun maskAt (o', landing) =
-                case Vector.sub (its0, o') of
-                  Op {uses, defs, ...} =>
-                    let val out = outOf o'
-                    in if landing then maskOf (List.filter (fn v => not (List.exists (fn d => d = v) defs)) out @ needsAt o')
-                       else maskOf (uses @ out @ needsAt o')
-                    end
-                | Lab _ => maskOf (outOf o')
+                if far then
+                  let val out = outOf o'
+                  in
+                    case Vector.sub (its0, o') of
+                      Op {uses, defs, ...} =>
+                        if landing then maskOf (List.filter (fn v => not (List.exists (fn d => d = v) defs)) out @ needs o')
+                        else maskOf (uses @ out @ needs o')
+                    | Lab _ => maskOf out
+                  end
+                else
+                  (known o';
+                   s0 := Array.sub (s0A, o'); s1 := (if two then Array.sub (s1A, o') else 0w0); s2 := (if three then Array.sub (s2A, o') else 0w0);
+                   case Vector.sub (its0, o') of
+                     Op {uses, defs, ...} => (if landing then List.app go defs else List.app come uses; List.app come (needs o'))
+                   | Lab _ => ();
+                   (join (!s0, !s1, !s2), noSet))
             in
               {regOf = fn v =>
                          let val r = Array.sub (regA, v)
@@ -693,10 +819,13 @@ struct
                slotOf = spilledOrig, nslots = !nslots, nraw = !nraw, items = its, start = start, stop = stop, maskAt = maskAt,
                liveAcross = fn (o', vs) =>
                               let
-                                val ws = outOf o' @ (case Vector.sub (its0, o') of Op {uses, ...} => uses | Lab _ => [])
-                                val () = List.app (fn w => Array.update (across, w, true)) ws
-                                val kept = List.filter (fn v => v >= nv0 orelse Array.sub (across, v)) vs
-                              in List.app (fn w => Array.update (across, w, false)) ws; kept end}
+                                val () = known o'
+                                val g = Array.sub (gA, o') val f = Array.sub (fA, o')
+                                val uses = case Vector.sub (its0, o') of Op {uses, ...} => uses | Lab _ => []
+                                fun live v =
+                                  v >= nv0 orelse Word.andb (case clsOf v of G => g | F => f, bit (Array.sub (regA, v))) <> 0w0
+                                  orelse List.exists (fn u => u = v) uses
+                              in List.filter live vs end}
             end
         end
     in
