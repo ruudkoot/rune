@@ -69,13 +69,24 @@ struct
           in if ends then (lasts := i :: !lasts; go (i + 1, b, true)) else go (i + 1, b, false) end
       val nb = go (0, 0, true)
     in {first = Array.fromList (List.rev (!firsts)), last = Array.fromList (List.rev (!lasts)), blockOf = blockOf, nb = nb} end
-  fun labelIndex (its : 'env item vector) =
-    let val m = ref IntMap.empty
-    in Vector.appi (fn (i, Lab l) => m := IntMap.insert (!m, l, i) | _ => ()) its; !m end
-  fun succsOf (its : 'env item vector, {last, blockOf, nb, ...} : blocks, labIx) =
+  (* the item of each label, by its number: as an array from the lowest there
+     is, the entry's own, ~1 where an item has none of that number *)
+  val lowest = ~2
+  type labels = int array
+  fun labelIndex (its : 'env item vector) : labels =
+    let
+      fun most (l, m) = if l > m then l else m
+      val top = Vector.foldl (fn (Lab l, m) => most (l, m) | (Op {targets = [], ...}, m) => m | (Op {targets, ...}, m) => List.foldl most m targets)
+                             lowest its
+      val at = Array.array (top - lowest + 1, ~1)
+      val () = Vector.appi (fn (i, Lab l) => Array.update (at, l - lowest, i) | _ => ()) its
+    in at end
+  fun labelAt (at : labels, l) = if l < lowest orelse l - lowest >= Array.length at then ~1 else Array.sub (at, l - lowest)
+  fun blockAt (labs, blockOf) l = case labelAt (labs, l) of ~1 => unsup ("label " ^ Int.toString l) | i => Array.sub (blockOf, i)
+  fun succsOf (its : 'env item vector, {last, blockOf, nb, ...} : blocks, labs) =
     let
       val n = Vector.length its
-      fun labBlock l = case IntMap.find (labIx, l) of SOME i => Array.sub (blockOf, i) | NONE => unsup ("label " ^ Int.toString l)
+      val labBlock = blockAt (labs, blockOf)
     in
       Array.tabulate (nb, fn b =>
         let val e = Array.sub (last, b)
@@ -132,14 +143,14 @@ struct
      popped. Per item, what is live out of it, made on demand by a walk back
      through its block, and what its handler needs. ---- *)
   type live = {outOf : int -> int list, needsAt : int -> int list, liveIn : int list array, liveOut : int list array,
-               blocks : blocks}
+               blocks : blocks, labels : labels}
   fun liveness (its : 'env item vector, handlerLabs : int list) : live =
     let
       val nvr = !nv
       val bl as {first, last, blockOf, nb} = blocksOf its
-      val labIx = labelIndex its
-      fun labBlock l = case IntMap.find (labIx, l) of SOME i => Array.sub (blockOf, i) | NONE => unsup ("label " ^ Int.toString l)
-      val succA = succsOf (its, bl, labIx)
+      val labs = labelIndex its
+      val labBlock = blockAt (labs, blockOf)
+      val succA = succsOf (its, bl, labs)
       val inner = innermost (its, handlerLabs, bl, succA, labBlock)
       val mark = Array.array (nvr, false)
       val gen = Array.array (nb, []) val kill = Array.array (nb, [])
@@ -236,7 +247,7 @@ struct
         let val b = Array.sub (blockOf, i)
             val outs = case Array.sub (cache, b) of SOME o' => o' | NONE => walk b
         in Array.sub (outs, i - Array.sub (first, b)) end
-    in {outOf = outOf, needsAt = needsAt, liveIn = liveIn, liveOut = liveOut, blocks = bl} end
+    in {outOf = outOf, needsAt = needsAt, liveIn = liveIn, liveOut = liveOut, blocks = bl, labels = labs} end
 
   (* ---- the result ---- *)
   (* start and stop: each register vreg's range, in positions of the
@@ -274,28 +285,30 @@ struct
      Each item keeps the index of the selection's item it serves (orig);
      rpos the index of that item in the result, rfirst and rlast the first
      and last item made for it. *)
-  fun rewrite (target : 'env target, its : 'env item vector, handlerLabs : int list, spilled : int -> int option, reuse : bool) =
+  fun rewrite (target : 'env target, its : 'env item vector, labs : labels, handlerLabs : int list, spilled : int -> int option, reuse : bool) =
     let
       val out = ref [] val count = ref 0
       fun emit it = (out := it :: !out; count := !count + 1)
       val n = Vector.length its
       val rpos = Array.array (n, 0) val rfirst = Array.array (n, 0) val rlast = Array.array (n, 0)
-      val preds = ref (IntMap.empty : int IntMap.map)
-      val minPred = ref (IntMap.empty : int IntMap.map)
-      val maxPred = ref (IntMap.empty : int IntMap.map)
+      (* of each label how many come to it, and the first and the last item of those *)
+      val nl = Array.length labs
+      val preds = Array.array (nl, 0) val minPred = Array.array (nl, n) val maxPred = Array.array (nl, ~1)
       fun addPred (l, p) =
-        (preds := IntMap.insert (!preds, l, 1 + (case IntMap.find (!preds, l) of SOME k => k | NONE => 0));
-         minPred := IntMap.insert (!minPred, l, case IntMap.find (!minPred, l) of SOME k => Int.min (k, p) | NONE => p);
-         maxPred := IntMap.insert (!maxPred, l, case IntMap.find (!maxPred, l) of SOME k => Int.max (k, p) | NONE => p))
-      val handlerSet = List.foldl (fn (l, m) => IntMap.insert (m, l, ())) IntMap.empty handlerLabs
+        let val k = l - lowest
+        in
+          Array.update (preds, k, Array.sub (preds, k) + 1);
+          if p < Array.sub (minPred, k) then Array.update (minPred, k, p) else ();
+          if p > Array.sub (maxPred, k) then Array.update (maxPred, k, p) else ()
+        end
       (* handlers can be entered on any raise with registers clobbered *)
-      val () = List.app (fn l => (addPred (l, ~1); addPred (l, ~1))) handlerLabs
+      val handler = Array.array (nl, false)
+      val () = List.app (fn l => (Array.update (handler, l - lowest, true); addPred (l, ~1); addPred (l, ~1))) handlerLabs
       fun isExit i = case Vector.sub (its, i) of Op {exit = true, ...} => true | _ => false
       val () = Vector.appi (fn (i, Op {exit = true, targets, ...}) => List.app (fn l => addPred (l, i)) targets
                              | (i, Lab l) => if i > 0 andalso not (isExit (i - 1)) then addPred (l, i - 1) else ()
                              | _ => ()) its
-      fun npreds l = case IntMap.find (!preds, l) of SOME k => k | NONE => 0
-      val labAt = labelIndex its
+      fun npreds l = Array.sub (preds, l - lowest)
       (* the first call at or after each item (n where none) *)
       val nextCall = Array.array (n + 1, n)
       val () = let fun go k = if k < 0 then ()
@@ -319,14 +332,14 @@ struct
             else
               case Vector.sub (its, m) of
                 Lab l' =>
-                  not (IntMap.member (handlerSet, l'))
+                  not (Array.sub (handler, l' - lowest))
                   andalso (npreds l' = 0
-                           orelse (valOf (IntMap.find (!minPred, l')) >= i
-                                   andalso valOf (IntMap.find (!maxPred, l')) < j))
+                           orelse (Array.sub (minPred, l' - lowest) >= i
+                                   andalso Array.sub (maxPred, l' - lowest) < j))
                   andalso ok (m + 1)
               | _ => ok (m + 1)
         in ok (i + 1) end
-      val carried = ref (IntMap.empty : (int * int) list IntMap.map)
+      val carried = Array.array (nl, [] : (int * int) list)
       val avail : (int * int) list ref = ref []
       fun without (a, v) = List.filter (fn (w, _) => w <> v) a
       fun one (i, Lab l) =
@@ -335,7 +348,7 @@ struct
              Array.update (rlast, i, !count - 1);
              avail := (if not reuse orelse npreds l <> 1 then []
                        else if i > 0 andalso not (isExit (i - 1)) then !avail
-                       else case IntMap.find (!carried, l) of SOME a => a | NONE => []))
+                       else Array.sub (carried, l - lowest)))
         | one (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit = false, usub, dsub, kind, emit = em, ...})
             (* no spilled vreg: as it was, a call ending what is loaded *)
             = if List.all (fn v => not (isSome (spilled v))) uses andalso List.all (fn v => not (isSome (spilled v))) defs
@@ -379,10 +392,9 @@ struct
                 if exit then
                   let val a = if clobAll then [] else List.foldl (fn (d, a) => without (a, d)) (!avail) defs
                   in if not (List.null a) then
-                       List.app (fn l => case IntMap.find (labAt, l) of
-                                           SOME j => if npreds l = 1 andalso safeCarry (i, j)
-                                                     then carried := IntMap.insert (!carried, l, a) else ()
-                                         | NONE => ()) targets
+                       List.app (fn l => let val j = labelAt (labs, l)
+                                         in if j >= 0 andalso npreds l = 1 andalso safeCarry (i, j)
+                                            then Array.update (carried, l - lowest, a) else () end) targets
                      else ();
                      avail := []
                   end
@@ -481,7 +493,7 @@ struct
           val () = if k <> patience then ()
                    else Array.appi (fn (v, s) => if s >= 0 andalso not (Array.sub (itemTemp, v)) then spill v else ()) ostart
           val () = nv := nv0
-          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, handlerLabs, spilledOrig, reuse)
+          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, #labels lo, handlerLabs, spilledOrig, reuse)
           val nvr = !nv
           val n = Vector.length its
           val start = Array.array (nvr, ~1) val stop = Array.array (nvr, ~1)
@@ -677,9 +689,9 @@ struct
       fun locOfReg v = if clsOf v = G then regOf v else 32 + regOf v
       val none = ~1
       val bl as {first, last, blockOf, nb} = blocksOf its
-      val labIx = labelIndex its
-      fun labBlock l = Array.sub (blockOf, valOf (IntMap.find (labIx, l)))
-      val succA = succsOf (its, bl, labIx)
+      val labs = labelIndex its
+      val labBlock = blockAt (labs, blockOf)
+      val succA = succsOf (its, bl, labs)
       val state : int array option array = Array.array (nb, NONE)
       fun meet (b, s) =
         case Array.sub (state, b) of

@@ -98,8 +98,8 @@ struct
       val () = landings (lands, IntMap.empty, IntMap.empty)
 
       (* ---- the labels ---- *)
-      val labIx = A.labelIndex its
-      fun bound what l = if isSome (IntMap.find (labIx, l)) then () else bad (what ^ " " ^ Int.toString l ^ " never bound")
+      val labs = A.labelIndex its
+      fun bound what l = if A.labelAt (labs, l) >= 0 then () else bad (what ^ " " ^ Int.toString l ^ " never bound")
       val () = Vector.app (fn Op {targets, ...} => List.app (bound "a jump to label") targets | Lab _ => ()) its
       val () = List.app (bound "a handler's label") handlers
 
@@ -151,8 +151,8 @@ struct
 
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its
-      val succs = A.succsOf (its, bl, labIx)
-      fun labBlock l = Array.sub (blockOf, valOf (IntMap.find (labIx, l)))
+      val succs = A.succsOf (its, bl, labs)
+      val labBlock = A.blockAt (labs, blockOf)
       val inner = if n = 0 then NONE else A.innermost (its, handlers, bl, succs, labBlock)
       val liveIn = Array.array (nb, [] : int list)
       (* what the handler of a raise in item i needs *)
