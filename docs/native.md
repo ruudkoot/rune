@@ -510,6 +510,9 @@ a part):
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the
   steps against `IntInf`'s division (`tests/compiler/native-divide.sml`).
+* **Random programs** (`native/random/*`; [testing.md](testing.md), *Random
+  programs*): twenty seeds, and other ones each night, whose programs print
+  natively what their bytecode at `-O0` prints, with no function left.
 * **The compiler as an executable** compiles itself to `bin/rune.rbc`'s bytes
   (`exe/@bootstrap`).
 * **Executables:** made with no toolchain on the path (`exe/@toolless`), run

@@ -823,8 +823,9 @@ and keeps its events and summary for 14 days.
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
 | `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
+| `nightly.yml`, `random` | the tag `random-day`, the day's random programs (*Random programs*), which no level holds | 1 | 55 min |
 | `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` (the coverage of the campaign's tests not of `check` on Sundays alone) | 1 | 15-29 min (about 3 by the ratio of record); the weekly part about 50 min more, and on Sundays 22-43 min more |
-| `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`), the hosts' (`hosts`, `cross`, `oracles`) and `measure` apart | 1 | |
+| `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`, `random`), the hosts' (`hosts`, `cross`, `oracles`) and `measure` apart | 1 | |
 
 So a pull request waits about 47 minutes, and the night takes about 1.6 h,
 set by `measure` (each test job's time is its set-up and the runner's
@@ -1457,6 +1458,75 @@ is shrunk and kept in `DIR/failures/seedS-caseN`: its units, `program.sml`
 each mode compiled with and printed; the run goes on with the next seed.
 `bin/rune-functor-gen show --seed 0xHEX --size N` prints the program of a
 failure's replay token `HEX:N`, as it was drawn.
+
+## Random programs
+
+`bin/rune-random` (`tests/runner/randomsml.sml`, `randomcut.sml`,
+`randomrun.sml`) draws programs of Standard ML, with
+`lib/test/property`'s generator, for the native back end ([native.md](native.md)) and
+what comes before it. A seed is a program and a way to make it: a level, a
+collector under stress or none, native code as for a program with fibers or
+not. The reference is the program's bytecode at `-O0`, interpreted: no pass
+that optimises has touched it, and no machine code runs. The program is
+then compiled with native code at the seed's level under `--lint=2`, and
+
+- natively it prints the same and exits with 0, with no function that the
+  back end left to the bytecode, no instruction interpreted and no function
+  that the JIT compiled (the numbers that `tests/native-left.txt` is made of,
+  `tests/runner/nativeleft.sml`), so that a function that native code
+  refuses is a failure as a wrong answer is;
+- the bytecode of the same compile prints the same, interpreted and at tier
+  2, and allocates as many bytes and objects as the native run.
+
+What of that fails says on which side of `Low` a fault is: native code
+alone, or the bytecode too.
+
+A program is well typed by construction, ends, and prints what each of its
+functions gives for three sets of arguments, or the exception it raises,
+and after each function the variables of the top level: refs of every type,
+arrays of ints, reals, characters and datatypes. The functions compute with
+`int`, `word`, `Int64`, `Word64` and `IntInf` numbers, most near an edge of
+their type, reals, strings, vectors, arrays, refs, lists, datatypes and
+closures, in loops, recursion, folds and handlers. What an allocator of
+registers finds hard is drawn on purpose: many variables of mixed types
+that live across a call, loops whose values move round among more places
+than a machine has registers, two functions that jump to each other with
+values of their own, calls of more arguments than registers, closures given
+more arguments than they take, or fewer. One program in twenty has some
+thousand bindings at its top level, and one in ten some hundreds in one
+`let`; one in four has an interrupt that waits behind the mask, so that
+each of its polls goes the slow way and comes back. The number of turns of
+a loop is bounded by what its body costs, so that a program ends in a few
+hundredths of a second.
+
+A program that fails is made smaller for as long as it fails in the same
+way: whole functions go first, then the collector's stress, what every
+program declares and this one does not use, bindings and lines, and last a
+term becomes one of its own of the same type, or the simplest of it. A
+program of 60 KB is then one function and the line that calls it, after a
+hundred compiles or two (`--cuts N` is how many it may take). Both are
+kept, `program.sml` and `cut.sml`, in the directory `seedN` of the test's,
+each with its way in its first line, which `bin/rune-random run FILE` reads.
+A fault found so goes, as its small program, into `tests/aot` or
+`tests/lang` with its `.expected`, as any other.
+
+`native/random/1` to `native/random/20` (tag `check`) judge the seeds 1 to
+20, which have every level with each collector, an interrupt that waits at
+each level, and both of the large forms; and `native/random/@planted` gives the
+harness a fault to find, a VM that has another name for `Overflow` in
+native code alone, and holds it to a small program that shows it.
+`native/random-day/1` and `/2` (the tag `random-day`, in no level, so that
+what a pull request is held to is the same from one day to the next) take
+each day other seeds, for 50 minutes each: `nightly.yml`'s job `random`.
+
+By hand: `bin/rune-random check --seed N --count N --out DIR`, or
+`--seconds S` for as many seeds as there is time for, `--size N` for
+programs of another number of functions than 24, and `--rune BIN` and
+`--vm BIN` for another compiler or VM; `bin/rune-random show --seed N` prints
+a seed's program. `--suspensions` adds suspensions as lazy ML's, and
+`--callbacks` functions that C calls back, which no seed has unasked:
+native code leaves functions that make or force the first, and runs the
+second in the bytecode ([native.md](native.md), *What is left*).
 
 ## rhc's tests
 

@@ -153,6 +153,7 @@ runtime/stack/*	runtime/stack
 runtime/native/*	native
 tests/opt/*	runtime/stack
 tests/runner/native*	native
+tests/runner/random*	native
 runeisa.build	isa
 runeisa.plan	isa
 src/isa/*	isa

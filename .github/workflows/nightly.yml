@@ -26,10 +26,11 @@
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
 # - measure: the harnesses that measure, alone on a runner;
+# - random: the day's random programs, natively and as bytecode;
 # - guard: the coverage guard, the level milestone held to its baseline,
 #   its mutants and replays on Sundays and after the compiler changed;
 # - report: the summaries of the jobs, which fails when one of Rune's
-#   failed (rune, compiler-mutants, sdl), and lists the hosts' (hosts,
+#   failed (rune, compiler-mutants, sdl, random), and lists the hosts' (hosts,
 #   cross, oracles), measure's and guard's results apart.
 #
 # A test whose capability the machine lacks (Windows, here) is skipped with
@@ -1046,6 +1047,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Random programs, natively and as bytecode (docs/testing.md, Random
+  # programs): the day's seeds, in no level, so that a pull request is held
+  # to the same programs from one day to the next. A program that fails is in
+  # the artefact, as it was and made smaller.
+  random:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 clang zstd
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      - name: bin/rune-test run --tier random-day
+        run: env --default-signal=PIPE NATIVE_HOST=yes MAKE=make bin/rune-test run -j 2 --no-build --tier random-day
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results and the programs that failed
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: random-results
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/r/*/native-random
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The coverage guard (docs/testing.md, The coverage guard; the
   # testing-time roadmap's M11): the level milestone against the level
   # campaign's tests of the tag check, held to tests/guard/baseline.tsv, on
@@ -1144,7 +1216,7 @@ jobs:
   # pass).
   report:
     if: always()
-    needs: [build, rune, hosts, cross, oracles, compiler-mutants, sdl, measure, guard]
+    needs: [build, rune, hosts, cross, oracles, compiler-mutants, sdl, measure, random, guard]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1185,7 +1257,7 @@ jobs:
               nightly-rune-tools nightly-rune-rest nightly-compiler-mutants-1 nightly-compiler-mutants-2 \
               nightly-compiler-mutants-3 nightly-compiler-mutants-4
             echo
-            echo "sdl: ${{ needs.sdl.result }}; measure: ${{ needs.measure.result }} (its results are the artefact measure-results)"
+            echo "sdl: ${{ needs.sdl.result }}; random: ${{ needs.random.result }} (its programs are the artefact random-results); measure: ${{ needs.measure.result }} (its results are the artefact measure-results)"
             echo
             echo "guard: ${{ needs.guard.result }} (apart; its figures are the artefact guard)"
             echo
@@ -1195,9 +1267,10 @@ jobs:
 
       - name: Rune's jobs passed
         run: |
-          echo "build ${{ needs.build.result }}, rune ${{ needs.rune.result }}, compiler-mutants ${{ needs.compiler-mutants.result }}, sdl ${{ needs.sdl.result }}"
+          echo "build ${{ needs.build.result }}, rune ${{ needs.rune.result }}, compiler-mutants ${{ needs.compiler-mutants.result }}, sdl ${{ needs.sdl.result }}, random ${{ needs.random.result }}"
           echo "apart: hosts ${{ needs.hosts.result }}, cross ${{ needs.cross.result }}, oracles ${{ needs.oracles.result }}, measure ${{ needs.measure.result }}, guard ${{ needs.guard.result }}"
           test "${{ needs.build.result }}" = success
           test "${{ needs.rune.result }}" = success
           test "${{ needs.compiler-mutants.result }}" = success
           test "${{ needs.sdl.result }}" = success
+          test "${{ needs.random.result }}" = success
