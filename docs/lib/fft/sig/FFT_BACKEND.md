@@ -27,6 +27,10 @@ Provides a pure-SML default backend and scoped registration hooks for
 external native FFT libraries (`libfftw3`, `vDSP`, `PocketFFT`, `cuFFT`)
 without introducing FFI dependencies into `lib/fft`.
 
+The transforms of [`Fft`](../str/Fft.md) and [`Dct`](../str/Dct.md) ask for the active backend each time they
+are called, and those of [`Stft`](../str/Stft.md) for each frame; a plan of [`FftPlan`](../str/FftPlan.md) is the
+pure-SML kernels' own.
+
 **Equivalents** `scipy.fft.set_backend`, FFTW planner backends, and
 [`Blas.backend`](../../tensor/sig/BLAS.md#type-backend) / [`Lapack.backend`](../../tensor/sig/LAPACK.md#type-backend).
 
