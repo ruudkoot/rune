@@ -442,7 +442,9 @@ a part):
 * **Tests of constructors:** `native/constructors` (and
   `constructors-aarch64`), in whose code `objdump` must find no test for a
   pointer where a datatype has objects alone and one where it has both kinds,
-  and two tables for a match on six of each; and
+  and two tables for a match on six of each; the first two also of a datatype
+  that another file declares and of one of a functor's parameter, in a program
+  compiled whole and in one made of units; and
   `tests/lang/exp.case_constructor_kinds.sml`, matches on every mix of the
   two kinds.
 * **Room for a call's arguments:** `native/room` (and `room-aarch64`), a
