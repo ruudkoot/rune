@@ -19,33 +19,38 @@ struct
                  | Unasked               (* -: the program is not run *)
   type line = {program : string, levels : string list, refused : count, interpreted : count, compiled : count, causes : string list}
   exception Bad of string
-  fun parse text : line list =
+  fun nothing n = n = Most (IntInf.fromInt 0) orelse n = Unasked
+  (* a line of the file, NONE for a comment; where not strict, one may have a
+     cause that there is not any more *)
+  fun line {strict} l : line option =
     let
-      fun number (l, w) =
+      fun number w =
         if w = "+" then Some else if w = "-" then Unasked
         else if w <> "" andalso CharVector.all Char.isDigit w then Most (valOf (IntInf.fromString w)) else raise Bad ("not a number, " ^ w ^ ": " ^ l)
-      fun nothing n = n = Most (IntInf.fromInt 0) orelse n = Unasked
       val commas = String.tokens (fn c => c = #",")
-      fun one l =
-        case String.tokens Char.isSpace l of
-          [] => NONE
-        | w :: rest =>
-            if String.isPrefix "#" w then NONE
-            else
-              case rest of
-                [at, refused, interpreted, compiled, why] =>
-                  let
-                    val line = {program = w, levels = commas at, refused = number (l, refused), interpreted = number (l, interpreted),
-                                compiled = number (l, compiled), causes = commas why}
-                    fun foreign known = List.exists (fn c => not (List.exists (fn k => k = c) known))
-                  in
-                    if foreign causes (#causes line) then raise Bad ("no such cause: " ^ l)
-                    else if foreign levels (#levels line) then raise Bad ("no such level: " ^ l)
-                    else if List.all nothing [#refused line, #interpreted line, #compiled line] then raise Bad ("nothing is left: " ^ l)
-                    else SOME line
-                  end
-              | _ => raise Bad ("not PROGRAM LEVELS REFUSED INTERPRETED COMPILED CAUSES: " ^ l)
-      val all = List.mapPartial one (String.fields (fn c => c = #"\n") text)
+    in
+      case String.tokens Char.isSpace l of
+        [] => NONE
+      | w :: rest =>
+          if String.isPrefix "#" w then NONE
+          else
+            case rest of
+              [at, refused, interpreted, compiled, why] =>
+                let
+                  val line = {program = w, levels = commas at, refused = number refused, interpreted = number interpreted,
+                              compiled = number compiled, causes = commas why}
+                  fun foreign known = List.exists (fn c => not (List.exists (fn k => k = c) known))
+                in
+                  if strict andalso foreign causes (#causes line) then raise Bad ("no such cause: " ^ l)
+                  else if foreign levels (#levels line) then raise Bad ("no such level: " ^ l)
+                  else if List.all nothing [#refused line, #interpreted line, #compiled line] then raise Bad ("nothing is left: " ^ l)
+                  else SOME line
+                end
+            | _ => raise Bad ("not PROGRAM LEVELS REFUSED INTERPRETED COMPILED CAUSES: " ^ l)
+    end
+  fun parse text : line list =
+    let
+      val all = List.mapPartial (line {strict = true}) (String.fields (fn c => c = #"\n") text)
       fun twice ([] : line list) = ()
         | twice (l :: rest) =
             (case List.find (fn m : line => #program m = #program l andalso List.exists (fn k => List.exists (fn j => j = k) (#levels l)) (#levels m)) rest of
@@ -66,6 +71,10 @@ struct
   (* ---- asking *)
   val compiling = Sh.setEnv ("RUNE_NATIVE_STATS", "2")
   val running = ["--count", "--jit-stats"]
+  (* cmd, a compile to native code, asked, with what it says in the file said *)
+  fun compilingTo (cmd, said) =
+    Sh.execEnv (compiling o Sh.setEnv ("RUNEVM_INTINF", "sml"))
+               {cmd = cmd, dir = NONE, stdin = "", stdout = said, stderr = said, timeout = 0} = 0
   (* what of a standard error is the program's, or the compiler's, without the lines that begin by one of these words,
      which were asked for here: each goes from there to its end, for the program may have left a line of its own open *)
   fun own words text =
@@ -99,13 +108,30 @@ struct
   (* the functions left, of the compiler's word *)
   fun refused compile = case numbers ("native: # of # functions", compile) of SOME [made, all] => SOME (all - made) | _ => NONE
   fun why compile = List.mapPartial (fn l => if String.isPrefix "native: not " l then SOME (String.extract (l, 12, NONE)) else NONE) (Sh.lines compile)
+  (* the cause that one of those is, ? where it is none of the list's *)
+  fun cause said =
+    if String.isSubstring ": out of registers" said then "moves"
+    else if String.isSubstring ": a frame of more than" said then "frame"
+    else if String.isSubstring ": thunk_" said then "suspension"
+    else "?"
+  (* the three numbers, NONE where nobody asked or nothing was said: a run
+     that ends in a fatal error says nothing of what it counted *)
+  fun numbersOf {compile, run} =
+    let
+      val interpreted = case numbers ("runevm: count: # instructions", getOpt (run, "")) of SOME [n] => SOME n | _ => NONE
+      (* no line where the JIT was never to be asked *)
+      val compiled = case (interpreted, numbers ("runevm: jit: # of # functions compiled", getOpt (run, ""))) of
+                       (SOME _, SOME (n :: _)) => SOME n
+                     | (SOME _, _) => SOME (IntInf.fromInt 0)
+                     | (NONE, _) => NONE
+    in {refused = refused compile, interpreted = interpreted, compiled = compiled} end
 
   (* What is wrong with a program at a level: compile, what rune said, and
      run, what the native run said, where there was one: of a level that is
-     not run only the functions are judged. A run that ends in a fatal error
-     says nothing of what it counted. stale is whether the line is to have no
-     more than there is: not where the run is another VM's than bin/runevm,
-     which may be built without the libffi that a callback needs. *)
+     not run only the functions are judged. stale is whether the line is to
+     have no more than there is: not where the run is another VM's than
+     bin/runevm, which may be built without the libffi that a callback
+     needs. *)
   fun wrong {program, level, compile, run, stale} =
     let
       val line = List.find (fn l : line => #program l = program andalso List.exists (fn k => k = level) (#levels l)) (lines ())
@@ -118,13 +144,7 @@ struct
             else NONE
         | judge (what, Some, SOME n) = if n = 0 then gone (what, "+") else NONE
         | judge (what, Unasked, SOME n) = if n = 0 then NONE else SOME (IntInf.toString n ^ " " ^ what ^ ", and " ^ file ^ " does not say how many it may have")
-      val interpreted = case numbers ("runevm: count: # instructions", getOpt (run, "")) of SOME [n] => SOME n | _ => NONE
-      (* no line where the JIT was never to be asked *)
-      val compiled = case (interpreted, numbers ("runevm: jit: # of # functions compiled", getOpt (run, ""))) of
-                       (SOME _, SOME (n :: _)) => SOME n
-                     | (SOME _, _) => SOME 0
-                     | (NONE, _) => NONE
-      val left = refused compile
+      val {refused = left, interpreted, compiled} = numbersOf {compile = compile, run = run}
     in
       if not (isSome left) then SOME "rune --native does not say how many functions it made"
       else

@@ -1071,6 +1071,7 @@ struct
      jump and with the largest top levels *)
   val leftSampled = ["examples/units/rocket_kinematics_static_vs_dynamic", "examples/gis/geoip_mmdb_build_and_lookup",
                      "examples/nlp/speech_tts_ssml_wav", "examples/mesh/implicit_dual_contouring_and_raytrace"]
+  fun leftCommand project = [fromRoot "bin/rune", "--native", "--whole"] @ ExampleProjects.arguments project
   fun nativeLeftExample build =
     let
       val project = valOf (ExampleProjects.find build)
@@ -1079,8 +1080,7 @@ struct
       fun f x = dir ^ "/" ^ x
       fun bad what = say ("FAIL native-left." ^ ExampleProjects.name build ^ ": " ^ what ^ "\n")
     in
-      if execEnv NativeLeft.compiling {cmd = [fromRoot "bin/rune", "--native", "--whole"] @ ExampleProjects.arguments project @ ["-o", f "p.rbc"],
-                                       dir = NONE, stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 0} <> 0
+      if not (NativeLeft.compilingTo (leftCommand project @ ["-o", f "p.rbc"], f "cerr"))
       then bad ("does not compile: " ^ NativeLeft.firstOwn (f "cerr"))
       else case NativeLeft.wrong {program = ExampleProjects.name build, level = "O1", compile = read (f "cerr"), run = NONE, stale = true} of
              NONE => ()

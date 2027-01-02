@@ -111,6 +111,14 @@ struct
       [("run", ["--checked"])]),
      ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "O3", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
       [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"]), ("native", ["--native", "--checked"])])]
+  (* the options of a level: whole, or whole of its units' Mid *)
+  fun levelFlags k =
+    case k of
+      "O1" => []
+    | "U0" => ["--units", "--whole", "--no-cache", "-O0"]
+    | "U1" => ["--units", "--whole", "--no-cache"]
+    | "U2" => ["--units", "--whole", "--no-cache", "-O2"]
+    | _ => ["-" ^ k]
   (* the builds with native code, and the ways that run it *)
   fun nativeBuild (t, k) = t = "registers" andalso k <> "UL"
   fun nativeWay w = w = "native"
@@ -128,14 +136,9 @@ struct
          linked by Link (UL), whose unit files, bases too, are kept to
          compare *)
       fun flags (t, k, lint) =
-        case k of
-          "O0" => ["-O0"]
-        | "O2" => ["-O2"]
-        | "O3" => ["-O3"]
-        | "U0" => ["--units", "--whole", "--no-cache", "-O0"]
-        | "U2" => ["--units", "--whole", "--no-cache", "-O2"]
-        | _ => ["--units", "-O1", "--cache-dir", file (t, k, if lint then ".cache" else ".plain.cache"),
-                "--emit-units", file (t, k, if lint then ".units" else ".plain.units")]
+        if k <> "UL" then levelFlags k
+        else ["--units", "-O1", "--cache-dir", file (t, k, if lint then ".cache" else ".plain.cache"),
+              "--emit-units", file (t, k, if lint then ".units" else ".plain.units")]
       fun clear (t, k) =
         List.app (fn ext => rmTree (file (t, k, ext))) [".cache", ".plain.cache", ".units", ".plain.units"]
       fun native (t, k) = if nativeBuild (t, k) then ["--native"] else []
@@ -770,7 +773,7 @@ struct
      tests/fibers whose .vmargs says which (windowsjobs.sml has them so too) *)
   val fiberSrcs = List.filter (fn f => exists (fromRoot (OS.Path.base f ^ ".vmargs"))) (glob ("tests/fibers", ".sml"))
   fun ofFibers src = List.exists (fn s => s = src) fiberSrcs
-  val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
+  val aotLevels = List.map (fn k => (k, levelFlags k)) ["O1", "O0", "O2", "O3", "U1"]
   fun aotOne ({suite, option, vm = nativeVm, ...} : nativeFor, src, levels) =
     let
       val b = base src and n0 = name src

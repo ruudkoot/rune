@@ -158,7 +158,9 @@ program of `tests/lang`, `tests/perf`, `tests/aot` and `tests/fibers` that has
 one of them above nought, and the first of each project of `examples`; the
 oracles `aot` and `levels` and the tests `native-left/*` ask each program for
 them, and fail where a program has more than the list says, or nothing where
-the list says something. So the list gets shorter only.
+the list says something. So the list gets shorter only, and
+`bin/rune-test native-left` prints it as it would have to be
+([testing.md](testing.md), *Expectations*).
 
 ## Interrupts and limits
 

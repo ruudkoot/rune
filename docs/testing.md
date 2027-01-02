@@ -1199,7 +1199,22 @@ The files stay where they are: `tests/native-skip.txt`, `tests/windows-skip.txt`
 `tests/lib/deviations.txt` and `tests/cross/deviations.txt` are in this
 format, and `make check` holds each to parse and to name programs that
 exist (`expectations/*`), as it does `tests/native-left.txt`, which has a
-format of its own: how much each program runs without native code. `tests/cross/deviations.txt` is check-cross's
+format of its own: how much each program runs without native code
+([native.md](native.md), *What is left*). `bin/rune-test native-left
+[PROGRAM...]` prints that list as it would have to be: it makes the list's
+programs native again, or those alone whose names begin by a PROGRAM
+(`lang/`, `fibers/claimed`), each at the levels of its lines and in the way of
+the test that holds it to them, runs them, and leaves out the line of one that
+has nothing left; `--write` puts it into the file. It says on standard error
+which program has more than its line; that is a fault to mend, as a program
+that is not in the list and has something left is, which only the tests find.
+The causes of the functions that the compiler left are the compiler's own
+word; any other stays until it is taken out of `causes`
+(`tests/runner/nativeleft.sml`), which is done first when a change takes one
+away, and a line that then has no cause has `?`, which the test
+`expectations/native-left` refuses: somebody has to find why. The test
+`native-left/@command` has it mend a list whose lines say too much.
+`tests/cross/deviations.txt` is check-cross's
 (`crossCheck` of `tests/runner/oracles.sml`): `HOST | CHECK | HOST-FLAKY |
 reason`, a build of check-cross and the name of a check of `cross/*`, for a
 host compiler's fault that comes and goes (SML/NJ's 32-bit collector), since

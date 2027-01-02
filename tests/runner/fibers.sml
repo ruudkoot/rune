@@ -756,6 +756,8 @@ struct
     List.filter (fn k => not (List.exists (fn o' => o' = k) ["damaged", "ends", "images", "linked_lazy", "worlds"]
                               orelse List.exists (fn src => src = source k) Oracles.fiberSrcs))
                 (List.map basename (glob ("tests/fibers", ".sml")))
+  fun leftCommand k = ["bin/rune", "--allow-prim", "--native", source k]
+  fun leftTurns k = [if k = "channel" orelse k = "rounding" then calm else sliced 3]
   fun left k =
     let
       val dir = run ^ "/native-left/fibers." ^ k
@@ -763,11 +765,10 @@ struct
       fun f x = dir ^ "/" ^ x
       fun bad what = say ("FAIL native-left.fibers." ^ k ^ ": " ^ what ^ "\n")
     in
-      if execEnv NativeLeft.compiling {cmd = ["bin/rune", "--allow-prim", "--native", source k, "-o", f "prog.rbc"], dir = NONE, stdin = "",
-                                       stdout = f "cerr", stderr = f "cerr", timeout = 600} <> 0
+      if not (NativeLeft.compilingTo (leftCommand k @ ["-o", f "prog.rbc"], f "cerr"))
       then bad ("does not compile: " ^ NativeLeft.firstOwn (f "cerr"))
       else
-        let val code = exec {cmd = [vm, "--native", if k = "channel" orelse k = "rounding" then calm else sliced 3] @ NativeLeft.running @ ["prog.rbc"], dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 300}
+        let val code = exec {cmd = [vm, "--native"] @ leftTurns k @ NativeLeft.running @ ["prog.rbc"], dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 300}
         in
           if code <> 0 then bad ("exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (f "err"))
           else case NativeLeft.wrong {program = "fibers/" ^ k, level = "O1", compile = read (f "cerr"), run = SOME (read (f "err")), stale = true} of
