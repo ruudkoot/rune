@@ -339,14 +339,15 @@ struct
                   andalso ok (m + 1)
               | _ => ok (m + 1)
         in ok (i + 1) end
-      val carried = Array.array (nl, [] : (int * int) list)
-      val avail : (int * int) list ref = ref []
-      fun without (a, v) = List.filter (fn (w, _) => w <> v) a
+      (* the spilled vregs that a temporary holds, by the vreg: where a jump to a label leads, and here *)
+      val carried = Array.array (nl, IntMap.empty : int IntMap.map)
+      val avail : int IntMap.map ref = ref IntMap.empty
+      fun without (a, v) = if IntMap.member (a, v) then IntMap.remove (a, v) else a
       fun one (i, Lab l) =
             (Array.update (rfirst, i, !count); Array.update (rpos, i, !count);
              emit (Lab l);
              Array.update (rlast, i, !count - 1);
-             avail := (if not reuse orelse npreds l <> 1 then []
+             avail := (if not reuse orelse npreds l <> 1 then IntMap.empty
                        else if i > 0 andalso not (isExit (i - 1)) then !avail
                        else Array.sub (carried, l - lowest)))
         | one (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit = false, usub, dsub, kind, emit = em, ...})
@@ -357,7 +358,7 @@ struct
                               suse = suse, pairs = pairs, targets = targets, exit = false, usub = usub, dsub = dsub,
                               kind = kind, orig = i, emit = em});
                     Array.update (rlast, i, !count - 1);
-                    if clobAll then avail := [] else ())
+                    if clobAll then avail := IntMap.empty else ())
               else general (i, Vector.sub (its, i))
         | one (i, it) = general (i, it)
       and general (_, Lab _) = ()
@@ -372,15 +373,15 @@ struct
                                 case List.find (fn (w, _) => w = u) (!usub') of
                                   SOME (_, t) => if t <= ~2 then NONE else SOME t
                                 | NONE =>
-                                case List.find (fn (w, _) => w = u) (!avail) of
-                                  SOME (_, t) => (usub' := (u, t) :: !usub'; SOME t)
+                                case IntMap.find (!avail, u) of
+                                  SOME t => (usub' := (u, t) :: !usub'; SOME t)
                                 | NONE =>
                                     if List.exists (fn w => w = u) suse
                                     then (usub' := (u, ~2 - s) :: !usub'; NONE)   (* read from its slot *)
                                     else
                                       let val t = newV' (clsOf u, originOf u, true)
                                       in emit (mkLoad (target, i, t, s)); usub' := (u, t) :: !usub';
-                                         if reuse then avail := (u, t) :: !avail else (); SOME t end) uses
+                                         if reuse then avail := IntMap.insert (!avail, u, t) else (); SOME t end) uses
               (* at a block's end, its moves' (moveItem): a spilled destination is written in its slot *)
               val defs' =
                 if exit then
@@ -390,15 +391,15 @@ struct
                 else defs
               val () =
                 if exit then
-                  let val a = if clobAll then [] else List.foldl (fn (d, a) => without (a, d)) (!avail) defs
-                  in if not (List.null a) then
+                  let val a = if clobAll then IntMap.empty else List.foldl (fn (d, a) => without (a, d)) (!avail) defs
+                  in if not (IntMap.isEmpty a) then
                        List.app (fn l => let val j = labelAt (labs, l)
                                          in if j >= 0 andalso npreds l = 1 andalso safeCarry (i, j)
                                             then Array.update (carried, l - lowest, a) else () end) targets
                      else ();
-                     avail := []
+                     avail := IntMap.empty
                   end
-                else if clobAll then avail := []
+                else if clobAll then avail := IntMap.empty
                 else avail := List.foldl (fn (d, a) => without (a, d)) (!avail) defs
               val after = ref []
               val defs' =
@@ -408,7 +409,7 @@ struct
                          NONE => d
                        | SOME s => let val t = newV' (clsOf d, originOf d, true)
                                    in after := (t, d, s) :: !after; dsub' := (d, t) :: !dsub';
-                                      if reuse then avail := (d, t) :: without (!avail, d) else (); t end) defs'
+                                      if reuse then avail := IntMap.insert (!avail, d, t) else (); t end) defs'
             in
               Array.update (rpos, i, !count);
               emit (Op {name = name, uses = uses', defs = defs', temps = temps, early = early, clobAll = clobAll,
