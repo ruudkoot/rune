@@ -415,7 +415,7 @@
 - `braidRelation` (val): [COXETER_GROUP](../math/lie/sig/COXETER_GROUP.md#val-braidrelation) (`math/lie`)
 - `Branch` (con): [GRAPH_VIZ](../graphviz/sig/GRAPH_VIZ.md#con-branch) (`graphviz`)
 - `Branch` (val): [MAGMA_LIE_REPS](../compat/magma-lie/sig/MAGMA_LIE_REPS.md#val-branch) (`compat/magma/lie`)
-- `branch` (val): [LIE_REPS](../math/lie/sig/LIE_REPS.md#val-branch) (`math/lie`)
+- `branch` (val): [LIE_REPS](../math/lie/sig/LIE_REPS.md#val-branch) (`math/lie`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-branch) (`x64`)
 - `branch_point` (type): [RIEMANN_SURF](../math/scheme/sig/RIEMANN_SURF.md#type-branch_point) (`math/scheme`)
 - `branch_pt` (type): [MAGMA_RIE_SRF](../compat/magma-geom/sig/MAGMA_RIE_SRF.md#type-branch_pt) (`compat/magma/geom`)
 - `branch_rule` (type): [OPT_MILP](../math/opt/sig/OPT_MILP.md#type-branch_rule) (`math/opt`)

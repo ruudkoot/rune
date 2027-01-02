@@ -39,6 +39,7 @@
 - `ne` (val): [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-ne) (`math/realinf`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-ne) (`math/realinf`), [REL_EXPR](../relation/sig/REL_EXPR.md#val-ne) (`relation`), [TENSOR](../tensor/sig/TENSOR.md#val-ne) (`tensor`)
 - `ne3` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ne3) (`relation`)
 - `Near` (con): [X64](../x64/sig/X64.md#con-near) (`x64`)
+- `near` (val): [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-near) (`x64`)
 - `NEAR_FIELD` (sig): [`math/algebra`](../math/algebra/sig/NEAR_FIELD.md)
 - `NEAR_FIELD_MOD` (sig): [`math/algebra`](../math/algebra/sig/NEAR_FIELD_MOD.md)
 - `Nearest` (con): [IMAGE_RESAMPLE](../image/sig/IMAGE_RESAMPLE.md#con-nearest) (`image`), [INTERP_GRID](../math/interp/sig/INTERP_GRID.md#con-nearest) (`math/interp`), [RASTER_WARP](../gis-raster/sig/RASTER_WARP.md#con-nearest) (`gis/raster`)
