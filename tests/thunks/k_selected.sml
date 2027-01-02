@@ -6,7 +6,10 @@
    between; one forced between keeps the field of the first, which it was
    updated with. No collection comes between the outer run's end and the
    first force after it, so that every way enters the same selectors. The
-   pair and its selectors are young as it is forced, or old.
+   pair and its selectors are young as it is forced, or old. And a selector
+   in that reading itself, which two full collections find running once its
+   pair is evaluated and its own way there is short: it is a suspension
+   still as its code updates it.
    tests/runner/thunks.sml runs it on every engine. *)
 structure L =
 struct
@@ -65,3 +68,12 @@ fun run (k, old) =
 val () = run (9, false)
 val () = run (10, true)
 val () = run (11, false)
+fun selects (p : pair L.susp) =
+  let val s = L.make (fn () => let val q = p val v = case L.force q of P (_, n) => n val () = List.app Runtime.collect [(), ()] val () = L.update v in v end)
+  in mark2 (s, p, 1); s end
+val () =
+  let
+    val p = L.make (fn () => let val v = P ([], length (churn 12 [])) val () = L.update v in v end)
+    val s = selects p
+    val x = L.force s
+  in print ("running: " ^ Int.toString x ^ ", again " ^ Int.toString (L.force s) ^ "\n") end

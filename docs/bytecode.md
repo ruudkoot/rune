@@ -552,7 +552,7 @@ says `UPDATE` and not `BLACKHOLE` (`Program`'s `reruns`, in
 `runtime/register/isa_regs.c` and `runtime/stack/isa_stack.c`): a
 suspension in lazy ML's reading, which a force from inside its own code
 runs again while it runs. Only then does the collector pin the indirections
-a frame still runs (`gc_pin_running`, `PAD_RUNNING`) and guard its shortcut
+and the selectors a frame still runs (`gc_pin_running`, `PAD_RUNNING`) and guard its shortcut
 of an indirection (`ind_may_shortcut`); a program of SML's or Haskell's,
 whose suspensions say `BLACKHOLE` at their entry, never pays for either
 ([ir.md](ir.md), *Suspensions*; D57 and M26 of

@@ -171,6 +171,8 @@ static inline unsigned thunk_state(unsigned contag) { return (uint8_t)contag; }
    is held, whose code has yet to read what it captured, or may run again) */
 static inline int thunk_unevaluated(unsigned contag) { return (uint8_t)(contag - THUNK_BLACKHOLE) >= 2; }
 static inline int thunk_is_selector(unsigned contag) { return thunk_state(contag) >= THUNK_SELECTOR; }
+/* ... that no fiber holds */
+static inline int thunk_is_free_selector(unsigned contag) { return contag >= THUNK_SELECTOR && contag < THUNK_HELD; }
 _Static_assert(THUNK_UPDATED == THUNK_BLACKHOLE + 1 && THUNK_SELECTOR == THUNK_UPDATED + 1, "what thunk_unevaluated tests in one comparison");
 /* What BLACKHOLE leaves in field 0 where suspensions have owners: an
    immediate, which the collector does not follow, below 0, which no
@@ -383,7 +385,7 @@ static inline int val_is_immediate(Value v) { return val_is_imm(v); }
    roadmap, D39): the program writes it once, zero, as it makes the object,
    and it goes with the header where the object is copied. What is in it:
    PAD_CAF_ONLY, within one full collection (runtime/gc/gc.h, caf_only_add);
-   PAD_RUNNING, of an indirection (below); and four bits for a collector to
+   PAD_RUNNING, of an indirection or a selector (below); and four bits for a collector to
    come: an age or a colour in two, "in the remembered set", and "not to be
    moved". No collector sets those four. A VM built with RUNE_GC_BITS is the
    test that one may: its collector sets them on every object it copies, and
@@ -399,7 +401,8 @@ static inline int val_is_immediate(Value v) { return val_is_imm(v); }
    from inside updated it first -- and writes it again through its frame's
    closure (UPDATE): such an indirection is never given what it holds, or
    the second update would be lost or written over the first value (the
-   haskell98 roadmap's D57, M26; E14). It stays so. */
+   haskell98 roadmap's D57, M26; E14). Or a selector found so, which is not
+   given its field: that UPDATE is to find the suspension. It stays so. */
 #define PAD_RUNNING 0x02
 #define OBJ_GC_BITS 0xf0
 #define OBJ_GC_AGE 0x30          /* two bits: the collections survived, to three; or a colour */
@@ -608,7 +611,7 @@ static inline int obj_is_unentered(const Obj *o) {
 }
 static inline int obj_is_free_selector(const Obj *o) {
     unsigned c = SHARED_READ(&o->contag);
-    return obj_kind_first(o) == K_THUNK && c >= THUNK_SELECTOR && c < THUNK_HELD;
+    return obj_kind_first(o) == K_THUNK && thunk_is_free_selector(c);
 }
 /* A fresh closure becomes a suspension of the same fields, in place
    (thunk_make): the kind rewritten, the bits beside it kept. */

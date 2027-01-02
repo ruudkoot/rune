@@ -260,8 +260,8 @@ void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (val
    runs, nor one whose value is a suspension or an indirection
    (ind_may_shortcut, runtime/value.h; D57, M26). */
 #define IND_HOPS 16
-/* the indirections that frames run as their closures pinned (PAD_RUNNING),
-   before a collection that shortcuts: where the program reruns, a lazy ML
+/* the indirections and the selectors that frames run as their closures
+   pinned (PAD_RUNNING), before a collection that shortcuts: where the program reruns, a lazy ML
    suspension's code may outlive its own update (copy.c). Every frame's of
    every stack (full), or those of the stacks that a minor collection takes,
    from their watermarks up. */
@@ -276,8 +276,7 @@ void gc_born(VM *vm, Obj *o);               /* a large object with fields, made:
    indirection where guard (Program's reruns): a suspension that runs may
    have written it, from inside, and write it again, and which one runs is
    not known here -- a minor collection pins those of the frames above the
-   watermark alone, the copier none (gc_pin_running), and a FORCE has
-   nobody who asked. The field that points to it is given the tuple where
+   watermark alone (gc_pin_running), and a FORCE has nobody who asked. The field that points to it is given the tuple where
    the shortcut below may do that, and the selector its field from then on.
    A unit that is linked may set reruns in a program that had none
    (Runtime.link): what a selector was given before that is right, since
@@ -321,7 +320,11 @@ static inline int gc_names_fiber(const Obj *o) {
    may be (ind_may_shortcut), and a selector only to a field that is no
    suspension or indirection, looked at through its forwarding pointer: a
    field that held the outer of an 'a susp susp must not come to hold the
-   inner (M26). Out of line, out of the way of the scan. */
+   inner (M26); and a selector that a frame runs stays one, for the UPDATE
+   that its code comes to. So does one that a fiber holds, whoever runs it or
+   left it: C has it on the stack as a suspension while it waits for the
+   scheduler's lock or for a stop (fiber.c, enters_among, vm_update_slow).
+   Out of line, out of the way of the scan. */
 #if defined(__GNUC__)
 __attribute__((noinline, unused))
 #endif
@@ -341,7 +344,7 @@ static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
         } else {
             if (k != K_THUNK) return;
             if (!young && gc_names_fiber(o)) gc_fiber_reached(vm, o);
-            if (!thunk_is_selector(o->contag) || !gc_select(o, &to, guard)) return;
+            if (!thunk_is_free_selector(o->contag) || (guard && obj_pad_has(o, PAD_RUNNING)) || !gc_select(o, &to, guard)) return;
             if (guard && val_is_ptr(to)) {
                 const Obj *t = val_ptr(to);
                 if (obj_forwarded(t)) t = obj_forwarding(t);

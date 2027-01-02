@@ -870,7 +870,7 @@ to all of that.
   and the `contag`, the collector `pad` and the forwarding of an object it
   has copied. Two of its bits are in use, for a closure that the frames
   alone hold so far in a full collection (`PAD_CAF_ONLY`) and for an
-  indirection that a frame runs (`PAD_RUNNING`). Four are for a collector
+  indirection or a selector that a frame runs (`PAD_RUNNING`). Four are for a collector
   to come: two for an age or a colour, one for "in the remembered set", one
   for "not to be moved". They are zero in every object. `bin/runevm-gcbits`
   is a VM whose collector sets them on every object it copies and whose
@@ -920,7 +920,10 @@ to all of that.
   its component is taken from then on; `FORCE` enters it till then. A unit
   may bring the first such suspension while the program runs: what was
   reduced before that is right, since nothing wrote an indirection twice
-  until then. The low-pause collector's cycle
+  until then. A selector that a frame runs is given no field there, since
+  its `UPDATE` is to come, and in no program one that a fiber holds: of
+  several workers one may have it on its stack, as a suspension, while it
+  waits for a lock or a stop. The low-pause collector's cycle
   reduces none. `FORCE` applies the same rule where the program meets a
   selector (`vm_selected`, `runtime/heap.c`; every engine: the two loops,
   the JIT's tiers): one whose tuple is evaluated is

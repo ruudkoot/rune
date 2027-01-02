@@ -362,7 +362,7 @@ static inline Value shortcut_of(VM *vm, Value v, int guard, int young) {
         } else {
             if (obj_kind(&h) != K_THUNK) return v;
             if (!young && gc_names_fiber(&h)) gc_fiber_by(vm, h.contag, obj_field(o, 0));
-            if (!thunk_is_selector(obj_contag(&h)) || !selected(o, &h, &to, guard)) return v;
+            if (!thunk_is_free_selector(obj_contag(&h)) || !selected(o, &h, &to, guard)) return v;   /* (one that a frame runs is held: several workers) */
             if (guard && val_is_ptr(to)) {
                 int k = kind_beyond(to);
                 if (k == K_THUNK || k == K_IND) return v;

@@ -2,7 +2,9 @@
    again by a third that cannot wait for it, or need not: inside a callback
    from C, whose frames lie on the worker's stack; and where the evaluator,
    parked for good, was freed by a collection. The one that waited gets a
-   value too. A build without the foreign functions, or without a libc.so.6,
+   value too. And one that a raise left, a selector of a pair that is
+   evaluated since, which a collection finds while its next force waits for
+   the other workers to stop (gc.h, gc_shortcut_walk). A build without the foreign functions, or without a libc.so.6,
    has no callback to show. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
@@ -78,3 +80,27 @@ val () =
     val mine = forced t
     val () = until (fn () => !waits <> "")
   in say ("its evaluator freed, " ^ Int.toString left ^ " of the two left: " ^ mine ^ ", the one that waited " ^ !waits ^ ", the body ran " ^ Int.toString (!ran)) end
+datatype pair = P of int * int
+exception Left
+val leaves = ref true
+fun churn (0, acc) = acc | churn (k, acc) = churn (k - 1, k :: acc)
+val () =
+  let
+    val mark = _prim "thunk_selector" : int L.susp * pair L.susp * int -> unit
+    val stop = ref false and over = ref false
+    val _ = Fiber.spawn (fn () => let fun go () = if !stop then over := true else (ignore (churn (100, [])); Fiber.yield (); go ()) in go () end)
+    fun one (200, sum) = sum
+      | one (i, sum) =
+          let
+            val p = L.delay (fn () => P (i, 0))
+            (* (it captures the pair alone, which makes it a selector) *)
+            val a = L.make (fn () => let val q = p val () = if !leaves then raise Left else () val v = case L.force q of P (x, _) => x val () = L.update v in v end)
+            val () = mark (a, p, 0)
+            val () = leaves := true
+            val () = ignore (L.force a) handle Left => leaves := false
+            val _ = L.force p
+          in one (i + 1, sum + L.force a) end
+    val sum = one (0, 0)
+    val () = stop := true
+    val () = until (fn () => !over)
+  in say ("fields of selectors that a raise left: " ^ Int.toString sum) end
