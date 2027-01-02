@@ -1063,6 +1063,30 @@ struct
           else fail ("lib.examples: " ^ build ^ " failed to run: " ^ firstLine out)
         end
 
+  (* which functions of an example's project have no native code (NativeLeft):
+     made at the default level, as one program, and not run *)
+  val leftExamples = List.filter (fn p : ExampleProjects.project => #gate p = ExampleProjects.Ordinary orelse #gate p = ExampleProjects.RuneOnly)
+                                 ExampleProjects.projects
+  (* in the milestone too: of the quickest, those with the most moves in a
+     jump and with the largest top levels *)
+  val leftSampled = ["examples/units/rocket_kinematics_static_vs_dynamic", "examples/gis/geoip_mmdb_build_and_lookup",
+                     "examples/nlp/speech_tts_ssml_wav", "examples/mesh/implicit_dual_contouring_and_raytrace"]
+  fun nativeLeftExample build =
+    let
+      val project = valOf (ExampleProjects.find build)
+      val dir = run ^ "/native-left/" ^ ExampleProjects.name build
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun bad what = say ("FAIL native-left." ^ ExampleProjects.name build ^ ": " ^ what ^ "\n")
+    in
+      if execEnv NativeLeft.compiling {cmd = [fromRoot "bin/rune", "--native", "--whole"] @ ExampleProjects.arguments project @ ["-o", f "p.rbc"],
+                                       dir = NONE, stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 0} <> 0
+      then bad ("does not compile: " ^ NativeLeft.firstOwn (f "cerr"))
+      else case NativeLeft.wrong {program = ExampleProjects.name build, level = "O1", compile = read (f "cerr"), run = NONE, stale = true} of
+             NONE => ()
+           | SOME why => bad why
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -2503,6 +2527,7 @@ struct
     | ["lib-net-sim-determinism"] => SOME libNetSimDeterminism
     | ["html5lib"] => SOME runHtml5libConf
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
+    | ["native-left-example", build] => SOME (fn () => nativeLeftExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -2966,6 +2991,13 @@ struct
                              (job (ExampleProjects.name (#build p),
                                    ["lib-rune-only-example", #build p], [], 500, 600)))
                         (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
+       tagged ["test-register-native", "component:native"]
+         (Test.requires ["native-host"]
+            (Test.describe "native-left"
+               (List.map (fn p => Components.tag (List.map libComponent (#libraries p))
+                                    (tagged (if List.exists (fn n => n = ExampleProjects.name (#build p)) leftSampled then ["check"] else ["nightly", "campaign-only"])
+                                       (job (ExampleProjects.name (#build p), ["native-left-example", #build p], [], 1500, 1200))))
+                         leftExamples))),
        tagged ["nightly", "test-lib"]
          (Test.describe "lib"
             (List.map (fn {suite, hosts, ...} =>

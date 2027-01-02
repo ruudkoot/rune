@@ -376,7 +376,7 @@ struct
      (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
      tests/lang and tests/perf in levels, units or units-stack, compiles or
      nightly (tests/runner/oracles.sml); tests/native-left.txt programs that
-     aot or levels makes native (tests/runner/nativeleft.sml); and
+     aot, levels or native-left makes native (tests/runner/nativeleft.sml); and
      tests/lib/quick.txt, the tier quick's smoke test of each library, tests
      of lib, one a library (tests/runner/tools.sml) *)
   fun listed (name, file, components, stale) =
@@ -401,10 +401,12 @@ struct
                       Oracles.heavy)
   val nativeLeft =
     listed ("native-left", NativeLeft.file, ["compiler"], fn () =>
-      let val programs = List.map NativeLeft.nameOf ("tests/register/dead-roots.sml" :: Oracles.langPerf @ Oracles.aotSrcs @ Oracles.fiberSrcs)
+      let
+        val programs = List.map NativeLeft.nameOf ("tests/register/dead-roots.sml" :: Oracles.langPerf @ Oracles.aotSrcs @ Oracles.fiberSrcs)
+                       @ List.map (fn k => "fibers/" ^ k) Fibers.leftPrograms @ List.map (ExampleProjects.name o #build) Tools.leftExamples
       in
         List.mapPartial (fn {program = n, ...} : NativeLeft.line =>
-                           if List.exists (fn p => p = n) programs then NONE else SOME ("not a program of levels or aot: " ^ n))
+                           if List.exists (fn p => p = n) programs then NONE else SOME ("not a program of levels, aot or native-left: " ^ n))
                         (NativeLeft.lines ())
       end
       handle NativeLeft.Bad why => [why])
@@ -561,7 +563,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), VMFiles.tree, IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, VMState.tree (), VMFiles.tree, IoTests.tree (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["runtime"] Topology.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, Fibers.tree, Fibers.leftTree, Concurrent.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())

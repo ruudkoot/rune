@@ -4,19 +4,27 @@
    were interpreted and the functions that the JIT compiled. The oracles that
    make programs of the tree native and run them (aot and levels, Oracles) ask
    for both and hold them to tests/native-left.txt, which says of each program
-   that has any how many and why. It may only get shorter: more than a line
-   says fails, and so does a line that says more than there is. *)
+   that has any how many and why; so do the tests native-left/*, of the
+   programs of tests/fibers and of the examples' projects (Fibers, Tools). It
+   may only get shorter: more than a line says fails, and so does a line that
+   says something where there is nothing. *)
 structure NativeLeft =
 struct
   val file = "tests/native-left.txt"
-  val causes = ["moves", "suspension", "apply", "fiber", "callback", "uncaught"]
+  val causes = ["moves", "frame", "suspension", "apply", "fiber", "callback", "uncaught"]
   val levels = ["O0", "O1", "O2", "O3", "U0", "U1", "U2"]
 
-  type line = {program : string, levels : string list, refused : IntInf.int, interpreted : IntInf.int, compiled : IntInf.int, causes : string list}
+  datatype count = Most of IntInf.int
+                 | Some                  (* +: any number of them, another in each run, but never none *)
+                 | Unasked               (* -: the program is not run *)
+  type line = {program : string, levels : string list, refused : count, interpreted : count, compiled : count, causes : string list}
   exception Bad of string
   fun parse text : line list =
     let
-      fun number (l, w) = if w <> "" andalso CharVector.all Char.isDigit w then valOf (IntInf.fromString w) else raise Bad ("not a number, " ^ w ^ ": " ^ l)
+      fun number (l, w) =
+        if w = "+" then Some else if w = "-" then Unasked
+        else if w <> "" andalso CharVector.all Char.isDigit w then Most (valOf (IntInf.fromString w)) else raise Bad ("not a number, " ^ w ^ ": " ^ l)
+      fun nothing n = n = Most (IntInf.fromInt 0) orelse n = Unasked
       val commas = String.tokens (fn c => c = #",")
       fun one l =
         case String.tokens Char.isSpace l of
@@ -33,7 +41,7 @@ struct
                   in
                     if foreign causes (#causes line) then raise Bad ("no such cause: " ^ l)
                     else if foreign levels (#levels line) then raise Bad ("no such level: " ^ l)
-                    else if #refused line + #interpreted line + #compiled line = 0 then raise Bad ("nothing is left: " ^ l)
+                    else if List.all nothing [#refused line, #interpreted line, #compiled line] then raise Bad ("nothing is left: " ^ l)
                     else SOME line
                   end
               | _ => raise Bad ("not PROGRAM LEVELS REFUSED INTERPRETED COMPILED CAUSES: " ^ l)
@@ -93,19 +101,23 @@ struct
   fun why compile = List.mapPartial (fn l => if String.isPrefix "native: not " l then SOME (String.extract (l, 12, NONE)) else NONE) (Sh.lines compile)
 
   (* What is wrong with a program at a level: compile, what rune said, and
-     run, what the native run said, where there was one. A run that ends in a
-     fatal error says nothing of what it counted. stale is whether the line is
-     to have no more than there is: not where the run is another VM's than
-     bin/runevm, which may be built without the libffi that a callback needs. *)
+     run, what the native run said, where there was one: of a level that is
+     not run only the functions are judged. A run that ends in a fatal error
+     says nothing of what it counted. stale is whether the line is to have no
+     more than there is: not where the run is another VM's than bin/runevm,
+     which may be built without the libffi that a callback needs. *)
   fun wrong {program, level, compile, run, stale} =
     let
       val line = List.find (fn l : line => #program l = program andalso List.exists (fn k => k = level) (#levels l)) (lines ())
-      fun listed f = case line of SOME l => f l | NONE => IntInf.fromInt 0
+      fun listed f = case line of SOME l => f l | NONE => Most (IntInf.fromInt 0)
+      fun gone (what, said) = if stale then SOME ("no " ^ what ^ ", and " ^ file ^ " has " ^ said ^ ": its line is to go, or to say so") else NONE
       fun judge (_, _, NONE) = NONE
-        | judge (what, allowed, SOME n) =
-            if n > allowed then SOME (IntInf.toString n ^ " " ^ what ^ ", and " ^ file ^ " has " ^ IntInf.toString allowed)
-            else if stale andalso n = 0 andalso allowed > 0 then SOME ("no " ^ what ^ ", and " ^ file ^ " has " ^ IntInf.toString allowed ^ ": its line is to go, or to say so")
+        | judge (what, Most m, SOME n) =
+            if n > m then SOME (IntInf.toString n ^ " " ^ what ^ ", and " ^ file ^ " has " ^ IntInf.toString m)
+            else if n = 0 andalso m > 0 then gone (what, IntInf.toString m)
             else NONE
+        | judge (what, Some, SOME n) = if n = 0 then gone (what, "+") else NONE
+        | judge (what, Unasked, SOME n) = if n = 0 then NONE else SOME (IntInf.toString n ^ " " ^ what ^ ", and " ^ file ^ " does not say how many it may have")
       val interpreted = case numbers ("runevm: count: # instructions", getOpt (run, "")) of SOME [n] => SOME n | _ => NONE
       (* no line where the JIT was never to be asked *)
       val compiled = case (interpreted, numbers ("runevm: jit: # of # functions compiled", getOpt (run, ""))) of
@@ -120,7 +132,7 @@ struct
                                     ("instructions are interpreted in a native run", listed #interpreted, interpreted),
                                     ("functions are compiled by the JIT in a native run", listed #compiled, compiled)] of
           [] => NONE
-        | bad => SOME (String.concatWith "; " (bad @ (if valOf left > listed #refused then why compile else [])))
+        | bad => SOME (String.concatWith "; " (bad @ (case listed #refused of Most m => if valOf left > m then why compile else [] | _ => [])))
     end
     handle Bad why => SOME (file ^ ": " ^ why)
 end

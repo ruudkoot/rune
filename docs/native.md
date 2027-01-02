@@ -152,10 +152,11 @@ register VM runs (*Another engine*):
 it left each of the others; `--count` has a run with native code say how many
 instructions it interpreted, and `--jit-stats` how many functions the JIT
 compiled. `tests/native-left.txt` has the three numbers, and why, of each
-program of `tests/lang`, `tests/perf` and `tests/aot` that has one of them
-above nought; the oracles `aot` and `levels` ask each program for them, and fail
-where a program has more than the list says, or nothing where the list says
-something. So the list gets shorter only.
+program of `tests/lang`, `tests/perf`, `tests/aot` and `tests/fibers` that has
+one of them above nought, and the first of each project of `examples`; the
+oracles `aot` and `levels` and the tests `native-left/*` ask each program for
+them, and fail where a program has more than the list says, or nothing where
+the list says something. So the list gets shorter only.
 
 ## Interrupts and limits
 
@@ -442,7 +443,10 @@ a part):
   paths native code has of its own, `tests/perf`, the primitives' edge cases
   (`tests/opt/prims.sml`) and, in the level campaign, `tests/lang`; the
   oracle `levels`, at every level, both of which also hold what runs without
-  native code to `tests/native-left.txt` (*What is left*); the Basis Library
+  native code to `tests/native-left.txt` (*What is left*); `native-left/*`,
+  which hold the programs of `tests/fibers` and the projects of `examples` to
+  it, the latter compiled and not run, and but for four of them in the level
+  campaign; the Basis Library
   suite (`rune:native`);
   and the limits of `tests/runtime` that native code has a part in (`tags`,
   `heap-stack`, `sizes`, `gc-log`).
