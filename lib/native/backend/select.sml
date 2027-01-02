@@ -47,6 +47,7 @@ struct
   val positions : int list ref = ref []
   fun setHere p = (places := p :: !places; here := !here + 1)
   fun emitI it = (items := it :: !items; positions := !here :: !positions)
+  fun forget () = (items := []; positions := []; places := [])
 
   (* a copy, and an int's payload tagged (rd := 2 rs + 1), a source before its destination *)
   fun movRR (Env e, s, d) = N.movRR (#seq e (), d, s)
@@ -2527,7 +2528,7 @@ struct
       val its = Vector.fromList (List.rev (!items))
       val ps = {number = Vector.fromList (List.rev (!positions)), position = Vector.fromList (List.rev (!places))}
     in
-      items := []; positions := []; places := [];
+      forget ();
       {items = its, positions = ps, handlers = handlerBlocks, nblocks = nblocks}
     end
 end

@@ -479,6 +479,10 @@ a part):
   it gives, of functions made by chance with handlers in handlers and frames
   on either side of 64 slots, against the same worked out item by item
   (`tests/compiler/native-liveness.sml`).
+* **Two compiles in one process:** in `native/verify`, a small program's
+  image and a large one's, each made after the other and after a compile that
+  an error ended at each of its steps, hold the same bytes, and the back end
+  keeps nothing of a large function after any (`tests/compiler/native-twice.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the

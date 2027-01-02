@@ -21,7 +21,8 @@ struct
   (* What the driver asks of a machine's back end: its selection, its
      registers and spills, its emission and layout, how many places of the
      return area its convention has registers for, and how its landings lie
-     (NATIVE_MACHINE), and the flag its images carry (aot.c). *)
+     (NATIVE_MACHINE), and the flag its images carry (aot.c); forget lets go
+     of what these keep of the last function and the program. *)
   type ('env, 'fixup) machine =
     {select : progInfo * L.func -> {items : 'env item vector, positions : places, handlers : int list, nblocks : int},
      spills : 'env NativeAlloc.target,
@@ -29,18 +30,20 @@ struct
      layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
                                     helpers : (int * string) list, reals : (int * int) list, slotBase : int,
                                     slotRefs : NativeObject.slot_reference list},
-     maxResultRegs : int, oddLandings : bool, flag : int}
+     forget : unit -> unit, maxResultRegs : int, oddLandings : bool, flag : int}
   structure SelectX64 = NativeSelectFn (NativeX64)
   structure EmitX64 = NativeEmitFn (NativeX64)
   val x86_64 : (SelectX64.env, NativeX64.fixup) machine =
     {select = SelectX64.selectFunc, spills = SelectX64.spills,
-     emitter = EmitX64.emitter, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
+     emitter = EmitX64.emitter, layout = EmitX64.layout,
+     forget = fn () => (SelectX64.forget (); EmitX64.fresh ()), maxResultRegs = NativeX64.maxResultRegs,
      oddLandings = NativeX64.oddLandings, flag = 0}
   structure SelectA64 = NativeSelectFn (NativeA64)
   structure EmitA64 = NativeEmitFn (NativeA64)
   val aarch64 : (SelectA64.env, NativeA64.fixup) machine =
     {select = SelectA64.selectFunc, spills = SelectA64.spills,
-     emitter = EmitA64.emitter, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
+     emitter = EmitA64.emitter, layout = EmitA64.layout,
+     forget = fn () => (SelectA64.forget (); EmitA64.fresh ()), maxResultRegs = NativeA64.maxResultRegs,
      oddLandings = NativeA64.oddLandings, flag = 4}
 
   (* a position as Regs puts it into the code (Code.Pos: the file's index,
@@ -632,13 +635,19 @@ struct
   fun image "aarch64-linux" = imageOf aarch64
     | image _ = imageOf x86_64
 
+  (* the tables of a large program, and of a large function that was its
+     last, do not stay for the rest of a session *)
+  fun forget () = (#forget x86_64 (); #forget aarch64 (); resetV (); resultRegsA := Array.array (0, 0))
+
   fun make (low : L.program, code : Code.program) : unit =
     (NativeTarget.windows := (target () = "x86_64-windows");
     refused := NONE;
-    pending :=
+    (pending :=
       Pass.stage {name = "native", showIn = NONE, show = show code, check = fn _ => (),
                   size = fn i => case i of SOME (n : native) => List.length (#funcs (#image n)) | NONE => 0}
                  (fn p => image (target ()) p handle TooLarge why => (refused := SOME why; NONE)) (low, code))
+    handle e => (forget (); raise e);
+    forget ())
 
   (* P.nat beside P.rbc *)
   fun nativePath (out : string) : string = String.substring (out, 0, size out - 4) ^ ".nat"
