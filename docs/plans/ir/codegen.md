@@ -7456,6 +7456,7 @@ under `~/.cache/claude-rune-drafts/native-codegen/results/`.
 | C11 | `Int.abs`, `Real.isNan` and `Real.isFinite` call C, 79 instructions a call; over 12% of 14 of 42 numeric workloads [estimate] | lib/basis/int.sml:35, lib/basis/real.sml:27, 37 | M1: E11/patches/basis-abs-isnan.patch |
 | C12 | `lib/tensor`'s kernel four rows at a time wants more registers than a machine has | lib/tensor/tensor_storage.sml:1974 | M1: E11/patches/tensor-2x4.patch |
 | C13 | the short-time transform never asks the hook of `FftBackend`, as the other transforms do | lib/fft/stft.sml | M1 |
+| C14 | native code makes every partial application in C, where the JIT makes it in line: 209 to 245 instructions more for each | runtime/register/jit/aot.c, `nat_h_apply` | M10; found 2027-01-02 by M20's step 3 |
 
 ### D. Documents and comments that say what is not so (one commit of M1)
 runtime/register/jit/compile.c:68-142 (`jit_fill_from`) serves code without a representations section, which the
