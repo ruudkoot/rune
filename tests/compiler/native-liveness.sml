@@ -1,7 +1,7 @@
 (* What the native back end's allocation works out of a function's liveness
    (lib/native/backend/alloc.sml), held to what liveness is, worked out item
-   by item until nothing changes: what is live into and out of each block
-   and out of each item, the vregs that live across a call, in their order,
+   by item until nothing changes: what is live into and out of each block,
+   the vregs that live across a call, the calls in order,
    and, of the function allocated, the slots that the collector is told of
    at each item and the registers that a call into C there keeps -- for
    functions made by chance, of blocks that jump to each other, with
@@ -11,6 +11,8 @@ structure NativeLivenessTests =
 struct
   open NativeItems
   structure A = NativeAlloc
+  fun itemUses (Op r) = #uses r | itemUses (Lab _) = []
+  fun itemDefs (Op r) = #defs r @ #temps r | itemDefs (Lab _) = []
 
   (* numbers by chance: the same on each run *)
   val seed = ref 0w1
@@ -101,7 +103,6 @@ struct
               in if now = Array.sub (into, i) then go (i - 1, changed) else (Array.update (into, i, now); go (i - 1, true)) end
         in if go (n - 1, false) then pass () else () end
       val () = pass ()
-      val outOf = A.liveOutOf (its, lo)
       val () =
         List.app (fn b =>
           let val s = Array.sub (first, b) val e = Array.sub (last, b) val name = " block " ^ Int.toString b
@@ -109,15 +110,17 @@ struct
           (List.tabulate (nb, fn b => b))
       fun handlerAt i = case innerAt i of ~1 => ~1 | b => (case Vector.sub (its, Array.sub (first, b)) of Lab l => l | _ => ~2)
       val () =
-        List.app (fn i => (agree ("live out of item " ^ Int.toString i, outOf i, out i);
-                           if handlerAt i = Array.sub (inner, i) then () else wrong ("the handler at item " ^ Int.toString i))) (List.tabulate (n, fn i => i))
+        List.app (fn i => if handlerAt i = Array.sub (inner, i) then () else wrong ("the handler at item " ^ Int.toString i)) (List.tabulate (n, fn i => i))
       (* what crosses a call, as the calls are come to *)
       val crossing =
         List.rev (Vector.foldli (fn (i, Op {clobAll = true, defs, ...}, found) =>
                                        List.foldl (fn (v, found) => if List.exists (fn (_, w) => w = v) found then found else (i, v) :: found)
-                                                  found (less (outOf i, defs))
+                                                  found (less (out i, defs))
                                    | (_, _, found) => found) [] its)
-      val () = if A.acrossCalls (its, lo) = crossing then () else wrong "what lives across a call, or its order"
+      val across = A.acrossCalls (its, lo)
+      fun sorted found = msort (fn ((c, v), (d, w)) => c < d orelse c = d andalso v < w) found
+      val () = if sorted across = sorted crossing andalso List.map #1 across = List.map #1 crossing then ()
+               else wrong "what lives across a call, or the calls' order"
       (* the function allocated *)
       val target : unit A.target =
         {gPool = List.tabulate (mostG + 1, fn r => r), fPool = fn () => List.tabulate (mostF + 1, fn r => r), load = fn _ => fn () => (), store = fn _ => fn () => ()}

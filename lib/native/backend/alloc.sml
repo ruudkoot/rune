@@ -240,57 +240,6 @@ struct
       val () = each (nvr - 1)
     in {liveIn = liveIn, liveOut = liveOut, innerAt = innerAt, blocks = bl, labels = labs, preds = preds} end
 
-  (* What is live out of each item, its handler's needs not among it, made on
-     demand by a walk back through its block: kept as the walk had it, not made
-     for each, the vregs it had met, each with the item before
-     which it is not live, set as the walk comes there (~1 until then).
-     Those it is done with are dropped once they are the most, so that a
-     list asked for costs what it holds, and the walk no more than the
-     block has items, of however many live vregs. *)
-  fun liveOutOf (its : 'env item vector, {liveIn, liveOut, innerAt, blocks = {first, last, blockOf, nb}, ...} : live) =
-    let
-      val nvr = !nv
-      val mark = Array.array (nvr, false)
-      val cache : (int * int ref) list array option array = Array.array (nb, NONE)
-      val since = Array.array (nvr, ref ~1)
-      fun walk b =
-        let
-          val s = Array.sub (first, b) val e = Array.sub (last, b)
-          val outs = Array.array (e - s + 1, [])
-          val cur = ref ([] : (int * int ref) list)
-          val held = ref 0 val gone = ref 0
-          fun met v = let val from = ref ~1
-                      in Array.update (mark, v, true); Array.update (since, v, from); held := !held + 1; (v, from) end
-          val () = cur := List.map met (Array.sub (liveOut, b))
-          fun add v = if Array.sub (mark, v) then () else cur := met v :: !cur
-          fun drop i d =
-            if Array.sub (mark, d)
-            then (Array.update (mark, d, false); Array.sub (since, d) := i; held := !held - 1; gone := !gone + 1)
-            else ()
-          fun back i =
-            if i < s then ()
-            else
-              let
-                val it = Vector.sub (its, i)
-                val () = Array.update (outs, i - s, !cur)
-                val () = List.app (drop i) (itemDefs it)
-                val () = if !gone <= !held + 16 then ()
-                         else (cur := List.filter (fn (_, from) => !from < 0) (!cur); gone := 0)
-                val () = List.app add (itemUses it)
-                val h = innerAt i
-                val () = if h < 0 then () else List.app add (Array.sub (liveIn, h))
-              in back (i - 1) end
-          val () = back e
-          val () = List.app (fn (v, _) => Array.update (mark, v, false)) (!cur)
-        in Array.update (cache, b, SOME outs); outs end
-      fun outOf i =
-        let val b = Array.sub (blockOf, i)
-            val outs = case Array.sub (cache, b) of SOME o' => o' | NONE => walk b
-            fun live [] = []
-              | live ((v, from) :: vs) = if !from <= i then v :: live vs else live vs
-        in live (Array.sub (outs, i - Array.sub (first, b))) end
-    in outOf end
-
   (* ---- the result ---- *)
   (* origOf: the selection's item that an item serves; start and stop: each
      register vreg's range, in positions of the
@@ -730,11 +679,11 @@ struct
                  places are settled by one walk of each block that is asked
                  about: of the frame's first 64 slots a bit each, in three words of
                  22 (a 31-bit word holds them), and of the registers in
-                 a word a class. In a frame of more slots the slots are
-                 looked up in lists (liveOutOf), for what is past the 64th. *)
+                 a word a class. *)
               val frame = frameSlots (!nslots, !nraw)
               val far = frame > 64
-              fun row used = Array.array (if used then n0 else 0, 0w0 : word)
+              fun row' k = Array.array (k, 0w0 : word)
+              fun row used = row' (if used then n0 else 0)
               val two = not far andalso !nslots > 22 val three = not far andalso !nslots > 44
               val s0A = row (not far) val s1A = row two val s2A = row three val gA = row true val fA = row true
               val s0 = ref (0w0 : word) val s1 = ref (0w0 : word) val s2 = ref (0w0 : word)
@@ -763,6 +712,61 @@ struct
                   else ()
                 end
               fun clear () = (s0 := 0w0; s1 := 0w0; s2 := 0w0; g := 0w0; f := 0w0)
+              (* In a frame of more slots, where a word a slot for each item
+                 would be too many: the slots live out of one item, at, a bit
+                 each in wide -- the first 64 in three words as above, the
+                 others 16 a word, as the image has them (NativeImage.set)
+                 -- and of each item the slots in which those live out of it
+                 and of the item before differ, moved: turned over in wide,
+                 they take it from either to the other. The emission asks in
+                 the items' order, so that few are turned between two
+                 questions. *)
+              val past = if far then NativeImage.setLength frame else 0
+              val wide = row' (if far then 3 + past else 0) val wanted = row' (Array.length wide)
+              val moved = Array.array (if far then n0 else 0, [] : int list)
+              val at = ref ~1
+              val turned = ref ([] : int list)
+              fun wordOf s = if s < 64 then s div 22 else 3 + (s - 64) div 16
+              fun bitOf s = bit (if s < 64 then s mod 22 else s mod 16)
+              fun isIn (a, s) = Word.andb (Array.sub (a, wordOf s), bitOf s) <> 0w0
+              fun turnIn a s = let val k = wordOf s in Array.update (a, k, Word.xorb (Array.sub (a, k), bitOf s)) end
+              fun turn s = (turnIn wide s; turned := s :: !turned)
+              (* v's slot among those of wide, or not; a raw slot is in no mask *)
+              fun comeFar v = let val s = Array.sub (slotA, v) in if s < 0 then come v else if isRaw s orelse isIn (wide, s) then () else turn s end
+              fun goFar v = let val s = Array.sub (slotA, v) in if s < 0 then go v else if not (isRaw s) andalso isIn (wide, s) then turn s else () end
+              fun begin b = (Array.modify (fn _ => 0w0) wide; clear (); List.app comeFar (Array.sub (liveOut, b)); turned := [])
+              fun walkFar b =
+                let
+                  val s = Array.sub (first, b)
+                  fun want v = let val s = Array.sub (slotA, v) in if s < 0 orelse isRaw s orelse isIn (wanted, s) then () else turnIn wanted s end
+                  fun again v = let val s = Array.sub (slotA, v) in if s >= 0 andalso not (isRaw s) andalso isIn (wanted, s) then comeFar v else () end
+                  (* h: the handler of the item after, whose needs are in wanted *)
+                  fun back (i, h) =
+                    (Array.update (gA, i, !g); Array.update (fA, i, !f);
+                     if i = s then at := i
+                     else
+                       (case Vector.sub (its0, i) of
+                          Lab _ => back (i - 1, h)
+                        | Op {uses, defs, temps, ...} =>
+                            let val j = innerAt i
+                            in
+                              List.app goFar defs; List.app goFar temps; List.app comeFar uses;
+                              if j = h then (if j < 0 then () else (List.app again defs; List.app again temps))
+                              else
+                                (if h < 0 then () else Array.modify (fn _ => 0w0) wanted;
+                                 if j < 0 then () else (List.app want (Array.sub (liveIn, j)); List.app comeFar (Array.sub (liveIn, j))));
+                              Array.update (moved, i, !turned); turned := [];
+                              back (i - 1, j)
+                            end))
+                in begin b; Array.modify (fn _ => 0w0) wanted; back (Array.sub (last, b), ~1) end
+              (* wide taken to what is live out of item o', in a block that was walked *)
+              fun goTo o' =
+                let
+                  val b = Array.sub (blockOf, o')
+                  val () = if !at >= 0 andalso Array.sub (blockOf, !at) = b then () else (begin b; at := Array.sub (last, b))
+                  fun down i = if i = o' then () else (List.app (turnIn wide) (Array.sub (moved, i)); down (i - 1))
+                  fun up i = if i = o' then () else (List.app (turnIn wide) (Array.sub (moved, i + 1)); up (i + 1))
+                in if !at > o' then down (!at) else up (!at); at := o' end
               fun walk b =
                 let
                   val s = Array.sub (first, b)
@@ -771,7 +775,7 @@ struct
                     if i < s then ()
                     else
                       (Array.update (gA, i, !g); Array.update (fA, i, !f);
-                       if far then () else Array.update (s0A, i, !s0);
+                       Array.update (s0A, i, !s0);
                        if two then Array.update (s1A, i, !s1) else ();
                        if three then Array.update (s2A, i, !s2) else ();
                        case Vector.sub (its0, i) of
@@ -792,31 +796,25 @@ struct
               val walked = Array.array (nb, false)
               fun known o' =
                 let val b = Array.sub (blockOf, o')
-                in if Array.sub (walked, b) then () else (Array.update (walked, b, true); walk b) end
+                in if Array.sub (walked, b) then () else (Array.update (walked, b, true); if far then walkFar b else walk b) end
               fun needs o' = case innerAt o' of ~1 => [] | h => Array.sub (liveIn, h)
-              val outOf = if far then liveOutOf (its0, lo) else fn _ => []
               fun part w = IntInf.fromInt (Word.toInt w)
               fun join (a, b, c) =
                 if b = 0w0 andalso c = 0w0 then part a
                 else IntInf.orb (part a, IntInf.orb (IntInf.<< (part b, 0w22), IntInf.<< (part c, 0w44)))
-              (* the slots of vregs, of a frame of more than 64 *)
-              fun maskOf vs : NativeItems.live =
-                let val live = (clear (); List.app (fn v => if slotAt v < 0 then () else come v) vs; join (!s0, !s1, !s2))
-                in (live, setOf (frame, fn add => List.app (fn v => add (slotAt v)) vs)) end
               (* at a landing, what the frame keeps while it waits: what is
                  live after the call but what the call defines, and what the
                  handler it is in reads should the call raise -- a
                  definition's old value among it (the verifier found it, M14) *)
               fun maskAt (o', landing) =
                 if far then
-                  let val out = outOf o'
-                  in
-                    case Vector.sub (its0, o') of
-                      Op {uses, defs, ...} =>
-                        if landing then maskOf (List.filter (fn v => not (List.exists (fn d => d = v) defs)) out @ needs o')
-                        else maskOf (uses @ out @ needs o')
-                    | Lab _ => maskOf out
-                  end
+                  (known o'; goTo o';
+                   case Vector.sub (its0, o') of
+                     Op {uses, defs, ...} => (if landing then List.app goFar defs else List.app comeFar uses; List.app comeFar (needs o'))
+                   | Lab _ => ();
+                   (join (Array.sub (wide, 0), Array.sub (wide, 1), Array.sub (wide, 2)),
+                    Vector.tabulate (past, fn k => Word.toInt (Array.sub (wide, 3 + k))))
+                   before (List.app (turnIn wide) (!turned); turned := []))
                 else
                   (known o';
                    s0 := Array.sub (s0A, o'); s1 := (if two then Array.sub (s1A, o') else 0w0); s2 := (if three then Array.sub (s2A, o') else 0w0);

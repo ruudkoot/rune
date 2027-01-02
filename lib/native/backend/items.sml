@@ -169,8 +169,6 @@ struct
      ends; the allocation's check holds the items to it (lint level 2). *)
   val mostG = 8
   val mostF = 4
-  fun itemUses (Op r) = #uses r | itemUses (Lab _) = []
-  fun itemDefs (Op r) = #defs r @ #temps r | itemDefs (Lab _) = []
 
   (* an int's word: its payload tagged *)
   fun tagged (i : IntInf.int) = IntInf.+ (IntInf.* (i, 2), 1)
